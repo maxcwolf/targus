@@ -406,12 +406,12 @@ native build, or `app.config.ts` resolves differently and the bundle drifts.
 | Service | Free allowance | targus usage estimate |
 | --- | --- | --- |
 | R2 | 10 GB storage, 1M class A, 10M class B ops/month | Baseline 354 images × ~200 KB ≈ 70 MB stored once; typical PR adds a few MB thanks to hashing. Over a hundred full baselines fit. |
-| D1 | 5 GB, 5M row reads/day, 100k row writes/day; queries fail past the limit from Sept 2026 | ~200 writes per build, plus one `project_images` row per newly uploaded hash; plenty of headroom. Index every foreign key to keep row reads low. |
+| D1 | 500 MB per database (10 GB on the paid plan), 5M row reads/day, 100k row writes/day; queries fail past the limit from Sept 2026 | About 3 writes per story, since D1 counts a snapshot's two index entries too, plus a few per newly uploaded image: ~1,100 for a build of 354 stories, ~3,000 for 1,000 stories, so some 30 builds of 1,000 stories a day. Index every foreign key to keep row reads low. |
 | Workers | 100k requests/day | API calls per build ≈ 200; review sessions fetch images through the Worker, which counts, so cap at a few thousand per day. Presigned R2 URLs are the escape hatch if this gets tight. |
 
-Retention job (**not built**, v1.1): delete images not referenced by any build in the last 90
-days. `images.last_referenced_at` exists for it. The job must delete the matching
-`project_images` rows and keep any image a project still claims (ADR 0014). R2 deletes are free.
+A daily job deletes the unchanged stories of builds older than 90 days, the images only they showed,
+and old Storybooks, but nothing that is a baseline, accepted, waiting for a review or the newest of its branch
+(ADR 0060). R2 deletes are free; each row deleted from D1 counts as written.
 
 Sources: [Cloudflare R2 pricing](https://developers.cloudflare.com/r2/pricing/), [D1 free tier limit enforcement changelog](https://developers.cloudflare.com/changelog/post/2026-09-01-d1-free-tier-limit-enforcement/), [D1 FAQ](https://developers.cloudflare.com/d1/reference/faq/), third-party summaries at [eastondev](https://eastondev.com/blog/en/posts/dev/20260526-cloudflare-free-limits/) and [HelpPuff](https://github.com/knowtific/helppuff/wiki/Cloudflare-Free-Plan). Numbers should be re-checked against the official pages.
 
@@ -499,8 +499,8 @@ Before the pilot, the proof of concept on a personal-account repository (ADR 001
 same path.
 
 **v1.1 candidates.** GitHub Action wrapper and CircleCI orb, the `installation.created` webhook
-for self-serve org onboarding, Android via `AdbDriver`, variants (font scale, dark mode), the
-retention job, Slack summary, and review by repository permission for personal accounts (ADR 0012).
+for self-serve org onboarding, Android via `AdbDriver`, variants (font scale, dark mode),
+Slack summary, and review by repository permission for personal accounts (ADR 0012).
 
 ## 12. Open assumptions
 

@@ -109,20 +109,16 @@ function baselineQueries(
 ): Pick<
   ApiBuildRepository,
   | 'findLatestBaselineOnLine'
-  | 'listNewestCompletedForSha'
+  | 'listNewestForSha'
   | 'listBaselineScopesOnBranch'
   | 'findBaselineForShas'
 > {
   return {
     findLatestBaselineOnLine: (projectId, scope, line) =>
       Promise.resolve(latestBaselineOnLine(newestFirst(projectId), scope, line)),
-    listNewestCompletedForSha: (projectId, scope, sha) =>
+    listNewestForSha: (projectId, scope, sha) =>
       Promise.resolve(
-        newestPerDevice(
-          newestFirst(projectId).filter(
-            (b) => inScope(b, scope) && b.sha === sha && b.status !== 'in_progress',
-          ),
-        ),
+        newestPerDevice(newestFirst(projectId).filter((b) => inScope(b, scope) && b.sha === sha)),
       ),
     listBaselineScopesOnBranch(projectId, branch) {
       const found = newestFirst(projectId).filter(

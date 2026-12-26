@@ -105,5 +105,7 @@ export const Build = z.object({
   firstBuild: z.boolean().default(false),
   /** When the server gave up waiting for the build's results; null for every other build. */
   abandonedAt: z.iso.datetime().nullable().default(null),
+  /** When the snapshots of its unchanged stories were deleted for their age; null while it has all. */
+  prunedAt: z.iso.datetime().nullable().default(null),
 });
 export type Build = z.infer<typeof Build>;

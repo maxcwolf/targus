@@ -3,6 +3,7 @@ import { z } from 'zod';
 /** `owner/name` on github.com. */
 export const RepoFullName = z
   .string()
+  .max(255)
   .regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/, 'expected a GitHub repository as owner/name');
 export type RepoFullName = z.infer<typeof RepoFullName>;
 
@@ -28,10 +29,10 @@ export const BranchName = z
  * check runs are skipped until it is set.
  */
 export const CreateProjectRequest = z.object({
-  githubOrg: z.string().min(1),
+  githubOrg: z.string().min(1).max(255),
   installationId: z.number().int().positive().nullable(),
   repo: RepoFullName,
-  name: z.string().min(1),
+  name: z.string().min(1).max(255),
   defaultBranch: BranchName.default('main'),
 });
 export type CreateProjectRequest = z.infer<typeof CreateProjectRequest>;

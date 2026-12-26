@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull, sql } from 'drizzle-orm';
+import { aliasedTable, and, desc, eq, isNull, lt, not, sql } from 'drizzle-orm';
 
 import { decodeManifest, type StorybookRepository } from '../ports/storybook-repository.ts';
 import { byteOrder, returned, type PostgresDatabase } from './database.ts';
@@ -16,6 +16,19 @@ const recordColumns = {
   createdAt: storybooks.createdAt,
   readyAt: storybooks.readyAt,
 };
+
+const newer = aliasedTable(storybooks, 'newer');
+
+/** Whether it is the newest `ready` Storybook of the default branch, as `findReady` finds it. */
+const isNewestOfDefaultBranch = sql`(${storybooks.status} = 'ready' AND ${storybooks.branch} = (SELECT ${projects.defaultBranch} FROM ${projects} WHERE ${projects.id} = ${storybooks.projectId}) AND NOT EXISTS (SELECT 1 FROM ${storybooks} AS newer WHERE ${newer.projectId} = ${storybooks.projectId} AND ${newer.branch} = ${storybooks.branch} AND ${newer.status} = 'ready' AND (${newer.createdAt} > ${storybooks.createdAt} OR (${newer.createdAt} = ${storybooks.createdAt} AND ${byteOrder(newer.id)} > ${storybooks.id}))))`;
+
+async function deleteOlderThan(db: PostgresDatabase, before: Date): Promise<string[]> {
+  const deleted = await db
+    .delete(storybooks)
+    .where(and(lt(storybooks.createdAt, before), not(isNewestOfDefaultBranch)))
+    .returning({ projectId: storybooks.projectId });
+  return [...new Set(deleted.map((storybook) => storybook.projectId))];
+}
 
 /** What makes two publishes the same Storybook. */
 const publishKey = [
@@ -71,5 +84,6 @@ export function createPostgresStorybookRepository(db: PostgresDatabase): Storybo
         .limit(1);
       return row ?? null;
     },
+    deleteOlderThan: (before) => deleteOlderThan(db, before),
   };
 }

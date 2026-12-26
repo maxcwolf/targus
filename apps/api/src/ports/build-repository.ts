@@ -110,6 +110,19 @@ export interface BuildPage {
   readonly nextCursor: string | null;
 }
 
+/** Which builds retention may take from, and how much at once. */
+export interface PruneRequest {
+  readonly createdBefore: Date;
+  /** It stops before a build that would exceed this many deleted snapshots, but for the first. */
+  readonly maxSnapshots: number;
+}
+
+/**
+ * How many of the default branch's newest commits stay whole, however old: a pull request may be
+ * compared with any of the last 100, which is how many ancestors the CLI sends.
+ */
+export const keptDefaultBranchCommits = 100;
+
 /** One platform and target of a branch. */
 export interface BranchScope extends BuildScope {
   readonly branch: string;
@@ -177,14 +190,10 @@ export interface ApiBuildRepository extends BuildRepository {
     line: BuildLine,
   ): Promise<BuildRecord | null>;
   /**
-   * The newest build with results (any status but `in_progress`) that each device and appearance has
-   * of `scope` on the commit `sha`, newest first. The commit's check shows them together (ADR 0056).
+   * The newest build that each device and appearance has of `scope` on the commit `sha`, newest
+   * first, whether or not it has results. The commit's check shows them together (ADR 0056).
    */
-  listNewestCompletedForSha(
-    projectId: string,
-    scope: BuildScope,
-    sha: string,
-  ): Promise<BuildRecord[]>;
+  listNewestForSha(projectId: string, scope: BuildScope, sha: string): Promise<BuildRecord[]>;
   /**
    * The newest build with results that each platform and target has on the branch, newest first,
    * whatever its outcome. One the server gave up on has none.
@@ -227,8 +236,10 @@ export interface ApiBuildRepository extends BuildRepository {
   listBaselineScopesOnBranch(projectId: string, branch: string): Promise<BuildScope[]>;
   /**
    * Store a build's snapshots and move it out of `in_progress`, in one transaction, only if it
-   * is still `in_progress` when the transaction runs. False, with nothing written, when it is
-   * not: another submission got there first. Throws, with nothing written, when a snapshot is
+   * still has no results when the transaction runs. False, with nothing written, when it has:
+   * another submission got there first. A build that was given up on (`abandon`) takes late results
+   * and is no longer abandoned; the check run that said so
+   * does not count as the one of its results. Throws, with nothing written, when a snapshot is
    * rejected (such as a duplicate story and variant).
    */
   completeWithResults(
@@ -236,6 +247,21 @@ export interface ApiBuildRepository extends BuildRepository {
     records: readonly SnapshotRecord[],
     completion: BuildCompletion,
   ): Promise<boolean>;
+  /**
+   * Mark up to `limit` builds that are still `in_progress` and were opened before `openedBefore` as
+   * `failed` and abandoned at `at`, oldest first, in any project. Answers them as they now are.
+   */
+  abandon(openedBefore: Date, at: Date, limit: number): Promise<BuildRecord[]>;
+  /**
+   * Delete the `unchanged` and `skipped` snapshots of old builds, oldest first, set their `prunedAt`
+   * to `at` and drop their story details. The rest of a build stays: its row, and every snapshot
+   * that is part of a story's history or has a comment. Answers the project id of each build.
+   *
+   * Never taken from: a build that is `accepted` or waits for a review; the newest build of its
+   * line and the line's baseline; the last `keptDefaultBranchCommits` commits of the default
+   * branch; and the baseline of any build that is not old itself (ADR 0060).
+   */
+  prune(request: PruneRequest, at: Date): Promise<string[]>;
   /**
    * The digest `completeWithResults` stored with the build's results; null while the build is
    * `in_progress`, for a build completed before digests were kept, or for an unknown build.
@@ -283,4 +309,9 @@ export interface ApiBuildRepository extends BuildRepository {
    * caller re-reads and decides again.
    */
   commitReview(buildId: string, readVersion: number, commit: ReviewCommit): Promise<boolean>;
+}
+
+/** The order `abandon` answers in. */
+export function openedFirst(a: Pick<Build, 'createdAt'>, b: Pick<Build, 'createdAt'>): number {
+  return Date.parse(a.createdAt) - Date.parse(b.createdAt);
 }

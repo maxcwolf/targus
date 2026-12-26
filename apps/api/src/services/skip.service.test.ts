@@ -55,6 +55,15 @@ describe('skipReview', () => {
     expect(github.creates).toEqual([]);
     expect((await skipReview(deps, project, { ...ios, platform: 'web' })).notPosted).toBeNull();
   });
+
+  it('is not stopped by a build that has no results, or whose run died', async () => {
+    const { deps, project } = await setup();
+    const abandonedAt = deps.clock.now().toISOString();
+    await deps.builds.create(newBuild('waiting', project.id));
+    await deps.builds.create(newBuild('dead', project.id, { status: 'failed', abandonedAt }));
+
+    expect((await skipReview(deps, project, ios)).notPosted).toBeNull();
+  });
 });
 
 describe('skipReview that cannot stand', () => {

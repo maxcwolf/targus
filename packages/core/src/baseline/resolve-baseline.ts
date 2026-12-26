@@ -18,6 +18,7 @@ export type BaselineCandidate = Pick<
   | 'target'
   | 'baselineBuildId'
   | 'abandonedAt'
+  | 'prunedAt'
   | 'partial'
 > & { readonly tally: SnapshotTally };
 
@@ -42,10 +43,12 @@ export function baselineShaOrder(
  * review keeps the image it had and does not hold the others back. What a build must have is
  * something accepted: it is signed off, or it was itself compared with a baseline, whose images its
  * undecided stories keep, or a reviewer approved some of its new stories. A build without results
- * never is a baseline.
+ * never is a baseline, nor one whose unchanged stories were deleted (ADR 0060): they would all look
+ * new.
  */
 export function canBeBaseline(build: BaselineCandidate): boolean {
   if (build.status === 'in_progress' || build.abandonedAt !== null) return false;
+  if (build.prunedAt !== null) return false;
   if (signedOffStatuses.has(build.status) || build.baselineBuildId !== null) return true;
   const { counts, pendingCount, deniedCount } = build.tally;
   return counts.changed + counts.new - pendingCount - deniedCount > 0;

@@ -25,6 +25,7 @@ const passed: BaselineCandidate = {
   target: '',
   baselineBuildId: null,
   abandonedAt: null,
+  prunedAt: null,
   partial: false,
   tally: emptyTally,
 };
@@ -72,6 +73,7 @@ const candidateArb: fc.Arbitrary<BaselineCandidate> = fc.record({
   target: fc.constantFrom('', 'dark'),
   baselineBuildId: fc.constantFrom(null, 'earlier'),
   abandonedAt: fc.constantFrom(null, '2026-11-01T02:00:00.000Z'),
+  prunedAt: fc.constantFrom(null, '2026-11-01T02:00:00.000Z'),
   partial: fc.boolean(),
   tally: fc.constant(emptyTally),
 });

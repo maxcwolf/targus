@@ -1,11 +1,9 @@
 import {
   baselineShaOrder,
-  buildStatusFromTally,
   defaultBuildsPageLimit,
   emptyTally,
   TargusError,
   type Build,
-  type BuildStatusSummary,
   type BuildWithSummary,
   type CreateBuildRequest,
   type CreateBuildResponse,
@@ -20,7 +18,9 @@ import type { BuildRecord } from '../ports/build-repository.ts';
 import type { Project } from '../ports/project-repository.ts';
 import { approvedImages, baselineEntries } from './accepted-images.ts';
 import { requireBuildAccess } from './access.service.ts';
+import { asSeenAt, summaryOf } from './build-lifetime.ts';
 import { repairCheck } from './check-repair.ts';
+import { reportCheck } from './check-run.ts';
 import type { ServiceDeps } from './deps.ts';
 import type { Principal, Reviewer } from './principal.ts';
 import { requireProject } from './project-access.service.ts';
@@ -121,6 +121,7 @@ async function openBuild(
       partial: false,
       firstBuild: false,
       abandonedAt: null,
+      prunedAt: null,
       idempotencyKey: request.idempotencyKey ?? null,
     },
     emptyTally,
@@ -129,6 +130,11 @@ async function openBuild(
   return build;
 }
 
+type CreateBuildDeps = Pick<
+  ServiceDeps,
+  'approvals' | 'builds' | 'clock' | 'config' | 'github' | 'ids' | 'images' | 'log'
+>;
+
 /**
  * `POST /api/builds`: open a build. Resolves the baseline (plan.md section 6, rule 1), says which
  * build and commit it is, returns its accepted images, the approved images to compare a changed
@@ -136,11 +142,11 @@ async function openBuild(
  * may differ by, which the CLI must judge with (ADR 0028), and stores the build as `in_progress`
  * until results arrive.
  * "Still has to upload" is per project: an image only another tenant sent is asked for again,
- * so the answer never says what other tenants hold. A replay under the same idempotency key answers
+ * so the answer never says what other tenants hold. The commit's check says "Capturing" from here on. A replay under the same idempotency key answers
  * for the build it opened, with that build's baseline and the hashes still missing now (ADR 0027).
  */
 export async function createBuild(
-  deps: Pick<ServiceDeps, 'approvals' | 'builds' | 'clock' | 'config' | 'ids' | 'images'>,
+  deps: CreateBuildDeps,
   project: Project,
   request: CreateBuildRequest,
 ): Promise<CreateBuildResponse> {
@@ -156,10 +162,12 @@ export async function createBuild(
   const approved = await approvedImages(deps, project.id, request.snapshots, baselines);
 
   const hashes = [...new Set(request.snapshots.map((snapshot) => snapshot.imageHash))];
-  const missing = await deps.images.notUploadedBy(project.id, hashes);
-  const present = hashes.filter((hash) => !missing.includes(hash));
   const compared = [...baselines, ...approved].map((entry) => entry.imageHash);
-  await deps.images.touch([...present, ...compared], now);
+  // Before asking what is missing: an image that is in use from here on is not deleted as unused
+  // after it was found to be there.
+  await deps.images.touch([...hashes, ...compared], now);
+  const missing = await deps.images.notUploadedBy(project.id, hashes);
+  if (build.status === 'in_progress') await reportCheck(deps, project, build);
   return {
     build: { id: build.id, number: build.number },
     baselineBuildId,
@@ -169,23 +177,6 @@ export async function createBuild(
     missingImageHashes: missing,
     maxDiffPixels: maxDiffPixelsOf(deps, project),
   };
-}
-
-/**
- * The summary of a build, from its stored tally. While it is `in_progress` there is nothing to
- * fold yet, so it says so, with no conclusion and every count 0.
- */
-function summarize(build: BuildRecord): BuildStatusSummary {
-  if (build.status === 'in_progress') {
-    return {
-      status: 'in_progress',
-      conclusion: null,
-      pendingCount: 0,
-      deniedCount: 0,
-      errorCount: 0,
-    };
-  }
-  return buildStatusFromTally(build.tally);
 }
 
 /** The wire `Build`, without the storage-only tally, stories hash and due check. */
@@ -215,12 +206,13 @@ function toWireBuild(record: BuildRecord): Build {
     partial: record.partial,
     firstBuild: record.firstBuild,
     abandonedAt: record.abandonedAt,
+    prunedAt: record.prunedAt,
   };
 }
 
 /** A build as the API returns it: the build, its status summary and its snapshot counts. */
 export function withSummary(build: BuildRecord): BuildWithSummary {
-  return { build: toWireBuild(build), summary: summarize(build), counts: build.tally.counts };
+  return { build: toWireBuild(build), summary: summaryOf(build), counts: build.tally.counts };
 }
 
 type ReadDeps = Pick<
@@ -242,7 +234,7 @@ export async function getBuild(
   const build = await repairCheck(deps, project, found);
   const newer = await deps.builds.findNewerOnLine(build);
   return {
-    ...withSummary(build),
+    ...withSummary(asSeenAt(build, deps.clock.now())),
     ...(newer === null ? {} : { newerBuild: { id: newer.id, number: newer.number } }),
     checkOutdated: build.checkDueAt !== null,
   };
@@ -272,7 +264,9 @@ export async function listBuilds(
   const project = await requireProject(deps, reviewer, projectId);
   const { limit = defaultBuildsPageLimit, pr: prNumber, ...rest } = query;
   const page = await deps.builds.listForProject(project.id, { ...rest, limit, prNumber });
-  return { builds: page.builds.map(withSummary), nextCursor: page.nextCursor };
+  const now = deps.clock.now();
+  const builds = page.builds.map((build) => withSummary(asSeenAt(build, now)));
+  return { builds, nextCursor: page.nextCursor };
 }
 
 /** `GET /api/projects/:id/branches`: the branches built lately, for a branch picker. */

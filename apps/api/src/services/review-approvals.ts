@@ -12,7 +12,7 @@ import { storyKey } from './quarantine.ts';
 
 type ApprovalDeps = Pick<ServiceDeps, 'approvals' | 'builds' | 'clock' | 'ids'>;
 
-/** A reviewer's decision, with the approvals as they were before it. */
+/** A reviewer's decision, with the approvals of the changes it is about as they were before it. */
 export interface ReviewerDecision extends Decision {
   /** Null for an approval, which does not depend on them. */
   readonly known: ApprovalsByStory | null;
@@ -71,8 +71,8 @@ export const reviewAfter: Readonly<Record<ReviewDecision, ReviewState>> = {
 };
 
 /**
- * What the reviewer called `login` decides on snapshots of `build`, with its approvals. Approving records the pairs of
- * each decided snapshot, so later builds carry it forward; denying and undoing withdraw them.
+ * What the reviewer called `login` decides on some of the `asked` snapshots of `build`, with its
+ * approvals. Approving records the pairs of each decided snapshot, so later builds carry it forward; denying and undoing withdraw them.
  */
 export async function decisionOf(
   deps: ApprovalDeps,
@@ -80,6 +80,7 @@ export async function decisionOf(
   build: BuildRecord,
   login: string,
   decision: ReviewDecision,
+  asked: readonly SnapshotRecord[],
 ): Promise<ReviewerDecision> {
   const pairs = await pairsOf(deps, project, build);
   const review = reviewAfter[decision];
@@ -96,7 +97,7 @@ export async function decisionOf(
       approvals: (decided) => ({ record: record(decided), withdraw: [] }),
     };
   }
-  const known = await loadApprovals(deps, project.id);
+  const known = await loadApprovals(deps, project.id, asked.flatMap(pairs));
   const isUndo = decision === 'undo';
   // Undoing a denial leaves an approval of the change alone: somebody gave it since.
   const withdrawnOf = (decided: readonly SnapshotRecord[]) =>

@@ -68,6 +68,7 @@ test('a first build is the baseline, and a reviewer denies, undoes and approves 
 
   // There was nothing to compare the three stories with, so nobody has to review them.
   expect(await checkRunsFor(request, repo)).toMatchObject([
+    { body: { context: 'targus/ios', state: 'pending', description: 'Capturing' } },
     {
       sha: await mergeBaseSha(),
       body: {
@@ -294,6 +295,7 @@ test('approve all accepts a pull request of a project without a baseline', async
   await signInOn(page, `/builds/${await publishNewStories(request, project)}`);
   await expect(page.getByText('This build has no baseline')).toBeVisible();
   expect(await checkRunsFor(request, project.repo)).toMatchObject([
+    { body: { state: 'pending', description: 'Capturing' } },
     {
       body: { state: 'pending', description: 'No baseline yet: 3 new stories awaiting review' },
     },

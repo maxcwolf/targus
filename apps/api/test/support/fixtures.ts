@@ -67,6 +67,7 @@ export function newBuild(
     partial: false,
     firstBuild: false,
     abandonedAt: null,
+    prunedAt: null,
     ...overrides,
   };
 }

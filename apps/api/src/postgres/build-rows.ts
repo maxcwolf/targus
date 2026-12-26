@@ -60,6 +60,7 @@ export function toBuildRow(build: NewBuild, tally: SnapshotTally) {
     createdAt: new Date(build.createdAt),
     completedAt: build.completedAt === null ? null : new Date(build.completedAt),
     abandonedAt: build.abandonedAt === null ? null : new Date(build.abandonedAt),
+    prunedAt: build.prunedAt === null ? null : new Date(build.prunedAt),
   };
 }
 
@@ -90,6 +91,7 @@ export function toBuildRecord(row: BuildRow): BuildRecord {
     partial: row.partial,
     firstBuild: row.firstBuild,
     abandonedAt: row.abandonedAt === null ? null : row.abandonedAt.toISOString(),
+    prunedAt: row.prunedAt === null ? null : row.prunedAt.toISOString(),
     storiesHash: row.storiesHash,
     checkDueAt: row.checkDueAt === null ? null : row.checkDueAt.toISOString(),
     tally: toTally(row),

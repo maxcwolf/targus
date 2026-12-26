@@ -27,8 +27,8 @@ export async function repairCheck(
   return (await deps.builds.findAnyById(build.id)) ?? build;
 }
 
-/** Send the checks that have been due the longest, for a timer to call. */
-export async function sendDueChecks(deps: RepairDeps): Promise<void> {
+/** Send the checks that have been due the longest, for a timer to call. Answers how many were due. */
+export async function sendDueChecks(deps: RepairDeps): Promise<number> {
   const now = deps.clock.now().getTime();
   const due = await deps.builds.listDueChecks(
     new Date(now - inFlightMs),
@@ -43,4 +43,5 @@ export async function sendDueChecks(deps: RepairDeps): Promise<void> {
       await deps.builds.clearCheckDue(build.id, build.checkDueAt);
     }
   }
+  return due.length;
 }

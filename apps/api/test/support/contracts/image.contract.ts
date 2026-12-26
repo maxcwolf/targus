@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import type { ImageRecord, ImageRepository } from '../../../src/ports/image-repository.ts';
+import {
+  useRenewedAfterMs,
+  type ImageRecord,
+  type ImageRepository,
+} from '../../../src/ports/image-repository.ts';
 import type { MembershipRepository } from '../../../src/ports/membership-repository.ts';
 import type { ProjectRepository } from '../../../src/ports/project-repository.ts';
 import type { UserRepository } from '../../../src/ports/user-repository.ts';
@@ -56,12 +60,24 @@ async function keepsFirstRecord({ images, stored }: ImageHarness): Promise<void>
   await images.record({ hash, sizeBytes: 99, width: 9, height: 9 }, after(5));
   expect(await stored(hash)).toEqual({ ...image(hash), lastReferencedAt: at });
 
-  await images.touch([hash, absent], after(1000));
-  await images.touch([], after(2000));
+  // Used again within a day: not worth a write.
+  await images.touch([hash, absent], after(useRenewedAfterMs));
+  expect(await stored(hash)).toEqual({ ...image(hash), lastReferencedAt: at });
+  await images.touch([hash, absent], after(useRenewedAfterMs + 1));
+  await images.touch([], after(3 * useRenewedAfterMs));
 
-  expect(await stored(hash)).toEqual({ ...image(hash), lastReferencedAt: after(1000) });
+  expect(await stored(hash)).toEqual({
+    ...image(hash),
+    lastReferencedAt: after(useRenewedAfterMs + 1),
+  });
   expect(await stored(absent)).toBeNull();
   expect(await images.missing([absent])).toEqual([absent]);
+
+  await images.record({ hash, sizeBytes: 99, width: 9, height: 9 }, after(4 * useRenewedAfterMs));
+  expect(await stored(hash)).toEqual({
+    ...image(hash),
+    lastReferencedAt: after(4 * useRenewedAfterMs),
+  });
 }
 
 async function remembersUploads({ images, projects }: ImageHarness): Promise<void> {
@@ -173,7 +189,7 @@ export function describeImageContract(name: string, harness: Harness): void {
   describe(`${name} image metadata`, () => {
     it('reports unrecorded hashes in input order, for any number of them', () =>
       reportsMissing(harness()));
-    it('keeps the first record and bumps last_referenced_at of existing rows on touch', () =>
+    it('keeps the first record, and marks existing rows as used once a day', () =>
       keepsFirstRecord(harness()));
   });
 

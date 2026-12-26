@@ -13,6 +13,7 @@ import {
   type SubmitResultsRequest,
 } from '@targus/core';
 
+import type { ApprovedFrom } from '../ports/approval-repository.ts';
 import type { SnapshotRecord } from '../ports/build-repository.ts';
 import { loadApprovals, type ApprovalsByStory } from './accepted-images.ts';
 import type { ServiceDeps } from './deps.ts';
@@ -24,13 +25,32 @@ import { storyKey } from './quarantine.ts';
 export interface Comparison {
   /** Each story the baseline build has an accepted image of, by `storyKey`. */
   readonly baselines: ReadonlyMap<string, AcceptedStory>;
+  /** Only of the stories an approval can matter to (`changesOf`). */
   readonly approvals: ApprovalsByStory;
   readonly maxDiffPixels: number;
+}
+
+/** The stories whose outcome an approval can change: those that are not simply their baseline. */
+function changesOf(
+  { results, skipped }: SubmitResultsRequest,
+  baselines: Comparison['baselines'],
+): ApprovedFrom[] {
+  const named = new Set(results.map(storyKey));
+  const leftOut = new Set(skipped.map(({ storyId }) => storyId));
+  const captured = results.flatMap(({ storyId, variant, imageHash }) => {
+    const fromHash = baselines.get(storyKey({ storyId, variant }))?.imageHash ?? null;
+    return imageHash === null || imageHash === fromHash ? [] : [{ storyId, variant, fromHash }];
+  });
+  const removed = [...baselines].flatMap(([key, { storyId, variant, imageHash }]) =>
+    named.has(key) || leftOut.has(storyId) ? [] : [{ storyId, variant, fromHash: imageHash }],
+  );
+  return [...captured, ...removed];
 }
 
 export async function loadComparison(
   deps: Pick<ServiceDeps, 'approvals' | 'builds'>,
   build: Build,
+  request: SubmitResultsRequest,
   maxDiffPixels: number,
 ): Promise<Comparison> {
   const { baselineBuildId } = build;
@@ -38,11 +58,9 @@ export async function loadComparison(
     baselineBuildId === null
       ? []
       : libraryStories(await deps.builds.listSnapshots(baselineBuildId));
-  return {
-    baselines: new Map(stories.map((story) => [storyKey(story), story])),
-    approvals: await loadApprovals(deps, build.projectId),
-    maxDiffPixels,
-  };
+  const baselines = new Map(stories.map((story) => [storyKey(story), story]));
+  const approvals = await loadApprovals(deps, build.projectId, changesOf(request, baselines));
+  return { baselines, approvals, maxDiffPixels };
 }
 
 /** What one result is compared with, and whether it was judged at all. */

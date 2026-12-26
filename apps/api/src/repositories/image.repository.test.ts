@@ -2,13 +2,20 @@ import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 
 import { describeImageContract } from '../../test/support/contracts/image.contract.ts';
+import { describeImageRetention } from '../../test/support/contracts/image-retention.contract.ts';
 import { newBuild, newProject, snapshotRecord } from '../../test/support/fixtures.ts';
 import {
   createInMemoryMemberships,
   createInMemoryUsers,
 } from '../../test/support/in-memory-auth.ts';
 import { createInMemoryImages } from '../../test/support/in-memory-images.ts';
-import { completion, createInMemoryProjects } from '../../test/support/in-memory.ts';
+import {
+  completion,
+  createInMemoryApprovals,
+  createInMemoryBuilds,
+  createInMemoryProjects,
+} from '../../test/support/in-memory.ts';
+import { createApprovalRepository } from './approval.repository.ts';
 import { D1BuildRepository } from './build.repository.ts';
 import { createImageRepository } from './image.repository.ts';
 import { createMembershipRepository } from './membership.repository.ts';
@@ -23,34 +30,52 @@ interface ImageRow {
   last_referenced_at: number;
 }
 
+async function stored(hash: string) {
+  const row = await env.DB.prepare('SELECT * FROM images WHERE hash = ?')
+    .bind(hash)
+    .first<ImageRow>();
+  if (row === null) return null;
+  const { size_bytes: sizeBytes, width, height, last_referenced_at: last } = row;
+  return { hash: row.hash, sizeBytes, width, height, lastReferencedAt: new Date(last) };
+}
+
 describeImageContract('createImageRepository (local D1)', () => ({
   images: createImageRepository(env.DB),
   projects: createProjectRepository(env.DB),
   users: createUserRepository(env.DB),
   memberships: createMembershipRepository(env.DB),
-  async stored(hash) {
-    const row = await env.DB.prepare('SELECT * FROM images WHERE hash = ?')
-      .bind(hash)
-      .first<ImageRow>();
-    if (row === null) return null;
-    const { size_bytes: sizeBytes, width, height, last_referenced_at: last } = row;
-    return { hash: row.hash, sizeBytes, width, height, lastReferencedAt: new Date(last) };
-  },
+  stored,
 }));
 
-describeImageContract('in-memory images double', () => {
+describeImageRetention('createImageRepository (local D1)', () => ({
+  images: createImageRepository(env.DB),
+  builds: new D1BuildRepository(env.DB),
+  approvals: createApprovalRepository(env.DB),
+  seedProject: async (key) => (await createProjectRepository(env.DB).create(newProject(key))).id,
+  stored,
+}));
+
+function inMemoryImages() {
   const projects = createInMemoryProjects();
   const users = createInMemoryUsers();
   const memberships = createInMemoryMemberships({ users, orgs: projects });
-  const images = createInMemoryImages({ projects, memberships });
+  const approvals = createInMemoryApprovals(projects);
+  const builds = createInMemoryBuilds(projects, approvals);
+  const images = createInMemoryImages({ projects, memberships }, { builds, approvals });
   return {
     images,
     projects,
     users,
     memberships,
-    stored: (hash) => Promise.resolve(images.records.get(hash) ?? null),
+    approvals,
+    builds,
+    seedProject: async (key: string) => (await projects.create(newProject(key))).id,
+    stored: (hash: string) => Promise.resolve(images.records.get(hash) ?? null),
   };
-});
+}
+
+describeImageContract('in-memory images double', inMemoryImages);
+describeImageRetention('in-memory images double', inMemoryImages);
 
 const at = new Date('2026-01-01T00:00:00.000Z');
 

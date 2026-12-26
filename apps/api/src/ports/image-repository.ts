@@ -1,5 +1,11 @@
 import type { CachedMembership } from './membership-repository.ts';
 
+/**
+ * How long a use of an image counts before another is written down. Retention thinks in weeks, and a
+ * build names a thousand images that the build before it named too.
+ */
+export const useRenewedAfterMs = 24 * 3_600_000;
+
 /** What the API knows about one stored PNG. */
 export interface ImageRecord {
   readonly hash: string;
@@ -26,10 +32,20 @@ export interface UploaderOrg {
 export interface ImageRepository {
   /** The subset of `hashes` with no row, in input order. */
   missing(hashes: readonly string[]): Promise<string[]>;
-  /** Insert the row, or leave an existing one as is. */
+  /** Insert the row. One that exists keeps what it says, and is touched. */
   record(image: ImageRecord, at: Date): Promise<void>;
-  /** Bump `last_referenced_at` of the rows that exist (for the v1.1 retention job). */
+  /**
+   * Say that the images are in use, for `forgetUnused`: sets `last_referenced_at` of the rows that
+   * exist, unless it is less than `useRenewedAfterMs` old already.
+   */
   touch(hashes: readonly string[], at: Date): Promise<void>;
+  /**
+   * Drop the rows, and every project's uploads, of images last used before `before` that no
+   * snapshot shows or was compared with, and that nobody approved (ADR 0060). It looks at the
+   * `limit` images unused for longest, and touches those that turn out to be needed. Answers the
+   * hashes dropped, whose bytes the caller deletes.
+   */
+  forgetUnused(before: Date, at: Date, limit: number): Promise<string[]>;
   /** Remember that `projectId` sent the bytes of `hash` itself. Idempotent. */
   recordUpload(projectId: string, hash: string, at: Date): Promise<void>;
   /**

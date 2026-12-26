@@ -75,6 +75,7 @@ describe('Build fields added after its first release', () => {
       partial: false,
       firstBuild: false,
       abandonedAt: null,
+      prunedAt: null,
     });
   });
 

@@ -28,10 +28,11 @@ type Builds = typeof builds;
 
 const isSignedOff = (b: Builds): SQL => inArray(b.status, [...baselineBuildStatuses]);
 
-function canBeBaseline(b: Builds): SQL | undefined {
+export function canBeBaseline(b: Builds): SQL | undefined {
   return and(
     ne(b.status, 'in_progress'),
     isNull(b.abandonedAt),
+    isNull(b.prunedAt),
     or(
       isSignedOff(b),
       isNotNull(b.baselineBuildId),
@@ -174,8 +175,8 @@ export function baselineScopesOnBranch(db: DrizzleD1Database, projectId: string,
     );
 }
 
-/** Every build with results of a commit, newest first; there are as many as it was built. */
-export function completedBuildsOfSha(
+/** Every build of a commit, newest first; there are as many as it was built. */
+export function buildsOfSha(
   db: DrizzleD1Database,
   projectId: string,
   scope: BuildScope,
@@ -184,8 +185,6 @@ export function completedBuildsOfSha(
   return db
     .select()
     .from(builds)
-    .where(
-      and(inScope(builds, projectId, scope), eq(builds.sha, sha), ne(builds.status, 'in_progress')),
-    )
+    .where(and(inScope(builds, projectId, scope), eq(builds.sha, sha)))
     .orderBy(desc(builds.number));
 }

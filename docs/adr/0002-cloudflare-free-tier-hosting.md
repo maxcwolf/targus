@@ -2,15 +2,20 @@
 
 ## Status
 
-accepted, amended 2026-11-06
+accepted, amended 2026-11-06 and 2026-12-26
 
 ## Amended by
 
-The hosting decision still holds. One name in the text below did not match the repository on
-2026-11-06:
+The hosting decision still holds. These parts of the text below do not:
 
 - **The Worker test tool** is `@cloudflare/vitest-plugin` (`apps/api/package.json`,
   `apps/api/vitest.config.ts`), not `@cloudflare/vitest-pool-workers`.
+- **D1's free plan** holds 500 MB per database, not 5 GB, which is the limit of the whole account. The
+  paid plan holds 10 GB per database.
+- **The writes of a build** are about 3 per story, not 200 in all: a snapshot and its two indexes,
+  and D1 counts each. 100,000 a day are about 30 builds of 1,000 stories.
+- **The retention job** is built, and deletes more than images
+  ([ADR 0060](0060-what-a-build-costs-and-how-long-it-is-kept.md)).
 
 ## Date
 

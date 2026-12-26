@@ -9,6 +9,7 @@ import { failureReason } from '../logging/request-log.ts';
 import type { BuildRecord } from '../ports/build-repository.ts';
 import { isSameCapture } from '../ports/newest-per-device.ts';
 import type { Project } from '../ports/project-repository.ts';
+import { asSeenAt } from './build-lifetime.ts';
 import { buildToOpen, checkState } from './check-state.ts';
 import type { ServiceDeps } from './deps.ts';
 
@@ -99,7 +100,9 @@ interface CheckRead {
 
 /** What the check of `build`'s commit says now. */
 async function readCheck(deps: CheckRunDeps, build: BuildRecord): Promise<CheckRead> {
-  const newest = await deps.builds.listNewestCompletedForSha(build.projectId, build, build.sha);
+  const stored = await deps.builds.listNewestForSha(build.projectId, build, build.sha);
+  const now = deps.clock.now();
+  const newest = stored.map((other) => asSeenAt(other, now));
   return {
     check: {
       state: checkState(newest),
@@ -136,6 +139,25 @@ async function followChanges(
     return false;
   });
   if (shown !== true) await postpone(deps, build);
+}
+
+/**
+ * Say that `build`, which was just opened, is being captured (ADR 0060). Its check run is not created
+ * by this: that is for whoever stores its results. Best effort, and not tried again: the results
+ * follow in minutes.
+ */
+export async function reportCheck(
+  deps: CheckRunDeps,
+  project: Project,
+  build: BuildRecord,
+): Promise<void> {
+  const installationId = project.org.installationId;
+  if (installationId === null) return;
+  const { target, name } = addressOf(installationId, project, build);
+  await bestEffort(deps, 'check_run_report_failed', async () => {
+    const { check } = await readCheck(deps, build);
+    await deps.github.updateCheckRun(target, name, check.state, check.url);
+  });
 }
 
 /** What came of asking GitHub for the check run: its id is 0 from the no-op client. */

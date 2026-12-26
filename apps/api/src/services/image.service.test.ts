@@ -5,6 +5,7 @@ import { createRecordingGitHub } from '../../test/support/github-recorder.ts';
 import { signInReviewer } from '../../test/support/in-memory-auth.ts';
 import { createTestDeps, type TestDeps } from '../../test/support/in-memory.ts';
 import { pngFixture } from '../../test/support/png.ts';
+import { useRenewedAfterMs } from '../ports/image-repository.ts';
 import type { Project } from '../ports/project-repository.ts';
 import { getImage, uploadImage } from './image.service.ts';
 import type { Principal, Reviewer } from './principal.ts';
@@ -44,7 +45,7 @@ describe('uploadImage', () => {
     const { deps, uploader } = await setup();
     const png = await pngFixture(1, 1, 20);
     await uploadImage(deps, uploader, png.hash, png.bytes);
-    deps.clock.advance(1000);
+    deps.clock.advance(useRenewedAfterMs + 1);
 
     expect(await uploadImage(deps, uploader, png.hash, png.bytes)).toEqual({
       hash: png.hash,

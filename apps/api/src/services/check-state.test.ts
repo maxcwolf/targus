@@ -18,6 +18,9 @@ const noBaseline = { baselineBuildId: null };
 const first = { ...noBaseline, firstBuild: true };
 
 /** The text of a check, its conclusion (null while it waits), and the build it is about. */
+/** What the server makes of a run that never sent its results. */
+const died = { status: 'failed', abandonedAt: '2026-01-01T02:00:00.000Z' } as const;
+
 const texts: readonly [string, string | null, BuildRecord][] = [
   ['1 change awaiting review', null, build(pending({ changed: 1 }, 1))],
   ['3 changes awaiting review', null, build(pending({ changed: 2, new: 1 }, 3))],
@@ -54,6 +57,25 @@ const texts: readonly [string, string | null, BuildRecord][] = [
   ],
   ['No baseline yet: 1 new story awaiting review', null, build(pending({ new: 1 }, 1), noBaseline)],
 ];
+
+describe('checkState of a build without results', () => {
+  it('waits while any device is still capturing', () => {
+    const capturing = build(tallyOf({}), { status: 'in_progress' });
+
+    expect(checkState([build(denied(1)), capturing])).toEqual({
+      status: 'in_progress',
+      summary: 'Capturing',
+    });
+  });
+
+  it('fails when the run of any device died', () => {
+    expect(checkState([build(pending({ changed: 1 }, 1)), build(tallyOf({}), died)])).toEqual({
+      status: 'completed',
+      conclusion: 'failure',
+      summary: 'The run did not finish',
+    });
+  });
+});
 
 describe('checkState', () => {
   it.each(texts)('says "%s"', (summary, conclusion, record) => {
@@ -95,7 +117,12 @@ describe('buildToOpen', () => {
   const refused = build(denied(1), { id: 'refused', number: 2 });
   const broken = build(tallyOf({ error: 1 }), { id: 'broken', number: 1 });
 
+  const capturing = build(tallyOf({}), { id: 'capturing', number: 1, status: 'in_progress' });
+  const dead = build(tallyOf({}), { id: 'dead', number: 1, ...died });
+
   it.each<[string, BuildRecord[]]>([
+    ['capturing', [passed, waiting, refused, broken, capturing]],
+    ['dead', [passed, waiting, refused, dead]],
     ['broken', [passed, waiting, refused, broken]],
     ['refused', [passed, waiting, refused]],
     ['waiting', [passed, waiting]],

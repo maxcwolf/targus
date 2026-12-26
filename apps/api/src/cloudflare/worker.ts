@@ -2,11 +2,13 @@ import type { Hono } from 'hono';
 
 import type { AppEnv } from '../app-env.ts';
 import { createApp } from '../app.ts';
+import { systemObservability } from '../composition.ts';
+import { runJobs, type JobName } from '../jobs.ts';
 import type { Bindings } from './bindings.ts';
 import { createWorkerDeps } from './worker-deps.ts';
 
 // Worker entry point (ADR 0023). Only /api/* reaches this code (wrangler.jsonc
-// `run_worker_first`); every other path is served from the built web app in apps/web/dist.
+// `run_worker_first`); every other path is served from the built web app in apps/web/dist. Cron Triggers call `scheduled`.
 
 const apps = new WeakMap<Bindings, Hono<AppEnv>>();
 
@@ -17,6 +19,16 @@ export function appFor(env: Bindings): Hono<AppEnv> {
   return app;
 }
 
+/** The trigger of wrangler.jsonc that only looks after builds and their checks. */
+const everyHour = '17 * * * *';
+
+/** What a Cron Trigger runs. Any schedule but the hourly one also deletes old data. */
+function jobsOf(cron: string): readonly JobName[] {
+  const always = ['abandoned-builds', 'due-checks'] as const;
+  return cron === everyHour ? always : [...always, 'retention'];
+}
+
 export default {
   fetch: (request, env) => appFor(env).fetch(request),
+  scheduled: ({ cron }, env) => runJobs(createWorkerDeps(env), systemObservability, jobsOf(cron)),
 } satisfies ExportedHandler<Bindings>;

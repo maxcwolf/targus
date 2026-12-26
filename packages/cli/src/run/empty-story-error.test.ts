@@ -2,6 +2,7 @@ import {
   createFakeClock,
   createFakeDeviceDriver,
   createFakeStorybookChannel,
+  maxStoryErrorLength,
   StoryResult,
   SubmitResultsRequest,
   type StorybookChannel,
@@ -11,7 +12,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { WsStorybookChannel } from '../adapters/ws-channel.adapter.ts';
 import { connectApp } from '../adapters/ws-channel.scripted-app.ts';
 import { captureStories, noErrorMessage, type CaptureResult } from '../capture/capture-stories.ts';
-import { errorResult } from './story-result.ts';
+import { errorResult, withinRequest } from './story-result.ts';
 
 // A story that throws `new Error()` reports an empty message. The server refuses an error result
 // without one, and with it the whole results body, so the CLI never sends one empty.
@@ -36,6 +37,12 @@ function capture(channel: StorybookChannel) {
     hash: () => 'h',
     compareImages: () => ({ ratio: 0, diffPixels: 0, sizeChanged: false, diffPng: null }),
   });
+}
+
+/** The capture of a story that threw `error`. */
+function failedWith(error: string): CaptureResult {
+  const nothing = { png: null, hash: null, width: 0, height: 0, renderMs: 0, captureMs: 0 };
+  return { ...story, ...nothing, attempts: 0, stable: false, blank: null, error };
 }
 
 /** The results body for `stories`, as `targus run` would submit it, checked by the contract. */
@@ -80,20 +87,28 @@ describe('a story error with an empty message', () => {
   });
 
   it('is replaced in a capture an older CLI wrote with the empty message kept', () => {
-    const captured: CaptureResult = {
-      ...story,
-      png: null,
-      hash: null,
-      width: 0,
-      height: 0,
-      renderMs: 0,
-      captureMs: 0,
-      attempts: 0,
-      stable: false,
-      blank: null,
-      error: ' ',
-    };
+    expect(StoryResult.parse(errorResult(failedWith(' '), undefined)).error).toBe(noErrorMessage);
+  });
+});
 
-    expect(StoryResult.parse(errorResult(captured, undefined)).error).toBe(noErrorMessage);
+describe('a story error with a huge message', () => {
+  it('is cut to what the server keeps before it is sent', () => {
+    const captured = failedWith('x'.repeat(2_000_000));
+
+    expect(errorResult(captured, undefined).error).toHaveLength(maxStoryErrorLength);
+  });
+
+  it('is cut further when thousands of stories have one, so that the results are taken', () => {
+    const failed = errorResult(failedWith('x'.repeat(maxStoryErrorLength)), undefined);
+    const results = Array.from({ length: 3000 }, (_, index) => ({
+      ...failed,
+      storyId: `chat--${String(index)}`,
+    }));
+
+    const sent = withinRequest(results);
+
+    expect(JSON.stringify(sent).length).toBeLessThan(5 * 1024 * 1024);
+    expect(sent.map(({ error }) => error?.length)).toEqual(results.map(() => 666));
+    expect(withinRequest(results.slice(0, 500))).toEqual(results.slice(0, 500));
   });
 });

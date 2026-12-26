@@ -1,16 +1,21 @@
 import type { ImageStore, StoryResult } from '@targus/core';
 
-import type {
-  ImageRecord,
-  ImageRepository,
-  UploaderOrg,
+import {
+  useRenewedAfterMs,
+  type ImageRecord,
+  type ImageRepository,
+  type UploaderOrg,
 } from '../../src/ports/image-repository.ts';
 import type { MembershipRepository } from '../../src/ports/membership-repository.ts';
 import type { ProjectRepository } from '../../src/ports/project-repository.ts';
 import { foreignKeyViolation } from './d1-semantics.ts';
+import type { InMemoryApprovals } from './in-memory-approvals.ts';
+import type { InMemoryBuilds } from './in-memory-builds.ts';
+
+type StoredImage = ImageRecord & { lastReferencedAt: Date };
 
 export interface InMemoryImages extends ImageRepository, ImageStore {
-  readonly records: Map<string, ImageRecord & { lastReferencedAt: Date }>;
+  readonly records: Map<string, StoredImage>;
   readonly bytes: Map<string, Uint8Array>;
   /** The hashes each project uploaded, by project id. */
   readonly uploads: Map<string, Set<string>>;
@@ -23,6 +28,58 @@ export interface InMemoryImages extends ImageRepository, ImageStore {
 export interface UploaderSources {
   readonly projects: Pick<ProjectRepository, 'findById'>;
   readonly memberships: Pick<MembershipRepository, 'get'>;
+}
+
+/** What keeps an image from `forgetUnused`: the doubles of the tables that name images. */
+export interface ImageUsers {
+  readonly builds: Pick<InMemoryBuilds, 'snapshots'>;
+  readonly approvals: Pick<InMemoryApprovals, 'all'>;
+}
+
+const hashesNamed = ({ builds, approvals }: ImageUsers): ReadonlySet<string | null> =>
+  new Set([
+    ...approvals.all.map((approval) => approval.toHash),
+    ...[...builds.snapshots.values()]
+      .flat()
+      .flatMap(({ imageHash, baselineHash, diffHash }) => [imageHash, baselineHash, diffHash]),
+  ]);
+
+/** `touch` and `forgetUnused` over the rows of the images double. */
+function imageUse(
+  records: Map<string, StoredImage>,
+  uploads: ReadonlyMap<string, Set<string>>,
+  users: ImageUsers | undefined,
+): Pick<ImageRepository, 'touch' | 'forgetUnused'> {
+  const touch = (hashes: readonly string[], at: Date) => {
+    for (const hash of hashes) {
+      const record = records.get(hash);
+      if (record === undefined) continue;
+      const age = at.getTime() - record.lastReferencedAt.getTime();
+      if (age > useRenewedAfterMs) records.set(hash, { ...record, lastReferencedAt: at });
+    }
+    return Promise.resolve();
+  };
+  return {
+    touch,
+    async forgetUnused(before, at, limit) {
+      const named = users === undefined ? new Set() : hashesNamed(users);
+      const unused = [...records.values()]
+        .filter((record) => record.lastReferencedAt < before)
+        .sort((a, b) => a.lastReferencedAt.getTime() - b.lastReferencedAt.getTime())
+        .slice(0, limit)
+        .map((record) => record.hash);
+      const forgotten = unused.filter((hash) => !named.has(hash));
+      await touch(
+        unused.filter((hash) => named.has(hash)),
+        at,
+      );
+      for (const hash of forgotten) {
+        records.delete(hash);
+        for (const hashes of uploads.values()) hashes.delete(hash);
+      }
+      return forgotten;
+    },
+  };
 }
 
 /** The orgs of the projects that uploaded `hash`, each once, like the D1 query. */
@@ -46,23 +103,19 @@ async function uploaderOrgsOf(
 }
 
 /** The image metadata table and the R2 store in one, kept in step like the real pair. */
-export function createInMemoryImages(sources: UploaderSources): InMemoryImages {
-  const records = new Map<string, ImageRecord & { lastReferencedAt: Date }>();
+export function createInMemoryImages(sources: UploaderSources, users?: ImageUsers): InMemoryImages {
+  const records = new Map<string, StoredImage>();
   const bytes = new Map<string, Uint8Array>();
   const uploads = new Map<string, Set<string>>();
+  const use = imageUse(records, uploads, users);
   return {
+    ...use,
     records,
     bytes,
     missing: (hashes) => Promise.resolve(hashes.filter((hash) => !records.has(hash))),
     record(image, at) {
-      if (!records.has(image.hash)) records.set(image.hash, { ...image, lastReferencedAt: at });
-      return Promise.resolve();
-    },
-    touch(hashes, at) {
-      for (const hash of hashes) {
-        const record = records.get(hash);
-        if (record !== undefined) records.set(hash, { ...record, lastReferencedAt: at });
-      }
+      if (records.has(image.hash)) return use.touch([image.hash], at);
+      records.set(image.hash, { ...image, lastReferencedAt: at });
       return Promise.resolve();
     },
     // Copies in and out, as R2 holds its own bytes: a caller's later write to its buffer, or to
@@ -72,6 +125,10 @@ export function createInMemoryImages(sources: UploaderSources): InMemoryImages {
       return Promise.resolve();
     },
     get: (hash) => Promise.resolve(bytes.get(hash)?.slice() ?? null),
+    delete(hashes) {
+      for (const hash of hashes) bytes.delete(hash);
+      return Promise.resolve();
+    },
     async recordUpload(projectId, hash) {
       if ((await sources.projects.findById(projectId)) === null) {
         return foreignKeyViolation('project_images.project_id');

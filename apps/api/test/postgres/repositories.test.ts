@@ -5,9 +5,13 @@ import { describe, expect, it } from 'vitest';
 import { createPostgresOrgRepository } from '../../src/postgres/org.repository.ts';
 import { projects } from '../../src/postgres/schema.ts';
 import { describeApprovalContract } from '../support/contracts/approval.contract.ts';
-import { describeCommentContract } from '../support/contracts/comment.contract.ts';
+import {
+  describeCommentContract,
+  describeCommentsOfPrunedBuilds,
+} from '../support/contracts/comment.contract.ts';
 import { describeFileContract } from '../support/contracts/file.contract.ts';
 import { describeImageContract } from '../support/contracts/image.contract.ts';
+import { describeImageRetention } from '../support/contracts/image-retention.contract.ts';
 import { describeMembershipContract } from '../support/contracts/membership.contract.ts';
 import { describeProjectContract } from '../support/contracts/project.contract.ts';
 import { describeProjectOrgContract } from '../support/contracts/project-org.contract.ts';
@@ -51,14 +55,17 @@ describeQuarantineContract('createPostgresQuarantineRepository (Postgres)', () =
   add: (row) => quarantineInPostgres(postgres, row),
 }));
 
-describeCommentContract('createPostgresCommentRepository (Postgres)', () => ({
+const comments = () => ({
   repository: repositories.comments,
   builds: repositories.builds,
   users: repositories.users,
   seedProject,
-}));
+});
+describeCommentContract('createPostgresCommentRepository (Postgres)', comments);
+describeCommentsOfPrunedBuilds('createPostgresCommentRepository (Postgres)', comments);
 
 describeFileContract('createPostgresFileRepository (Postgres)', () => ({
+  ...repositories,
   repository: repositories.files,
   seedProject,
 }));
@@ -98,18 +105,19 @@ interface ImageRow {
   last_referenced_at: Date;
 }
 
-describeImageContract('createPostgresImageRepository (Postgres)', () => ({
-  images: repositories.images,
-  projects: repositories.projects,
-  users: repositories.users,
-  memberships: repositories.memberships,
-  async stored(hash) {
+const imageHarness = () => ({
+  ...repositories,
+  seedProject,
+  async stored(hash: string) {
     const [row] = await postgres.rows<ImageRow>('SELECT * FROM images WHERE hash = $1', [hash]);
     if (row === undefined) return null;
     const { size_bytes: sizeBytes, width, height, last_referenced_at: lastReferencedAt } = row;
     return { hash: row.hash, sizeBytes, width, height, lastReferencedAt };
   },
-}));
+});
+
+describeImageContract('createPostgresImageRepository (Postgres)', imageHarness);
+describeImageRetention('createPostgresImageRepository (Postgres)', imageHarness);
 
 describe('createPostgresOrgRepository (Postgres)', () => {
   it('inserts an org and reads it back', async () => {

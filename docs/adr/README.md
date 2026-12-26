@@ -27,7 +27,7 @@ the same change.
 | [0010](0010-package-builds-and-development-condition.md) | Package builds and the development condition | accepted, amended by [0025](0025-browser-entry-for-core.md) |
 | [0011](0011-github-login-sessions-and-org-authorization.md) | GitHub login with cookie sessions and org-membership authorization | accepted, amended by [0015](0015-same-origin-session-writes-and-hashed-session-ids.md), PR #10, PR #24 and [0053](0053-access-follows-the-github-account.md) |
 | [0012](0012-personal-accounts-as-single-member-orgs.md) | Personal accounts as single-member orgs | accepted, amended by [0024](0024-personal-account-owner-by-github-account-id.md) |
-| [0013](0013-guarded-single-batch-build-writes.md) | Guarded single-batch writes for build results and reviews | accepted, amended by [0026](0026-review-approvals-and-check-runs-follow-the-review-version.md) and [0031](0031-replayable-results-submission.md) |
+| [0013](0013-guarded-single-batch-build-writes.md) | Guarded single-batch writes for build results and reviews | accepted, amended by [0026](0026-review-approvals-and-check-runs-follow-the-review-version.md), [0031](0031-replayable-results-submission.md) and [0060](0060-what-a-build-costs-and-how-long-it-is-kept.md) |
 | [0014](0014-upload-record-grants-image-access.md) | An upload record, not a hash, grants a project access to an image | accepted, amended by PR #10 and PR #24 |
 | [0015](0015-same-origin-session-writes-and-hashed-session-ids.md) | Same-origin checks on session writes, and hashed session ids | accepted, amended by [0053](0053-access-follows-the-github-account.md) |
 | [0016](0016-cli-measures-server-classifies.md) | The CLI measures the diff, the server classifies the story | accepted, amended by [0028](0028-server-owns-the-diff-threshold.md), [0032](0032-results-name-the-baseline-they-were-diffed-against.md) and [0055](0055-a-few-pixels-not-a-share-of-the-image.md) |
@@ -60,7 +60,7 @@ the same change.
 | [0043](0043-api-repository-ports.md) | The API's repository interfaces live in a ports directory | accepted |
 | [0044](0044-postgres-beside-d1.md) | Postgres is a second storage implementation, beside D1 | accepted |
 | [0045](0045-postgres-tests-on-pglite-in-node.md) | The Postgres repositories are tested in Node, on PGlite by default | accepted |
-| [0046](0046-the-newest-build-sets-the-check.md) | Only the newest build of a commit sets its check | accepted, amended by [0056](0056-baselines-are-decided-story-by-story.md), [0059](0059-a-review-reaches-later-builds-and-its-check-is-owed.md) |
+| [0046](0046-the-newest-build-sets-the-check.md) | Only the newest build of a commit sets its check | accepted, amended by [0056](0056-baselines-are-decided-story-by-story.md), [0059](0059-a-review-reaches-later-builds-and-its-check-is-owed.md) and [0060](0060-what-a-build-costs-and-how-long-it-is-kept.md) |
 | [0047](0047-play-functions-on-a-device.md) | Play functions on a device go through the story's own handlers | accepted, amended by [0057](0057-an-image-is-saved-only-under-the-story-on-screen.md) |
 | [0048](0048-feature-flags.md) | Unfinished features ship behind a flag | accepted |
 | [0049](0049-members-create-projects-through-the-installation.md) | Members create projects through the App installation | accepted, amended by [0053](0053-access-follows-the-github-account.md) |
@@ -73,4 +73,5 @@ the same change.
 | [0056](0056-baselines-are-decided-story-by-story.md) | Baselines are decided story by story | accepted, amended by [0059](0059-a-review-reaches-later-builds-and-its-check-is-owed.md) |
 | [0057](0057-an-image-is-saved-only-under-the-story-on-screen.md) | An image is saved only under the story that is on screen | accepted |
 | [0058](0058-how-a-run-ends.md) | How a run ends, and which commit it is for | accepted |
-| [0059](0059-a-review-reaches-later-builds-and-its-check-is-owed.md) | A review reaches later builds, can be undone, and its check is owed until sent | accepted |
+| [0059](0059-a-review-reaches-later-builds-and-its-check-is-owed.md) | A review reaches later builds, can be undone, and its check is owed until sent | accepted, amended by [0060](0060-what-a-build-costs-and-how-long-it-is-kept.md) |
+| [0060](0060-what-a-build-costs-and-how-long-it-is-kept.md) | What a build costs, and how long it is kept | accepted |

@@ -91,6 +91,9 @@ export const builds = pgTable(
     firstBuild: boolean('first_build').notNull().default(false),
     // When the server gave up on a build whose results never came. Null for every other build.
     abandonedAt: time('abandoned_at'),
+    // When retention deleted the snapshots of its unchanged stories (ADR 0060). Such a build is no
+    // baseline: the stories it lost would all look new.
+    prunedAt: time('pruned_at'),
     // Since when GitHub may show an older state of the build's check than the stored one: written with
     // every change of the build, moved on by a failed attempt, null once GitHub has it (ADR 0059).
     checkDueAt: time('check_due_at'),

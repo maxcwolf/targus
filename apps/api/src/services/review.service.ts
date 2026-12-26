@@ -15,6 +15,7 @@ import type { BuildRecord, SnapshotRecord } from '../ports/build-repository.ts';
 import type { Project } from '../ports/project-repository.ts';
 import { requireBuildAccess } from './access.service.ts';
 import { withSummary } from './build.service.ts';
+import { awaitsResults } from './build-lifetime.ts';
 import { syncCheckRun } from './check-run.ts';
 import { addDenialReason } from './comment.service.ts';
 import { commitDecision, type Committed } from './commit-decision.ts';
@@ -55,7 +56,7 @@ async function requireReviewableBuild(
   buildId: string,
 ): Promise<Reviewed> {
   const access = await requireBuildAccess(deps, { kind: 'reviewer', reviewer }, buildId);
-  if (access.build.status === 'in_progress') {
+  if (awaitsResults(access.build)) {
     throw new TargusError('conflict', `build ${buildId} has no results yet`);
   }
   return access;
@@ -99,7 +100,7 @@ async function decisionOn(
   snapshot: SnapshotRecord,
   decision: ReviewDecision,
 ): Promise<ReviewerDecision> {
-  const made = await decisionOf(deps, project, build, reviewer.user.login, decision);
+  const made = await decisionOf(deps, project, build, reviewer.user.login, decision, [snapshot]);
   const { review, reviewedBy, reviewedAt } = snapshot;
   if (review !== made.review || reviewedBy === null || reviewedAt === null) return made;
   return { ...made, reviewedBy, reviewedAt: new Date(reviewedAt) };
@@ -163,7 +164,7 @@ export async function acceptChanges(
   build: BuildRecord,
   reviewedBy: string,
 ): Promise<BuildStatusSummary> {
-  const made = await decisionOf(deps, project, build, reviewedBy, 'approve');
+  const made = await decisionOf(deps, project, build, reviewedBy, 'approve', []);
   const committed = await commitDecision(
     deps,
     project,
@@ -195,7 +196,7 @@ export async function approveAll(
   }
   const asked = new Set(pending.map((snapshot) => snapshot.id));
 
-  const made = await decisionOf(deps, project, build, reviewer.user.login, 'approve');
+  const made = await decisionOf(deps, project, build, reviewer.user.login, 'approve', pending);
   const committed = await commitDecision(
     deps,
     project,
@@ -242,7 +243,7 @@ export async function reviewSnapshots(
     return { ...(await unchanged(deps, reviewed)), decidedCount: 0, skippedCount };
   }
 
-  const made = await decisionOf(deps, project, build, reviewer.user.login, decision);
+  const made = await decisionOf(deps, project, build, reviewer.user.login, decision, named);
   const committed = await commitDecision(deps, project, build, undecided, made);
   await announce(deps, project, committed, made);
   return {

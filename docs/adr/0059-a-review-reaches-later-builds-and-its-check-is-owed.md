@@ -2,7 +2,7 @@
 
 ## Status
 
-accepted
+accepted, amended by [0060](0060-what-a-build-costs-and-how-long-it-is-kept.md)
 
 ## Date
 
@@ -72,7 +72,7 @@ A check that is due is sent again:
 - by the next decision on the build, also one that changes nothing;
 - when the build is read (`GET /api/builds/:id`), once it has been due for 5 seconds, before which the
   request that changed it is probably still sending it;
-- by `Services.sendDueChecks()`, for a timer: the 20 that have been due the longest, of builds opened
+- by the hourly job of [ADR 0060](0060-what-a-build-costs-and-how-long-it-is-kept.md) (`sendDueChecks`): the 20 that have been due the longest, of builds opened
   in the last 14 days.
 
 The GitHub adapter also tries a status a second time by itself when GitHub answers 5xx or 429 or not
@@ -96,7 +96,8 @@ next push. All of it is behind the `comments` flag.
 - A check is sent at least once, not exactly once. A commit status can be repeated without harm.
 - A build that completes while an approval is being withdrawn may still carry it forward. ADR 0056
   closes the other direction, an approval that commits while results are stored.
-- Without a timer, a status that failed twice waits for somebody to open or review the build.
+- On a host that does not run the hourly job, a status that failed twice waits for somebody to open or
+  review the build.
 
 ## Alternatives considered
 

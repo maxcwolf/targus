@@ -25,6 +25,16 @@ function MissingStory({ place, library }: LibraryOverviewProps): ReactElement {
   return <Banner role="status">This story is not in {where}.</Banner>;
 }
 
+/** Said of an old build, which no longer has the stories that were unchanged in it (ADR 0060). */
+function PrunedNotice({ build }: GetLibraryResponse): ReactElement | null {
+  if (!build?.prunedAt) return null;
+  return (
+    <Banner>
+      <strong>Build {build.number} is old</strong>, so its unchanged stories are no longer kept.
+    </Banner>
+  );
+}
+
 const countedStates = [
   { state: 'changed', one: 'changed', many: 'changed' },
   { state: 'new', one: 'new', many: 'new' },
@@ -105,6 +115,7 @@ export function LibraryOverview(props: LibraryOverviewProps): ReactElement {
   return (
     <div className="library-overview">
       <Header {...props} />
+      <PrunedNotice {...library} />
       {build && missing !== undefined ? <MissingStory {...props} /> : null}
       {build && count > 0 ? (
         <StoryGrid {...{ basis, place }} components={componentsOf(tree)} wide={!isDevice(build)} />

@@ -1,6 +1,10 @@
 import type { Approval } from '@targus/core';
 
-import type { ApprovalRepository, ApprovalIdentity } from '../../src/ports/approval-repository.ts';
+import type {
+  ApprovalIdentity,
+  ApprovalRepository,
+  ApprovedFrom,
+} from '../../src/ports/approval-repository.ts';
 import type { ProjectRepository } from '../../src/ports/project-repository.ts';
 import { compareText, foreignKeyViolation } from './d1-semantics.ts';
 
@@ -27,6 +31,9 @@ const samePair = (pair: ApprovalIdentity) => (approval: Approval) =>
   approval.variant === pair.variant &&
   approval.fromHash === pair.fromHash &&
   approval.toHash === pair.toHash;
+
+const isFrom = (approval: Approval, { storyId, variant, fromHash }: ApprovedFrom): boolean =>
+  approval.storyId === storyId && approval.variant === variant && approval.fromHash === fromHash;
 
 export function createInMemoryApprovals(
   projects: Pick<ProjectRepository, 'findById'>,
@@ -55,6 +62,12 @@ export function createInMemoryApprovals(
     withdraw,
     listForProject: (projectId) =>
       Promise.resolve(all.filter((a) => a.projectId === projectId).sort(oldestFirst)),
+    listFrom: (projectId, changes) =>
+      Promise.resolve(
+        all
+          .filter((a) => a.projectId === projectId && changes.some((change) => isFrom(a, change)))
+          .sort(oldestFirst),
+      ),
     async create(id, input) {
       // The foreign key first: ON CONFLICT DO NOTHING does not cover it.
       if ((await projects.findById(input.projectId)) === null) {

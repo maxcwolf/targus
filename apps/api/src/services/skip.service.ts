@@ -2,6 +2,7 @@ import { checkRunName, type SkipReviewRequest, type SkipReviewResponse } from '@
 
 import type { BuildRecord } from '../ports/build-repository.ts';
 import type { Project } from '../ports/project-repository.ts';
+import { awaitsResults } from './build-lifetime.ts';
 import { bestEffort, resendCheckRun } from './check-run.ts';
 import { buildToOpen } from './check-state.ts';
 import type { ServiceDeps } from './deps.ts';
@@ -21,7 +22,8 @@ async function buildOfCommit(
   project: Project,
   request: SkipReviewRequest,
 ): Promise<BuildRecord | undefined> {
-  return buildToOpen(await deps.builds.listNewestCompletedForSha(project.id, request, request.sha));
+  const newest = await deps.builds.listNewestForSha(project.id, request, request.sha);
+  return buildToOpen(newest.filter((build) => !awaitsResults(build)));
 }
 
 /**

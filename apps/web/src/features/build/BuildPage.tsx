@@ -1,4 +1,5 @@
 import { useNavigate } from '@tanstack/react-router';
+import type { GetBuildResponse } from '@targus/core/browser';
 import { type ReactElement, useDeferredValue, useEffect } from 'react';
 
 import { useAnnounce } from '../../components/Announcer.tsx';
@@ -80,6 +81,31 @@ function Toolbar(props: {
   );
 }
 
+/** Why a build has no snapshots to show, and what to do about it; null when there is no more to say. */
+function whyEmpty({ build }: GetBuildResponse): ReactElement | null {
+  const { status, abandonedAt, prunedAt } = build;
+  if (abandonedAt !== null) {
+    return (
+      <EmptyState title="The run did not finish">
+        <p>
+          It opened this build and sent no results for two hours, so it was probably cancelled. Run
+          the CI job again: its new build takes over the check.
+        </p>
+      </EmptyState>
+    );
+  }
+  if (status === 'in_progress') {
+    return (
+      <EmptyState title="Capturing">
+        <p>
+          The stories appear here when the run has finished. This page looks for them by itself.
+        </p>
+      </EmptyState>
+    );
+  }
+  return prunedAt === null ? null : <EmptyState title="Nothing changed in this build" />;
+}
+
 function Snapshots(props: {
   readonly data: LoadedBuildData;
   readonly active: SnapshotFilter;
@@ -90,16 +116,9 @@ function Snapshots(props: {
   const query = useDeferredValue(useStoryQuery());
   const shown = snapshots.filter((s) => matchesFilter(s, active) && matchesQuery(s, query));
   useAnnounce(query, `${plural(shown.length, 'snapshot')} found`);
-  if (data.build.build.status === 'in_progress') {
-    return (
-      <EmptyState title="Capturing">
-        <p>
-          The stories appear here when the run has finished. This page looks for them by itself.
-        </p>
-      </EmptyState>
-    );
-  }
   if (data.snapshotsLoading) return <Skeleton label="Loading snapshots…" rows={6} />;
+  const reason = snapshots.length === 0 ? whyEmpty(data.build) : null;
+  if (reason !== null) return reason;
   return (
     <SnapshotTable
       buildId={data.build.build.id}

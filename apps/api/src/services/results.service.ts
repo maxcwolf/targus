@@ -14,6 +14,7 @@ import type { Project } from '../ports/project-repository.ts';
 import { loadApprovals } from './accepted-images.ts';
 import { acceptIfAsked, serverApprover } from './auto-accept.ts';
 import { maxDiffPixelsOf, requireBuild } from './build.service.ts';
+import { awaitsResults } from './build-lifetime.ts';
 import { createCheckRun, reviewUrlOf } from './check-run.ts';
 import { classifyResults, loadComparison } from './classify-results.ts';
 import { checkDueNow, commitDecision, pairOf } from './commit-decision.ts';
@@ -38,6 +39,7 @@ async function requireUploaded(
 ): Promise<void> {
   const named = results.flatMap((r) => [r.imageHash, r.diffHash, r.matchedApprovalHash]);
   const hashes = [...new Set(named.filter((hash) => hash !== null))];
+  await deps.images.touch(hashes, deps.clock.now());
   const [foreign] = await deps.images.notUploadedBy(project.id, hashes);
   if (foreign !== undefined) {
     throw new TargusError('bad_request', `image ${foreign} was not uploaded by this project`);
@@ -102,7 +104,7 @@ async function storeResults(
   digest: string,
 ): Promise<boolean> {
   const now = deps.clock.now();
-  const comparison = await loadComparison(deps, build, maxDiffPixelsOf(deps, project));
+  const comparison = await loadComparison(deps, build, request, maxDiffPixelsOf(deps, project));
   const classified = classifyResults(deps, build.id, request, comparison);
   // A story with `skip: true` is not part of the run at all; any other reason is a choice of it.
   const partial = request.skipped.some(({ reason }) => reason !== 'parameter');
@@ -120,6 +122,9 @@ async function storeResults(
   });
 }
 
+const isPending = (snapshot: SnapshotRecord): boolean =>
+  isReviewable(snapshot) && snapshot.review === 'pending';
+
 /**
  * Approve the pending stories of a build that was just stored whose change was approved on another
  * build since the approvals were read. That review could not see this build yet, and this build did
@@ -132,15 +137,17 @@ async function approveMeanwhile(
 ): Promise<BuildStatusSummary> {
   const summary = buildStatusFromTally(build.tally);
   if (summary.pendingCount === 0) return summary;
-  const approvals = await loadApprovals(deps, build.projectId);
+  const pending = (await deps.builds.listSnapshots(build.id)).filter(isPending);
+  const changes = pending.map((snapshot) => pairOf(build.projectId, snapshot));
+  const approvals = await loadApprovals(deps, build.projectId, changes);
   const approvedNow = (snapshots: readonly SnapshotRecord[]) =>
     snapshots.filter((snapshot) => {
-      if (!isReviewable(snapshot) || snapshot.review !== 'pending') return false;
+      if (!isPending(snapshot)) return false;
       const { fromHash, toHash } = pairOf(build.projectId, snapshot);
       const known = approvals.get(storyKey(snapshot)) ?? [];
       return known.some((a) => a.fromHash === fromHash && a.toHash === toHash);
     });
-  if (approvedNow(await deps.builds.listSnapshots(build.id)).length === 0) return summary;
+  if (approvedNow(pending).length === 0) return summary;
   const committed = await commitDecision(deps, project, build, approvedNow, {
     review: 'approved',
     reviewedBy: null,
@@ -154,8 +161,8 @@ async function approveMeanwhile(
  * `POST /api/builds/:id/results`: classify every story against the baseline and the project's
  * approvals, store the snapshots and the folded build status in one write, accept the changes when
  * the run asked for that (ADR 0058), then create the check run (once; when that fails the response
- * says so and the next review creates it). The write applies only while the build is `in_progress`,
- * so a racing second submission never half-stores a build. A submission for a build that already has
+ * says so and the next review creates it). The write applies only while the build has none, so a racing
+ * second submission never half-stores a build. A submission for a build that already has
  * results is a replay when it is the same request, answered as the first was, and otherwise a
  * `conflict` (ADR 0031).
  */
@@ -167,8 +174,7 @@ export async function submitResults(
 ): Promise<SubmitResultsResponse> {
   const build = await requireBuild(deps, project, buildId);
   const digest = await resultsDigest(request);
-  if (build.status !== 'in_progress')
-    return replayResults(deps, project, build, { request, digest });
+  if (!awaitsResults(build)) return replayResults(deps, project, build, { request, digest });
   requireSameLimit(deps, project, request);
   await requireUploaded(deps, project, request.results);
   const isStored = await storeResults(deps, project, build, request, digest);

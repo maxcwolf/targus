@@ -124,6 +124,8 @@ Every decision updates the check at once:
 
 | Build                                    | Check                                                       |
 | ---------------------------------------- | ----------------------------------------------------------- |
+| the run is still capturing               | pending: "Capturing"                                        |
+| no results two hours after it was opened | failure: "The run did not finish"                           |
 | the first one on the default branch      | success: "First build: N stories are now the baseline"      |
 | changes still pending                    | pending: "N changes awaiting review"                        |
 | a pull request with nothing to compare with | pending: "No baseline yet: N new stories awaiting review" |
@@ -142,9 +144,12 @@ A commit has one check per platform and target. When it was captured more than o
 for example, the check adds up the newest build of each device, and opens the one that needs somebody
 most.
 
+A run that was cancelled or whose machine died sends no results. Run the job again: a new build takes
+over the check.
+
 If GitHub cannot be reached, the decision is saved all the same, and the page of the build says that
 GitHub does not show its latest state yet. targus sends the check again when somebody opens the build or
-reviews a story of it, and keeps trying while the page is open.
+reviews a story of it, and once an hour by itself.
 
 Denying is not final. Approve the story later, or push a fix: the next build is compared again.
 
@@ -273,6 +278,13 @@ that was approved:
 - **`main` changed the same story while the pull request was open**, so the story goes from a
   different image than the one the reviewer saw. Updating the branch from `main` before merging
   has the pull request reviewed against the new image instead.
+
+## How long builds are kept
+
+After 90 days (the service can set another number) targus deletes the unchanged stories of a build, and
+the page says so. What changed in it, who reviewed it and its counts stay. Everything a new build
+may be compared with is kept whole, however old: the newest build of every branch and pull request, the
+last 100 commits of the default branch, and every build that was accepted or still waits for a review.
 
 ## When everything changed at once
 

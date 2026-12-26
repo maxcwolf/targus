@@ -80,8 +80,8 @@ describe('an approval given while the results are stored', () => {
       ...deps,
       approvals: {
         ...deps.approvals,
-        async listForProject(projectId) {
-          const read = await deps.approvals.listForProject(projectId);
+        async listFrom(projectId, changes) {
+          const read = await deps.approvals.listFrom(projectId, changes);
           reads += 1;
           // A reviewer approves the same change on another build right after the first read.
           if (reads === 1) await approve(deps, project, accepted, approved);

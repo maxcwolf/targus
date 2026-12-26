@@ -40,6 +40,12 @@ export interface StorybookRepository {
   findById(id: string): Promise<(StorybookRecord & { files: readonly StorybookFile[] }) | null>;
   /** The newest `ready` Storybook of the project's commit or branch. */
   findReady(projectId: string, selector: StorybookSelector): Promise<StorybookRecord | null>;
+  /**
+   * Delete the Storybooks of every project last published before `before`, except each project's
+   * newest `ready` one of its default branch, which its library shows (ADR 0060). Answers the ids of
+   * the projects that lost any, once each: their files may be unused now.
+   */
+  deleteOlderThan(before: Date): Promise<string[]>;
 }
 
 /**

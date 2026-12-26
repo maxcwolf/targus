@@ -64,7 +64,8 @@ describe('reviewSnapshots', () => {
       'story-a',
       'story-b',
     ]);
-    expect(github.updates).toHaveLength(1);
+    // One when the build was opened, one for the review.
+    expect(github.updates).toHaveLength(2);
   });
 
   it('denies them, withdrawing an approval, and the later decision stands', async () => {
@@ -96,7 +97,7 @@ describe('reviewSnapshots', () => {
 
     expect([some.decidedCount, none.decidedCount]).toEqual([1, 0]);
     expect(deps.approvals.all).toHaveLength(2);
-    expect(github.updates).toHaveLength(2);
+    expect(github.updates).toHaveLength(3);
   });
 });
 

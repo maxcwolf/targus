@@ -1,13 +1,18 @@
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, isNull, lt } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/d1';
 
 import { images, orgMemberships, orgs, projectImages, projects } from '../db/schema.ts';
-import type { ImageRepository, UploaderOrg } from '../ports/image-repository.ts';
+import {
+  useRenewedAfterMs,
+  type ImageRepository,
+  type UploaderOrg,
+} from '../ports/image-repository.ts';
+import { forgetUnusedImages } from './image-retention.ts';
+import { inJson } from './json-rows.ts';
 
-/** Membership test against a JSON array bound as one parameter (D1 binds at most 100). */
-function inJson(column: typeof images.hash | typeof projectImages.hash, hashes: readonly string[]) {
-  return sql`${column} IN (SELECT value FROM json_each(${JSON.stringify(hashes)}))`;
-}
+/** The images whose last use before `at` is long enough ago to write down another. */
+const usedLongBefore = (at: Date) =>
+  lt(images.lastReferencedAt, new Date(at.getTime() - useRenewedAfterMs));
 
 /**
  * Driven from the uploads of this one hash (project_images_hash_idx), so an image costs the rows of
@@ -84,12 +89,20 @@ export function createImageRepository(database: D1Database): ImageRepository {
       await db
         .insert(images)
         .values({ ...image, createdAt: at, lastReferencedAt: at })
-        .onConflictDoNothing({ target: images.hash });
+        .onConflictDoUpdate({
+          target: images.hash,
+          set: { lastReferencedAt: at },
+          setWhere: usedLongBefore(at),
+        });
     },
     async touch(hashes, at) {
       if (hashes.length === 0) return;
-      await db.update(images).set({ lastReferencedAt: at }).where(inJson(images.hash, hashes));
+      await db
+        .update(images)
+        .set({ lastReferencedAt: at })
+        .where(and(inJson(images.hash, hashes), usedLongBefore(at)));
     },
+    forgetUnused: (before, at, limit) => forgetUnusedImages(db, before, at, limit),
     ...uploadQueries(database),
   };
 }

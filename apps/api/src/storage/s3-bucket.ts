@@ -18,6 +18,20 @@ export function s3ObjectUrl(config: S3Config, key: string): URL {
   return url;
 }
 
+/** How many deletes are under way at once: a Worker keeps six connections open. */
+const deletesAtOnce = 6;
+
+/** An S3 request that failed, with the status it failed with. */
+export class S3RequestError extends Error {
+  constructor(
+    method: string,
+    key: string,
+    readonly status: number,
+  ) {
+    super(`S3 ${method} ${key} failed with status ${String(status)}`);
+  }
+}
+
 /**
  * One bucket of an S3-compatible service (AWS S3, MinIO, R2's S3 API), with requests signed by
  * aws4fetch (SigV4). The image store and the file store are both written on it.
@@ -38,12 +52,12 @@ export class S3Bucket {
   }
 
   /**
-   * A signed request for `key`: the response on 2xx, null when a read (GET, HEAD) finds nothing,
+   * A signed request for `key`: the response on 2xx, null when a GET, HEAD or DELETE finds nothing,
    * and a throw otherwise. A 404 on a PUT is thrown: it means the bucket is not there, and
    * answering null would report an upload that stored nothing.
    */
   async request(
-    method: 'GET' | 'HEAD' | 'PUT',
+    method: 'GET' | 'HEAD' | 'PUT' | 'DELETE',
     key: string,
     init: { body?: Uint8Array; headers?: Record<string, string> } = {},
   ): Promise<Response | null> {
@@ -58,8 +72,19 @@ export class S3Bucket {
     }
     if (!response.ok) {
       await response.body?.cancel();
-      throw new Error(`S3 ${method} ${key} failed with status ${String(response.status)}`);
+      throw new S3RequestError(method, key, response.status);
     }
     return response;
+  }
+
+  /**
+   * Delete the objects, a request each: S3's request for many at once needs a checksum that not
+   * every compatible service takes.
+   */
+  async deleteAll(keys: readonly string[]): Promise<void> {
+    for (let start = 0; start < keys.length; start += deletesAtOnce) {
+      const batch = keys.slice(start, start + deletesAtOnce);
+      await Promise.all(batch.map((key) => this.request('DELETE', key)));
+    }
   }
 }

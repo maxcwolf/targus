@@ -22,4 +22,8 @@ export class S3FileStore implements FileStore {
     const response = await this.bucket.request('GET', fileKey(projectId, hash));
     return response?.body ?? null;
   }
+
+  delete(projectId: string, hashes: readonly string[]): Promise<void> {
+    return this.bucket.deleteAll(hashes.map((hash) => fileKey(projectId, hash)));
+  }
 }

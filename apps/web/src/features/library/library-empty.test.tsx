@@ -69,6 +69,27 @@ describe('a build that shows nothing', () => {
   });
 });
 
+describe('an old build', () => {
+  const build = { ...prBuild, prunedAt: '2026-11-02T12:00:00.000Z' };
+
+  it('says why it shows only what changed in it', async () => {
+    apiState.libraryByQuery = { [`build=${build.id}`]: { ...capturedLibrary(), build } };
+    renderApp(`${library}?build=${build.id}`);
+
+    const notice = await screen.findByText('Build 12 is old');
+    expect(notice.parentElement).toHaveTextContent('its unchanged stories are no longer kept');
+  });
+
+  it('says why it shows nothing', async () => {
+    const nothing = { ...capturedLibrary(), build, stories: [] };
+    apiState.libraryByQuery = { [`build=${build.id}`]: nothing };
+    renderApp(`${library}?build=${build.id}`);
+
+    expect(await screen.findByText('Build 12 has no captures')).toBeInTheDocument();
+    expect(screen.getByText(/its unchanged stories are no longer kept/)).toBeInTheDocument();
+  });
+});
+
 describe('a build that is still running', () => {
   beforeEach(() => {
     // Just after it was opened: the page stops waiting for one that never ends.

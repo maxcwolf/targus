@@ -7,6 +7,7 @@ import {
   type Snapshot,
 } from '@targus/core';
 
+import type { ApprovedFrom } from '../ports/approval-repository.ts';
 import type { ServiceDeps } from './deps.ts';
 import { storyKey } from './quarantine.ts';
 
@@ -25,12 +26,15 @@ export function baselineEntries(snapshots: readonly Snapshot[]): BaselineEntry[]
 /** Approvals of each story, by `storyKey`, oldest first. */
 export type ApprovalsByStory = ReadonlyMap<string, readonly Approval[]>;
 
+/** The approvals the stories of `changes` have for a change from their image, and no others. */
 export async function loadApprovals(
   deps: Pick<ServiceDeps, 'approvals'>,
   projectId: string,
+  changes: readonly ApprovedFrom[],
 ): Promise<ApprovalsByStory> {
   const byStory = new Map<string, Approval[]>();
-  for (const approval of await deps.approvals.listForProject(projectId)) {
+  if (changes.length === 0) return byStory;
+  for (const approval of await deps.approvals.listFrom(projectId, changes)) {
     const key = storyKey(approval);
     const known = byStory.get(key);
     if (known === undefined) byStory.set(key, [approval]);
@@ -51,8 +55,11 @@ export async function approvedImages(
 ): Promise<BaselineEntry[]> {
   const accepted = new Map(baselines.map((entry) => [storyKey(entry), entry.imageHash]));
   const differing = captured.filter((s) => accepted.get(storyKey(s)) !== s.imageHash);
-  if (differing.length === 0) return [];
-  const approvals = await loadApprovals(deps, projectId);
+  const changes = differing.map(({ storyId, variant }) => {
+    const fromHash = accepted.get(storyKey({ storyId, variant })) ?? null;
+    return { storyId, variant, fromHash };
+  });
+  const approvals = await loadApprovals(deps, projectId, changes);
   return differing.flatMap(({ storyId, variant, imageHash }) => {
     const key = storyKey({ storyId, variant });
     const from = accepted.get(key) ?? null;

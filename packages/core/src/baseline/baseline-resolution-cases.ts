@@ -43,6 +43,7 @@ function build(
     target: '',
     baselineBuildId: null,
     abandonedAt: null,
+    prunedAt: null,
     partial: false,
     tally: emptyTally,
     ...overrides,
@@ -211,6 +212,11 @@ function storyByStoryCases(): BaselineResolutionCase[] {
     onMergeBase(
       'a build whose run never finished is not a baseline',
       build('b1', mergeBase, 'failed', now, { ...compared, abandonedAt: now }),
+      'old',
+    ),
+    onMergeBase(
+      'a build whose unchanged stories were deleted is not a baseline',
+      build('b1', mergeBase, 'passed', now, { ...compared, prunedAt: now }),
       'old',
     ),
   ];

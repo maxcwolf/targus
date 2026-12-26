@@ -3,14 +3,15 @@ import { createFakeClock, createFakeIdGenerator, type FakeClock } from '@targus/
 import type {
   LogValue,
   LogWarning,
-  Logger,
   RequestLogEntry,
   ServiceLog,
 } from '../../src/logging/request-log.ts';
+import type { Logger } from '../../src/logging/logger.ts';
 import type { Observability } from '../../src/middleware/request-log.ts';
 
-/** A `Logger` that keeps every request line, as the JSON string the Worker would print. */
+/** A `Logger` that keeps every line, as the JSON string the Worker would print. */
 export interface CapturingLogger extends Logger {
+  /** The lines of requests, as they were given. */
   readonly entries: RequestLogEntry[];
   readonly lines: string[];
 }
@@ -22,7 +23,7 @@ export function createCapturingLogger(): CapturingLogger {
     entries,
     lines,
     write(entry) {
-      entries.push(entry);
+      if (entry.event === 'request') entries.push(entry);
       lines.push(JSON.stringify(entry));
     },
   };

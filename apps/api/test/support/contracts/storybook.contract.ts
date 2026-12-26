@@ -136,6 +136,44 @@ async function findsTheNewestReady({ repository, seedProject }: StorybookHarness
   expect(await find({ branch: 'none' })).toBeUndefined();
 }
 
+/** Long before what any other suite publishes: `deleteOlderThan` looks at every project. */
+const onDay = (day: number) => new Date(Date.UTC(1998, 0, day));
+
+async function deletesOldOnes({ repository, seedProject }: StorybookHarness): Promise<void> {
+  const projectId = await seedProject('sb-old');
+  const other = await seedProject('sb-old-other');
+  const untouched = await seedProject('sb-old-none');
+  let count = 0;
+  const publish = async (id: string, project: string, day: number, branch = 'main') => {
+    count += 1;
+    const manifestHash = String(count).padStart(64, '0');
+    const createdAt = onDay(day);
+    await repository.open(newStorybook(id, project, { manifestHash, createdAt, branch }));
+  };
+  await publish('sb-old-1', projectId, 1);
+  await publish('sb-old-2', projectId, 2);
+  await publish('sb-old-3', projectId, 2);
+  await publish('sb-old-uploading', projectId, 3);
+  await publish('sb-old-branch', projectId, 4, 'pr');
+  await publish('sb-old-recent', projectId, 9, 'pr');
+  await publish('sb-old-replaced', other, 1);
+  await publish('sb-old-main', other, 9);
+  await publish('sb-old-only', untouched, 1);
+  for (const id of ['1', '2', '3', 'branch', 'recent', 'replaced', 'main', 'only']) {
+    await repository.markReady(`sb-old-${id}`, onDay(9));
+  }
+
+  const lost = await repository.deleteOlderThan(onDay(9));
+
+  expect([...lost].sort()).toEqual([projectId, other].sort());
+  const kept: string[] = [];
+  for (const id of ['1', '2', '3', 'uploading', 'branch', 'recent', 'replaced', 'main', 'only']) {
+    if ((await repository.findById(`sb-old-${id}`)) !== null) kept.push(id);
+  }
+  expect(kept).toEqual(['3', 'recent', 'main', 'only']);
+  expect(await repository.deleteOlderThan(onDay(9))).toEqual([]);
+}
+
 async function needsAProject({ repository }: StorybookHarness): Promise<void> {
   await expect(repository.open(newStorybook('sb-orphan', 'sb-nobody'))).rejects.toSatisfy(
     isForeignKeyViolation,
@@ -152,6 +190,8 @@ export function describeStorybookContract(name: string, harness: () => Storybook
     it('keeps the time a Storybook first became ready', () => marksReadyOnce(harness()));
     it('finds the newest ready Storybook of a commit or a branch', () =>
       findsTheNewestReady(harness()));
+    it('deletes old ones, but for the newest ready one of each default branch', () =>
+      deletesOldOnes(harness()));
     it('rejects a Storybook of a project that does not exist', () => needsAProject(harness()));
   });
 }

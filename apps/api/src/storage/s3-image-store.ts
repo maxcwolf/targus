@@ -2,7 +2,7 @@ import type { ImageStore } from '@targus/core';
 
 import type { S3Config } from '../config.ts';
 import type { ImageRepository } from '../ports/image-repository.ts';
-import { S3Bucket, type S3Fetch } from './s3-bucket.ts';
+import { S3Bucket, S3RequestError, type S3Fetch } from './s3-bucket.ts';
 
 /** Object key of an image, the same layout as the R2 store, so a bucket can be copied as is. */
 function keyFor(hash: string): string {
@@ -31,7 +31,7 @@ export class S3ImageStore implements ImageStore {
 
   async put(hash: string, bytes: Uint8Array): Promise<void> {
     const key = keyFor(hash);
-    if ((await this.bucket.request('HEAD', key)) !== null) return;
+    if (await this.has(key)) return;
     await this.bucket.request('PUT', key, {
       body: bytes.slice(),
       headers: {
@@ -41,9 +41,27 @@ export class S3ImageStore implements ImageStore {
     });
   }
 
+  /**
+   * Whether the object is there. S3 answers 403, not 404, for an object that is not when the key may
+   * not list the bucket. That reads as no: writing an image again changes nothing, and a key that
+   * may not write either fails on the upload itself.
+   */
+  private async has(key: string): Promise<boolean> {
+    try {
+      return (await this.bucket.request('HEAD', key)) !== null;
+    } catch (error) {
+      if (error instanceof S3RequestError && error.status === 403) return false;
+      throw error;
+    }
+  }
+
   async get(hash: string): Promise<Uint8Array | null> {
     const response = await this.bucket.request('GET', keyFor(hash));
     if (response === null) return null;
     return new Uint8Array(await response.arrayBuffer());
+  }
+
+  delete(hashes: readonly string[]): Promise<void> {
+    return this.bucket.deleteAll(hashes.map(keyFor));
   }
 }

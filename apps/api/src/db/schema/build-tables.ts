@@ -89,6 +89,9 @@ export const builds = sqliteTable(
     firstBuild: integer('first_build', { mode: 'boolean' }).notNull().default(false),
     // When the server gave up on a build whose results never came. Null for every other build.
     abandonedAt: integer('abandoned_at', { mode: 'timestamp_ms' }),
+    // When retention deleted the snapshots of its unchanged stories (ADR 0060). Such a build is no
+    // baseline: the stories it lost would all look new.
+    prunedAt: integer('pruned_at', { mode: 'timestamp_ms' }),
     // Since when GitHub may show an older state of the build's check than the stored one: written with
     // every change of the build, moved on by a failed attempt, null once GitHub has it (ADR 0059).
     checkDueAt: integer('check_due_at', { mode: 'timestamp_ms' }),
@@ -233,7 +236,7 @@ export const images = sqliteTable(
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
     lastReferencedAt: integer('last_referenced_at', { mode: 'timestamp_ms' }).notNull(),
   },
-  // For the v1.1 retention job: images not referenced in the last 90 days (plan.md section 9).
+  // The images unused for longest, which retention looks at first (ADR 0060).
   (table) => [index('images_last_referenced_at_idx').on(table.lastReferencedAt)],
 );
 

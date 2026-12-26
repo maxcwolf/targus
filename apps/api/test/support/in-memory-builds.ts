@@ -10,6 +10,7 @@ import type {
 } from '../../src/ports/build-repository.ts';
 import type { ProjectRepository } from '../../src/ports/project-repository.ts';
 import { compareText, foreignKeyViolation, uniqueViolation } from './d1-semantics.ts';
+import { buildLifetime } from './in-memory-build-lifetime.ts';
 import { buildQueries } from './in-memory-build-queries.ts';
 import { createInMemoryApprovals, type InMemoryApprovals } from './in-memory-approvals.ts';
 import { type Patch, snapshotReviews, storyOrder } from './in-memory-reviews.ts';
@@ -24,23 +25,6 @@ export interface InMemoryBuilds extends ApiBuildRepository {
   readonly snapshots: Map<string, SnapshotRecord[]>;
   /** `review_version` of each build that has been reviewed; absent means 0. */
   readonly versions: Map<string, number>;
-}
-
-/**
- * What D1 would reject in `records` for `buildId`, if anything: a story and variant twice
- * (`snapshots_build_story_variant_unique`), or a snapshot id twice or already used by another
- * build's snapshot (the primary key). The build's own snapshots are cleared first, as in D1.
- */
-function rejectedSnapshot(
-  snapshots: ReadonlyMap<string, readonly SnapshotRecord[]>,
-  buildId: string,
-  records: readonly SnapshotRecord[],
-): string | null {
-  const stories = new Set(records.map((record) => `${record.storyId}\u0000${record.variant}`));
-  if (stories.size !== records.length) return 'snapshots.build_id, snapshots.story_id, ...';
-  const others = [...snapshots].filter(([id]) => id !== buildId).flatMap(([, stored]) => stored);
-  const ids = new Set([...records, ...others].map((record) => record.id));
-  return ids.size === records.length + others.length ? null : 'snapshots.id';
 }
 
 /** As the D1 query: the project's builds of the platform, newest first, where the story changed. */
@@ -149,21 +133,6 @@ function createBuild(
   };
 }
 
-/** As the insert in D1's batch: the new stories somebody signed for, under their snapshots' ids. */
-function approveFirstStories(
-  approvals: InMemoryApprovals,
-  projectId: string,
-  records: readonly SnapshotRecord[],
-): void {
-  for (const { id, state, storyId, variant, imageHash, reviewedBy, reviewedAt } of records) {
-    if (state !== 'new' || imageHash === null || reviewedBy === null || reviewedAt === null) {
-      continue;
-    }
-    const pair = { projectId, storyId, variant, fromHash: null, toHash: imageHash };
-    approvals.record(id, { ...pair, approvedBy: reviewedBy, approvedAt: reviewedAt });
-  }
-}
-
 /** Changes fields of a build, if it is there. */
 function patcher(builds: BuildRecord[]): Patch {
   return (buildId, fields) => {
@@ -184,7 +153,6 @@ export function createInMemoryBuilds(
   const builds: BuildRecord[] = [];
   const snapshots = new Map<string, SnapshotRecord[]>();
   const versions = new Map<string, number>();
-  const digests = new Map<string, string>();
   const find = (match: (build: BuildRecord) => boolean) =>
     Promise.resolve(builds.find(match) ?? null);
   const patch = patcher(builds);
@@ -196,31 +164,11 @@ export function createInMemoryBuilds(
     findById: (projectId, buildId) => find((b) => b.projectId === projectId && b.id === buildId),
     findAnyById: (buildId) => find((b) => b.id === buildId),
     ...buildQueries(builds),
-    completeWithResults(buildId, records, completion) {
-      const { completedAt, resultsDigest, checkDueAt, ...completed } = completion;
-      const build = builds.find((b) => b.id === buildId);
-      if (build?.status !== 'in_progress') return Promise.resolve(false);
-      // Checked before anything changes, so a rejected write leaves no trace, as in D1.
-      const rejected = rejectedSnapshot(snapshots, buildId, records);
-      if (rejected !== null) return uniqueViolation(rejected);
-      snapshots.set(
-        buildId,
-        records.map((record) => ({ ...record, buildId })),
-      );
-      if (completed.firstBuild) approveFirstStories(approvals, build.projectId, records);
-      patch(buildId, {
-        ...completed,
-        completedAt: completedAt.toISOString(),
-        checkDueAt: checkDueAt?.toISOString() ?? null,
-      });
-      digests.set(buildId, resultsDigest);
-      return Promise.resolve(true);
-    },
     setStoriesHash(buildId, storiesHash) {
       patch(buildId, { storiesHash });
       return Promise.resolve();
     },
-    findResultsDigest: (buildId) => Promise.resolve(digests.get(buildId) ?? null),
+    ...buildLifetime({ builds, snapshots, patch, projects, approvals }),
     ...checkRunClaims(builds, patch),
     listSnapshots: (buildId) => Promise.resolve(storyOrder(snapshots.get(buildId) ?? [])),
     listStoryHistory: (...request) => Promise.resolve(storyHistory(builds, snapshots, ...request)),

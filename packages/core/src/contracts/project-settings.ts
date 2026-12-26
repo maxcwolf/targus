@@ -87,7 +87,7 @@ export type CreateProjectTokenResponse = z.infer<typeof CreateProjectTokenRespon
  */
 export const ConnectInstallationRequest = z.object({
   repo: RepoFullName,
-  githubOrg: z.string().min(1),
+  githubOrg: z.string().min(1).max(255),
   installationId: z.number().int().positive(),
 });
 export type ConnectInstallationRequest = z.infer<typeof ConnectInstallationRequest>;

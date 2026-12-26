@@ -1,8 +1,17 @@
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull, lt } from 'drizzle-orm';
 
-import type { ImageRepository, UploaderOrg } from '../ports/image-repository.ts';
+import {
+  useRenewedAfterMs,
+  type ImageRepository,
+  type UploaderOrg,
+} from '../ports/image-repository.ts';
 import { inJson, type PostgresDatabase } from './database.ts';
+import { forgetUnusedImages } from './image-retention.ts';
 import { images, orgMemberships, orgs, projectImages, projects } from './schema.ts';
+
+/** The images whose last use before `at` is long enough ago to write down another. */
+const usedLongBefore = (at: Date) =>
+  lt(images.lastReferencedAt, new Date(at.getTime() - useRenewedAfterMs));
 
 /** Driven from the uploads of this one hash (project_images_hash_idx), as the D1 adapter does. */
 async function selectUploaderOrgs(
@@ -73,12 +82,20 @@ export function createPostgresImageRepository(db: PostgresDatabase): ImageReposi
       await db
         .insert(images)
         .values({ ...image, createdAt: at, lastReferencedAt: at })
-        .onConflictDoNothing({ target: images.hash });
+        .onConflictDoUpdate({
+          target: images.hash,
+          set: { lastReferencedAt: at },
+          setWhere: usedLongBefore(at),
+        });
     },
     async touch(hashes, at) {
       if (hashes.length === 0) return;
-      await db.update(images).set({ lastReferencedAt: at }).where(inJson(images.hash, hashes));
+      await db
+        .update(images)
+        .set({ lastReferencedAt: at })
+        .where(and(inJson(images.hash, hashes), usedLongBefore(at)));
     },
+    forgetUnused: (before, at, limit) => forgetUnusedImages(db, before, at, limit),
     ...uploadQueries(db),
   };
 }

@@ -82,6 +82,7 @@ async function storesRunDetails({ repository, seedProject }: BuildHarness): Prom
     partial: true,
     firstBuild: true,
     abandonedAt: '2026-01-01T02:00:00.000Z',
+    prunedAt: '2026-05-01T02:00:00.000Z',
   };
 
   const created = await repository.create(newBuild('bc-details', projectId, details));

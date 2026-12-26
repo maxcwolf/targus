@@ -1,8 +1,16 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql, type SQL } from 'drizzle-orm';
 
 import type { FileRepository } from '../ports/file-repository.ts';
 import { inJson, type PostgresDatabase } from './database.ts';
-import { projectFiles } from './schema.ts';
+import { builds, projectFiles, storybooks } from './schema.ts';
+
+/** The files of the project no manifest and no build names, uploaded before `before`. */
+function unusedFiles(projectId: string, before: Date, limit: number): SQL {
+  const uploadedBefore = sql`${projectFiles.createdAt} < ${sql.param(before, projectFiles.createdAt)}`;
+  const inStorybook = sql`SELECT json_array_elements(${storybooks.files}::json) ->> 'hash' FROM ${storybooks} WHERE ${storybooks.projectId} = ${projectId}`;
+  const inBuild = sql`SELECT ${builds.storiesHash} FROM ${builds} WHERE ${builds.projectId} = ${projectId} AND ${builds.storiesHash} IS NOT NULL`;
+  return sql`(SELECT ${projectFiles.hash} FROM ${projectFiles} WHERE ${projectFiles.projectId} = ${projectId} AND ${uploadedBefore} AND ${projectFiles.hash} NOT IN (${inStorybook}) AND ${projectFiles.hash} NOT IN (${inBuild}) LIMIT ${limit})`;
+}
 
 /** Postgres adapter for `project_files`. */
 export function createPostgresFileRepository(db: PostgresDatabase): FileRepository {
@@ -20,7 +28,18 @@ export function createPostgresFileRepository(db: PostgresDatabase): FileReposito
       await db
         .insert(projectFiles)
         .values({ projectId, ...file, createdAt: at })
-        .onConflictDoNothing({ target: [projectFiles.projectId, projectFiles.hash] });
+        .onConflictDoUpdate({
+          target: [projectFiles.projectId, projectFiles.hash],
+          set: { createdAt: at },
+        });
+    },
+    async forgetUnused(projectId, before, limit) {
+      const unused = sql`${projectFiles.hash} IN ${unusedFiles(projectId, before, limit)}`;
+      const forgotten = await db
+        .delete(projectFiles)
+        .where(and(eq(projectFiles.projectId, projectId), unused))
+        .returning({ hash: projectFiles.hash });
+      return forgotten.map((file) => file.hash);
     },
   };
 }

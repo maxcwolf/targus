@@ -21,8 +21,10 @@ src/storage/       R2ImageStore and S3ImageStore (bytes in R2 or an S3 bucket, "
 src/adapters/      Clock, IdGenerator, tokens, GitHub App client (Octokit or no-op), GitHub OAuth,
                    console Logger
 src/app.ts         createApp(deps): the Hono app from plain dependencies (ADR 0023)
+src/jobs.ts        runJobs(deps): the work no request asks for (ADR 0060)
 src/composition.ts AppDeps, and the platform-free adapters (clock, ids, GitHub) for a config
 src/cloudflare/    the Worker edge: bindings, env -> deps (D1, R2 or S3), and the Worker entry
+                   (requests and Cron Triggers)
 ```
 
 ## Routes
@@ -74,13 +76,15 @@ src/cloudflare/    the Worker edge: bindings, env -> deps (D1, R2 or S3), and th
 | `PUT /api/comments/:id/resolved`               | session                  | `{ "resolved" }`: resolve a thread, or open it again                                                                 |
 | `POST /api/builds/:id/approve-all`             | session                  | Approve every pending change; answers `approvedCount`, `skippedCount`                                                |
 
-Every body and response is a zod contract from `@targus/core`. Results that name no story answer
+Every body and response is a zod contract from `@targus/core`. A JSON body may have 64 KB, except
+those of `POST /api/builds` and `POST /api/builds/:id/results`, which may have 5 MB and name at most
+10,000 stories; a larger one answers 413. Results that name no story answer
 400, since an empty build would mark every baseline story removed. Stories the run left out on purpose
 are named in `skipped`, with a reason: they keep their baseline, where one that is just missing is
 `removed`. When more than 5 stories and more than half of them are removed, the removed ones are
 `pending` and can be reviewed. A build's
-`summary.status` is `in_progress` (no conclusion, every count 0) until its results arrive, then
-the fold of its snapshots; `counts` is how many snapshots are in each state. Both come from the tally stored on
+`summary.status` is `in_progress` (no conclusion, every count 0) until its results arrive, for two
+hours at most (see [Jobs](#jobs)), then the fold of its snapshots; `counts` is how many snapshots are in each state. Both come from the tally stored on
 the build row, so the builds list never reads snapshots. Every build has a `platform` (`ios`,
 `android` or `web`; `ios` when the CLI sends none) and a `pixelRatio` (null when it sends none),
 and a `target`, '' for a platform's only one. Its baselines, check run and library are per platform and
@@ -157,7 +161,7 @@ could not; any other results for a completed build answer 409 `conflict`.
 
 A check GitHub could not be told of stays due in `builds.check_due_at` (migration 0015) and is sent
 again by the next review of the build and by the next `GET /api/builds/:id`, which says so in
-`checkOutdated`. `services.sendDueChecks()` sends the ones nobody opens; a timer has to call it. An
+`checkOutdated`. The hourly [job](#jobs) sends the ones nobody opens. An
 approval also reaches the later builds that show the same change, and undoing or denying takes it from
 them again (ADR 0059).
 
@@ -195,14 +199,15 @@ curl -s https://<targus host>/api/admin/projects/token \
 
 A deleted project is gone from every route at once, and its repository can have a new project. Only
 a link to its Storybook that was already given out works until it expires, at most eight hours. Its
-rows and images are kept, marked with `projects.deleted_at`; nothing purges them yet.
+rows and images are kept, marked with `projects.deleted_at`; nothing purges them but the
+[retention job](#jobs), by the same rules as for any project.
 
 ### Sessions and headers
 
 Sessions (ADR 0011, ADR 0015): `targus_session` holds the session id, signed with
 `SESSION_SECRET`, `HttpOnly`, `SameSite=Lax`, `Path=/`, 30 days, `Secure` when `PUBLIC_URL` is
 https. D1 stores only the SHA-256 of the id (`sessions.id_hash`), so a copy of the database
-holds no usable session. Each sign-in deletes every expired session; there is no Cron Trigger.
+holds no usable session. Each sign-in deletes every expired session.
 The OAuth `state` travels in a signed 10-minute `targus_oauth_<start of the state>` cookie, one per
 sign-in. When `PUBLIC_URL` is https, both names start with `__Host-`, so another subdomain cannot
 set them.
@@ -241,10 +246,42 @@ and messages. Changing `SESSION_SECRET` ends every link.
 
 A first visit to a story costs 28 to 42 requests to the Worker, each with a read of the Storybook's
 row, and later ones are mostly cached for four hours. A thousand first visits are about a third of
-the Workers free plan's 100,000 requests a day. Nothing deletes old Storybooks yet.
+the Workers free plan's 100,000 requests a day. Old ones are deleted, see [Jobs](#jobs).
 
 The files are kept beside the images, in R2 or the S3 bucket, as `files/<project id>/<hash>`, and so
 are the details of a build's stories, whose hash is `builds.stories_hash`.
+
+## Jobs
+
+The Cron Triggers of `wrangler.jsonc` run the jobs of `src/jobs.ts` (ADR 0060), times in UTC:
+
+| Schedule            | Job                | What it does                                                             |
+| ------------------- | ------------------ | ------------------------------------------------------------------------ |
+| every hour, at :17  | `abandoned-builds` | Fails the builds that were opened over two hours ago and got no results  |
+|                     | `due-checks`       | Sends the checks GitHub could not be told of before (ADR 0059)           |
+| every day, at 03:43 | all                | Also `retention`: deletes what is older than `RETENTION_DAYS` and unused |
+
+A build that got no results for two hours is shown as `failed`, with `abandonedAt` and the check "The
+run did not finish", even before the job has got to it. If its results come after all, they count.
+
+Retention deletes the `unchanged` and `skipped` snapshots of old builds, the images only they showed,
+old Storybooks and the files only those had. It never takes from a build that is accepted, waits for
+a review, is the newest or the baseline of its branch or pull request, is among the last 100 commits
+of the default branch, or is the baseline of a build that is not old. It keeps every image that was
+approved or is part of a story's history, and the default branch's newest Storybook. A build it has taken
+from has `prunedAt`, keeps its counts, and is no baseline any more.
+
+One run deletes at most 10,000 snapshots, 2,000 images and 5,000 files, because D1 counts deleted rows as
+written and its free plan stops at 100,000 a day. If a server builds more than that, add a
+schedule: any but the hourly one runs all jobs, such as `"43 */6 * * *"`. `RETENTION_DAYS=0` deletes
+nothing.
+
+Each job writes one line to the log, with `event: "job"`, its name, `counts`, and `error` when it
+failed; the Cron Trigger is then shown as failed too. To run them by hand against a local Worker:
+
+```sh
+curl 'http://localhost:8787/cdn-cgi/handler/scheduled?cron=43+3+*+*+*'
+```
 
 ## Logging and request ids
 
@@ -299,6 +336,7 @@ Vars live in `wrangler.jsonc` and are validated by `src/config.ts`:
 | ------------------------ | ------ | ------------------------ | --------------------------------------------------------------------------------------------------------- |
 | `PUBLIC_URL`             | var    | `http://localhost:8787`  | Review UI origin: links, and the CSRF check on session writes                                             |
 | `MAX_DIFF_PIXELS`        | var    | `20`                     | Differing pixels an unchanged snapshot may have, unless its project says (ADR 0055)                       |
+| `RETENTION_DAYS`         | var    | `90`                     | Days that data nothing needs is kept, at least 7; 0 is for ever. See [Jobs](#jobs)                        |
 | `ADMIN_TOKEN`            | secret | unset                    | Bearer token for `/api/admin/*`; admin routes answer 401 without it                                       |
 | `GITHUB_APP_ID`          | secret | unset                    | GitHub App id                                                                                             |
 | `GITHUB_APP_PRIVATE_KEY` | secret | unset                    | GitHub App private key, PKCS#8 PEM                                                                        |
@@ -324,6 +362,10 @@ Set the five S3 variables (all but `S3_FORCE_PATH_STYLE`) together or not at all
 API keeps images and files in that bucket with SigV4-signed requests, without them in the `IMAGES` R2
 binding (ADR 0041). The `images` table in D1 still answers which hashes are missing, so moving
 from one store to the other means copying the objects; their keys are the same.
+The S3 key needs `s3:GetObject`, `s3:PutObject` and `s3:DeleteObject` on the objects. Without
+`s3:ListBucket` on the bucket S3 answers 403 instead of 404 for an object that is not there: uploads
+work all the same, but reading an image that is missing is then an error. Give it that too. Each object is deleted with its
+own request, so retention on S3 needs the paid Workers plan, which allows more than 50 a run.
 Without the OAuth pair (or without `SESSION_SECRET`), `GET /api/auth/github` answers 501
 `not_implemented`. Without them the no-op GitHub client is
 used and no check runs are created. A project's org also needs an `installationId` for its

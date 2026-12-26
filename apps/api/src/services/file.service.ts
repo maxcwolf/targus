@@ -8,7 +8,8 @@ type FileDeps = Pick<ServiceDeps, 'clock' | 'files' | 'fileStore'>;
 
 /**
  * Keep `bytes`, whose SHA-256 is `hash`, as a file of the project. The bytes are stored before
- * they are recorded, so a file that is recorded can always be read. False when the project had it.
+ * they are recorded, so a file that is recorded can always be read. False when the project had it:
+ * it is recorded again all the same, which keeps retention from taking it before it is named.
  */
 export async function storeFile(
   deps: FileDeps,
@@ -16,10 +17,10 @@ export async function storeFile(
   hash: string,
   bytes: Uint8Array,
 ): Promise<boolean> {
-  if ((await deps.files.notUploaded(projectId, [hash])).length === 0) return false;
-  await deps.fileStore.put(projectId, hash, bytes);
+  const isNew = (await deps.files.notUploaded(projectId, [hash])).length > 0;
+  if (isNew) await deps.fileStore.put(projectId, hash, bytes);
   await deps.files.record(projectId, { hash, sizeBytes: bytes.length }, deps.clock.now());
-  return true;
+  return isNew;
 }
 
 /**

@@ -2,11 +2,13 @@ import {
   buildStatusFromTally,
   sumTallies,
   type BuildStatusResult,
+  type BuildStatusSummary,
   type CheckRunState,
   type SnapshotTally,
 } from '@targus/core';
 
 import type { BuildRecord } from '../ports/build-repository.ts';
+import { summaryOf } from './build-lifetime.ts';
 
 // What a commit's check says (plan.md section 5.2), from the newest build each device has of it.
 
@@ -26,6 +28,7 @@ function headline(
   { counts }: SnapshotTally,
   { status, pendingCount, deniedCount, errorCount }: BuildStatusResult,
 ): string {
+  if (builds.some((build) => build.abandonedAt !== null)) return 'The run did not finish';
   if (status === 'failed') return `${count(errorCount, 'story', 'stories')} failed to render`;
   if (status === 'denied') return `${count(deniedCount, 'change', 'changes')} denied`;
   if (status === 'pending') return awaitingReview(builds, pendingCount);
@@ -36,11 +39,15 @@ function headline(
 }
 
 /**
- * The state of the check of `builds`: `in_progress` while a change waits for a reviewer, else
- * completed. Removed and quarantined stories do not decide it, so the text says how many there are, and
- * whether a build left stories out on purpose, which its success says nothing about.
+ * The state of the check of `builds`: `in_progress` while one of them has no results yet or a change
+ * waits for a reviewer, else completed. A build whose run died fails it. Removed and quarantined
+ * stories do not decide it, so the text says how many there are, and whether a build left stories out
+ * on purpose, which its success says nothing about.
  */
 export function checkState(builds: readonly BuildRecord[]): CheckRunState {
+  if (builds.some((build) => build.status === 'in_progress')) {
+    return { status: 'in_progress', summary: 'Capturing' };
+  }
   const tally = sumTallies(builds.map((build) => build.tally));
   const result = buildStatusFromTally(tally);
   const { removed, quarantined } = tally.counts;
@@ -50,14 +57,16 @@ export function checkState(builds: readonly BuildRecord[]): CheckRunState {
     ...(quarantined > 0 ? [`${quarantined} quarantined`] : []),
     ...(builds.some((build) => build.partial) ? ['partial build'] : []),
   ].join(', ');
-  const { conclusion } = result;
+  const hasDied = builds.some((build) => build.abandonedAt !== null);
+  const conclusion = hasDied ? 'failure' : result.conclusion;
   return conclusion === null
     ? { status: 'in_progress', summary }
     : { status: 'completed', conclusion, summary };
 }
 
-/** From the build most in need of somebody to the least. */
-const urgency: readonly BuildStatusResult['status'][] = [
+/** From the build the check waits for, through those most in need of somebody, to the least. */
+const urgency: readonly BuildStatusSummary['status'][] = [
+  'in_progress',
   'failed',
   'denied',
   'pending',
@@ -67,6 +76,6 @@ const urgency: readonly BuildStatusResult['status'][] = [
 
 /** The one of `builds`, newest first, that the check links to: the one that holds it back. */
 export function buildToOpen(builds: readonly BuildRecord[]): BuildRecord | undefined {
-  const rank = (build: BuildRecord) => urgency.indexOf(buildStatusFromTally(build.tally).status);
+  const rank = (build: BuildRecord) => urgency.indexOf(summaryOf(build).status);
   return [...builds].sort((a, b) => rank(a) - rank(b) || b.number - a.number)[0];
 }

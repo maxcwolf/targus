@@ -1,21 +1,20 @@
-import { and, eq, getTableColumns, inArray, sql, type Query, type SQL } from 'drizzle-orm';
+import { and, eq, getTableColumns, sql, type Query, type SQL } from 'drizzle-orm';
 import type { DrizzleD1Database } from 'drizzle-orm/d1';
 import { SQLiteAsyncDialect } from 'drizzle-orm/sqlite-core';
 
 import { approvals, builds, snapshots } from '../db/schema.ts';
 import type { ApprovalChanges, ReviewCommit } from '../ports/build-repository.ts';
-import { approvalPairIs } from './approval.repository.ts';
 import { tallyColumns } from './build-rows.ts';
-import { chunkForD1 } from './d1-limits.ts';
+import { columnNames, jsonChunks, jsonRows, jsonValues, type RowColumns } from './json-rows.ts';
 
 // The statements of `commitReview`'s one D1 batch (ADR 0013, ADR 0026).
 
 type ApprovalRow = typeof approvals.$inferSelect;
 
-const approvalColumns = Object.entries(getTableColumns(approvals)) as [
-  keyof ApprovalRow,
-  (typeof approvals)[keyof ApprovalRow],
-][];
+const approvalColumns = Object.entries(
+  getTableColumns(approvals),
+) as unknown as RowColumns<ApprovalRow>;
+const approvalNames = columnNames(approvalColumns.map(([, column]) => column));
 
 const dialect = new SQLiteAsyncDialect();
 
@@ -26,20 +25,29 @@ function guardedApprovalInserts(changes: ApprovalChanges, guard: SQL): Query[] {
     id,
     approvedAt: new Date(approval.approvedAt),
   }));
-  const names = sql.join(
-    approvalColumns.map(([, column]) => sql.identifier(column.name)),
-    sql`, `,
-  );
-  const tuple = (row: ApprovalRow) =>
-    sql`(${sql.join(
-      approvalColumns.map(([key, column]) => sql.param(row[key], column)),
-      sql`, `,
-    )})`;
-  // The guard binds two parameters. No conflict target: either identity index makes a row a
-  // no-op, as in `ApprovalRepository.create`.
-  return chunkForD1(rows, approvalColumns.length, 2).map((chunk) =>
+  // No conflict target: either identity index makes a row a no-op, as in `ApprovalRepository.create`.
+  return jsonRows(approvalColumns, rows).map((json) =>
     dialect.sqlToQuery(
-      sql`INSERT INTO ${approvals} (${names}) SELECT * FROM (VALUES ${sql.join(chunk.map(tuple), sql`, `)}) WHERE ${guard} ON CONFLICT DO NOTHING`,
+      sql`INSERT INTO ${approvals} (${approvalNames}) SELECT ${jsonValues('approved', approvalColumns.length)} FROM json_each(${json}) AS approved WHERE ${guard} ON CONFLICT DO NOTHING`,
+    ),
+  );
+}
+
+/**
+ * Removes the approval of every pair, found through `approvals_identity_unique`: the cross join
+ * keeps SQLite from reading the project's approvals instead. `IS` also matches a null `fromHash`.
+ */
+function guardedWithdrawals(changes: ApprovalChanges, guard: SQL): Query[] {
+  const pairs = changes.withdraw.map((p) => [
+    p.projectId,
+    p.storyId,
+    p.variant,
+    p.fromHash,
+    p.toHash,
+  ]);
+  return jsonChunks(pairs).map((json) =>
+    dialect.sqlToQuery(
+      sql`DELETE FROM ${approvals} WHERE id IN (SELECT a.id FROM json_each(${json}) AS pair CROSS JOIN ${approvals} AS a WHERE a.project_id = pair.value ->> 0 AND a.story_id = pair.value ->> 1 AND a.variant = pair.value ->> 2 AND a.from_hash IS pair.value ->> 3 AND a.to_hash = pair.value ->> 4) AND ${guard}`,
     ),
   );
 }
@@ -57,20 +65,14 @@ export function reviewCommitStatements(
 ): Query[] {
   const { snapshotIds, review, reviewedBy, reviewedAt, status, tally, checkDueAt } = commit;
   const atVersion = sql`EXISTS (SELECT 1 FROM ${builds} WHERE ${builds.id} = ${buildId} AND ${builds.reviewVersion} = ${readVersion})`;
-  // Each chunk binds its ids, the three SET values, the build id and the two guard values.
-  const decisions = chunkForD1(snapshotIds, 1, 6).map((ids) =>
+  const decisions = jsonChunks(snapshotIds).map((ids) =>
     db
       .update(snapshots)
       .set({ review, reviewedBy, reviewedAt })
-      .where(and(inArray(snapshots.id, ids), eq(snapshots.buildId, buildId), atVersion))
-      .toSQL(),
-  );
-  const withdrawals = commit.approvals.withdraw.map((pair) =>
-    db
-      .delete(approvals)
       .where(
         and(
-          approvalPairIs(pair.projectId, pair.storyId, pair.variant, pair.fromHash, pair.toHash),
+          sql`${snapshots.id} IN (SELECT value FROM json_each(${ids}))`,
+          eq(snapshots.buildId, buildId),
           atVersion,
         ),
       )
@@ -89,7 +91,7 @@ export function reviewCommitStatements(
     .toSQL();
   return [
     ...decisions,
-    ...withdrawals,
+    ...guardedWithdrawals(commit.approvals, atVersion),
     ...guardedApprovalInserts(commit.approvals, atVersion),
     fold,
   ];

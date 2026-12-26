@@ -36,6 +36,7 @@ import {
   createInMemoryFiles,
   createInMemoryStorybooks,
   type InMemoryFiles,
+  type InMemoryStorybooks,
 } from './in-memory-storybooks.ts';
 import { createRecordingLog, type RecordingLog } from './logs.ts';
 
@@ -50,6 +51,7 @@ export const testConfig: ApiConfig = {
   version: '0.0.0-test',
   publicUrl: 'https://targus.test',
   maxDiffPixels: 20,
+  retentionDays: 90,
   adminToken: 'admin-secret',
   githubApp: null,
   sessionSecret: 'session-secret',
@@ -72,6 +74,7 @@ export interface TestDeps extends ServiceDeps {
   readonly imageStore: InMemoryImages;
   readonly files: InMemoryFiles;
   readonly fileStore: InMemoryFiles;
+  readonly storybooks: InMemoryStorybooks;
   readonly users: ReturnType<typeof createInMemoryUsers>;
   readonly sessions: ReturnType<typeof createInMemorySessions>;
   readonly memberships: ReturnType<typeof createInMemoryMemberships>;
@@ -94,15 +97,16 @@ export function createTestDeps(overrides: TestOverrides = {}): TestDeps {
   const memberships = overrides.memberships ?? createInMemoryMemberships({ users, orgs: projects });
   // A review commits its approvals with its decision, so the builds double writes to this one.
   const approvals = createInMemoryApprovals(projects);
+  const builds = createInMemoryBuilds(projects, approvals);
   // The images double answers `uploaderOrgs` from the same projects and membership cache.
-  const images = createInMemoryImages({ projects, memberships });
+  const images = createInMemoryImages({ projects, memberships }, { builds, approvals });
   const github = overrides.github ?? new NoopGitHubClient();
   // GitHub names an installation's account as the test's projects do, unless the test says else.
   if (knowsOrgs(github)) {
     github.nameAccounts((id) => projects.orgs.find((org) => org.installationId === id)?.githubOrg);
   }
-  const files = createInMemoryFiles(projects);
-  const builds = createInMemoryBuilds(projects, approvals);
+  const storybooks = createInMemoryStorybooks(projects);
+  const files = createInMemoryFiles(projects, { storybooks, builds });
   return {
     config: testConfig,
     clock: createFakeClock(),
@@ -118,7 +122,7 @@ export function createTestDeps(overrides: TestOverrides = {}): TestDeps {
     imageStore: images,
     files,
     fileStore: files,
-    storybooks: createInMemoryStorybooks(projects),
+    storybooks,
     users,
     sessions: createInMemorySessions(users),
     memberships,

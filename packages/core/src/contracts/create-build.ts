@@ -12,11 +12,12 @@ import {
   Platform,
 } from './build.ts';
 import { ImageHash } from './snapshot.ts';
+import { BuildLabel, maxStories, StoryId, VariantName } from './text.ts';
 
 /** One captured story the CLI reports when it opens a build. */
 export const CapturedSnapshot = z.object({
-  storyId: z.string().min(1),
-  variant: z.string().min(1).default('default'),
+  storyId: StoryId,
+  variant: VariantName.default('default'),
   imageHash: ImageHash,
   width: z.number().int().positive(),
   height: z.number().int().positive(),
@@ -48,12 +49,12 @@ const IdempotencyKey = z
  */
 export const CreateBuildRequest = z.object({
   sha: GitSha,
-  branch: z.string().min(1),
+  branch: BuildLabel,
   prNumber: z.number().int().positive().nullable(),
   mergeBaseSha: GitSha.nullable(),
   ancestors: z.array(GitSha).max(100),
   trigger: BuildTrigger,
-  device: z.string().min(1),
+  device: BuildLabel,
   appearance: Appearance.nullable().default(null),
   platform: Platform.default('ios'),
   target: BuildTarget.default(''),
@@ -61,7 +62,7 @@ export const CreateBuildRequest = z.object({
   ciUrl: CiUrl.nullable().default(null),
   cliVersion: CliVersion.nullable().default(null),
   pixelRatio: PixelRatio.nullable().default(null),
-  snapshots: z.array(CapturedSnapshot),
+  snapshots: z.array(CapturedSnapshot).max(maxStories),
   idempotencyKey: IdempotencyKey.optional(),
 });
 export type CreateBuildRequest = z.infer<typeof CreateBuildRequest>;

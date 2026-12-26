@@ -31,11 +31,18 @@
     },
   ],
   "r2_buckets": [{ "binding": "IMAGES", "bucket_name": "targus-images" }],
+  // Work no request asks for (ADR 0060), in UTC. Every hour: fail the builds whose run died;
+  // src/cloudflare/worker.ts knows this one by its text, so change both. Every other schedule also
+  // deletes data older than RETENTION_DAYS, a limited amount at a time: a server that builds more
+  // than a run deletes can run it more often, such as "43 */6 * * *".
+  "triggers": { "crons": ["17 * * * *", "43 3 * * *"] },
   // Plain configuration, validated by src/config.ts. PUBLIC_URL is the origin of the review UI
   // (check-run "details" links and `reviewUrl`). The localhost value serves `yarn dev` and the e2e
   // suite; `yarn deploy` overrides it with the workers.dev origin (see package.json).
   // MAX_DIFF_PIXELS is how many differing pixels an unchanged snapshot may have, unless its project
   // sets a number of its own. The CLI judges with it too: POST /api/builds returns it (ADR 0055).
+  // RETENTION_DAYS is how long unchanged stories of old builds, the images only they show and old
+  // Storybooks are kept: 7 or more, or 0 for ever. Baselines and approved images are always kept.
   //
   // Secrets are not listed here. Set them with `wrangler secret put <NAME>` in production and in
   // apps/api/.dev.vars locally (gitignored; see apps/api/README.md):
@@ -52,6 +59,7 @@
     "APP_VERSION": "0.0.0",
     "PUBLIC_URL": "http://localhost:8787",
     "MAX_DIFF_PIXELS": "20",
+    "RETENTION_DAYS": "90",
     "GITHUB_OAUTH_ORIGIN": "https://github.com",
     "GITHUB_API_ORIGIN": "https://api.github.com",
   },

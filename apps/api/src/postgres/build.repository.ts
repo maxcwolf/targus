@@ -1,29 +1,31 @@
 import { emptyTally, type BuildScope, type ReviewState, type SnapshotTally } from '@targus/core';
-import { and, desc, eq, gt, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 
 import { checkBuildPageLimit, decodeBuildCursor, toBuildPage } from '../ports/build-page.ts';
-import type {
-  ApiBuildRepository,
-  BranchLibraryOptions,
-  BranchScope,
-  BuildCompletion,
-  BuildLine,
-  BuildPage,
-  BuildPageRequest,
-  BuildRecord,
-  BuildReviewRead,
-  NewApiBuild,
-  ReviewCommit,
-  SnapshotRecord,
-  StoryHistoryPage,
-  StoryHistoryRecord,
-  StoryRef,
+import {
+  openedFirst,
+  type ApiBuildRepository,
+  type BranchLibraryOptions,
+  type BranchScope,
+  type BuildCompletion,
+  type BuildLine,
+  type BuildPage,
+  type BuildPageRequest,
+  type BuildRecord,
+  type BuildReviewRead,
+  type NewApiBuild,
+  type PruneRequest,
+  type ReviewCommit,
+  type SnapshotRecord,
+  type StoryHistoryPage,
+  type StoryHistoryRecord,
+  type StoryRef,
 } from '../ports/build-repository.ts';
 import { newestPerDevice } from '../ports/newest-per-device.ts';
 import {
   baselineForShas,
   baselineScopesOnBranch,
-  completedBuildsOfSha,
+  buildsOfSha,
   latestBaselineOnLine,
 } from './baseline-queries.ts';
 import {
@@ -42,6 +44,7 @@ import {
 import { commitReview, completeWithResults } from './build-writes.ts';
 import { byteOrder, returned, type PostgresDatabase } from './database.ts';
 import { dueChecks, laterSnapshots, newerOnLine } from './later-builds.ts';
+import { pruneBuilds } from './prune-queries.ts';
 import { builds, projects, snapshots } from './schema.ts';
 
 type Reader = Pick<PostgresDatabase, 'select'>;
@@ -122,12 +125,12 @@ export class PostgresBuildRepository implements ApiBuildRepository {
     return row === undefined ? null : toBuildRecord(row);
   }
 
-  async listNewestCompletedForSha(
+  async listNewestForSha(
     projectId: string,
     scope: BuildScope,
     sha: string,
   ): Promise<BuildRecord[]> {
-    const rows = await completedBuildsOfSha(this.db, projectId, scope, sha);
+    const rows = await buildsOfSha(this.db, projectId, scope, sha);
     return newestPerDevice(rows.map(toBuildRecord));
   }
 
@@ -173,6 +176,26 @@ export class PostgresBuildRepository implements ApiBuildRepository {
     completion: BuildCompletion,
   ): Promise<boolean> {
     return completeWithResults(this.db, buildId, records, completion);
+  }
+
+  async abandon(openedBefore: Date, at: Date, limit: number): Promise<BuildRecord[]> {
+    const isWaiting = sql`${builds.status} = 'in_progress'`;
+    const dead = this.db
+      .select({ id: builds.id })
+      .from(builds)
+      .where(and(isWaiting, lt(builds.createdAt, openedBefore)))
+      .orderBy(asc(builds.createdAt))
+      .limit(limit);
+    const rows = await this.db
+      .update(builds)
+      .set({ status: 'failed', abandonedAt: at })
+      .where(and(inArray(builds.id, dead), isWaiting))
+      .returning();
+    return rows.map(toBuildRecord).sort(openedFirst);
+  }
+
+  prune(request: PruneRequest, at: Date): Promise<string[]> {
+    return pruneBuilds(this.db, request, at);
   }
 
   async findResultsDigest(buildId: string): Promise<string | null> {

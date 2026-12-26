@@ -1,4 +1,4 @@
-import { and, eq, getTableColumns, inArray, sql } from 'drizzle-orm';
+import { and, eq, getTableColumns, inArray, isNotNull, or, sql } from 'drizzle-orm';
 
 import type {
   ApprovalChanges,
@@ -32,9 +32,12 @@ async function approveFirstStories(tx: Transaction, buildId: string): Promise<vo
   );
 }
 
+/** Of a build that has no results: it waits for them, or was given up on, and still takes them. */
+const awaitsResults = or(eq(builds.status, 'in_progress'), isNotNull(builds.abandonedAt));
+
 /**
  * Store a build's snapshots and move it out of `in_progress`, or write nothing and answer false
- * when it is no longer `in_progress`. A rejected snapshot rolls the whole transaction back.
+ * when it has results already. A rejected snapshot rolls the whole transaction back.
  */
 export function completeWithResults(
   db: PostgresDatabase,
@@ -45,11 +48,11 @@ export function completeWithResults(
   const { tally, firstBuild, ...outcome } = completion;
   return db.transaction(async (tx) => {
     const [build] = await tx
-      .select({ id: builds.id, projectId: builds.projectId, status: builds.status })
+      .select({ id: builds.id, projectId: builds.projectId })
       .from(builds)
-      .where(eq(builds.id, buildId))
+      .where(and(eq(builds.id, buildId), awaitsResults))
       .for('update');
-    if (build?.status !== 'in_progress') return false;
+    if (build === undefined) return false;
     // An `in_progress` build has no snapshots, unless its rows came from a D1 database that
     // still had a build wedged by the non-atomic write ADR 0013 replaced.
     await tx.delete(snapshots).where(eq(snapshots.buildId, buildId));
@@ -60,8 +63,14 @@ export function completeWithResults(
     if (firstBuild) await approveFirstStories(tx, buildId);
     const completed = await tx
       .update(builds)
-      .set({ ...outcome, firstBuild, ...tallyColumns(tally) })
-      .where(and(eq(builds.id, buildId), eq(builds.status, 'in_progress')))
+      .set({
+        ...outcome,
+        firstBuild,
+        abandonedAt: null,
+        checkRunId: null,
+        ...tallyColumns(tally),
+      })
+      .where(and(eq(builds.id, buildId), awaitsResults))
       .returning({ id: builds.id });
     return completed.length === 1;
   });

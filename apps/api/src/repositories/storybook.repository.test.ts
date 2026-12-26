@@ -8,7 +8,8 @@ import {
   createInMemoryFiles,
   createInMemoryStorybooks,
 } from '../../test/support/in-memory-storybooks.ts';
-import { createInMemoryProjects } from '../../test/support/in-memory.ts';
+import { createInMemoryBuilds, createInMemoryProjects } from '../../test/support/in-memory.ts';
+import { D1BuildRepository } from './build.repository.ts';
 import { createFileRepository } from './file.repository.ts';
 import { createProjectRepository } from './project.repository.ts';
 import { createStorybookRepository } from './storybook.repository.ts';
@@ -26,11 +27,17 @@ function inMemory() {
 
 describeFileContract('createFileRepository (D1)', () => ({
   repository: createFileRepository(env.DB),
+  storybooks: createStorybookRepository(env.DB),
+  builds: new D1BuildRepository(env.DB),
   seedProject,
 }));
 describeFileContract('in-memory files double', () => {
   const { projects, seedProject } = inMemory();
-  return { repository: createInMemoryFiles(projects), seedProject };
+  const users = {
+    storybooks: createInMemoryStorybooks(projects),
+    builds: createInMemoryBuilds(projects),
+  };
+  return { repository: createInMemoryFiles(projects, users), ...users, seedProject };
 });
 
 describeStorybookContract('createStorybookRepository (D1)', () => ({

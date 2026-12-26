@@ -1,5 +1,15 @@
 import type { NewBuild, SnapshotTally } from '@targus/core';
-import { and, eq, getTableColumns, lt, sql, type Query, type SQL } from 'drizzle-orm';
+import {
+  and,
+  eq,
+  getTableColumns,
+  isNotNull,
+  lt,
+  or,
+  sql,
+  type Query,
+  type SQL,
+} from 'drizzle-orm';
 import { SQLiteAsyncDialect } from 'drizzle-orm/sqlite-core';
 
 import { approvals, builds, snapshots } from '../db/schema.ts';
@@ -10,7 +20,7 @@ import type {
   StoryRef,
 } from '../ports/build-repository.ts';
 import { decodeIgnoredRegions, encodeIgnoredRegions } from '../ports/ignored-regions.ts';
-import { chunkForD1 } from './d1-limits.ts';
+import { columnNames, jsonRows, jsonValues, type RowColumns } from './json-rows.ts';
 
 // Row mappings of `builds` and `snapshots`, and the guarded statements their writes share.
 
@@ -69,6 +79,7 @@ export function toBuildRow(build: NewBuild, tally: SnapshotTally) {
     createdAt: new Date(build.createdAt),
     completedAt: build.completedAt === null ? null : new Date(build.completedAt),
     abandonedAt: build.abandonedAt === null ? null : new Date(build.abandonedAt),
+    prunedAt: build.prunedAt === null ? null : new Date(build.prunedAt),
   };
 }
 
@@ -99,6 +110,7 @@ export function toBuildRecord(row: BuildRow): BuildRecord {
     partial: row.partial,
     firstBuild: row.firstBuild,
     abandonedAt: row.abandonedAt === null ? null : row.abandonedAt.toISOString(),
+    prunedAt: row.prunedAt === null ? null : row.prunedAt.toISOString(),
     storiesHash: row.storiesHash,
     checkDueAt: row.checkDueAt === null ? null : row.checkDueAt.toISOString(),
     tally: toTally(row),
@@ -147,22 +159,17 @@ export function toSnapshotRow(buildId: string, record: SnapshotRecord): Snapshot
   return { ...record, buildId, ignoredRegions, reviewedAt };
 }
 
-/** True while `buildId` is still waiting for its results. Binds two parameters. */
-export function buildInProgress(buildId: string): SQL {
-  return sql`EXISTS (SELECT 1 FROM ${builds} WHERE ${builds.id} = ${buildId} AND ${builds.status} = ${'in_progress'})`;
+/** Of a build that has no results: it waits for them, or was given up on, and still takes them. */
+export const awaitsResults = or(eq(builds.status, 'in_progress'), isNotNull(builds.abandonedAt));
+
+/** True while `buildId` has no results. */
+export function buildAwaitsResults(buildId: string): SQL {
+  return sql`EXISTS (SELECT 1 FROM ${builds} WHERE ${builds.id} = ${buildId} AND ${awaitsResults})`;
 }
 
 const { projectId: projectIdColumn, ...rowColumns } = getTableColumns(snapshots);
-const columns = Object.entries(rowColumns) as [
-  keyof SnapshotRow,
-  (typeof snapshots)[keyof SnapshotRow],
-][];
-
-/** One `VALUES` tuple, each value encoded by its column (timestamps, booleans). */
-function tuple(row: SnapshotRow): SQL {
-  const values = columns.map(([key, column]) => sql.param(row[key], column));
-  return sql`(${sql.join(values, sql`, `)})`;
-}
+const columns = Object.entries(rowColumns) as unknown as RowColumns<SnapshotRow>;
+const insertedNames = columnNames([...columns.map(([, column]) => column), projectIdColumn]);
 
 const dialect = new SQLiteAsyncDialect();
 
@@ -175,20 +182,14 @@ export function runBatch(database: D1Database, queries: readonly Query[]): Promi
 }
 
 /**
- * `INSERT` statements for `rows`, each a no-op unless the build is still `in_progress` when it
- * runs. Drizzle's insert builder cannot take a condition, so this is an `INSERT ... SELECT` of the
- * rows joined to that one build, which also gives them its project. The build binds two parameters.
+ * `INSERT` statements for `rows`, each a no-op unless the build still has no results when it
+ * runs. Drizzle's insert builder cannot take a condition, so this is an `INSERT ... SELECT` of that
+ * one build joined to the rows, which also gives them its project.
  */
 export function guardedSnapshotInserts(buildId: string, rows: readonly SnapshotRow[]): Query[] {
-  const names = sql.join(
-    [...columns.map(([, column]) => column), projectIdColumn].map(({ name }) =>
-      sql.identifier(name),
-    ),
-    sql`, `,
-  );
-  return chunkForD1(rows, columns.length, 2).map((chunk) =>
+  return jsonRows(columns, rows).map((json) =>
     dialect.sqlToQuery(
-      sql`INSERT INTO ${snapshots} (${names}) SELECT stories.*, ${builds.projectId} FROM (VALUES ${sql.join(chunk.map(tuple), sql`, `)}) AS stories JOIN ${builds} ON ${builds.id} = ${buildId} AND ${builds.status} = ${'in_progress'}`,
+      sql`INSERT INTO ${snapshots} (${insertedNames}) SELECT ${jsonValues('stories', columns.length)}, ${builds.projectId} FROM ${builds} CROSS JOIN json_each(${json}) AS stories WHERE ${builds.id} = ${buildId} AND ${awaitsResults}`,
     ),
   );
 }
@@ -199,7 +200,7 @@ export function guardedSnapshotInserts(buildId: string, rows: readonly SnapshotR
  */
 export function firstBuildApprovals(buildId: string): Query {
   return dialect.sqlToQuery(
-    sql`INSERT INTO ${approvals} (id, project_id, story_id, variant, to_hash, approved_by, approved_at) SELECT id, project_id, story_id, variant, image_hash, reviewed_by, reviewed_at FROM ${snapshots} WHERE build_id = ${buildId} AND state = 'new' AND reviewed_by IS NOT NULL AND ${buildInProgress(buildId)} ON CONFLICT DO NOTHING`,
+    sql`INSERT INTO ${approvals} (id, project_id, story_id, variant, to_hash, approved_by, approved_at) SELECT id, project_id, story_id, variant, image_hash, reviewed_by, reviewed_at FROM ${snapshots} WHERE build_id = ${buildId} AND state = 'new' AND reviewed_by IS NOT NULL AND ${buildAwaitsResults(buildId)} ON CONFLICT DO NOTHING`,
   );
 }
 

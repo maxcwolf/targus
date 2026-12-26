@@ -100,13 +100,14 @@ function NothingInBuild(props: {
   readonly project: ProjectSummary;
   readonly build: Build;
 }): ReactElement {
-  const { id, number, status } = props.build;
+  const { id, number, status, prunedAt } = props.build;
   const running = status === 'in_progress';
   return (
     <EmptyState
       title={`Build ${String(number)} ${running ? 'is still running' : 'has no captures'}`}
     >
       {running ? <p>Its stories show up here as soon as it is done.</p> : null}
+      {prunedAt === null ? null : <p>It is old, so its unchanged stories are no longer kept.</p>}
       <p>
         <AcceptedLink project={props.project} />
       </p>

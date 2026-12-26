@@ -45,6 +45,7 @@ const buildBase = {
   partial: false,
   firstBuild: false,
   abandonedAt: null,
+  prunedAt: null,
 } as const;
 
 /** Build #12: a PR build with changes to review (pending). */

@@ -9,4 +9,6 @@ export interface ImageStore {
   put(hash: string, bytes: Uint8Array): Promise<void>;
   /** Read the image stored under `hash`, or `null` when there is none. */
   get(hash: string): Promise<Uint8Array | null>;
+  /** Delete the bytes under each hash. One that is not stored is ignored. */
+  delete(hashes: readonly string[]): Promise<void>;
 }

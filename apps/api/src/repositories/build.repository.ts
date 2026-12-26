@@ -1,31 +1,33 @@
 import { emptyTally, type BuildScope, type ReviewState, type SnapshotTally } from '@targus/core';
-import { and, asc, desc, eq, gt, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/d1';
 
 import { builds, snapshots } from '../db/schema.ts';
 import { checkBuildPageLimit, decodeBuildCursor, toBuildPage } from '../ports/build-page.ts';
-import type {
-  ApiBuildRepository,
-  BranchLibraryOptions,
-  BranchScope,
-  BuildCompletion,
-  BuildLine,
-  BuildPage,
-  BuildPageRequest,
-  BuildRecord,
-  BuildReviewRead,
-  NewApiBuild,
-  ReviewCommit,
-  SnapshotRecord,
-  StoryHistoryPage,
-  StoryHistoryRecord,
-  StoryRef,
+import {
+  openedFirst,
+  type ApiBuildRepository,
+  type BranchLibraryOptions,
+  type BranchScope,
+  type BuildCompletion,
+  type BuildLine,
+  type BuildPage,
+  type BuildPageRequest,
+  type BuildRecord,
+  type BuildReviewRead,
+  type NewApiBuild,
+  type PruneRequest,
+  type ReviewCommit,
+  type SnapshotRecord,
+  type StoryHistoryPage,
+  type StoryHistoryRecord,
+  type StoryRef,
 } from '../ports/build-repository.ts';
 import { newestPerDevice } from '../ports/newest-per-device.ts';
 import {
   baselineForShas,
   baselineScopesOnBranch,
-  completedBuildsOfSha,
+  buildsOfSha,
   latestBaselineOnLine,
 } from './baseline-queries.ts';
 import {
@@ -35,7 +37,8 @@ import {
   recentBranches,
 } from './build-list-queries.ts';
 import {
-  buildInProgress,
+  awaitsResults,
+  buildAwaitsResults,
   checkRunClaim,
   firstBuildApprovals,
   guardedSnapshotInserts,
@@ -49,6 +52,7 @@ import {
   toSnapshotRow,
 } from './build-rows.ts';
 import { dueChecks, laterSnapshots, newerOnLine } from './later-builds.ts';
+import { pruneBuilds } from './prune-queries.ts';
 import { reviewCommitStatements } from './review-commit.ts';
 
 /**
@@ -115,12 +119,12 @@ export class D1BuildRepository implements ApiBuildRepository {
     return row === undefined ? null : toBuildRecord(row);
   }
 
-  async listNewestCompletedForSha(
+  async listNewestForSha(
     projectId: string,
     scope: BuildScope,
     sha: string,
   ): Promise<BuildRecord[]> {
-    const rows = await completedBuildsOfSha(this.db, projectId, scope, sha);
+    const rows = await buildsOfSha(this.db, projectId, scope, sha);
     return newestPerDevice(rows.map(toBuildRecord));
   }
 
@@ -162,7 +166,7 @@ export class D1BuildRepository implements ApiBuildRepository {
 
   /**
    * One D1 batch, which D1 runs as a transaction. Every statement is guarded by the build still
-   * being `in_progress`, and the status change comes last, so either all of it applies or none.
+   * having no results, and the status change comes last, so either all of it applies or none.
    * The first statement clears snapshots an `in_progress` build should not have; only builds
    * wedged by the non-atomic write this replaced have any.
    */
@@ -175,12 +179,18 @@ export class D1BuildRepository implements ApiBuildRepository {
     const rows = records.map((record) => toSnapshotRow(buildId, record));
     const clear = this.db
       .delete(snapshots)
-      .where(and(eq(snapshots.buildId, buildId), buildInProgress(buildId)));
+      .where(and(eq(snapshots.buildId, buildId), buildAwaitsResults(buildId)));
     const inserts = guardedSnapshotInserts(buildId, rows);
     const complete = this.db
       .update(builds)
-      .set({ ...completed, firstBuild, ...tallyColumns(tally) })
-      .where(and(eq(builds.id, buildId), eq(builds.status, 'in_progress')))
+      .set({
+        ...completed,
+        firstBuild,
+        abandonedAt: null,
+        checkRunId: null,
+        ...tallyColumns(tally),
+      })
+      .where(and(eq(builds.id, buildId), awaitsResults))
       .returning({ id: builds.id });
     const results = await runBatch(this.database, [
       clear.toSQL(),
@@ -189,6 +199,27 @@ export class D1BuildRepository implements ApiBuildRepository {
       complete.toSQL(),
     ]);
     return results.at(-1)?.results.length === 1;
+  }
+
+  /** Reads `builds_in_progress_created_at_idx`, which holds only the builds that wait. */
+  async abandon(openedBefore: Date, at: Date, limit: number): Promise<BuildRecord[]> {
+    const isWaiting = sql`${builds.status} = 'in_progress'`;
+    const dead = this.db
+      .select({ id: builds.id })
+      .from(builds)
+      .where(and(isWaiting, lt(builds.createdAt, openedBefore)))
+      .orderBy(asc(builds.createdAt))
+      .limit(limit);
+    const rows = await this.db
+      .update(builds)
+      .set({ status: 'failed', abandonedAt: at })
+      .where(and(inArray(builds.id, dead), isWaiting))
+      .returning();
+    return rows.map(toBuildRecord).sort(openedFirst);
+  }
+
+  prune(request: PruneRequest, at: Date): Promise<string[]> {
+    return pruneBuilds(this.db, request, at);
   }
 
   async findResultsDigest(buildId: string): Promise<string | null> {

@@ -1,10 +1,17 @@
 import { TargusError } from '@targus/core';
+import { DrizzleQueryError } from 'drizzle-orm/errors';
 import { HTTPException } from 'hono/http-exception';
 import { describe, expect, it } from 'vitest';
 
 import { describeError, failureReason, RequestLog } from './request-log.ts';
 
 const startedAt = new Date('2026-01-01T00:00:00.000Z');
+/** What a repository throws when a statement fails: its message has every parameter. */
+const failedQuery = new DrizzleQueryError(
+  'insert into "projects" ("token_hash") values (?)',
+  ['23b7dd79181e'],
+  new Error('UNIQUE constraint failed: projects.repo'),
+);
 const outcome = {
   method: 'GET',
   route: '/api/projects',
@@ -32,6 +39,28 @@ describe('describeError', () => {
       message: 'a non-Error string was thrown',
     });
     expect(describeError(undefined)).toBeUndefined();
+  });
+});
+
+describe('a failed query', () => {
+  it('is logged without its statement and parameters, in the stack too', () => {
+    const logged = describeError(failedQuery);
+
+    expect(logged).toMatchObject({
+      code: 'internal',
+      message: 'query failed: UNIQUE constraint failed: projects.repo',
+    });
+    expect(logged?.stack).toMatch(/^query failed: .*\n\s+at /);
+    expect(JSON.stringify(logged)).not.toMatch(/23b7dd79181e|token_hash/);
+  });
+
+  it('is named by its cause in a warning, or as it can be without one', () => {
+    expect(failureReason(failedQuery)).toBe(
+      'query failed: UNIQUE constraint failed: projects.repo',
+    );
+    expect(failureReason(new DrizzleQueryError('select 1', ['secret']))).toBe(
+      'query failed: no reason given',
+    );
   });
 });
 

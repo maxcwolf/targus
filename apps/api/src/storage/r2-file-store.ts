@@ -1,4 +1,5 @@
 import { fileKey, type FileStore } from '../ports/file-store.ts';
+import { deleteFromR2 } from './r2-delete.ts';
 
 /** `FileStore` over the `IMAGES` R2 bucket, which holds the images under another prefix. */
 export class R2FileStore implements FileStore {
@@ -14,5 +15,10 @@ export class R2FileStore implements FileStore {
   async get(projectId: string, hash: string): Promise<ReadableStream<Uint8Array> | null> {
     const object = await this.bucket.get(fileKey(projectId, hash));
     return object?.body ?? null;
+  }
+
+  delete(projectId: string, hashes: readonly string[]): Promise<void> {
+    const keys = hashes.map((hash) => fileKey(projectId, hash));
+    return deleteFromR2(this.bucket, keys);
   }
 }

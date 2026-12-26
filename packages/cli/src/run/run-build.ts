@@ -21,6 +21,7 @@ import {
   errorResult,
   isCaptured,
   judgeStory,
+  withinRequest,
   type CapturedStory,
   type DiffImage,
   type StoryJudge,
@@ -233,7 +234,7 @@ export async function runBuild(input: RunBuildInput): Promise<RunBuildOutput> {
   const elapsedMs = input.clock.now().getTime() - started.getTime();
   const durationMs = Math.max(0, Math.round(input.report.durationMs + elapsedMs));
   const response = await input.api.submitResults(created.build.id, {
-    results,
+    results: withinRequest(results),
     skipped: [...input.report.skipped],
     durationMs,
     maxDiffPixels: created.maxDiffPixels,

@@ -5,19 +5,19 @@ import type { AppEnv } from '../app-env.ts';
 import { projectAuth, sessionAuth } from '../middleware/auth.ts';
 import { feature } from '../middleware/feature.ts';
 import { jsonBody } from '../middleware/json-body.ts';
-import { limitBody } from '../middleware/limit-body.ts';
 
 /**
  * Enough for 2,000 files with paths of 512 ASCII characters. It also keeps the list of files
  * well within the 2 MB a D1 row may have: it is stored without the spaces it was sent with.
  */
 export const maxPublishBytes = 1.5 * 1024 * 1024;
+const publishLimit = { maxBytes: maxPublishBytes, what: 'list of files' };
 
 /** `/api/storybooks/*`: the CLI publishes the static Storybook of a commit (ADR 0052). */
 export const storybooksRoute = new Hono<AppEnv>()
   .use(feature('publishedStorybook'))
-  .post('/', projectAuth, limitBody(maxPublishBytes, 'list of files'), async (c) => {
-    const request = await jsonBody(c, PublishStorybookRequest);
+  .post('/', projectAuth, async (c) => {
+    const request = await jsonBody(c, PublishStorybookRequest, publishLimit);
     return c.json(await c.var.services.publishStorybook(c.var.project, request), 201);
   })
   .post('/:id/complete', projectAuth, async (c) =>

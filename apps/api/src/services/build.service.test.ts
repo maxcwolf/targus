@@ -25,6 +25,7 @@ import {
   type TestDeps,
 } from '../../test/support/in-memory.ts';
 import type { SnapshotRecord } from '../ports/build-repository.ts';
+import { useRenewedAfterMs } from '../ports/image-repository.ts';
 import type { Project } from '../ports/project-repository.ts';
 import { createBuild, getBuild, listBuilds, listSnapshots } from './build.service.ts';
 
@@ -42,7 +43,7 @@ describe('createBuild', () => {
     await deps.images.recordUpload(project.id, imageHash('1'), deps.clock.now());
     const other = await deps.projects.create(newProject('other'));
     await deps.images.recordUpload(other.id, imageHash('2'), deps.clock.now());
-    deps.clock.advance(5000);
+    deps.clock.advance(useRenewedAfterMs + 1);
 
     const response = await createBuild(
       deps,

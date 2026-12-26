@@ -39,7 +39,10 @@ function describeNewer(name: string, harness: Harness): void {
       await build({ sha: sha('2') });
       const third = await build({ sha: sha('3') });
       await build({ sha: sha('4') }, 'open');
-      await build({ sha: sha('5'), abandonedAt: '2026-01-01T00:00:00.000Z', status: 'failed' });
+      await build(
+        { sha: sha('5'), abandonedAt: '2026-01-01T00:00:00.000Z', status: 'failed' },
+        'open',
+      );
       await build({ sha: sha('6'), prNumber: 8 });
       await build({ sha: sha('6'), prNumber: null });
       await build({ sha: sha('6'), branch: 'other' });

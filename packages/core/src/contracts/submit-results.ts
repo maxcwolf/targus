@@ -2,13 +2,17 @@ import { z } from 'zod';
 
 import { MaxDiffPixels } from './create-build.ts';
 import { diffMeasurement, ImageHash, SkipReason, SnapshotState } from './snapshot.ts';
+import { maxStories, maxStoryErrorLength, readableText, StoryId, VariantName } from './text.ts';
+
+/** Longer than any title or name a person would read. */
+const StoryLabel = readableText(500);
 
 const StoryResultFields = z.object({
-  storyId: z.string().min(1),
-  variant: z.string().min(1).default('default'),
+  storyId: StoryId,
+  variant: VariantName.default('default'),
   /** Storybook's component title and story name, for grouping in the review UI. */
-  title: z.string().min(1).nullable().default(null),
-  name: z.string().min(1).nullable().default(null),
+  title: StoryLabel.nullable().default(null),
+  name: StoryLabel.nullable().default(null),
   state: SnapshotState,
   imageHash: ImageHash.nullable(),
   width: z.number().int().positive().nullable(),
@@ -21,7 +25,8 @@ const StoryResultFields = z.object({
   ...diffMeasurement,
   /** The capture is wider, narrower, taller or shorter than its baseline: always a change. */
   sizeChanged: z.boolean().default(false),
-  error: z.string().min(1).nullable(),
+  /** A long message is cut, not refused. */
+  error: readableText(maxStoryErrorLength).nullable(),
   /** Every pixel is the same colour, usually a capture taken before the story rendered. */
   blank: z.boolean(),
   /**
@@ -109,7 +114,7 @@ export type StoryResult = z.infer<typeof StoryResult>;
  * known only from rendering it: every variant of the story that the baseline has and the results do
  * not keeps its baseline, where it would otherwise be `removed` (ADR 0056).
  */
-export const SkippedStory = z.object({ storyId: z.string().min(1), reason: SkipReason });
+export const SkippedStory = z.object({ storyId: StoryId, reason: SkipReason });
 export type SkippedStory = z.infer<typeof SkippedStory>;
 
 /**
@@ -123,9 +128,9 @@ export type SkippedStory = z.infer<typeof SkippedStory>;
  */
 export const SubmitResultsRequest = z
   .object({
-    results: z.array(StoryResult),
+    results: z.array(StoryResult).max(maxStories),
     /** Absent from the requests of a CLI that predates it. */
-    skipped: z.array(SkippedStory).default([]),
+    skipped: z.array(SkippedStory).max(maxStories).default([]),
     durationMs: z.number().int().nonnegative(),
     maxDiffPixels: MaxDiffPixels,
     /** `--auto-accept-changes`. */

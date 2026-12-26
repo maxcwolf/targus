@@ -3,6 +3,7 @@ import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 
 import { newBuild } from '../../test/support/fixtures.ts';
+import { createApprovalRepository } from './approval.repository.ts';
 import { D1BuildRepository } from './build.repository.ts';
 import { createCommentRepository } from './comment.repository.ts';
 import { createImageRepository } from './image.repository.ts';
@@ -36,12 +37,12 @@ function recordingDatabase(record: (query: string) => unknown): D1Database {
   });
 }
 
-/** The plan of the last statement `run` sends to D1. */
-async function planOf(run: (database: D1Database) => Promise<unknown>): Promise<string> {
+/** The plan of the last statement `run` sends to D1, or of the last that begins with `verb`. */
+async function planOf(run: (database: D1Database) => Promise<unknown>, verb = ''): Promise<string> {
   let last = '';
   await run(
     recordingDatabase((query) => {
-      last = query;
+      if (query.startsWith(verb)) last = query;
     }),
   );
   return explain(last);
@@ -57,6 +58,15 @@ describe('query plans on D1', () => {
 
     expect(plan).toMatch(/^SEARCH snapshots USING INDEX snapshots_story_history_idx/);
     expect(plan).not.toContain('SCAN');
+  });
+
+  it('looks up the approvals of the stories asked for, not all the project ever gave', async () => {
+    const change = { storyId: 'card', variant: 'default', fromHash: null };
+
+    const plan = await planOf((db) => createApprovalRepository(db).listFrom('p', [change]));
+
+    expect(plan).toMatch(/^SCAN change VIRTUAL TABLE/);
+    expect(plan).toContain('(project_id=? AND story_id=? AND variant=? AND from_hash=?)');
   });
 
   it('reads the library from the builds of the branch', async () => {
@@ -208,5 +218,29 @@ describe('query plans the schema was made for', () => {
     );
 
     expect(plan).toBe('SEARCH builds USING INDEX builds_in_progress_created_at_idx (created_at<?)');
+  });
+});
+
+describe('query plans of the retention job', () => {
+  it('counts the commits of every line in one pass, not once per old build', async () => {
+    const request = { createdBefore: new Date(1), maxSnapshots: 10 };
+    const plan = await planOf(
+      (db) => new D1BuildRepository(db).prune(request, new Date(2)),
+      'update',
+    );
+
+    const reads = plan.split('\n').filter((step) => / (builds|old|later) USING/.test(step));
+    expect(reads.filter((step) => step.startsWith('SCAN'))).toHaveLength(1);
+    expect(plan).toContain('SEARCH old USING INDEX builds_branch_platform_target_idx');
+    expect(plan).toContain('SEARCH later USING INDEX builds_baseline_build_id_idx');
+  });
+
+  it('finds the images unused for longest from their index', async () => {
+    const plan = await planOf((db) =>
+      createImageRepository(db).forgetUnused(new Date(1), new Date(2), 10),
+    );
+
+    expect(plan).toMatch(/^SEARCH images USING (COVERING )?INDEX images_last_referenced_at_idx/);
+    expect(plan).not.toContain('SCAN');
   });
 });

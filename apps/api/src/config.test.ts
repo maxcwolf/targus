@@ -23,12 +23,24 @@ describe('loadConfig features', () => {
   });
 });
 
+describe('loadConfig retention', () => {
+  it('keeps old data for the days given, or for ever, but never for less than a week', () => {
+    const daysOf = (days: string) => loadConfig({ ...vars, RETENTION_DAYS: days }).retentionDays;
+
+    expect([daysOf(''), daysOf('7'), daysOf('0')]).toEqual([90, 7, null]);
+    for (const days of ['6', '-1', '1.5', 'never']) {
+      expect(() => daysOf(days)).toThrow(/RETENTION_DAYS/);
+    }
+  });
+});
+
 describe('loadConfig', () => {
   it('reads vars and treats absent secrets as unset', () => {
     expect(loadConfig(vars)).toEqual({
       version: '1.2.3',
       publicUrl: 'https://targus.example',
       maxDiffPixels: 50,
+      retentionDays: 90,
       adminToken: null,
       githubApp: null,
       sessionSecret: null,

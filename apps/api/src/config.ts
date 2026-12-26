@@ -3,6 +3,8 @@ import { z } from 'zod';
 
 // Configuration arrives as plain string variables (Worker bindings on Cloudflare) and is
 // validated here, the only place that reads raw variables. Nothing here knows the platform.
+const defaultRetentionDays = 90;
+
 const optionalSecret = z
   .string()
   .optional()
@@ -27,6 +29,22 @@ const flag = z.preprocess(
     .transform((value) => value === 'true'),
 );
 
+/** Fewer days would delete the builds of pull requests that are still being worked on. */
+const minRetentionDays = 7;
+
+/** Days, `defaultRetentionDays` when absent; 0 is for ever, which is null. */
+const retentionDays = z.preprocess(
+  (value) => (value === '' ? undefined : value),
+  z.coerce
+    .number()
+    .int()
+    .default(defaultRetentionDays)
+    .refine((days) => days === 0 || days >= minRetentionDays, {
+      message: `RETENTION_DAYS must be at least ${String(minRetentionDays)}, or 0 to keep everything`,
+    })
+    .transform((days) => (days === 0 ? null : days)),
+);
+
 const s3Names = [
   'S3_ENDPOINT',
   'S3_REGION',
@@ -43,6 +61,7 @@ const VarsSchema = z
       (value) => (value === '' ? undefined : value),
       z.coerce.number().int().min(0).default(defaultMaxDiffPixels),
     ),
+    RETENTION_DAYS: retentionDays,
     ADMIN_TOKEN: optionalSecret,
     GITHUB_APP_ID: optionalSecret,
     // Secrets pasted on one line often carry literal "\n"; PEM needs real newlines.
@@ -108,6 +127,11 @@ export interface ApiConfig {
    * no number of its own (ADR 0055).
    */
   readonly maxDiffPixels: number;
+  /**
+   * After how many days a job deletes what is no baseline and not approved (ADR 0060). Null keeps
+   * everything.
+   */
+  readonly retentionDays: number | null;
   /** Null disables the admin routes. */
   readonly adminToken: string | null;
   /** Null when the GitHub App is not configured; check runs are then skipped. */
@@ -141,6 +165,8 @@ export interface ConfigVars {
   readonly PUBLIC_URL: string;
   /** Differing pixels a snapshot may have and still be unchanged, unless its project says. */
   readonly MAX_DIFF_PIXELS?: string;
+  /** Days old data is kept: 7 or more, 0 for ever; 90 when absent. */
+  readonly RETENTION_DAYS?: string;
   /** Secret: bearer token for /api/admin/*. Admin routes reject every request without it. */
   readonly ADMIN_TOKEN?: string;
   /** Secret: GitHub App id. Check runs are skipped unless both GitHub secrets are set. */
@@ -197,6 +223,7 @@ export function loadConfig(raw: ConfigVars): ApiConfig {
     version: vars.APP_VERSION,
     publicUrl: vars.PUBLIC_URL,
     maxDiffPixels: vars.MAX_DIFF_PIXELS,
+    retentionDays: vars.RETENTION_DAYS,
     adminToken: vars.ADMIN_TOKEN,
     githubApp: appId === null || privateKey === null ? null : { appId, privateKey },
     sessionSecret: vars.SESSION_SECRET,

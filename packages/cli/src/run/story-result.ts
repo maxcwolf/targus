@@ -1,6 +1,8 @@
 import {
   compareSnapshot,
+  maxStoryErrorLength,
   needsReview,
+  shortened,
   type BaselineEntry,
   type MeasuredDiff,
   type SnapshotState,
@@ -57,8 +59,9 @@ export function isCaptured(story: CaptureResult): story is CapturedStory {
 
 /**
  * A story whose render errored: no image, so nothing to diff (ADR 0004, rule 6). The message is
- * never empty, even from a capture an older CLI wrote, as the server requires one. It still names
- * the baseline it was offered, as every result does (ADR 0032).
+ * never empty, even from a capture an older CLI wrote, as the server requires one, and no longer
+ * than the server keeps, so that a dumped payload does not make the request too large. It still
+ * names the baseline it was offered, as every result does (ADR 0032).
  */
 export function errorResult(
   story: CaptureResult,
@@ -78,9 +81,29 @@ export function errorResult(
     ...notMeasured,
     ignoredRegions: [],
     matchedApprovalHash: null,
-    error: story.error === null ? 'the story produced no capture' : storyErrorMessage(story.error),
+    error: shortened(
+      story.error === null ? 'the story produced no capture' : storyErrorMessage(story.error),
+      maxStoryErrorLength,
+    ),
     blank: false,
   };
+}
+
+/** Of the 5 MB the server takes for a build's results, what error texts may use. */
+const maxErrorTextOfRun = 2_000_000;
+
+/**
+ * The results with their error texts cut further when they are too much together: a run in which
+ * thousands of stories fail with a long message must still reach the server.
+ */
+export function withinRequest(results: readonly StoryResult[]): StoryResult[] {
+  const total = results.reduce((sum, { error }) => sum + (error?.length ?? 0), 0);
+  if (total <= maxErrorTextOfRun) return [...results];
+  const failed = results.filter(({ error }) => error !== null).length;
+  const share = Math.floor(maxErrorTextOfRun / failed);
+  return results.map((result) =>
+    result.error === null ? result : { ...result, error: shortened(result.error, share) },
+  );
 }
 
 interface Diffed extends MeasuredDiff {

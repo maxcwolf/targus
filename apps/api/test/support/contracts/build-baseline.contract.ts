@@ -174,14 +174,15 @@ async function newestOfEachDevice(harness: BuildHarness): Promise<void> {
     6: { ...again, status: 'failed', platform: 'web' },
     7: { ...again, status: 'passed', target: 'dark' },
     8: { ...again, status: 'passed', appearance: 'dark' },
+    9: { ...again, status: 'in_progress', device: 'iPhone 16e' },
   });
   await store(harness, otherId, { 1: { ...again, status: 'passed' } });
   const newest = async (projectOf: string, scope: BuildScope, onSha: string) => {
-    const found = await harness.repository.listNewestCompletedForSha(projectOf, scope, onSha);
+    const found = await harness.repository.listNewestForSha(projectOf, scope, onSha);
     return found.map((build) => build.number);
   };
 
-  expect(await newest(projectId, ios, again.sha)).toEqual([8, 3, 2]);
+  expect(await newest(projectId, ios, again.sha)).toEqual([9, 8, 4]);
   expect(await newest(projectId, { platform: 'web', target: '' }, again.sha)).toEqual([6]);
   expect(await newest(projectId, { platform: 'ios', target: 'dark' }, again.sha)).toEqual([7]);
   expect(await newest(projectId, ios, sha('8'))).toEqual([5]);
@@ -278,7 +279,7 @@ export function describeBuildBaselineContract(name: string, harness: Harness): v
   });
 
   describe(`${name} builds of a commit or a branch`, () => {
-    it('lists the newest build with results of each device and appearance of a commit', () =>
+    it('lists the newest build of each device and appearance of a commit', () =>
       newestOfEachDevice(harness()));
     it('lists the platforms and targets that have a baseline on a branch', () =>
       scopesOnBranch(harness()));

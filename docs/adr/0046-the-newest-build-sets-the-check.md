@@ -3,6 +3,7 @@
 ## Status
 
 accepted, amended by [0056](0056-baselines-are-decided-story-by-story.md), [0059](0059-a-review-reaches-later-builds-and-its-check-is-owed.md)
+and [0060](0060-what-a-build-costs-and-how-long-it-is-kept.md)
 
 ## Amended by
 
@@ -10,6 +11,9 @@ The check is still the newest build's, but per platform, target and device
 ([ADR 0056](0056-baselines-are-decided-story-by-story.md)): when a commit was captured on several devices, its check adds up the newest
 build of each. An older build sends nothing after it is reviewed; the check is worked out from what is
 stored, so there is no state of an older build to take back.
+
+The newest build counts from when it is opened, not from when its results arrive: until then the
+check is "Capturing" ([ADR 0060](0060-what-a-build-costs-and-how-long-it-is-kept.md)).
 
 ## Date
 

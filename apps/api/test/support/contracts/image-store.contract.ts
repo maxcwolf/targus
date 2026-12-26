@@ -46,6 +46,20 @@ async function missingFromMetadata({ store, record }: ImageStoreHarness): Promis
   expect(await store.missing([stored, recorded])).toEqual([stored]);
 }
 
+async function deletes({ store }: ImageStoreHarness): Promise<void> {
+  // More than R2 takes in one call.
+  const hashes = Array.from({ length: 1001 }, (_, index) => tagged(`isc-x${String(index)}-`));
+  const [first = '', last = ''] = [hashes[0], hashes.at(-1)];
+  const kept = tagged('isc-kept');
+  for (const hash of [first, last, kept]) await store.put(hash, new Uint8Array([1]));
+
+  await store.delete(hashes);
+  await store.delete([]);
+
+  expect([await store.get(first), await store.get(last)]).toEqual([null, null]);
+  expect(await store.get(kept)).toEqual(new Uint8Array([1]));
+}
+
 /** The contract of the `ImageStore` port, for the R2 adapter and the in-memory double. */
 export function describeImageStoreContract(name: string, harness: Harness): void {
   describe(`${name} image store`, () => {
@@ -55,5 +69,6 @@ export function describeImageStoreContract(name: string, harness: Harness): void
     it("is not changed by writes to the caller's buffers", () => holdsItsOwnCopy(harness()));
     it('answers missing() from the metadata table, not from the stored bytes', () =>
       missingFromMetadata(harness()));
+    it('deletes any number of images, stored or not', () => deletes(harness()));
   });
 }

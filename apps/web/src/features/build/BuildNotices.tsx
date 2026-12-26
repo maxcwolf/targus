@@ -71,6 +71,18 @@ function BaselineNotice(props: {
   );
 }
 
+/** Said of an old build whose snapshots are not all there any more (ADR 0060). */
+function PrunedNotice({ build, counts }: GetBuildResponse): ReactElement | null {
+  if (build.prunedAt === null) return null;
+  const deleted = counts.unchanged + counts.skipped;
+  return (
+    <Banner>
+      <strong>This build is old</strong>, so its unchanged stories ({deleted}) are no longer kept.
+      What changed in it is still here.
+    </Banner>
+  );
+}
+
 /**
  * A build that lost most of its stories waits for a reviewer, since more often than not the run
  * stopped early (ADR 0056).
@@ -112,6 +124,7 @@ export function BuildNotices(props: {
       <NewerBuild newer={props.item.newerBuild} />
       <OutdatedCheck outdated={props.item.checkOutdated ?? false} />
       <BaselineNotice {...props} />
+      <PrunedNotice {...props.item} />
       <RemovalNotice snapshots={props.snapshots} />
     </>
   );

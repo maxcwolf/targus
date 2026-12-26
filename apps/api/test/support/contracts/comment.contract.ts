@@ -8,7 +8,7 @@ import {
 } from '../../../src/ports/comment-repository.ts';
 import type { UserRepository } from '../../../src/ports/user-repository.ts';
 import type { NewBuild } from '@targus/core';
-import { newBuild, snapshotRecord } from '../fixtures.ts';
+import { newBuild, sha, snapshotRecord } from '../fixtures.ts';
 import { completionOf } from './build-harness.ts';
 import { isForeignKeyViolation } from '../d1-semantics.ts';
 
@@ -209,6 +209,42 @@ function describeCarriedLimit(name: string, harness: Harness): void {
 
       expect(await listedAt(last)).toEqual(['cm-old']);
       expect(await listedAt(await open(maxCarriedBuilds + 1))).toEqual([]);
+    });
+  });
+}
+
+/**
+ * `ApiBuildRepository.prune` leaves a commented snapshot, for its thread. Not for the in-memory
+ * double of the builds, which knows nothing of comments.
+ */
+export function describeCommentsOfPrunedBuilds(name: string, harness: Harness): void {
+  describe(`${name} of a build that is pruned`, () => {
+    it('stay, with the snapshot they are on', async () => {
+      const h = harness();
+      const projectId = await h.seedProject('cm-prune');
+      const authorId = await seedUser(h, 'cm-gus');
+      // Older than the builds of any other suite, as `prune` looks at every project.
+      const createdAt = new Date(Date.UTC(1997, 0, 1)).toISOString();
+      const old = await h.builds.create(
+        newBuild('cm-pruned', projectId, { branch: 'feature', prNumber: 7, createdAt }),
+      );
+      const unchanged = { state: 'unchanged', review: 'approved' } as const;
+      const records = [
+        snapshotRecord('cm-pruned-s', old.id, { ...unchanged, storyId: 'story' }),
+        snapshotRecord('cm-pruned-t', old.id, { ...unchanged, storyId: 'other' }),
+      ];
+      const completion = { ...completionOf(records), status: 'passed' } as const;
+      await h.builds.completeWithResults(old.id, records, completion);
+      await h.repository.create(commentOn(old, 'cm-prune-note', { authorId }));
+      const passed = { branch: 'feature', prNumber: 7, status: 'passed', createdAt } as const;
+      await h.builds.create(newBuild('cm-prune-new', projectId, { ...passed, sha: sha('9') }));
+
+      const request = { createdBefore: new Date(Date.UTC(1997, 0, 2)), maxSnapshots: 100 };
+      expect(await h.builds.prune(request, second(0))).toEqual([projectId]);
+
+      const left = await h.builds.listSnapshots(old.id);
+      expect(left.map(({ id }) => id)).toEqual(['cm-pruned-s']);
+      expect(await h.repository.findById('cm-prune-note')).not.toBeNull();
     });
   });
 }

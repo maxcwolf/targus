@@ -61,6 +61,8 @@ describe('a check run missing after the results', () => {
 
     expect(github.creates).toHaveLength(1);
     expect(github.updates.map(({ name, state }) => [name, state.status])).toEqual([
+      // The first is from when the build was opened.
+      ['targus/ios', 'in_progress'],
       ['targus/ios', 'completed'],
     ]);
   });

@@ -5,6 +5,7 @@ import {
   TargusError,
   type BuildStatusSummary,
   type ReviewState,
+  type SnapshotTally,
 } from '@targus/core';
 
 import type { ApprovalIdentity } from '../ports/approval-repository.ts';
@@ -28,6 +29,13 @@ export function pairOf(projectId: string, snapshot: SnapshotRecord): ApprovalIde
  */
 export function checkDueNow(deps: Pick<ServiceDeps, 'clock'>, project: Project): Date | null {
   return project.org.installationId === null ? null : deps.clock.now();
+}
+
+/** The tally with the unchanged stories retention deleted from the build, which it still counts. */
+function withDeletedStories({ prunedAt, tally: stored }: BuildRecord, tally: SnapshotTally) {
+  if (prunedAt === null) return tally;
+  const { unchanged, skipped } = stored.counts;
+  return { ...tally, counts: { ...tally.counts, unchanged, skipped } };
 }
 
 /** How often a decision is re-read and retried when another review of the build commits first. */
@@ -75,7 +83,7 @@ export async function commitDecision(
     const picked = pick(snapshots);
     const ids = new Set(picked.map((snapshot) => snapshot.id));
     const after = snapshots.map((s) => (ids.has(s.id) ? { ...s, ...reviewed } : s));
-    const tally = tallySnapshots(after, isQuarantined);
+    const tally = withDeletedStories(build, tallySnapshots(after, isQuarantined));
     const summary = buildStatusFromTally(tally);
     const { status } = summary;
     const approvals = decision.approvals(picked);

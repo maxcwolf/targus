@@ -60,8 +60,48 @@ async function roundTripsInStoryOrder(harness: BuildHarness): Promise<void> {
     }),
   );
 
-  // Twenty rows take several INSERT statements under D1's parameter limit.
   await harness.repository.completeWithResults(buildId, [...stored].reverse(), completionOf([]));
+
+  expect(await harness.repository.listSnapshots(buildId)).toEqual(stored);
+}
+
+/** Values that a database or an encoding on the way to it could change. */
+async function keepsAwkwardValues(harness: BuildHarness): Promise<void> {
+  const { buildId } = await openBuild(harness, 'br-values');
+  const stored = [
+    snapshotRecord('br-values-1', buildId, {
+      ...measured,
+      diffRatio: 1e-7,
+      diffPixels: 0,
+      diffThreshold: 0,
+      diffIncludeAntiAliasing: true,
+      ignoredRegions: [],
+    }),
+    snapshotRecord('br-values-2', buildId, {
+      ...errored,
+      title: 'Überschrift 漢字 😀',
+      name: `it's "quoted", [1,2] and {"a":null}`,
+      error: `line one\n\tat line two \\ ${'漢'.repeat(4000)}`,
+    }),
+    snapshotRecord('br-values-3', buildId, { name: 'null', title: '0', review: 'denied' }),
+  ];
+
+  await harness.repository.completeWithResults(buildId, stored, completionOf(stored));
+
+  expect(await harness.repository.listSnapshots(buildId)).toEqual(stored);
+}
+
+/** More text than one statement may carry. */
+async function storesALargeBuild(harness: BuildHarness): Promise<void> {
+  const { buildId } = await openBuild(harness, 'br-large');
+  const error = 'x'.repeat(4000);
+  const stored = records(buildId, 'br-large', 400).map((record) => ({
+    ...record,
+    ...errored,
+    error,
+  }));
+
+  await harness.repository.completeWithResults(buildId, stored, completionOf(stored));
 
   expect(await harness.repository.listSnapshots(buildId)).toEqual(stored);
 }
@@ -228,6 +268,9 @@ export function describeBuildResultsContract(name: string, harness: Harness): vo
   describe(`${name} completeWithResults`, () => {
     it('stores every snapshot field and lists them in story order', () =>
       roundTripsInStoryOrder(harness()));
+    it('keeps zeros, tiny numbers, quotes, line breaks and any script as they are', () =>
+      keepsAwkwardValues(harness()));
+    it('stores a build whose rows take several statements', () => storesALargeBuild(harness()));
     it('orders snapshots by story, then variant, as SQLite compares text', () =>
       ordersByStoryThenVariant(harness()));
     it('writes nothing when a story and variant repeat, even in a later chunk', () =>

@@ -263,9 +263,12 @@ describe('submitResults check runs', () => {
     expect((await getBuild(deps, asProject(project), buildId)).build.checkRunId).toBe(901);
     expect(stub.requests.map((request) => request.path)).toEqual([
       '/app/installations/42/access_tokens',
+      // When the build was opened, and when its results came.
+      `/repos/org-res/app/statuses/${sha('c')}`,
       `/repos/org-res/app/statuses/${sha('c')}`,
     ]);
-    expect(stub.requests[1]?.body).toEqual({
+    expect(stub.requests[1]?.body).toMatchObject({ state: 'pending', description: 'Capturing' });
+    expect(stub.requests[2]?.body).toEqual({
       context: 'targus/ios',
       target_url: `https://targus.test/builds/${buildId}`,
       state: 'pending',

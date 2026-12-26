@@ -37,7 +37,7 @@ export function byteOrder(column: PgColumn): SQL {
  * Membership test against a list bound as one JSON parameter, so a list of any length is one
  * parameter and the statement text does not change with its length.
  */
-export function inJson(column: PgColumn, values: readonly string[]): SQL {
+export function inJson(column: PgColumn | SQL, values: readonly string[]): SQL {
   return sql`${column} IN (SELECT json_array_elements_text(${JSON.stringify(values)}::json))`;
 }
 

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { newBuild, newProject, sha, tallyOf } from '../../test/support/fixtures.ts';
 import { createRecordingGitHub } from '../../test/support/github-recorder.ts';
 import { createTestDeps } from '../../test/support/in-memory.ts';
-import { createCheckRun, syncCheckRun } from './check-run.ts';
+import { createCheckRun, reportCheck, syncCheckRun } from './check-run.ts';
 
 // A commit's check is a commit status, shared by every build of that commit, platform and target
 // (ADR 0040). It says what the newest build of each device adds up to (ADR 0046, ADR 0056).
@@ -46,15 +46,36 @@ describe('the check of a commit that was built again', () => {
     expect(github.creates).toEqual([]);
     expect(deps.builds.builds[0]?.checkRunId).toBeNull();
   });
+});
 
-  it('is still set by the older build while the newer one has no results', async () => {
+describe('the check of a commit while a build of it is capturing', () => {
+  it('waits for the newer build', async () => {
     const { deps, github, project, older, create } = await setup();
-    await create('newer', { status: 'in_progress' }, tallyOf({}));
+    const newer = await create('newer', { status: 'in_progress' }, tallyOf({}));
 
     await syncCheckRun(deps, project, { ...older, checkRunId: 901 });
+    expect(github.updates).toEqual([]);
+    await reportCheck(deps, project, newer);
 
-    expect(github.updates.map((update) => update.detailsUrl)).toEqual([
-      'https://targus.test/builds/older',
+    expect(github.updates).toMatchObject([
+      {
+        state: { status: 'in_progress', summary: 'Capturing' },
+        detailsUrl: 'https://targus.test/builds/newer',
+      },
+    ]);
+  });
+
+  it('waits for a second device that is capturing, and fails when its run dies', async () => {
+    const { deps, github, project, older, create } = await setup();
+    await create('ipad', { status: 'in_progress', device: 'iPad' }, tallyOf({}));
+
+    await syncCheckRun(deps, project, { ...older, checkRunId: 901 });
+    deps.clock.advance(2 * 3_600_000 + 1);
+    await syncCheckRun(deps, project, { ...older, checkRunId: 901 });
+
+    expect(github.updates.map(({ state, detailsUrl }) => [state.summary, detailsUrl])).toEqual([
+      ['Capturing', 'https://targus.test/builds/ipad'],
+      ['The run did not finish', 'https://targus.test/builds/ipad'],
     ]);
   });
 

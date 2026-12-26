@@ -54,7 +54,6 @@ import { assertSameOrigin, type RequestOrigin } from './origin.service.ts';
 import type { Principal, Reviewer } from './principal.ts';
 import { currentProject } from './project.service.ts';
 import { bindProjectAdmin, type ProjectAdminServices } from './project-admin.ts';
-import { sendDueChecks } from './check-repair.ts';
 import { submitResults } from './results.service.ts';
 import { approveAll, reviewSnapshot, reviewSnapshots } from './review.service.ts';
 import { skipReview } from './skip.service.ts';
@@ -116,8 +115,6 @@ export interface Services extends ProjectAdminServices, StorybookServices, Comme
     request: ReviewSnapshotsRequest,
   ): Promise<ReviewSnapshotsResponse>;
   approveAll(reviewer: Reviewer, buildId: string): Promise<ApproveAllResponse>;
-  /** For a timer: tell GitHub of the checks it could not be told of before (ADR 0059). */
-  sendDueChecks(): Promise<void>;
   uploadImage(project: Project, hash: string, bytes: Uint8Array): Promise<UploadImageResponse>;
   getImage(principal: Principal, hash: string): Promise<Uint8Array>;
 }
@@ -158,7 +155,6 @@ export function bindServices(deps: ServiceDeps): Services {
     reviewSnapshots: (reviewer, buildId, request) =>
       reviewSnapshots(deps, reviewer, buildId, request),
     approveAll: (reviewer, buildId) => approveAll(deps, reviewer, buildId),
-    sendDueChecks: () => sendDueChecks(deps),
     uploadImage: (project, hash, bytes) => uploadImage(deps, project, hash, bytes),
     getImage: (principal, hash) => getImage(deps, principal, hash),
   };
