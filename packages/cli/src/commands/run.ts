@@ -23,7 +23,12 @@ import { runBuild, type RunBuildOutput, type RunGitInfo } from '../run/run-build
 import { formatRunSummary } from '../run/run-summary.ts';
 import type { TargusApi } from '../run/targus-api.ts';
 import { loadProjectConfig, type ProjectConfig } from '../project-config.ts';
-import { resolveTargets, type RunTarget, type TargetFlags } from '../run/run-targets.ts';
+import {
+  resolveTargets,
+  webCaptureSettings,
+  type RunTarget,
+  type TargetFlags,
+} from '../run/run-targets.ts';
 import { runCapture, type CaptureCommandOptions } from './capture.ts';
 import { runWebCapture, type WebCaptureOptions } from './capture-web.ts';
 
@@ -140,8 +145,7 @@ async function captureDir(
   if (target.kind === 'dir') return path.resolve(target.dir);
   const dir = out ?? (await deps.makeTempDir());
   if (target.kind === 'web') {
-    const { storybook, viewport, pixelRatio } = target;
-    await deps.captureWeb({ ...captureFlags(options), storybook, viewport, pixelRatio, out: dir });
+    await deps.captureWeb({ ...captureFlags(options), ...webCaptureSettings(target), out: dir });
     return path.resolve(dir);
   }
   await deps.capture({

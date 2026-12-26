@@ -2,7 +2,13 @@
 
 ## Status
 
-accepted
+accepted, amended by [0054](0054-each-web-story-has-a-page-of-its-own.md)
+
+## Amended by
+
+- [0054](0054-each-web-story-has-a-page-of-its-own.md): stories are captured several at a time,
+  each on a page of its own; a capture also shows what a story drew outside of its root; a
+  parameter that `parameters.targus` does not set is still read from `parameters.chromatic`.
 
 ## Date
 

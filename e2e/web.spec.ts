@@ -54,6 +54,8 @@ test('targus run --platform web captures a Storybook in Chromium and opens a web
     ]),
   ).toEqual([
     ['swatch--broken default', 'error', null, null],
+    // The whole viewport, not only the root: the dialog is a portal with a fixed position.
+    ['swatch--dialog default', 'new', 1200, 900],
     ['swatch--red default', 'new', 1200, 80],
     ['swatch--themed dark', 'new', 1200, 60],
     ['swatch--themed light', 'new', 1200, 60],
@@ -64,6 +66,7 @@ test('targus run --platform web captures a Storybook in Chromium and opens a web
 
   expect((await readdir(outDir)).sort()).toEqual([
     'manifest.json',
+    'swatch--dialog.png',
     'swatch--red.png',
     'swatch--themed@dark.png',
     'swatch--themed@light.png',

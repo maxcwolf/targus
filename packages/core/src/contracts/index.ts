@@ -109,11 +109,13 @@ export { ContentSize, defaultContentSize, extraContentSizes } from './content-si
 export {
   ChromaticParameters,
   parseCaptureParameters,
+  unsupportedChromaticKeys,
   type RawCaptureParameters,
 } from './capture-parameters.ts';
 export {
   IgnoredRegion,
   ImageHash,
+  maxIgnoredRegions,
   ReviewState,
   SkipReason,
   Snapshot,

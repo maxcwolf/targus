@@ -15,8 +15,8 @@
     <div id="storybook-root"></div>
     <script>
       // A stand-in for a built Storybook's preview, with only the parts a web capture reads
-      // (ADR 0037): the addons channel and its render events, the story store's parameters,
-      // `globals=` in the URL, and `#storybook-root`. It keeps the e2e suite free of a
+      // (ADR 0037): the addons channel and its render events, the story store's parameters
+      // and globals, `globals=` in the URL, and `#storybook-root`. It keeps the e2e suite free of a
       // Storybook build; the capture spike checked the same contract against real Storybooks.
       (() => {
         const query = new URLSearchParams(window.location.search);
@@ -50,6 +50,17 @@
             render: block('#00e000', 50),
           },
           'swatch--broken': { parameters: {}, error: 'the swatch threw' },
+          // A dialog in a portal: outside of the root, and laid out against the viewport.
+          'swatch--dialog': {
+            parameters: {},
+            render: (root) => {
+              block('#f0f0f0', 40)(root);
+              const dialog = document.createElement('div');
+              dialog.style.cssText =
+                'position:fixed;top:300px;left:400px;width:400px;height:200px;background:#0000e0';
+              document.body.append(dialog);
+            },
+          },
         };
         const listeners = {};
         const emit = (event, payload) => {
@@ -59,11 +70,13 @@
           on: (event, listener) => {
             (listeners[event] ??= []).push(listener);
           },
+          emit,
         };
         window.__STORYBOOK_PREVIEW__ = {
           storyStoreValue: {
             loadStory: ({ storyId }) =>
               Promise.resolve({ parameters: stories[storyId]?.parameters ?? {} }),
+            userGlobals: { get: () => globals },
           },
         };
         const id = query.get('id');

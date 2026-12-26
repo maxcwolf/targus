@@ -7,11 +7,20 @@ export interface StoryIndexEntry {
   readonly name: string;
 }
 
-/** A viewport size in CSS pixels; a `null` height keeps the run's viewport height. */
+/** A viewport size in CSS pixels; a `null` side keeps the run's. */
 export interface ModeViewport {
-  readonly width: number;
+  readonly width: number | null;
   readonly height: number | null;
 }
+
+/** The value of a Storybook global, as a mode sets it: any JSON value. */
+export type GlobalValue =
+  | string
+  | number
+  | boolean
+  | null
+  | readonly GlobalValue[]
+  | { readonly [key: string]: GlobalValue };
 
 /**
  * A named set of Storybook globals, and optionally a viewport, that a story is captured in
@@ -19,7 +28,7 @@ export interface ModeViewport {
  */
 export interface CaptureMode {
   readonly name: string;
-  readonly globals: Readonly<Record<string, string | number | boolean>>;
+  readonly globals: Readonly<Record<string, GlobalValue>>;
   readonly viewport: ModeViewport | null;
 }
 
@@ -28,13 +37,15 @@ export interface CaptureMode {
  * (ADR 0022). `delay` is `null` when the story set none, so the capture uses `--settle`.
  * `modes`, when set, replaces the single default capture with one capture per mode; an empty
  * list (every mode disabled) captures nothing. `contentSizes`, on a device, adds one capture per
- * size to the default one (ADR 0042); the default size is never in the list.
+ * size to the default one (ADR 0042); the default size is never in the list. `ignoreSelectors`, on
+ * the web, names elements whose area is not compared.
  */
 export interface StoryCaptureParameters {
   readonly delay: number | null;
   readonly skip: boolean;
   readonly modes?: readonly CaptureMode[];
   readonly contentSizes?: readonly ContentSize[];
+  readonly ignoreSelectors?: readonly string[];
 }
 
 /**

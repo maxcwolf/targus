@@ -44,11 +44,17 @@ function escapeHtml(text: string): string {
     .replaceAll('"', '&quot;');
 }
 
-function image(label: string, src: string | null): string {
+/** A relative path as an address: a file name may hold a `%`, a `#` or a letter of any alphabet. */
+function pathUrl(file: string): string {
+  return file.split('/').map(encodeURIComponent).join('/');
+}
+
+function image(label: string, file: string | null): string {
+  const src = file === null ? null : escapeHtml(pathUrl(file));
   const body =
     src === null
       ? '<p class="none">no diff image</p>'
-      : `<a href="${escapeHtml(src)}"><img loading="lazy" src="${escapeHtml(src)}" alt="${label}"></a>`;
+      : `<a href="${src}"><img loading="lazy" src="${src}" alt="${label}"></a>`;
   return `<figure><figcaption>${label}</figcaption>${body}</figure>`;
 }
 

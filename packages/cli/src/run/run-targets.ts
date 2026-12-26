@@ -20,6 +20,7 @@ export interface TargetFlags {
   readonly storybook?: string;
   readonly viewport?: Viewport;
   readonly pixelRatio?: number;
+  readonly concurrency?: number;
 }
 
 /** An iOS capture on a simulator. */
@@ -38,7 +39,14 @@ export interface WebTarget {
   readonly storybook: string;
   readonly viewport: Viewport;
   readonly pixelRatio: number;
+  /** Stories captured at once; the capture picks a number when unset. */
+  readonly concurrency?: number;
   readonly deviceName?: string;
+}
+
+/** What a web capture takes from its target. */
+export function webCaptureSettings({ storybook, viewport, pixelRatio, concurrency }: WebTarget) {
+  return { storybook, viewport, pixelRatio, ...optional('concurrency', concurrency) };
 }
 
 /** A capture directory written earlier; its manifest says which platform it is. */
@@ -94,6 +102,7 @@ function webTarget(flags: TargetFlags, config: ProjectConfig | null): WebTarget 
     storybook,
     viewport: flags.viewport ?? settings.viewport ?? defaultViewport,
     pixelRatio: flags.pixelRatio ?? settings.pixelRatio ?? defaultPixelRatio,
+    ...optional('concurrency', flags.concurrency),
     ...optional('deviceName', flags.deviceName ?? settings.deviceName),
   };
 }

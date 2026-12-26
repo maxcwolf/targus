@@ -21,6 +21,7 @@ export { createFakeIdGenerator } from './id-generator.fake.ts';
 export type { ImageStore } from './image-store.ts';
 export type {
   CaptureMode,
+  GlobalValue,
   ModeViewport,
   StoryCaptureParameters,
   StoryIndexEntry,

@@ -1,7 +1,8 @@
 import { TargusError } from '@targus/core';
-import type { BrowserType, Page } from 'playwright-core';
+import type { BrowserType } from 'playwright-core';
 
-import type { BrowserPage } from './web-storybook.adapter.ts';
+import type { BrowserPages } from './browser-page.ts';
+import { wrapPage } from './playwright-page.adapter.ts';
 
 /** The browser window size a web capture renders at, in CSS pixels. */
 export interface Viewport {
@@ -10,16 +11,16 @@ export interface Viewport {
 }
 
 export interface ChromiumOptions {
-  readonly viewport: Viewport;
   /** Device pixels per CSS pixel; the captures are this many times the CSS size. */
   readonly pixelRatio: number;
 }
 
-/** A launched browser with the one page a web capture drives. */
-export interface BrowserSession {
-  readonly page: BrowserPage;
+/** A launched browser, which a web capture opens a page in for every story. */
+export interface BrowserSession extends BrowserPages {
   /** Browser name and version, e.g. `chromium 141.0.7390.37`; stored as the build's device. */
   readonly browser: string;
+  /** Resolves when the browser itself crashes or is closed, by anyone. */
+  readonly gone: Promise<void>;
   close(): Promise<void>;
 }
 
@@ -30,6 +31,12 @@ export interface PlaywrightModule {
 
 /** `playwright-core` is an optional peer dependency, loaded only for web captures (ADR 0037). */
 export const loadPlaywrightCore = (): Promise<PlaywrightModule> => import('playwright-core');
+
+/**
+ * Draw every tile of the page in full each time. By default Chromium redraws only what changed,
+ * over the last picture, which leaves edges and glyphs a shade off, or not, from run to run.
+ */
+const launchArguments = ['--disable-partial-raster'];
 
 const missingPlaywright =
   'web capture needs the playwright-core package: add it to the project that runs targus ' +
@@ -47,27 +54,9 @@ function launchFailure(error: unknown): TargusError {
   );
 }
 
-/** The `BrowserPage` view of a Playwright page. */
-export function wrapPage(page: Page): BrowserPage {
-  return {
-    addInitScript: async (script) => {
-      await page.addInitScript(script);
-    },
-    goto: async (url, { timeout }) => {
-      await page.goto(url, { timeout, waitUntil: 'load' });
-    },
-    evaluate: <T>(expression: string) => page.evaluate<T>(expression),
-    screenshot: async (options) => new Uint8Array(await page.screenshot(options)),
-    setViewportSize: (size) => page.setViewportSize(size),
-    onGone: (listener) => {
-      page.once('crash', listener);
-      page.once('close', listener);
-    },
-  };
-}
-
 /**
- * Launch headless Chromium with the determinism defaults of ADR 0037: reduced motion, light
+ * Launch headless Chromium. Every page has a browser context of its own, so nothing one story
+ * leaves behind reaches the next, and the determinism defaults of ADR 0037: reduced motion, light
  * colour scheme, `en-US` and UTC.
  */
 export async function launchChromium(
@@ -77,26 +66,29 @@ export async function launchChromium(
   const playwright = await load().catch((error: unknown) => {
     throw new TargusError('bad_request', missingPlaywright, { cause: error });
   });
-  const browser = await playwright.chromium.launch().catch((error: unknown) => {
-    throw launchFailure(error);
-  });
-  try {
-    const context = await browser.newContext({
-      viewport: { width: options.viewport.width, height: options.viewport.height },
-      deviceScaleFactor: options.pixelRatio,
-      reducedMotion: 'reduce',
-      colorScheme: 'light',
-      locale: 'en-US',
-      timezoneId: 'UTC',
+  const browser = await playwright.chromium
+    .launch({ args: launchArguments })
+    .catch((error: unknown) => {
+      throw launchFailure(error);
     });
-    const page = await context.newPage();
-    return {
-      page: wrapPage(page),
-      browser: `chromium ${browser.version()}`,
-      close: () => browser.close(),
-    };
-  } catch (error) {
-    await browser.close();
-    throw error;
-  }
+  return {
+    browser: `chromium ${browser.version()}`,
+    gone: new Promise((resolve) => {
+      browser.once('disconnected', () => {
+        resolve();
+      });
+    }),
+    openPage: async ({ width, height }) => {
+      const context = await browser.newContext({
+        viewport: { width, height },
+        deviceScaleFactor: options.pixelRatio,
+        reducedMotion: 'reduce',
+        colorScheme: 'light',
+        locale: 'en-US',
+        timezoneId: 'UTC',
+      });
+      return wrapPage(await context.newPage());
+    },
+    close: () => browser.close(),
+  };
 }

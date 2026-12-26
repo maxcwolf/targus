@@ -25,12 +25,25 @@ export interface TargusParameters {
   readonly contentSizes?: TargusContentSize[] | undefined;
 }
 
-/** A mode viewport: a width in CSS pixels (`390` or `'390px'`) or `{ width, height }`. */
-export type TargusModeViewport = string | number | { width: number; height: number };
+/**
+ * A mode viewport: a width in CSS pixels (`390` or `'390px'`), an object with a width, a height
+ * or both, or the name of one of Storybook's `parameters.viewport.options`.
+ */
+export type TargusModeViewport =
+  string | number | { width?: string | number | undefined; height?: string | number | undefined };
+
+/** The value of a Storybook global: any JSON value. */
+export type TargusGlobalValue =
+  | string
+  | number
+  | boolean
+  | null
+  | readonly TargusGlobalValue[]
+  | { readonly [key: string]: TargusGlobalValue };
 
 /** One mode: the globals it sets (`theme: 'dark'`), plus `viewport` and `disable`. */
 export type TargusMode = Flatten<
-  Record<string, string | number | boolean> & {
+  Record<string, TargusGlobalValue> & {
     disable?: boolean | undefined;
     viewport?: TargusModeViewport | undefined;
   }

@@ -1,122 +1,103 @@
 import {
   parseCaptureParameters,
   TargusError,
+  unsupportedChromaticKeys,
   type CaptureMode,
+  type IgnoredRegion,
   type StoryIndexEntry,
   type StorybookChannel,
   type StorySelection,
 } from '@targus/core';
 
-import { parseStorybookIndex, storyUrl } from '../capture/storybook-index.ts';
+import { ignoredRegions } from '../capture/ignored-regions.ts';
+import { inPage } from '../capture/in-page.ts';
+import { parseStorybookIndex } from '../capture/storybook-index.ts';
+import { storyArea } from '../capture/story-area.ts';
+import { storyUrl } from '../capture/storybook-url.ts';
+import { stopAnimations } from '../capture/web-page-scripts.ts';
 import {
-  inPage,
-  measureElement,
-  readStoryOutcome,
-  readStoryParameters,
-  recordStoryOutcome,
-  waitForAssets,
-  type PageBox,
-  type PreviewOutcome,
+  listenToPreview,
+  readLateError,
+  recordPreview,
   type StoryParametersRead,
 } from '../capture/web-preview-scripts.ts';
-
-/** The screenshot options the web capture uses; a subset of Playwright's. */
-export interface PageScreenshotOptions {
-  readonly clip?: PageBox;
-  readonly fullPage: boolean;
-  readonly animations: 'disabled';
-  readonly caret: 'hide';
-}
-
-/**
- * The browser page a web capture drives: the few Playwright `Page` methods it needs, so the
- * adapter can be tested without a browser. `chromium.adapter.ts` wraps a real page into it.
- */
-export interface BrowserPage {
-  addInitScript(script: string): Promise<void>;
-  goto(url: string, options: { readonly timeout: number }): Promise<void>;
-  evaluate<T>(expression: string): Promise<T>;
-  screenshot(options: PageScreenshotOptions): Promise<Uint8Array>;
-  setViewportSize(size: ViewportSize): Promise<void>;
-  /** Call `listener` once if the page crashes or closes. */
-  onGone(listener: () => void): void;
-}
-
-export interface ViewportSize {
-  readonly width: number;
-  readonly height: number;
-}
+import {
+  drawsSomething,
+  isHidden,
+  locate,
+  measureIgnored,
+  measureStory,
+  type PageBox,
+  type StoryDrawing,
+} from '../capture/web-story-drawing.ts';
+import type { BrowserPages, ViewportSize } from './browser-page.ts';
+import { OpenStory, withTimeout } from './open-story.ts';
 
 export interface WebStorybookOptions {
   /** Base URL of the built Storybook, without a trailing slash. */
   readonly baseUrl: string;
-  /** The viewport the page opened at; a mode without a viewport of its own uses it. */
+  /** The viewport a page opens at, unless a mode has one of its own. */
   readonly viewport: ViewportSize;
+  /** Device pixels per CSS pixel of the pages. */
+  readonly pixelRatio: number;
   /** The element a capture is cropped to (ADR 0037). */
   readonly rootSelector?: string;
   readonly fetch?: (url: string) => Promise<Response>;
+  /** Told, for each story, which of its `parameters.chromatic` targus does not support. */
+  readonly onUnsupported?: (storyId: string, keys: readonly string[]) => void;
+}
+
+/** The browser a `WebStorybook` opens its pages in. */
+export interface StorybookBrowser extends BrowserPages {
+  /** Resolves when the browser crashes or closes. */
+  readonly gone: Promise<void>;
 }
 
 /** Storybook renders every story into this element. */
 export const storybookRootSelector = '#storybook-root';
 
-function timeout<T>(work: Promise<T>, ms: number, message: string): Promise<T> {
-  let timer: NodeJS.Timeout | undefined;
-  const expired = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => {
-      reject(new Error(message));
-    }, ms);
-  });
-  return Promise.race([work, expired]).finally(() => {
-    clearTimeout(timer);
-  });
-}
+/** Elements a story marks as not to be compared, as Chromatic reads them and targus's own. */
+const ignoredSelectors = [
+  '[data-targus="ignore"]',
+  '[data-chromatic="ignore"]',
+  '.chromatic-ignore',
+];
 
-/** Whole device pixels around a box, so the crop never cuts into the story. */
-function pixelClip(box: PageBox): PageBox {
-  const x = Math.floor(box.x);
-  const y = Math.floor(box.y);
-  return {
-    x,
-    y,
-    width: Math.ceil(box.x + box.width) - x,
-    height: Math.ceil(box.y + box.height) - y,
-  };
-}
+const closeTimeoutMs = 5000;
+const screenshotTimeoutMs = 30_000;
+const indexTimeoutMs = 30_000;
+
+const fetchIndex = (url: string): Promise<Response> =>
+  fetch(url, { signal: AbortSignal.timeout(indexTimeoutMs) });
 
 /**
- * The Storybook channel of a web capture, on a browser page (ADR 0037): each story is opened as
- * `iframe.html?id=…`, its render or error event decides the selection, and its parameters come
- * from the preview's story store. It also takes the screenshots, cropped to the story's root.
+ * The Storybook channel of a web capture (ADR 0037, ADR 0054). Each selection opens
+ * `iframe.html?id=…` in a new page that shares nothing with the last one, so a story that hangs,
+ * crashes its page or fills the storage costs only itself. The preview's story store gives the
+ * story's parameters, its render or error event decides the selection. It also takes the
+ * screenshots, cropped to what the story drew.
  */
 export class WebStorybook implements StorybookChannel {
-  /** Modes are captured as variants: each sets globals in the URL and maybe the viewport. */
+  /** Modes are captured as variants: each sets globals and maybe the viewport. */
   readonly supportsModes = true;
-  private readonly gone: Promise<void>;
-  private closing = false;
-  private viewport: ViewportSize;
+  private story: OpenStory | null = null;
+  private selectors: readonly string[] = ignoredSelectors;
+  private regions: readonly IgnoredRegion[] = [];
+  private broken = false;
 
-  private constructor(
-    private readonly page: BrowserPage,
+  constructor(
+    private readonly browser: StorybookBrowser,
     private readonly options: WebStorybookOptions,
-  ) {
-    this.viewport = options.viewport;
-    this.gone = new Promise((resolve) => {
-      page.onGone(() => {
-        if (!this.closing) resolve();
-      });
-    });
-  }
+  ) {}
 
-  /** Prepare `page` so every story it opens reports how it ended. */
-  static async open(page: BrowserPage, options: WebStorybookOptions): Promise<WebStorybook> {
-    await page.addInitScript(inPage(recordStoryOutcome));
-    return new WebStorybook(page, options);
+  /** Whether the last story failed because the preview itself did not start, as all others will. */
+  get previewBroken(): boolean {
+    return this.broken;
   }
 
   async getIndex(): Promise<readonly StoryIndexEntry[]> {
     const url = `${this.options.baseUrl}/index.json`;
-    const response = await (this.options.fetch ?? fetch)(url).catch((error: unknown) => {
+    const response = await (this.options.fetch ?? fetchIndex)(url).catch((error: unknown) => {
       throw new TargusError('bad_request', `cannot fetch ${url}: is the Storybook reachable?`, {
         cause: error,
       });
@@ -130,63 +111,111 @@ export class WebStorybook implements StorybookChannel {
     return parseStorybookIndex(await response.json(), url);
   }
 
-  /** Resize the page when the mode's viewport, or the default one, differs from the current. */
-  private async resizeFor(mode: CaptureMode | undefined): Promise<void> {
-    const fallback = this.options.viewport;
-    const size =
-      mode?.viewport == null
-        ? fallback
-        : { width: mode.viewport.width, height: mode.viewport.height ?? fallback.height };
-    if (size.width === this.viewport.width && size.height === this.viewport.height) return;
-    await this.page.setViewportSize(size);
-    this.viewport = size;
-  }
-
+  /**
+   * Open the story and wait until it is ready for a screenshot. The parameters come first: a
+   * skipped story, and one with modes that is opened without one, need not render at all.
+   */
   async selectStory(
     storyId: string,
     timeoutMs: number,
     mode?: CaptureMode,
   ): Promise<StorySelection> {
-    await this.resizeFor(mode);
-    const url = storyUrl(this.options.baseUrl, storyId, mode?.globals);
-    await this.page.goto(url, { timeout: timeoutMs });
-    const outcome = await timeout(
-      this.page.evaluate<PreviewOutcome>(inPage(readStoryOutcome)),
-      timeoutMs,
-      `story ${storyId} did not render within ${timeoutMs} ms`,
-    );
-    if (outcome.kind === 'error') return outcome;
-    const read = await this.page.evaluate<StoryParametersRead>(
-      inPage(readStoryParameters, storyId),
-    );
+    this.broken = false;
+    const story = await this.open(storyId, timeoutMs, mode);
+    const read = await this.readParameters(story);
     if (!read.found) return { kind: 'error', message: read.message };
     const parsed = parseCaptureParameters(read);
     if (!parsed.ok) return { kind: 'error', message: parsed.message };
-    await this.page.evaluate(inPage(waitForAssets));
-    return { kind: 'rendered', parameters: parsed.parameters };
+    const { parameters } = parsed;
+    if (parameters.skip) return { kind: 'rendered', parameters };
+    this.reportUnsupported(storyId, read.chromatic);
+    if (mode === undefined && parameters.modes !== undefined)
+      return { kind: 'rendered', parameters };
+    const outcome = await story.whenRendered();
+    if (outcome.kind === 'error') return outcome;
+    if (mode !== undefined) await story.applyGlobals(mode.globals);
+    await story.whenLoaded();
+    this.selectors = [...ignoredSelectors, ...(parameters.ignoreSelectors ?? [])];
+    return { kind: 'rendered', parameters };
   }
 
   /**
-   * The story's root element, or the viewport when the root has no size (a story that renders
-   * nothing). A root taller than the viewport is captured whole.
+   * What the story drew: its root element, however tall, with any dialog or menu it put elsewhere
+   * on the page, or the viewport (see `storyArea`). Rejects when the story has failed since it
+   * rendered.
    */
   async screenshot(): Promise<Uint8Array> {
+    const { story } = this;
+    if (story === null) throw new Error('no story is open');
+    const late = await story.evaluate<string | null>(inPage(readLateError), 'did not answer');
+    if (late !== null) throw new Error(late);
+    await story.evaluate(inPage(stopAnimations), 'did not stop its animations');
     const selector = this.options.rootSelector ?? storybookRootSelector;
-    const box = await this.page.evaluate<PageBox | null>(inPage(measureElement, selector));
-    const base = { animations: 'disabled', caret: 'hide' } as const;
-    if (box === null || box.width < 1 || box.height < 1) {
-      return this.page.screenshot({ ...base, fullPage: false });
-    }
-    return this.page.screenshot({ ...base, fullPage: true, clip: pixelClip(box) });
+    const drawing = await story.evaluate<StoryDrawing>(
+      inPage(measureStory, isHidden, locate, drawsSomething, selector),
+      'could not be measured',
+    );
+    const ignored = await story.evaluate<PageBox[]>(
+      inPage(measureIgnored, this.selectors),
+      'could not be measured',
+    );
+    const { clip, isViewport } = storyArea(drawing);
+    this.regions = ignoredRegions(ignored, clip, this.options.pixelRatio);
+    const base = { animations: 'disabled', caret: 'hide', timeout: screenshotTimeoutMs } as const;
+    return story.page.screenshot(
+      isViewport ? { ...base, fullPage: false } : { ...base, fullPage: true, clip },
+    );
+  }
+
+  /** The areas of the last screenshot that are not compared, in its pixels. */
+  ignoredRegions(): Promise<readonly IgnoredRegion[]> {
+    return Promise.resolve(this.regions);
   }
 
   whenDisconnected(): Promise<void> {
-    return this.gone;
+    return this.browser.gone;
   }
 
-  /** Stop treating the page closing as a crash; the browser session closes the page itself. */
-  close(): Promise<void> {
-    this.closing = true;
-    return Promise.resolve();
+  /** Close the page that is open, if any. The browser stays, for other pages. */
+  async close(): Promise<void> {
+    const { story } = this;
+    this.story = null;
+    if (story === null) return;
+    // A page that will not close is left behind; the browser takes it along when it closes.
+    await withTimeout(story.page.close(), closeTimeoutMs, () => 'stuck').catch(() => undefined);
+  }
+
+  private async open(
+    storyId: string,
+    timeoutMs: number,
+    mode: CaptureMode | undefined,
+  ): Promise<OpenStory> {
+    await this.close();
+    const { baseUrl, viewport } = this.options;
+    const page = await this.browser.openPage({
+      width: mode?.viewport?.width ?? viewport.width,
+      height: mode?.viewport?.height ?? viewport.height,
+    });
+    const story = new OpenStory(page, storyId, timeoutMs);
+    this.story = story;
+    await page.addInitScript(inPage(recordPreview, listenToPreview));
+    await page.goto(storyUrl(baseUrl, storyId, mode?.globals), { timeout: timeoutMs });
+    return story;
+  }
+
+  private async readParameters(story: OpenStory): Promise<StoryParametersRead> {
+    try {
+      const read = await story.readParameters();
+      this.broken = !read.found && !(await story.previewStarted());
+      return read;
+    } catch (error) {
+      this.broken = !(await story.previewStarted());
+      throw error;
+    }
+  }
+
+  private reportUnsupported(storyId: string, chromatic: unknown): void {
+    const keys = unsupportedChromaticKeys(chromatic);
+    if (keys.length > 0) this.options.onUnsupported?.(storyId, keys);
   }
 }

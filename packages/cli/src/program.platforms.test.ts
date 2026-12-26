@@ -79,7 +79,7 @@ describe('targus capture --platform web', () => {
 });
 
 describe('targus capture web flags', () => {
-  it('parses --viewport, --pixel-ratio, --filter, --limit and --config', async () => {
+  it('parses --viewport, --pixel-ratio, --filter, --limit, --concurrency and --config', async () => {
     const { web, configs } = await parse(
       [
         'capture',
@@ -95,6 +95,8 @@ describe('targus capture web flags', () => {
         'button',
         '--limit',
         '3',
+        '--concurrency',
+        '4',
         '--out',
         'out',
       ],
@@ -107,6 +109,7 @@ describe('targus capture web flags', () => {
       pixelRatio: 2,
       filter: 'button',
       limit: 3,
+      concurrency: 4,
     });
   });
 });
@@ -116,6 +119,7 @@ describe('targus capture flag errors', () => {
     for (const [flag, value, message] of [
       ['--viewport', 'wide', 'expected WIDTHxHEIGHT'],
       ['--pixel-ratio', '9', 'expected a number above 0, at most 4'],
+      ['--concurrency', '0', 'expected a positive integer'],
       ['--platform', 'android', 'not android'],
     ] as const) {
       const { error, output } = await parse(['capture', flag, value, '--out', 'out']);
@@ -165,6 +169,8 @@ describe('targus run platform flags', () => {
       '800x600',
       '--pixel-ratio',
       '1.5',
+      '--concurrency',
+      '1',
       '--config',
       'targus.json',
     ]);
@@ -173,6 +179,7 @@ describe('targus run platform flags', () => {
       storybook: 'sb',
       viewport: { width: 800, height: 600 },
       pixelRatio: 1.5,
+      concurrency: 1,
       config: 'targus.json',
     });
     expect(runs[0]).not.toHaveProperty('platform');

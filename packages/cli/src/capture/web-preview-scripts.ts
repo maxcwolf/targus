@@ -1,11 +1,10 @@
 /**
- * Functions that run inside the browser page of a web capture (ADR 0037). Each one is sent to
- * the page as source text by `inPage`, so it must be self-contained: no imports, no references
- * to anything outside its own body. Each takes the page's `window` as its first argument, which
- * lets the unit tests call it in Node with a fake window.
+ * Functions that run inside the browser page of a web capture and talk to Storybook's preview
+ * (ADR 0037). `inPage` sends each one to the page. Each takes the page's `window` as its first
+ * argument, which lets the unit tests call it in Node with a fake window.
  *
  * They rely on two Storybook preview globals that are not a public API:
- * `__STORYBOOK_ADDONS_CHANNEL__` (render events) and `__STORYBOOK_PREVIEW__` (story parameters).
+ * `__STORYBOOK_ADDONS_CHANNEL__` (render events) and `__STORYBOOK_PREVIEW__` (its story store).
  */
 
 /** How the preview said a story ended: it rendered, or it failed with this message. */
@@ -14,173 +13,226 @@ export type PreviewOutcome =
 
 export interface PreviewChannel {
   on(event: string, listener: (payload?: unknown) => void): void;
+  emit(event: string, payload?: unknown): void;
 }
 
-export interface OutcomeWindow {
+interface GlobalsStore {
+  get(): Record<string, unknown>;
+}
+
+export interface StoryStore {
+  loadStory(input: { storyId: string }): Promise<{ parameters?: Record<string, unknown> }>;
+  /** The globals in force: `userGlobals` since Storybook 8, `globals` in 7. */
+  readonly userGlobals?: GlobalsStore;
+  readonly globals?: GlobalsStore;
+}
+
+/** What `recordPreview` leaves on the page for the other functions. */
+export interface PreviewRecord {
+  /** The first render or error event. */
+  readonly outcome: Promise<PreviewOutcome>;
+  /** How many times the story has rendered. */
+  renders: number;
+  /** An error the preview reported after the story had rendered. */
+  lateError: string | null;
+  /** Why the preview itself did not start: a broken `.storybook/preview`, for one. */
+  previewError: string | null;
+  /** The preview's story store, once it has one. */
+  store(): StoryStore | undefined;
+  /** Wait on the page's own timer, taken before a story can replace it with a fake one. */
+  pause(ms: number): Promise<void>;
+  nextFrame(): Promise<void>;
+}
+
+export interface PreviewWindow {
   __STORYBOOK_ADDONS_CHANNEL__?: PreviewChannel;
-  __targusOutcome?: Promise<PreviewOutcome>;
+  __STORYBOOK_PREVIEW__?: { storyStoreValue?: StoryStore; storyStore?: StoryStore };
+  __targus?: PreviewRecord;
+  setTimeout(callback: () => void, ms: number): unknown;
+  requestAnimationFrame(callback: () => void): unknown;
+}
+
+/** Record what the preview reports on its channel; `settle` takes the story's outcome. */
+export function listenToPreview(
+  channel: PreviewChannel,
+  record: PreviewRecord,
+  settle: (outcome: PreviewOutcome) => void,
+): void {
+  const fail = (message: string): void => {
+    if (record.renders > 0) record.lateError ??= message;
+    settle({ kind: 'error', message });
+  };
+  const messageOf = (payload: unknown): string => {
+    const { message } = (payload ?? {}) as { message?: unknown };
+    return typeof message === 'string' ? message : String(payload);
+  };
+  channel.on('storyRendered', () => {
+    record.renders += 1;
+    settle({ kind: 'rendered' });
+  });
+  channel.on('storyThrewException', (error) => {
+    fail(messageOf(error));
+  });
+  channel.on('playFunctionThrewException', (error) => {
+    fail(`play function: ${messageOf(error)}`);
+  });
+  channel.on('storyErrored', (payload) => {
+    const { title, description } = (payload ?? {}) as { title?: unknown; description?: unknown };
+    fail(`${String(title)}: ${String(description)}`);
+  });
+  channel.on('storyMissing', (id) => {
+    fail(`Storybook has no story ${String(id)}`);
+  });
+  channel.on('configError', (error) => {
+    record.previewError = messageOf(error);
+    fail(record.previewError);
+  });
 }
 
 /**
- * Runs before Storybook's own scripts (an init script) and records the first render or error
- * event of the story the page opened in `window.__targusOutcome`. The channel does not exist yet
- * at that point, so a setter catches the moment Storybook assigns it.
+ * Runs before Storybook's own scripts (an init script) and records, in `window.__targus`, what
+ * the preview reports about the story the page opened. The channel does not exist yet at that
+ * point, so a setter catches the moment Storybook assigns it.
  */
-export function recordStoryOutcome(win: OutcomeWindow): void {
-  const events = [
-    'storyRendered',
-    'storyErrored',
-    'storyThrewException',
-    'playFunctionThrewException',
-    'storyMissing',
-  ];
+export function recordPreview(win: PreviewWindow, listen: typeof listenToPreview): void {
+  const later = win.setTimeout.bind(win);
+  const frame = win.requestAnimationFrame.bind(win);
   let settle: (outcome: PreviewOutcome) => void = () => undefined;
-  win.__targusOutcome = new Promise((resolve) => {
-    settle = resolve;
-  });
-  const describe = (event: string, payload: unknown): string => {
-    const value = (payload ?? {}) as { message?: unknown; title?: unknown; description?: unknown };
-    if (event === 'storyMissing') return `Storybook has no story ${String(payload)}`;
-    if (event === 'storyErrored') return `${String(value.title)}: ${String(value.description)}`;
-    const message = typeof value.message === 'string' ? value.message : String(payload);
-    return event === 'playFunctionThrewException' ? `play function: ${message}` : message;
+  const record: PreviewRecord = {
+    outcome: new Promise((resolve) => {
+      settle = resolve;
+    }),
+    renders: 0,
+    lateError: null,
+    previewError: null,
+    // Storybook 8 also has a `storyStore`, which throws until `storyStoreValue` is there.
+    store: () => {
+      const preview = win.__STORYBOOK_PREVIEW__;
+      if (preview?.storyStoreValue !== undefined) return preview.storyStoreValue;
+      try {
+        return typeof preview?.storyStore?.loadStory === 'function'
+          ? preview.storyStore
+          : undefined;
+      } catch {
+        return undefined;
+      }
+    },
+    pause: (ms) => new Promise((resolve) => later(resolve, ms)),
+    nextFrame: () => new Promise((resolve) => frame(resolve)),
   };
-  const attach = (channel: PreviewChannel): void => {
-    for (const event of events) {
-      channel.on(event, (payload) => {
-        settle(
-          event === 'storyRendered'
-            ? { kind: 'rendered' }
-            : { kind: 'error', message: describe(event, payload) },
-        );
-      });
-    }
-  };
-  let channel = win.__STORYBOOK_ADDONS_CHANNEL__;
-  if (channel !== undefined) {
-    attach(channel);
+  win.__targus = record;
+  let current = win.__STORYBOOK_ADDONS_CHANNEL__;
+  if (current !== undefined) {
+    listen(current, record, settle);
     return;
   }
   Object.defineProperty(win, '__STORYBOOK_ADDONS_CHANNEL__', {
     configurable: true,
     enumerable: true,
-    get: () => channel,
-    set: (value: PreviewChannel) => {
-      channel = value;
-      attach(value);
+    get: () => current,
+    set: (channel: PreviewChannel) => {
+      current = channel;
+      listen(channel, record, settle);
     },
   });
 }
 
-/** The outcome `recordStoryOutcome` recorded; resolves once the story rendered or failed. */
-export function readStoryOutcome(win: OutcomeWindow): Promise<PreviewOutcome> {
+/** Resolves once the story rendered or failed. */
+export function readStoryOutcome(win: Pick<PreviewWindow, '__targus'>): Promise<PreviewOutcome> {
   return (
-    win.__targusOutcome ??
+    win.__targus?.outcome ??
     Promise.resolve({ kind: 'error', message: 'the targus init script did not run in the page' })
   );
 }
 
-export interface ParametersWindow {
-  __STORYBOOK_PREVIEW__?: {
-    storyStoreValue?: {
-      loadStory(input: { storyId: string }): Promise<{ parameters?: Record<string, unknown> }>;
-    };
-  };
+/** The error the preview reported after the story had rendered, if it did. */
+export function readLateError(win: Pick<PreviewWindow, '__targus'>): string | null {
+  return win.__targus?.lateError ?? null;
 }
 
-/** A story's raw `parameters.targus` and `parameters.chromatic`, or why they could not be read. */
+/** Whether the preview got as far as having a story store, and did not fail to start. */
+export function hasStarted({ __targus: record }: Pick<PreviewWindow, '__targus'>): boolean {
+  return record?.previewError === null && record.store() !== undefined;
+}
+
+/** A story's raw parameters, as far as a capture reads them, or why they could not be read. */
 export type StoryParametersRead =
-  | { readonly found: true; readonly targus: unknown; readonly chromatic: unknown }
+  | {
+      readonly found: true;
+      readonly targus: unknown;
+      readonly chromatic: unknown;
+      /** `parameters.viewport.options`, which a mode's viewport can name. */
+      readonly viewports: unknown;
+    }
   | { readonly found: false; readonly message: string };
 
-/** Read the story's parameters from the preview's story store. */
-export async function readStoryParameters(
-  win: ParametersWindow,
-  storyId: string,
-): Promise<StoryParametersRead> {
-  const store = win.__STORYBOOK_PREVIEW__?.storyStoreValue;
-  if (store === undefined) {
-    return {
-      found: false,
-      message: 'cannot read story parameters: window.__STORYBOOK_PREVIEW__ has no story store',
-    };
+/** The preview's story store as soon as it has one, or why there will be none. */
+export async function waitForStore(
+  record: PreviewRecord | undefined,
+): Promise<StoryStore | string> {
+  while (record !== undefined) {
+    // First, since a preview of Storybook 7 has a store even when it does not start.
+    if (record.previewError !== null) return record.previewError;
+    const store = record.store();
+    if (store !== undefined) return store;
+    if (record.renders > 0) break;
+    await record.pause(10);
   }
-  const story = await store.loadStory({ storyId });
-  const parameters = story.parameters ?? {};
-  return {
-    found: true,
-    targus: parameters.targus ?? null,
-    chromatic: parameters.chromatic ?? null,
-  };
-}
-
-interface PageImage {
-  readonly complete: boolean;
-  addEventListener(event: 'load' | 'error', listener: () => void, options: { once: true }): void;
-}
-
-export interface AssetsWindow {
-  readonly document: {
-    readonly fonts: { readonly ready: Promise<unknown> };
-    readonly images: ArrayLike<PageImage>;
-  };
-  requestAnimationFrame(callback: () => void): unknown;
-}
-
-/** Wait for web fonts, every image, and two animation frames so the result is painted. */
-export async function waitForAssets(win: AssetsWindow): Promise<void> {
-  await win.document.fonts.ready;
-  await Promise.all(
-    Array.from(win.document.images, (image) =>
-      image.complete
-        ? Promise.resolve()
-        : new Promise<void>((resolve) => {
-            image.addEventListener('load', resolve, { once: true });
-            image.addEventListener('error', resolve, { once: true });
-          }),
-    ),
-  );
-  await new Promise<void>((resolve) => {
-    win.requestAnimationFrame(() => win.requestAnimationFrame(resolve));
-  });
-}
-
-/** A rectangle in page coordinates (scroll included), in CSS pixels. */
-export interface PageBox {
-  readonly x: number;
-  readonly y: number;
-  readonly width: number;
-  readonly height: number;
-}
-
-export interface MeasureWindow {
-  readonly scrollX: number;
-  readonly scrollY: number;
-  readonly document: {
-    querySelector(selector: string): {
-      getBoundingClientRect(): { left: number; top: number; width: number; height: number };
-    } | null;
-  };
-}
-
-/** The box of the element `selector` names, or `null` when there is no such element. */
-export function measureElement(win: MeasureWindow, selector: string): PageBox | null {
-  const element = win.document.querySelector(selector);
-  if (element === null) return null;
-  const rect = element.getBoundingClientRect();
-  return {
-    x: rect.left + win.scrollX,
-    y: rect.top + win.scrollY,
-    width: rect.width,
-    height: rect.height,
-  };
+  return 'cannot read story parameters: window.__STORYBOOK_PREVIEW__ has no story store';
 }
 
 /**
- * The expression that calls `fn` in the page with `window` and `args`. Arguments travel as
- * JSON, so only plain values can be passed.
+ * Read the story's parameters from the preview's story store, whether or not the story has
+ * rendered, or ever will.
  */
-export function inPage(fn: (win: never, ...args: never[]) => unknown, ...args: unknown[]): string {
-  const rest = args.map((arg) => `, ${JSON.stringify(arg)}`).join('');
-  return `(${fn.toString()})(window${rest})`;
+export async function readStoryParameters(
+  win: Pick<PreviewWindow, '__targus'>,
+  whenReady: typeof waitForStore,
+  storyId: string,
+): Promise<StoryParametersRead> {
+  const store = await whenReady(win.__targus);
+  if (typeof store === 'string') return { found: false, message: store };
+  /** Functions and other values that cannot leave the page are dropped. */
+  const plain = (value: unknown): unknown => {
+    const json = JSON.stringify(value) as string | undefined;
+    return json === undefined ? null : JSON.parse(json);
+  };
+  try {
+    const { parameters = {} } = await store.loadStory({ storyId });
+    const viewport = (parameters.viewport ?? {}) as { options?: unknown; viewports?: unknown };
+    return {
+      found: true,
+      targus: plain(parameters.targus),
+      chromatic: plain(parameters.chromatic),
+      // `options` since Storybook 9, `viewports` before it.
+      viewports: plain(viewport.options ?? viewport.viewports),
+    };
+  } catch (error) {
+    return { found: false, message: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+/**
+ * Make sure the preview's globals are `wanted`, a mode's. The URL already set those it can carry;
+ * when another one differs, all are set over the channel and the story renders again. Answers the
+ * names Storybook did not take, which are those the project does not declare.
+ */
+export async function applyGlobals(
+  win: Pick<PreviewWindow, '__targus' | '__STORYBOOK_ADDONS_CHANNEL__'>,
+  wanted: Record<string, unknown>,
+): Promise<string[]> {
+  const record = win.__targus;
+  const differing = (): string[] => {
+    const store = record?.store();
+    const current = (store?.userGlobals ?? store?.globals)?.get() ?? {};
+    return Object.keys(wanted).filter(
+      (name) => JSON.stringify(current[name]) !== JSON.stringify(wanted[name]),
+    );
+  };
+  const channel = win.__STORYBOOK_ADDONS_CHANNEL__;
+  if (record === undefined || channel === undefined || differing().length === 0) return differing();
+  const before = record.renders;
+  channel.emit('updateGlobals', { globals: wanted });
+  while (record.renders === before && record.lateError === null) await record.pause(10);
+  return differing();
 }

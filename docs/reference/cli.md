@@ -60,6 +60,8 @@ Options:
   --viewport <WxH>        web: browser viewport in CSS pixels (default:
                           1200x900)
   --pixel-ratio <n>       web: device pixels per CSS pixel (default: 1)
+  --concurrency <n>       web: stories captured at once (default: half the
+                          processors, 2 to 8)
   --appearance <mode>     simulator light or dark mode, set before launch
                           (default: light) (choices: "light", "dark")
   --bundle-id <id>        bundle id (default: read from the app Info.plist)
@@ -175,6 +177,8 @@ Options:
   --viewport <WxH>        web: browser viewport in CSS pixels (default:
                           1200x900)
   --pixel-ratio <n>       web: device pixels per CSS pixel (default: 1)
+  --concurrency <n>       web: stories captured at once (default: half the
+                          processors, 2 to 8)
   --appearance <mode>     simulator light or dark mode, set before launch
                           (default: light) (choices: "light", "dark")
   --bundle-id <id>        bundle id (default: read from the app Info.plist)
@@ -267,6 +271,10 @@ was stopped`.
   second; a crash mid-run stops it straight away. The stories captured before the crash are
   discarded: `targus capture` writes no output and `targus run` opens no build, since a partial
   build would show the rest as removed.
+- On the web, every story has its own page and its own limit: a story that does not render, or an
+  image that does not arrive, within `--render-timeout` is an error, and the run goes on. A story
+  that takes long is named every 15 seconds. The run stops when the browser crashes, or when the
+  Storybook's preview does not start for the first three stories.
 - Opening the build, image uploads, image downloads and the results submission are retried up to
   four times, 0.5 s, 1 s and 2 s apart, on network errors, timeouts, 429 and 5xx, never on other
   4xx. Each retry prints a `warning:` line. Retries are safe: uploads are content-addressed, the

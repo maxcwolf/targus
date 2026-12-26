@@ -1,35 +1,29 @@
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
-import { isBlankPng, TargusError, type Clock } from '@targus/core';
+import type { Clock } from '@targus/core';
 
 import {
   launchChromium,
   type BrowserSession,
   type ChromiumOptions,
-  type Viewport,
 } from '../adapters/chromium.adapter.ts';
 import { serveDirectory, type StaticServer } from '../adapters/static-server.adapter.ts';
 import { systemClock } from '../adapters/system-clock.adapter.ts';
-import { WebStorybook } from '../adapters/web-storybook.adapter.ts';
-import { captureStories, type CaptureReport } from '../capture/capture-stories.ts';
-import { compareWithCore } from '../capture/compare-images.ts';
 import { writeCaptureOutput, type CaptureManifest } from '../capture/manifest.ts';
-import { sha256Hex } from '../capture/png.ts';
-import { formatCaptureSummary, progressLine } from './capture.ts';
+import { formatCaptureSummary } from './capture.ts';
+import {
+  captureWebStories,
+  defaultConcurrency,
+  type WebStoriesOptions,
+} from './capture-web-stories.ts';
 
-export interface WebCaptureOptions {
+export interface WebCaptureOptions extends Omit<WebStoriesOptions, 'concurrency'> {
   /** A built Storybook directory, or the URL of a running one. */
   readonly storybook: string;
   readonly out: string;
-  readonly viewport: Viewport;
-  readonly pixelRatio: number;
-  readonly settle: number;
-  readonly stabilityGap: number;
-  readonly renderTimeout: number;
-  readonly attempts: number;
-  readonly filter?: string;
-  readonly limit?: number;
+  /** `defaultConcurrency` if unset. */
+  readonly concurrency?: number;
 }
 
 export interface WebCaptureDeps {
@@ -67,59 +61,9 @@ async function openSource(
   return { url: server.url, server };
 }
 
-/** The browser page crashed or was closed during a capture. Stops the run at once. */
-export class PageGoneError extends TargusError {
-  override readonly name = 'PageGoneError';
-
-  constructor(done: number) {
-    super(
-      'internal',
-      `the browser page crashed or closed after ${done} stories; the partial capture was ` +
-        'discarded',
-    );
-  }
-}
-
-function captureWhilePageLives(
-  storybook: WebStorybook,
-  options: WebCaptureOptions,
-  deps: WebCaptureDeps,
-): Promise<CaptureReport> {
-  const controller = new AbortController();
-  let done = 0;
-  const gone = storybook.whenDisconnected().then(() => {
-    throw new PageGoneError(done);
-  });
-  const work = captureStories({
-    channel: storybook,
-    driver: storybook,
-    options: {
-      settleMs: options.settle,
-      stabilityGapMs: options.stabilityGap,
-      renderTimeoutMs: options.renderTimeout,
-      maxAttempts: options.attempts,
-      ...(options.filter === undefined ? {} : { filter: options.filter }),
-      ...(options.limit === undefined ? {} : { limit: options.limit }),
-    },
-    clock: deps.clock,
-    sleep: deps.sleep,
-    hash: sha256Hex,
-    compareImages: compareWithCore,
-    isBlank: isBlankPng,
-    signal: controller.signal,
-    onProgress: (progress) => {
-      done = progress.index + 1;
-      deps.log(progressLine(progress));
-    },
-  });
-  return Promise.race([work, gone]).finally(() => {
-    controller.abort();
-  });
-}
-
 /**
  * `targus capture --platform web`: open every story of a built Storybook in headless Chromium,
- * screenshot its root and write `<out>/<storyId>.png` plus `manifest.json` (ADR 0037).
+ * screenshot what it drew and write `<out>/<storyId>.png` plus `manifest.json` (ADR 0037).
  */
 export async function runWebCapture(
   options: WebCaptureOptions,
@@ -129,19 +73,19 @@ export async function runWebCapture(
   const source = await openSource(options.storybook, deps);
   let session: BrowserSession | null = null;
   try {
-    session = await deps.launch({ viewport: options.viewport, pixelRatio: options.pixelRatio });
+    session = await deps.launch({ pixelRatio: options.pixelRatio });
     const { width, height } = options.viewport;
+    const concurrency = options.concurrency ?? defaultConcurrency();
     deps.log(
       `opening ${options.storybook} in ${session.browser} at ${width}x${height}, ` +
-        `pixel ratio ${options.pixelRatio}`,
+        `pixel ratio ${options.pixelRatio}, concurrency ${concurrency}`,
     );
-    const storybook = await WebStorybook.open(session.page, {
+    const report = await captureWebStories({
+      ...deps,
+      session,
       baseUrl: source.url,
-      viewport: options.viewport,
-      ...(deps.fetch === undefined ? {} : { fetch: deps.fetch }),
+      options: { ...options, concurrency },
     });
-    const report = await captureWhilePageLives(storybook, options, deps);
-    await storybook.close();
     const manifest = await writeCaptureOutput(outDir, report, {
       platform: 'web',
       browser: session.browser,

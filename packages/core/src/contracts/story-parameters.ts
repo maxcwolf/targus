@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import type { StoryCaptureParameters } from '../ports/storybook-channel.ts';
-import { Modes, toCaptureModes } from './capture-modes.ts';
+import { Modes, modesParameter } from './capture-modes.ts';
 import { ContentSize, extraContentSizes } from './content-size.ts';
 
 /** The longest `parameters.targus.delay` a story may ask for (ADR 0022). */
@@ -60,7 +60,7 @@ export function parseStoryParameters(targus: unknown): ParsedStoryParameters {
     parameters: {
       delay: delay ?? null,
       skip: skip ?? false,
-      ...(modes === undefined ? {} : { modes: toCaptureModes(modes) }),
+      ...modesParameter(modes),
       ...(contentSizes === undefined ? {} : { contentSizes: extraContentSizes(contentSizes) }),
     },
   };

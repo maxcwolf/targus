@@ -40,10 +40,21 @@ typo cannot silently change what is captured.
 ## On the web
 
 A web capture (`--platform web`) reads the parameters straight from the built Storybook, so it
-needs no decorator. A story that sets no `parameters.targus` falls back to
-`parameters.chromatic`: `disable` and `disableSnapshot` mean `skip`, and `delay` and `modes` are
-taken as they are. Stories written for Chromatic therefore work unchanged. When a story sets
-`parameters.targus`, its `parameters.chromatic` is ignored.
+needs no decorator. What a story does not set in `parameters.targus` is read from
+`parameters.chromatic`, so stories written for Chromatic work unchanged:
+
+| `parameters.chromatic`       | Effect                                                                            |
+| ---------------------------- | --------------------------------------------------------------------------------- |
+| `disable`, `disableSnapshot` | As `skip`. `parameters.targus.skip: false` captures the story all the same.       |
+| `delay`                      | As `delay`, up to 15000 ms; a longer one is cut to that.                          |
+| `modes`                      | As `modes`.                                                                       |
+| `viewports`                  | A list of widths: one mode for each, named `320px`. `modes` wins when both are set. |
+| `ignoreSelectors`            | The areas of the elements these CSS selectors match are not compared.             |
+
+targus ignores other keys. The run ends with a warning that names those that ask for something it
+does not do, and how many stories set them.
+
+A skipped story is not waited for, so it may throw, hang or need a backend.
 
 ## Modes
 
@@ -65,10 +76,14 @@ export default {
 };
 ```
 
-- Every key except `viewport` and `disable` is a global, set through the story URL as
-  Storybook's `globals=` parameter. Values are strings, numbers or booleans.
-- `viewport` is a width in CSS pixels (`390` or `'390px'`), which keeps the run's height, or
-  `{ width, height }`. Named viewports from the viewport addon are not resolved.
+- Every key except `viewport` and `disable` is a Storybook global. Its value can be anything JSON
+  holds, such as `backgrounds: { value: '#1E1E1E' }`. The project has to declare the global, in
+  `initialGlobals` or `globalTypes` of `.storybook/preview`; one that it does not is an error, since
+  the capture would show the default under the mode's name.
+- `viewport` is a width in CSS pixels (`390` or `'390px'`), an object with a `width`, a `height` or
+  both, or the name of a viewport in `parameters.viewport.options` (`viewport.viewports` before
+  Storybook 9). Storybook's own names (`mobile1`, `mobile2`, `tablet`, `desktop`) work when the
+  project configures none. A side that is not given is the run's.
 - `disable: true` turns a mode off, for example one inherited from `preview.tsx`. A story whose
   modes are all disabled is skipped.
 - Mode names are up to 60 characters. The capture writes `<story id>@<mode>.png`, and summaries

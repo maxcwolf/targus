@@ -1,13 +1,13 @@
 # Capture a web Storybook
 
 targus captures a built web Storybook as well as an on-device one. Each story opens alone in
-headless Chromium, cropped to what it rendered. The capture is diffed against the web baselines
+headless Chromium, cropped to what it drew. The capture is diffed against the web baselines
 and published as a web build with its own `targus/web` check. A project can capture iOS, web or
 both; see [Native, web or both](#native-web-or-both).
 
-Stories written for Chromatic work as they are. Without `parameters.targus`, targus reads
-`parameters.chromatic`: `disable`, `disableSnapshot`, `delay` and `modes`. See
-[Story parameters](../reference/story-parameters.md#on-the-web).
+Stories written for Chromatic work as they are: targus reads `parameters.chromatic`, and
+`isChromatic()` is true in a capture. A setting targus does not support is named in a warning at the
+end of the run. See [Story parameters](../reference/story-parameters.md#on-the-web).
 
 ## What you need
 
@@ -44,11 +44,21 @@ few PNGs to check the crop. Compare two captures offline with
 
 ## What a capture is
 
-- **One story per page.** Each story opens as `iframe.html?id=<story id>`, with nothing else on
-  the page, and targus waits for Storybook's render event, web fonts, images and two animation
-  frames.
-- **Cropped to the story.** The screenshot is the bounding box of `#storybook-root`, however
-  tall. A story that renders nothing is captured as the whole viewport.
+- **One story per page.** Each story opens as `iframe.html?id=<story id>` in a new page, with
+  nothing else on it and nothing left over from another story: no cookies, no storage. A story that
+  hangs or crashes costs only itself.
+- **Taken when the story is ready.** targus waits for Storybook's render event (a play function has
+  run by then), web fonts, images, lazy ones included, and until the network has been quiet for
+  150 ms. An image or a font that does not arrive within `--render-timeout` is an error that names
+  it. Other requests are waited for up to 5 seconds, since some never end.
+- **Cropped to what the story drew.** The screenshot is the bounding box of `#storybook-root`,
+  however tall, together with anything the story put elsewhere on the page, such as a menu or a
+  tooltip in a portal. Of a list that scrolls, it shows what is on screen. When something has a fixed position, such as a dialog, the capture shows the
+  whole viewport too. A story that renders nothing is captured as the whole viewport. A positioned
+  element inside the root that sticks out of it is cut off: give the story a decorator with room for
+  it.
+- **Errors are errors.** A story that throws, before or after it has rendered, is an `error` with
+  the message, never a picture of Storybook's error page.
 - **A fixed browser.** The viewport is 1200x900 CSS pixels at pixel ratio 1 unless
   `--viewport` and `--pixel-ratio` say otherwise. The page prefers reduced motion and a light
   colour scheme, in `en-US` and UTC, so the same story renders the same pixels on every run.
@@ -60,6 +70,27 @@ A story that renders differently each time (a clock, a random id, an endless ani
 `unstable`. Fix it as on a device; see
 [Make stories deterministic](prepare-your-app.md#4-make-stories-deterministic), or skip it with
 `parameters.targus.skip`.
+
+## Several stories at a time
+
+targus captures several stories at once: half as many as the machine has processors, from 2 to 8.
+`--concurrency` sets another number. The result does not depend on it. If stories come out
+`unstable` on a small CI runner, try a lower one.
+
+## Leave part of a story out of the comparison
+
+Mark an element whose content is different every time, such as a map or a third-party widget, and
+the area it covers is not compared:
+
+```tsx
+<div data-targus="ignore">
+  <LiveMap />
+</div>
+```
+
+`data-chromatic="ignore"`, the class `chromatic-ignore` and `parameters.chromatic.ignoreSelectors`
+do the same. The area still counts towards the size of the capture, so give the element a fixed
+size.
 
 ## Modes
 

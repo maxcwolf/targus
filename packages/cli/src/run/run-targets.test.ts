@@ -21,7 +21,7 @@ describe('resolveTargets', () => {
   });
 
   it('runs every configured platform, flags over the file', () => {
-    expect(resolveTargets({ udid: 'SIM', pixelRatio: 2 }, both)).toEqual([
+    expect(resolveTargets({ udid: 'SIM', pixelRatio: 2, concurrency: 3 }, both)).toEqual([
       {
         kind: 'ios',
         udid: 'SIM',
@@ -34,6 +34,7 @@ describe('resolveTargets', () => {
         storybook: '/repo/storybook-static',
         viewport: { width: 800, height: 600 },
         pixelRatio: 2,
+        concurrency: 3,
       },
     ]);
   });

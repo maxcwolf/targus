@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -119,6 +120,24 @@ describe('runCompare', () => {
 });
 
 describe('runCompare with a size change', () => {
+  it('links to files whose names hold escaped characters', async () => {
+    const name = 's@50%25 dark #1';
+    const baseline = await writeCapture('baseline', { [name]: encodeSolidPng(4, 4, white) });
+    const current = await writeCapture('current', { [name]: encodeSolidPng(4, 4, red) });
+    const out = path.join(dir, 'report');
+    await runCompare(
+      { current, baseline, out, threshold: 0.001 },
+      { ...defaultCompareDeps, log: () => undefined },
+    );
+    const html = await readFile(path.join(out, 'report.html'), 'utf8');
+    const sources = [...html.matchAll(/src="([^"]+)"/g)].map(([, src = '']) => src);
+    expect(sources).toHaveLength(3);
+    for (const src of sources) {
+      const file = new URL(src, pathToFileURL(`${out}/`));
+      await expect(readFile(file)).resolves.toBeInstanceOf(Buffer);
+    }
+  });
+
   it('diffs the images on a padded canvas and writes the diff image', async () => {
     const baseline = await writeCapture('baseline', { s: encodeSolidPng(4, 4, white) });
     const current = await writeCapture('current', { s: encodeSolidPng(4, 5, white) });

@@ -51,7 +51,7 @@ the same change.
 | [0034](0034-published-declarations-name-the-js-file.md) | Published declaration files name the `.js` file | accepted |
 | [0035](0035-the-cli-pins-the-simulator-appearance.md) | The CLI pins the simulator appearance | accepted |
 | [0036](0036-builds-belong-to-a-platform.md) | Builds belong to a platform | accepted |
-| [0037](0037-web-capture-with-playwright-on-the-runner.md) | Web capture with Playwright on the runner | accepted |
+| [0037](0037-web-capture-with-playwright-on-the-runner.md) | Web capture with Playwright on the runner | accepted, amended by [0054](0054-each-web-story-has-a-page-of-its-own.md) |
 | [0038](0038-a-config-file-chooses-the-platforms.md) | A config file chooses the platforms a run captures | accepted, amended by [0039](0039-a-typed-typescript-config-file.md) |
 | [0039](0039-a-typed-typescript-config-file.md) | A typed TypeScript config file | accepted |
 | [0040](0040-the-build-check-is-a-commit-status.md) | The build's check is a commit status | accepted |
@@ -68,3 +68,4 @@ the same change.
 | [0051](0051-one-token-file-and-shared-primitives.md) | One token file, a stylesheet per component, and shared primitives | accepted |
 | [0052](0052-published-storybooks-run-in-a-sandbox.md) | Published Storybooks run in a sandbox, behind a signed link | accepted |
 | [0053](0053-access-follows-the-github-account.md) | Access follows the GitHub account and the repository | accepted |
+| [0054](0054-each-web-story-has-a-page-of-its-own.md) | Each web story has a page of its own, and the capture shows all it drew | accepted |

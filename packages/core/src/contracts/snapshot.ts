@@ -39,7 +39,7 @@ export const SkipReason = z.enum(['parameter', 'filter', 'unaffected']);
 export type SkipReason = z.infer<typeof SkipReason>;
 
 /** The most rectangles one snapshot may ignore. */
-const maxIgnoredRegions = 100;
+export const maxIgnoredRegions = 100;
 
 const pixels = z.number().int().nonnegative();
 

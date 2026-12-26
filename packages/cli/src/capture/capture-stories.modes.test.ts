@@ -105,6 +105,6 @@ describe('variantLabel and fileStem', () => {
   it('names a mode variant id@mode and keeps file names safe', () => {
     expect(variantLabel('a--b', 'default')).toBe('a--b');
     expect(variantLabel('a--b', 'dark/rtl')).toBe('a--b@dark/rtl');
-    expect(fileStem('a--b@dark/rtl mode')).toBe('a--b@dark%2Frtl%20mode');
+    expect(fileStem('a--b@dark/rtl mode')).toBe('a--b@dark%2Frtl mode');
   });
 });

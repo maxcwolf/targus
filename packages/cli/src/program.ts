@@ -15,7 +15,7 @@ import {
   type CapturePlatformName,
   type ProjectConfig,
 } from './project-config.ts';
-import { resolveCaptureTarget, type TargetFlags } from './run/run-targets.ts';
+import { resolveCaptureTarget, webCaptureSettings, type TargetFlags } from './run/run-targets.ts';
 import { cliVersion } from './version.ts';
 
 /** What each command does once its options are parsed. Tests swap these out. */
@@ -151,7 +151,12 @@ function addTargetFlags(command: Command): Command {
     )
     .option('--storybook <dir|url>', 'web: built Storybook directory, or the URL of one')
     .option('--viewport <WxH>', 'web: browser viewport in CSS pixels (default: 1200x900)', viewport)
-    .option('--pixel-ratio <n>', 'web: device pixels per CSS pixel (default: 1)', positiveNumber);
+    .option('--pixel-ratio <n>', 'web: device pixels per CSS pixel (default: 1)', positiveNumber)
+    .option(
+      '--concurrency <n>',
+      'web: stories captured at once (default: half the processors, 2 to 8)',
+      positiveInteger,
+    );
 }
 
 /** The capture tuning flags `capture` and `run` share. */
@@ -198,8 +203,7 @@ function captureAction(load: LoadProject, runners: CommandRunners) {
       ...(flags.limit === undefined ? {} : { limit: flags.limit }),
     };
     if (target.kind === 'web') {
-      const { storybook, viewport: size, pixelRatio } = target;
-      return runners.captureWeb({ ...tuning, storybook, viewport: size, pixelRatio });
+      return runners.captureWeb({ ...tuning, ...webCaptureSettings(target) });
     }
     return runners.capture({
       ...tuning,
