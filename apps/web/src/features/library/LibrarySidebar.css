@@ -1,0 +1,101 @@
+.sidebar-search {
+  position: sticky;
+  top: -6px;
+  z-index: 1;
+  padding: 10px var(--space-3) var(--space-2);
+  background: var(--surface);
+}
+/* To the bottom of the window however few stories there are, unless it is in the drawer. */
+.sidebar-layout > .library-sidebar {
+  min-height: calc(100vh - var(--topbar-h));
+}
+.library-sidebar ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+/* A row scrolled to stops under the search box, not behind it. */
+.library-sidebar li {
+  scroll-margin-block: 64px var(--space-4);
+}
+.tree {
+  --depth: 0;
+}
+.tree-node {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  width: 100%;
+  padding: 5px var(--space-4) 5px calc(var(--space-3) + var(--depth) * 14px);
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+}
+button.tree-node {
+  cursor: pointer;
+}
+button.tree-node:hover {
+  background: var(--fill);
+}
+button.tree-node:focus-visible {
+  outline-offset: -2px;
+}
+.tree-node.component {
+  color: var(--text);
+  font-weight: 600;
+}
+/* The top folders are Storybook's sections. */
+.tree > li {
+  padding-top: var(--space-2);
+}
+.tree > li > .tree-node:not(.component) {
+  color: var(--lighter);
+  font-size: var(--fs-xs);
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.tree-node svg {
+  flex: none;
+  color: var(--lighter);
+  transition: transform 0.12s;
+}
+.tree-node[aria-expanded='false'] svg {
+  transform: rotate(-90deg);
+}
+span.tree-node {
+  padding-left: calc(var(--space-4) + var(--depth) * 14px);
+  overflow-wrap: anywhere;
+}
+.tree .sidebar-link {
+  padding-left: calc(var(--space-3) + var(--depth) * 14px + 16px);
+}
+.variant-count {
+  flex: none;
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--fill);
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+.tree-empty {
+  padding: var(--space-3) var(--space-4);
+  color: var(--muted);
+}
+@media (width < 1024px) {
+  .tree-node {
+    padding-block: 9px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tree-node svg {
+    transition: none;
+  }
+}

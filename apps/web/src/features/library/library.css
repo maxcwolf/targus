@@ -1,13 +1,12 @@
-/* Library: the sidebar gains a search box, the main column a grid of stories or one story. */
-.sidebar-search {
-  position: sticky;
-  top: -6px;
-  z-index: 1;
-  padding: 10px var(--space-3) var(--space-2);
-  background: var(--surface);
-}
+/* The library's frame: the overview's header, and the main column both pages are in. */
 .library-main {
   min-width: 0;
+}
+/* The answer for the platform just picked is on its way. */
+.library-main.stale {
+  opacity: 0.6;
+}
+.library-overview {
   padding: var(--space-5) clamp(var(--space-4), 2.5vw, var(--space-6)) 40px;
 }
 .library-empty {
@@ -25,102 +24,4 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2) var(--space-4);
-}
-.library-group {
-  margin-bottom: var(--space-6);
-}
-.library-group-title {
-  margin-bottom: 10px;
-  font-size: var(--fs-base);
-  font-weight: 800;
-  overflow-wrap: break-word;
-}
-.story-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: var(--space-3);
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.story-card {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  height: 100%;
-  padding: 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
-  box-shadow: var(--shadow);
-  color: var(--text);
-}
-.story-card:hover {
-  border-color: var(--primary);
-  text-decoration: none;
-}
-.story-thumb {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 220px;
-  border-radius: var(--radius);
-  background: var(--fill);
-  overflow: hidden;
-}
-.story-thumb .snapshot-image {
-  max-width: 100%;
-  max-height: 100%;
-}
-.story-card-name {
-  font-size: var(--fs-md);
-  font-weight: 700;
-  overflow-wrap: anywhere;
-}
-.story-canvas-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2) var(--space-4);
-  margin-bottom: var(--space-3);
-}
-.story-stage {
-  display: flex;
-  justify-content: center;
-  padding: var(--space-5);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--frame);
-}
-.story-stage .snapshot-image {
-  width: auto;
-  height: auto;
-  max-width: 100%;
-  max-height: max(320px, 100vh - 300px);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow-raised);
-}
-.story-canvas-bar .bar-title-text {
-  flex: 1;
-}
-.story-canvas-bar .subline {
-  display: block;
-  overflow-wrap: anywhere;
-}
-@media (width < 640px) {
-  .story-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .story-thumb {
-    height: 180px;
-  }
-  .story-stage {
-    padding: var(--space-2);
-  }
-  /* A phone's capture at a phone's width. */
-  .story-stage .snapshot-image {
-    max-height: none;
-  }
 }

@@ -39,6 +39,17 @@ async function expectLibraryOfThreeStories(page: Page): Promise<void> {
   await expect
     .poll(() => capture.evaluate((image: HTMLImageElement) => image.naturalWidth))
     .toBeGreaterThan(0);
+
+  // On a phone the story fits, and the tree is a drawer, open on the story.
+  const wide = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(capture).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await page.getByRole('button', { name: 'Stories' }).click();
+  const drawer = page.getByRole('dialog', { name: 'Stories' });
+  await expect(drawer.getByRole('link', { name: 'Red' })).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('Escape');
+  if (wide) await page.setViewportSize(wide);
 }
 
 let dir: string;

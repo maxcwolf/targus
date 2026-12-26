@@ -77,6 +77,8 @@
      transparent in one shows white, as it did in the browser that took it. */
   --capture: #ffffff;
   --frame: light-dark(#ffffff, #2b2b2b);
+  /* The bezel drawn around a device's screen (features/library). */
+  --device: light-dark(#23272b, #0b0c0e);
 
   --skeleton: light-dark(#eef1f4, #24282d);
   --skeleton-glow: light-dark(#f7f9fb, #2f343a);

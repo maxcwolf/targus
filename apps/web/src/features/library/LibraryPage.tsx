@@ -1,34 +1,31 @@
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import type {
-  Build,
-  GetLibraryResponse,
-  LibraryStory,
-  Platform,
-  ProjectSummary,
-} from '@targus/core/browser';
-import { type ReactElement, type ReactNode, useState } from 'react';
+import type { Build, GetLibraryResponse, Platform, ProjectSummary } from '@targus/core/browser';
+import { type ReactElement, useState } from 'react';
 
 import { getLibrary, queryKeys } from '../../api-client/index.ts';
-import {
-  commitUrl,
-  deviceLabel,
-  formatDateTime,
-  platformLabel,
-  shortSha,
-  storyLabel,
-} from '../../components/format.ts';
 import { EmptyState } from '../../components/EmptyState.tsx';
+import { platformLabel } from '../../components/format.ts';
 import { PageTitle } from '../../components/PageTitle.tsx';
 import { SidebarLayout } from '../../components/SidebarLayout.tsx';
 import { Skeleton } from '../../components/Skeleton.tsx';
 import { ErrorView, NotFound, RefetchNotice } from '../errors/index.ts';
 import { useProjects } from '../projects/index.ts';
+import type { LibraryPlace } from './LibraryLink.tsx';
+import { LibraryOverview, LibraryTitle } from './LibraryOverview.tsx';
 import { LibrarySidebar } from './LibrarySidebar.tsx';
-import { PlatformSwitch } from './PlatformSwitch.tsx';
-import { matchesQuery, storyKey, storyTitle } from './stories.ts';
-import { StoryCanvas } from './StoryCanvas.tsx';
-import { StoryGrid } from './StoryGrid.tsx';
+import {
+  entryTitle,
+  findStory,
+  matchesQuery,
+  type StoryEntry,
+  storyEntries,
+  type StoryViewId,
+} from './stories.ts';
+import { StoryPage } from './StoryPage.tsx';
+import { componentsOf, storyTree, type TreeNode } from './tree.ts';
+import { useCanvasSettings } from './useCanvasSettings.ts';
+import { useOpenNodes } from './useOpenNodes.ts';
 import './library.css';
 
 export interface LibraryPageProps {
@@ -37,81 +34,34 @@ export interface LibraryPageProps {
   readonly story: string | undefined;
   /** `?platform=`: the platform shown, else the first that has a library (ADR 0036). */
   readonly platform: Platform | undefined;
+  /** `?view=`: what the story page shows, else the captures. */
+  readonly view: StoryViewId | undefined;
 }
 
 /** What the library pages share: the project, the API's answer and the search params. */
 interface LibraryView {
   readonly project: ProjectSummary;
   readonly library: GetLibraryResponse;
+  readonly place: LibraryPlace;
   readonly story: string | undefined;
-  readonly platform: Platform | undefined;
   readonly refetchError: Error | null;
+  /** The platform just asked for is still loading, so this is the one before it. */
+  readonly stale: boolean;
 }
 
-/** The page title, with the platform switch beside it when there is more than one platform. */
-function LibraryTitle({
-  view,
-  children,
-}: {
-  readonly view: LibraryView;
-  readonly children?: ReactNode;
-}): ReactElement {
-  const { platform, platforms } = view.library;
-  return (
-    <div className="library-title">
-      <h1 className="page-title">Library</h1>
-      {platform === null ? null : (
-        <PlatformSwitch
-          projectId={view.project.id}
-          platforms={platforms}
-          current={platform}
-          story={view.story}
-        />
-      )}
-      {children}
-    </div>
-  );
-}
-
-function LibraryHeader(props: {
-  readonly view: LibraryView;
-  readonly build: Build;
-  readonly count: number;
-  readonly storiesButton: ReactElement;
-}): ReactElement {
-  const { view, build, count } = props;
-  return (
-    <header className="library-header">
-      <LibraryTitle view={view}>{props.storiesButton}</LibraryTitle>
-      <p className="subline">
-        <span>{storyLabel(count)}</span>
-        <span className="dot-sep">·</span>
-        <Link to="/builds/$buildId" params={{ buildId: build.id }} search={{ filter: 'all' }}>
-          Build {build.number}
-        </Link>
-        <span>on</span>
-        <span className="mono">{build.branch}</span>
-        <span className="dot-sep">·</span>
-        <a className="mono" href={commitUrl(view.project.repo, build.sha)}>
-          {shortSha(build.sha)}
-        </a>
-        <span className="dot-sep">·</span>
-        <span>{formatDateTime(build.createdAt)}</span>
-        <span className="dot-sep">·</span>
-        <span>{deviceLabel(build)}</span>
-      </p>
-    </header>
-  );
+interface Search {
+  readonly query: string;
+  readonly onQuery: (query: string) => void;
 }
 
 function EmptyLibrary({ view }: { readonly view: LibraryView }): ReactElement {
-  const { project, library } = view;
+  const { project, library, place, story } = view;
   const which = library.platform === null ? '' : ` ${platformLabel(library.platform)}`;
   return (
     <section className="library-empty">
       <PageTitle parts={['Library', project.name]} />
       <RefetchNotice error={view.refetchError} />
-      <LibraryTitle view={view} />
+      <LibraryTitle place={place} library={library} story={story} />
       <EmptyState title={`No accepted${which} build yet`}>
         <p>
           Once a build on <span className="mono">{project.defaultBranch}</span> passes or has every
@@ -125,78 +75,66 @@ function EmptyLibrary({ view }: { readonly view: LibraryView }): ReactElement {
   );
 }
 
-/** The story `?story=` names, or every story that matches the search. */
-function LibraryMain(props: {
-  readonly view: LibraryView;
-  readonly build: Build;
-  readonly shown: readonly LibraryStory[];
-  readonly current: LibraryStory | undefined;
-}): ReactElement {
-  const { view, build, shown, current } = props;
-  const shared = { projectId: view.project.id, platform: view.platform };
-  if (view.story === undefined) return <StoryGrid {...shared} stories={shown} />;
-  if (!current) return <NotFound message="The library has no such story." />;
-  return (
-    <StoryCanvas
-      {...shared}
-      shownPlatform={build.platform}
-      story={current}
-      stories={shown.includes(current) ? shown : view.library.stories}
-    />
-  );
-}
+const storiesOf = (nodes: readonly TreeNode[]): StoryEntry[] =>
+  componentsOf(nodes).flatMap(({ stories }) => stories);
 
-function LibraryContent({
-  view,
-  build,
-}: {
+function LibraryContent(props: {
   readonly view: LibraryView;
   readonly build: Build;
+  readonly search: Search;
 }): ReactElement {
-  const { project, platform, story: selected } = view;
-  const { stories } = view.library;
-  const [query, setQuery] = useState('');
-  const shown = stories.filter((story) => matchesQuery(story, query));
-  const current = stories.find((story) => storyKey(story) === selected);
-  const sidebar = (
-    <LibrarySidebar
-      projectId={project.id}
-      platform={platform}
-      stories={shown}
-      currentKey={current ? selected : undefined}
-      query={query}
-      onQuery={setQuery}
-    />
+  const { view, build, search } = props;
+  const { project, library, place, story } = view;
+  const entries = storyEntries(library.stories);
+  const tree = storyTree(
+    entries.filter(({ variants }) => variants.some((it) => matchesQuery(it, search.query))),
   );
+  const shown = storiesOf(tree);
+  const selected = findStory(entries, story);
+  const settings = useCanvasSettings();
+  const openNodes = useOpenNodes(selected?.entry);
+  const currentId = selected?.entry.storyId;
+  const sidebar = <LibrarySidebar {...{ place, tree, currentId, openNodes }} {...search} />;
+  const page = { place, project, build };
   return (
     <SidebarLayout label="Stories" sidebar={sidebar}>
       {(storiesButton) => (
-        <section className="library-main">
-          <PageTitle parts={[current && storyTitle(current), 'Library', project.name]} />
+        <section className={view.stale ? 'library-main stale' : 'library-main'}>
+          <PageTitle parts={[selected && entryTitle(selected.entry), 'Library', project.name]} />
           <RefetchNotice error={view.refetchError} />
-          <LibraryHeader
-            view={view}
-            build={build}
-            count={stories.length}
-            storiesButton={storiesButton}
-          />
-          <LibraryMain view={view} build={build} shown={shown} current={current} />
+          {selected ? (
+            <StoryPage
+              {...page}
+              {...selected}
+              platforms={library.platforms}
+              entries={shown.includes(selected.entry) ? shown : storiesOf(storyTree(entries))}
+              settings={settings}
+              storiesButton={storiesButton}
+            />
+          ) : (
+            <LibraryOverview
+              {...page}
+              library={library}
+              missing={story}
+              count={entries.length}
+              components={componentsOf(tree)}
+              storiesButton={storiesButton}
+            />
+          )}
         </section>
       )}
     </SidebarLayout>
   );
 }
 
-/**
- * `/projects/$projectId/library`: every story as it looks on the default branch, the stand-in
- * for Chromatic's published Storybook (an on-device Storybook cannot be hosted on the web, but
- * the accepted capture of each story can be browsed the same way). One platform at a time.
- */
-export function LibraryPage({ projectId, story, platform }: LibraryPageProps): ReactElement {
+function ProjectLibrary({ projectId, story, platform, view }: LibraryPageProps): ReactElement {
+  const [query, onQuery] = useState('');
   const projects = useProjects();
   const library = useQuery({
     queryKey: queryKeys.library(projectId, platform ?? null),
     queryFn: () => getLibrary(projectId, platform),
+    // Switching platform keeps the page, and with it the place in the sidebar, until the answer.
+    placeholderData: keepPreviousData,
   });
   if (projects.isPending || library.isPending) {
     return <Skeleton label="Loading library…" variant="viewer" />;
@@ -206,9 +144,25 @@ export function LibraryPage({ projectId, story, platform }: LibraryPageProps): R
   if (projects.isLoadingError) return <ErrorView error={projects.error} />;
   const project = projects.data.projects.find((candidate) => candidate.id === projectId);
   if (!project) return <NotFound message="No project with this id, or you cannot see it." />;
-  const refetchError = library.error ?? projects.error;
-  const view = { project, library: library.data, story, platform, refetchError };
+  const page: LibraryView = {
+    project,
+    library: library.data,
+    place: { projectId, platform, view },
+    story,
+    refetchError: library.error ?? projects.error,
+    stale: library.isPlaceholderData,
+  };
   const { build } = library.data;
-  if (build === null) return <EmptyLibrary view={view} />;
-  return <LibraryContent view={view} build={build} />;
+  if (build === null) return <EmptyLibrary view={page} />;
+  return <LibraryContent view={page} build={build} search={{ query, onQuery }} />;
+}
+
+/**
+ * `/projects/$projectId/library`: the project's Storybook, as pictures. An on-device Storybook
+ * cannot be hosted on the web, but the accepted captures of its stories can be browsed the same
+ * way: a tree of components, and a page per story with every variant. One platform at a time.
+ */
+export function LibraryPage(props: LibraryPageProps): ReactElement {
+  // Another project starts afresh: nothing of this one is kept while it loads.
+  return <ProjectLibrary key={props.projectId} {...props} />;
 }

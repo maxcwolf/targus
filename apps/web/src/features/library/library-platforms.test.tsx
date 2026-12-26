@@ -1,11 +1,11 @@
-import type { GetLibraryResponse } from '@targus/core/browser';
+import type { GetLibraryResponse, Platform } from '@targus/core/browser';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { delay, http } from 'msw';
 import { describe, expect, it } from 'vitest';
 
 import { hash, initialLibrary, project } from '../../test/fixtures.ts';
-import { apiState } from '../../test/msw.ts';
+import { apiState, server } from '../../test/msw.ts';
 import { renderApp } from '../../test/render.tsx';
-import { validateLibrarySearch } from './stories.ts';
 
 const library = `/projects/${project.id}/library`;
 
@@ -33,12 +33,18 @@ function twoPlatforms(): void {
   };
 }
 
+/** Picks a platform in the switch beside the title. */
+async function switchTo(label: string): Promise<void> {
+  const platforms = await screen.findByLabelText('Platform');
+  fireEvent.click(within(platforms).getByText(label));
+}
+
 describe('LibraryPage platforms', () => {
   it('has no platform switch when only one platform has a library', async () => {
     renderApp(library);
 
     expect(await screen.findByRole('heading', { name: 'Library' })).toBeInTheDocument();
-    expect(screen.queryByRole('tablist', { name: 'Platform' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Platform')).not.toBeInTheDocument();
     expect(document.querySelector('.library-header')).toHaveTextContent('iOS · iPhone 16');
   });
 
@@ -46,13 +52,10 @@ describe('LibraryPage platforms', () => {
     twoPlatforms();
     const { router } = renderApp(library);
 
-    const tabs = await screen.findByRole('tablist', { name: 'Platform' });
-    expect(within(tabs).getByRole('tab', { name: 'iOS' })).toHaveAttribute('aria-selected', 'true');
-    fireEvent.click(within(tabs).getByRole('tab', { name: 'Web' }));
+    await switchTo('Web');
 
     expect(await screen.findByRole('link', { name: 'Build 20' })).toBeInTheDocument();
     expect(router.state.location.search).toEqual({ platform: 'web' });
-    expect(screen.getByRole('tab', { name: 'Web' })).toHaveAttribute('aria-selected', 'true');
     expect(document.querySelector('.library-header')).toHaveTextContent('Web · Chromium');
     const card = screen.getByRole('link', { name: 'Button : Primary' });
     expect(card).toHaveAttribute('href', `${library}?story=button--primary&platform=web`);
@@ -67,7 +70,7 @@ describe('LibraryPage platforms', () => {
     twoPlatforms();
     const { router } = renderApp(`${library}?story=button--primary`);
 
-    fireEvent.click(await screen.findByRole('tab', { name: 'Web' }));
+    await switchTo('Web');
     await waitFor(() => {
       expect(screen.getByRole('img', { name: 'Button : Primary' })).toHaveAttribute(
         'src',
@@ -80,25 +83,88 @@ describe('LibraryPage platforms', () => {
     expect(await screen.findByRole('link', { name: 'Button : Primary' })).toBeInTheDocument();
     expect(router.state.location.search).toEqual({ platform: 'web' });
   });
+});
+
+describe('LibraryPage switching platform', () => {
+  it('keeps the search, and the page while the other platform loads', async () => {
+    twoPlatforms();
+    server.use(
+      http.get('*/api/projects/:projectId/library', async ({ request }) => {
+        // Falls through to the usual answer, only later.
+        if (request.url.includes('platform=web')) await delay(200);
+      }),
+    );
+    renderApp(library);
+    fireEvent.change(await screen.findByRole('searchbox'), { target: { value: 'primary' } });
+
+    await switchTo('Web');
+
+    await waitFor(() => {
+      expect(document.querySelector('.library-main')).toHaveClass('stale');
+    });
+    expect(screen.getByRole('link', { name: 'Build 10' })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'Build 20' })).toBeInTheDocument();
+    expect(document.querySelector('.library-main')).not.toHaveClass('stale');
+    expect(screen.getByRole('searchbox')).toHaveValue('primary');
+  });
+
+  it('shows every story of the other platform when it lacks the one that was open', async () => {
+    twoPlatforms();
+    renderApp(`${library}?story=card--default`);
+    await screen.findByRole('heading', { name: 'Forms/Card : Default' });
+
+    await switchTo('Web');
+
+    expect(await screen.findByText('This story is not in the Web library.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Button : Primary' })).toBeInTheDocument();
+    expect(screen.queryByText('Back to projects')).not.toBeInTheDocument();
+    // The way back is still the same story.
+    await switchTo('iOS');
+    expect(await screen.findByRole('heading', { name: 'Forms/Card : Default' })).toBeVisible();
+  });
 
   it('names the platform when it has no accepted build yet', async () => {
+    const platforms: Platform[] = ['ios', 'web'];
     apiState.libraryByPlatform = {
-      android: { platform: 'android', platforms: ['ios', 'web'], build: null, stories: [] },
+      android: { platform: 'android', platforms, build: null, stories: [] },
     };
     renderApp(`${library}?platform=android`);
 
     expect(await screen.findByText('No accepted Android build yet')).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'iOS' })).toHaveAttribute('aria-selected', 'false');
+    expect(screen.getByLabelText('Platform')).toHaveTextContent('iOSWeb');
   });
 });
 
-describe('validateLibrarySearch', () => {
-  it('keeps a known platform and a non-empty story, and drops anything else', () => {
-    expect(validateLibrarySearch({ platform: 'web', story: 'a' })).toEqual({
-      platform: 'web',
-      story: 'a',
-    });
-    expect(validateLibrarySearch({ platform: 'macos', story: '' })).toEqual({});
-    expect(validateLibrarySearch({ platform: 3, story: 4 })).toEqual({});
+describe('StoryPage on several platforms', () => {
+  it('shows the story of the other platforms too, linked to their libraries', async () => {
+    twoPlatforms();
+    renderApp(`${library}?story=button--primary`);
+
+    const other = await screen.findByRole('link', { name: 'Web · Default' });
+    expect(other).toHaveAttribute('href', `${library}?story=button--primary&platform=web`);
+    expect(screen.getByRole('img', { name: 'Button : Primary on Web' })).toHaveAttribute(
+      'src',
+      `/api/images/${hash('9')}`,
+    );
+  });
+
+  it('draws a frame around a device only', async () => {
+    twoPlatforms();
+    renderApp(`${library}?story=button--primary`);
+    await screen.findByRole('link', { name: 'Web · Default' });
+
+    const framed = [...document.querySelectorAll('.capture')].map(
+      (capture) => capture.querySelector('.device') !== null,
+    );
+    expect(framed).toEqual([true, false]);
+  });
+
+  it('has no frame to offer when nothing on screen is of a device', async () => {
+    twoPlatforms();
+    apiState.library = { ...apiState.library, stories: [] };
+    renderApp(`${library}?story=button--primary&platform=web`);
+
+    await screen.findByRole('heading', { name: 'Button : Primary' });
+    expect(screen.queryByText('Frame')).not.toBeInTheDocument();
   });
 });

@@ -84,7 +84,25 @@ Denying is not final. Approve the story later, or push a fix: the next build is 
 Under the viewer, **History** lists every build in which this story was new, changed, removed,
 unstable or failed to render, on any branch, newest first, with what the reviewer decided. Builds
 where it was unchanged are left out. Click a row to open the story in that build. The library
-shows the same list under a story's accepted image.
+shows the same list under a story's accepted captures.
+
+## The library
+
+**Library** is your Storybook as pictures: every story as it was last accepted on the default
+branch, without opening a build. The list on the left has the folders and components of your story
+titles, with one row per story and the number of its variants; the search box also finds a variant,
+such as `dark`. With more than one platform, the switch at the top picks whose stories are listed.
+
+A story's page shows all of its captures side by side: each variant (dark mode, a larger text size,
+a mode of your own), then the same story on your other platforms. They are all drawn at one scale,
+so a tablet is larger than a phone. Pick a variant to see its history and to get a link to it.
+
+- **Fit** and **100%** work as in the snapshot viewer. A web capture is only fitted to the width.
+- **Frame** draws a device around the screens of a phone or tablet. It is only a drawing: nothing
+  but the corners of the capture is covered.
+- `j` / `→` and `k` / `←` go to the next and previous story, `Esc` back to all of them.
+
+On a phone or tablet, **Stories** opens the list, and the captures are a strip to swipe through.
 
 ## How baselines and approvals work
 

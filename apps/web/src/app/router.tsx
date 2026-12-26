@@ -70,10 +70,10 @@ const libraryRoute = createRoute({
   validateSearch: validateLibrarySearch,
   component: function LibraryRoute(): ReactElement {
     const { projectId } = libraryRoute.useParams();
-    const { story, platform } = libraryRoute.useSearch();
+    const { story, platform, view } = libraryRoute.useSearch();
     // A feature that is off has no page, like any other unknown path (ADR 0048).
     if (!useFeature('library')) return <NotFound />;
-    return <LibraryPage projectId={projectId} story={story} platform={platform} />;
+    return <LibraryPage {...{ projectId, story, platform, view }} />;
   },
 });
 
