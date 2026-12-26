@@ -46,21 +46,31 @@ the top of the page and on its row until it goes through.
 
 ## The snapshot viewer
 
-Open a story to compare it with its baseline:
+Open a story to compare it with its baseline. The title names the variant when it is not the default
+one, and **Variants** links the story's other captures in the build (dark, larger text).
 
-- **1 up**: one image at a time; `s` switches between the new image and the baseline.
-- **2 up**: baseline and new side by side.
+- **1 up**: one image at a time. `s` switches between the new image and the baseline; on a touch
+  screen, tap the image, or swipe to either side. Each story opens on its new image.
+- **2 up**: baseline and new side by side. They zoom and scroll as one.
 - **Slider**: drag across the image to wipe from one to the other.
 - **Diff**: marks the changed pixels on top of the new image, in every mode. Once it is on,
   choose how: **Highlight** tints them, **Focus** dims everything else and leaves them as
   captured, **Strobe** blinks the tint so a small change is easy to find. The opacity slider sets
   how strong the mark is.
+- **Go to change** (the target icon): zooms to the first area that changed, and to the next one each
+  time after that.
+- **Zoom**: `+` and `-`, up to 800%. A pinch, or the wheel with Ctrl or Cmd held, zooms around the
+  pointer. Drag, or scroll, to move a zoomed image. **Fit** shows the whole image again, and every
+  story opens that way.
+- **100%** is the size the images had on the device: each is divided by the pixel ratio it was
+  captured at, so a 3x iOS capture is shown at a third of its pixel width and height.
 
 Baseline and new are always shown at one scale, aligned top left. When their sizes differ, the
-viewer says so above the images, and the area the smaller one does not cover is hatched.
-- **Fit** and **100%**: fit the images to the pane, or show them at the size they had on the
-  device: each image is divided by the pixel ratio it was captured at, so a 3x iOS capture is shown
-  at a third of its pixel width and height.
+viewer says so above the images, and the area the smaller one does not cover is hatched with wide
+stripes. Areas the diff ignores are hatched with thin lines, on both images.
+
+Under the images, **Baseline** links the build this one was compared with and says how many pixels
+differ. For a story that failed to render, the viewer shows what it threw, with a **Copy** button.
 
 | Key       | Action                                   |
 | --------- | ---------------------------------------- |
@@ -72,11 +82,19 @@ viewer says so above the images, and the area the smaller one does not cover is 
 | `2`       | 2 up                                     |
 | `3`       | toggle the diff                          |
 | `s`       | in 1 up, switch between new and baseline |
-| `Esc`     | back to the build                        |
+| `c`       | zoom to the change, then to the next one |
+| `+` / `-` | zoom in and out                          |
+| `0`       | fit the image to the pane                |
+| `Esc`     | back to the build, at this story's row   |
 | `?`       | list every shortcut, on any page         |
 
 In the **Unreviewed** filter, a decision moves straight on to the next snapshot that is still
-pending, so `a`, `a`, `d`, `a` walks through a build.
+pending, so `a`, `a`, `d`, `a` walks through a build. The list of stories stays as it was when you
+started: a decided story keeps its place, so `k` goes back to it to change the decision, and stories
+you skipped come round again at the end. After the last decision the page says how many changes were
+approved and denied, with a link to the build.
+
+A decision waits until the images on screen have loaded. If one fails, **Retry** asks for it again.
 
 On a phone the viewer opens in **1 up**, with **Deny** and **Approve** at the bottom of the screen.
 There and on a tablet, **Stories** opens the list that a wide screen shows on the left.

@@ -1,6 +1,7 @@
 import type { CSSProperties, ReactElement, ReactNode } from 'react';
 
-import { SnapshotImage } from '../../components/SnapshotImage.tsx';
+import { releaseFocusOnPointerUp } from '../../components/releaseFocus.ts';
+import { type ImageLook, SnapshotImage } from '../../components/SnapshotImage.tsx';
 import { layerBox, type Size } from './stage-sizes.ts';
 
 export interface StageLayer {
@@ -8,8 +9,9 @@ export interface StageLayer {
   readonly alt: string;
   /** The image's own size, once known; until then it fills the stage. */
   readonly size: Size | undefined;
-  readonly className?: string;
-  readonly style?: CSSProperties;
+  /** Drawn but not seen, its message and Retry button included if it fails. */
+  readonly hidden?: boolean;
+  readonly look?: ImageLook;
 }
 
 /**
@@ -46,33 +48,58 @@ export function DiffFilter(): ReactElement {
   );
 }
 
-/**
- * The white card that holds one comparison. Every layer sits top left on a canvas of `canvas`
- * image pixels, each at its own share of it, so images of different sizes keep their shapes and
- * line up at one scale. The CSS sizes the canvas (`--w`, `--h`): actual size, or fitted to the pane.
- */
-export function Stage(props: {
+/** A capture this many times taller than wide is a scrolled page: no phone's screen is. */
+const tallRatio = 3;
+
+function stageClass(canvas: Size | null): string {
+  if (!canvas) return 'stage stage-unsized';
+  return canvas.height > tallRatio * canvas.width ? 'stage stage-tall' : 'stage';
+}
+
+export interface StageProps {
   readonly canvas: Size | null;
   readonly layers: readonly StageLayer[];
   readonly onImageLoad: (src: string, size: Size) => void;
+  readonly onImageError: (src: string) => void;
   readonly title?: string | undefined;
+  /** Zoomed in: the card can have focus then, and the arrow keys scroll it. */
+  readonly pannable: boolean;
   readonly children?: ReactNode;
-}): ReactElement {
-  const { canvas } = props;
+}
+
+/**
+ * The white card that holds one comparison. Every layer sits top left on a canvas of `canvas`
+ * image pixels, each at its own share of it, so images of different sizes keep their shapes and
+ * line up at one scale. The CSS sizes the canvas (`--w`, `--h`): fitted to the pane, or at the
+ * zoom, where the card (`.frame`) scrolls what does not fit.
+ */
+export function Stage(props: StageProps): ReactElement {
+  const { canvas, pannable } = props;
   const size = canvas
     ? ({ '--w': String(canvas.width), '--h': String(canvas.height) } as CSSProperties)
     : undefined;
   return (
-    <div className="frame" title={props.title}>
-      <div className={canvas ? 'stage' : 'stage stage-unsized'} style={size}>
+    <div
+      className="frame"
+      title={props.title}
+      {...(pannable ? { tabIndex: 0, role: 'group', 'aria-label': 'Zoomed capture' } : {})}
+      onPointerDown={pannable ? releaseFocusOnPointerUp : undefined}
+    >
+      <div className={stageClass(canvas)} style={size}>
         {props.layers.map((layer) => (
           <SnapshotImage
             key={layer.alt}
+            main
             src={layer.src}
             alt={layer.alt}
-            className={layer.className ? `layer ${layer.className}` : 'layer'}
-            style={{ ...layerBox(layer.size, canvas), ...layer.style }}
+            className="layer"
+            style={{
+              ...layerBox(layer.size, canvas),
+              visibility: layer.hidden ? 'hidden' : undefined,
+            }}
+            look={layer.look}
             onLoad={props.onImageLoad}
+            onError={props.onImageError}
           />
         ))}
         {props.children}

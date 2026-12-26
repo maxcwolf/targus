@@ -23,3 +23,7 @@
   color: inherit;
   text-decoration: underline;
 }
+.banner-success {
+  background: var(--positive-tint);
+  color: var(--positive-text);
+}

@@ -16,6 +16,10 @@ const press = (key: string): void => {
   fireEvent.keyDown(window, { key });
 };
 
+const decideInApi = (id: string, review: 'approved' | 'denied'): void => {
+  apiState.snapshots = apiState.snapshots.map((s) => (s.id === id ? { ...s, review } : s));
+};
+
 afterEach(() => {
   vi.restoreAllMocks();
 });
@@ -196,15 +200,15 @@ describe('auto-advance and toast', () => {
       'aria-current',
       'page',
     );
-    // Approved, so it left the Unreviewed list.
-    expect(within(sidebar).queryByRole('link', { name: 'Large' })).not.toBeInTheDocument();
+    // Approved, but it keeps its place in this review, so the count goes up and k returns to it.
+    expect(within(sidebar).getByRole('link', { name: 'Large' })).toBeInTheDocument();
+    expect(screen.getByText('2 of 2')).toBeInTheDocument();
     expect(reviewBadge()).toHaveTextContent('Unreviewed');
     loadImages();
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Deny' })).toBeEnabled();
-    });
     press('d');
-    expect(await screen.findByText('Denied Button / Primary')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Denied Button / Primary. All changes reviewed'),
+    ).toBeInTheDocument();
     expect(apiState.calls).toEqual([
       'POST /api/snapshots/snap-new/review',
       'POST /api/snapshots/snap-changed/review',
@@ -222,9 +226,6 @@ describe('a decision key held down', () => {
       expect(router.state.location.pathname).toBe('/builds/build-12/snapshots/snap-changed');
     });
     loadImages();
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Approve' })).toBeEnabled();
-    });
     // The browser's auto-repeat while the key stays down.
     fireEvent.keyDown(window, { key: 'a', repeat: true });
     fireEvent.keyDown(window, { key: 'd', repeat: true });
@@ -237,18 +238,19 @@ describe('a decision key held down', () => {
 });
 
 describe('auto-advance staying put', () => {
-  it('stays put when no pending snapshot follows, so the decision can be reversed', async () => {
+  it('stays put after the last decision, so that it can be reversed', async () => {
+    decideInApi('snap-new', 'approved');
     await openSnapshot('/builds/build-12/snapshots/snap-changed?filter=unreviewed');
     loadImages();
 
     fireEvent.click(screen.getByRole('button', { name: 'Deny' }));
-    expect(await screen.findByText('Denied Button / Primary')).toBeInTheDocument();
+    expect(await screen.findByText(/^Denied Button \/ Primary/)).toBeInTheDocument();
     expect(reviewBadge()).toHaveTextContent('Denied');
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Approve' })).toBeEnabled();
+      expect(screen.getByRole('button', { name: 'Approve' })).not.toHaveAttribute('aria-disabled');
     });
     fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
-    expect(await screen.findByText('Approved Button / Primary')).toBeInTheDocument();
+    expect(await screen.findByText(/^Approved Button \/ Primary/)).toBeInTheDocument();
     expect(reviewBadge()).toHaveTextContent('Approved');
     expect(heading()).toHaveTextContent('Button : Primary');
   });

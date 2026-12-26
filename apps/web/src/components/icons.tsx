@@ -117,11 +117,28 @@ export function FitIcon(): ReactElement {
   );
 }
 
-export function ActualSizeIcon(): ReactElement {
+export function ZoomInIcon(): ReactElement {
   return (
     <Icon>
-      <rect x="2.5" y="2.5" width="11" height="11" rx="1" />
-      <path d="M6 6v4M9 6v4" />
+      <path d="M8 3.5v9M3.5 8h9" />
+    </Icon>
+  );
+}
+
+export function ZoomOutIcon(): ReactElement {
+  return (
+    <Icon>
+      <path d="M3.5 8h9" />
+    </Icon>
+  );
+}
+
+/** A frame closing in on a spot: go to the change. */
+export function TargetIcon(): ReactElement {
+  return (
+    <Icon>
+      <circle cx="8" cy="8" r="4.5" />
+      <path d="M8 1.5v3M8 11.5v3M1.5 8h3M11.5 8h3" />
     </Icon>
   );
 }

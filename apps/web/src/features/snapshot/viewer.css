@@ -6,29 +6,43 @@
   gap: var(--space-2) var(--space-4);
   margin-bottom: var(--space-2);
 }
-.column-labels {
+.side-switch {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-3);
-  flex: 1;
+  gap: var(--space-1) var(--space-3);
   min-width: 0;
   font-size: var(--fs-md);
 }
-.column-labels.two > * {
-  flex: 1;
+.touch-hint {
+  display: none;
+  font-size: var(--fs-sm);
+  color: var(--lighter);
 }
-.column-labels.split {
-  justify-content: space-between;
-}
-.column-label strong {
-  font-weight: 800;
-  margin-right: var(--space-1);
+@media (pointer: coarse) {
+  .touch-hint {
+    display: inline;
+  }
 }
 .viewer-tools {
-  display: inline-flex;
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1);
+  margin-left: auto;
+}
+.zoom-tools {
+  display: inline-flex;
+  align-items: center;
+  margin-left: var(--space-2);
+}
+.zoom-level {
+  min-width: 40px;
+  text-align: center;
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
 }
 .tool-text {
   font-size: var(--fs-sm);
@@ -52,14 +66,12 @@
   --cols: 1;
   --column-gap: 24px;
   --frame-pad: 24px;
+  /* What the padding and the border of a frame add to its stage. */
+  --frame-edge: calc(2 * var(--frame-pad) + 2px);
   container-type: inline-size;
   display: flex;
   justify-content: center;
   min-height: calc(100vh - 230px);
-  overflow: auto;
-}
-.zoom-actual {
-  justify-content: safe center;
 }
 .two-up {
   --cols: 2;
@@ -78,21 +90,67 @@
   align-items: center;
   gap: var(--space-2);
 }
-.capture {
+.viewer-capture {
+  --col-w: calc((100cqw - var(--column-gap) * (var(--cols) - 1)) / var(--cols));
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-start;
   flex: none;
+  min-width: min(240px, var(--col-w));
+  max-width: var(--col-w);
 }
+.one-up .viewer-capture {
+  align-items: center;
+}
+/* As wide as its card and no wider, however long the branch's name is. */
+.viewer-label {
+  width: 0;
+  min-width: 100%;
+  margin-bottom: var(--space-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-md);
+}
+.viewer-label strong {
+  margin-right: var(--space-1);
+  font-weight: 800;
+}
+.slider-labels {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+  align-self: stretch;
+}
+.slider-labels > :last-child {
+  text-align: right;
+}
+/* The card around a capture. It hugs a capture that fits and scrolls one that does not; in 2 up the
+   two scroll as one (viewport.ts). */
 .frame {
   position: relative;
-  display: inline-block;
-  line-height: 0;
+  max-width: 100%;
+  max-height: calc(var(--fit-h) + var(--frame-edge));
   padding: var(--frame-pad);
+  overflow: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  line-height: 0;
   background: var(--frame);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   box-shadow: var(--shadow-raised);
+  /* A finger scrolls; two zoom the capture, not the page (pane-gestures.ts). */
+  touch-action: pan-x pan-y;
+  /* What covers the top and the bottom of the window when a change is scrolled into view. */
+  scroll-margin: 200px 0 var(--space-4);
+}
+.zoom-scaled .frame {
+  cursor: grab;
+  user-select: none;
+}
+.zoom-scaled .frame:active {
+  cursor: grabbing;
 }
 /* A comparison's canvas: `--w` by `--h` image pixels (Stage.tsx), on which every layer sits top
    left at its own share. Actual size is one CSS pixel per device point (or CSS pixel, on web), so
@@ -100,21 +158,21 @@
 .stage {
   --css-w: calc(var(--w) * 1px / var(--pixel-ratio, 1));
   position: relative;
-  width: var(--css-w);
+  width: calc(var(--css-w) * var(--zoom, 1));
   aspect-ratio: var(--w) / var(--h);
   /* Where a smaller capture leaves the canvas bare. */
   background: repeating-linear-gradient(-45deg, var(--fill) 0 6px, transparent 6px 12px);
 }
-/* Fit: actual size at most, shrunk to the column's width (the frame's padding and border taken
-   off) and to the pane's height. */
+/* Fit: actual size at most, shrunk to the column's width and to the pane's height. */
 .zoom-fit .stage {
-  width: min(
-    var(--css-w),
-    calc(
-      (100cqw - var(--column-gap) * (var(--cols) - 1)) / var(--cols) - 2 * var(--frame-pad) - 2px
-    ),
-    calc(var(--fit-h) * var(--w) / var(--h))
-  );
+  width: min(var(--css-w), var(--col-w) - var(--frame-edge), var(--fit-h) * var(--w) / var(--h));
+}
+/* A long page fitted to the height would be a sliver: it is fitted to the width, and scrolls. */
+.zoom-fit .stage-tall {
+  width: min(var(--css-w), var(--col-w) - var(--frame-edge));
+}
+.pixelated .layer {
+  image-rendering: pixelated;
 }
 /* No size is known yet: a placeholder the images fill. */
 .stage-unsized {
@@ -140,6 +198,10 @@
   background: none;
   filter: url('#targus-diff-key');
 }
+/* Nothing to mark yet: Focus would dim the whole capture, as if nothing had changed. */
+.stage .diff-layer.is-loading {
+  visibility: hidden;
+}
 /* Focus: a veil over everything but the changes, which stay as captured. */
 .stage .diff-layer.diff-focus {
   filter: url('#targus-diff-focus');
@@ -156,8 +218,47 @@
 .diff-filter {
   position: absolute;
 }
+/* What the diff leaves out. Lines with gaps, so that what is under them can still be judged. */
+.ignored-region {
+  position: absolute;
+  z-index: 1;
+  background: repeating-linear-gradient(
+    45deg,
+    color-mix(in srgb, var(--grey) 55%, transparent) 0 1px,
+    transparent 1px 6px
+  );
+}
+/* The change just gone to: a ring that points at it and goes away. */
+.change-ring {
+  position: absolute;
+  z-index: 2;
+  outline: 2px solid var(--brand-2);
+  outline-offset: 4px;
+  border-radius: 2px;
+  pointer-events: none;
+  animation: ring-fade 2.5s ease-in forwards;
+}
+@keyframes ring-fade {
+  60% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+/* However small the capture, there is room for the message and its Retry button. */
+.stage:has(.image-error) {
+  min-width: min(200px, var(--col-w) - var(--frame-edge));
+  min-height: 90px;
+}
+/* The message is at the top, in sight on a phone too, and over the hatching of ignored areas. */
+.stage .image-error {
+  z-index: 2;
+  justify-content: flex-start;
+  padding: var(--space-4) var(--space-1);
+  background: var(--negative-tint);
+}
 .size-note {
-  margin: 0 0 var(--space-2);
   font-size: var(--fs-sm);
   color: var(--muted);
 }
@@ -194,9 +295,6 @@
   .viewer-pane {
     --fit-h: max(var(--fit-min), 100vh - 360px);
   }
-  .column-labels {
-    flex-basis: 100%;
-  }
 }
 @media (width < 640px) {
   .viewer-pane {
@@ -205,14 +303,18 @@
     --fit-h: max(var(--fit-min), 100dvh - 230px);
     min-height: 0;
   }
-  .column-labels {
-    flex-wrap: wrap;
-    gap: var(--space-1) var(--space-3);
+  .frame {
+    scroll-margin: calc(var(--topbar-h) + var(--space-2)) 0 calc(var(--rail-h) + 72px);
+  }
+  .viewer-tools,
+  .zoom-tools {
+    margin-left: 0;
+  }
+  /* The line under the title says which build this is. */
+  .side-label {
+    display: none;
   }
   .missing {
     min-height: 200px;
-  }
-  .two-up .missing {
-    width: calc((100cqw - var(--column-gap)) / 2);
   }
 }

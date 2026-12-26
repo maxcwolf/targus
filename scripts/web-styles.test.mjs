@@ -118,7 +118,7 @@ describe('the stylesheets', () => {
   it('use no custom property that nothing sets', () => {
     const all = [...sheets.values()].join('\n');
     // Set in a style attribute (Stage.tsx, SnapshotViewer.tsx).
-    const inline = ['--w', '--h', '--pixel-ratio'];
+    const inline = ['--w', '--h', '--pixel-ratio', '--zoom'];
     const set = new Set([...inline, ...(all.match(/--[\w-]+(?=:)/g) ?? [])]);
     const used = [...all.matchAll(/var\((--[\w-]+)/g)].map(([, name]) => name ?? '');
     assert.deepEqual(

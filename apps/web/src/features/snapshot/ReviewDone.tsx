@@ -1,0 +1,35 @@
+import { Link } from '@tanstack/react-router';
+import type { Snapshot } from '@targus/core/browser';
+import type { ReactElement } from 'react';
+
+import { Banner } from '../../components/Banner.tsx';
+import { buttonClass } from '../../components/button-class.ts';
+import { isReviewable } from '../build/index.ts';
+
+/** The end of a review: how the build's changes were decided, and the way back to it. */
+export function ReviewDone(props: {
+  readonly buildId: string;
+  readonly buildNumber: number;
+  readonly snapshots: readonly Snapshot[];
+}): ReactElement {
+  const changes = props.snapshots.filter(isReviewable);
+  const denied = changes.filter((snapshot) => snapshot.review === 'denied').length;
+  const approved = changes.length - denied;
+  return (
+    <Banner
+      tone="success"
+      action={
+        <Link
+          to="/builds/$buildId"
+          params={{ buildId: props.buildId }}
+          search={{ filter: 'changes' }}
+          className={buttonClass({ size: 'small' })}
+        >
+          Go to build {props.buildNumber}
+        </Link>
+      }
+    >
+      <strong>All changes reviewed:</strong> {approved} approved, {denied} denied.
+    </Banner>
+  );
+}

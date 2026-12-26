@@ -68,6 +68,23 @@ describe('useHotkeys with a key held down', () => {
   });
 });
 
+describe('useHotkeys with Caps Lock on', () => {
+  it('takes the capital the browser sends for the letter, but not one typed with Shift', () => {
+    const keys = { a: vi.fn(), j: vi.fn() };
+    renderHook(() => {
+      useHotkeys(keys, ['a']);
+    });
+
+    fireEvent.keyDown(window, { key: 'A' });
+    fireEvent.keyDown(window, { key: 'A', repeat: true });
+    fireEvent.keyDown(window, { key: 'J' });
+    fireEvent.keyDown(window, { key: 'J', shiftKey: true });
+
+    expect(keys.a).toHaveBeenCalledOnce();
+    expect(keys.j).toHaveBeenCalledOnce();
+  });
+});
+
 describe('useHotkeys with a focused control', () => {
   it.each([
     ['a text input', '<input type="text">', undefined],

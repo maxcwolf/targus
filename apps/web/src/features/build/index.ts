@@ -26,5 +26,5 @@ export {
   storyNameWithVariant,
 } from './stories.ts';
 export { StorySearch, useStoryQuery } from './StorySearch.tsx';
-export { useBaseline } from './useBaseline.ts';
+export { type Baseline, useBaseline } from './useBaseline.ts';
 export { useBuildData } from './useBuildData.ts';

@@ -28,11 +28,15 @@ export interface SnapshotBarProps {
   readonly item: BuildWithSummary;
   readonly snapshot: Snapshot;
   readonly filter: SnapshotFilter;
+  /** What the build page shows when the reviewer goes back. */
+  readonly backFilter: SnapshotFilter;
   readonly viewer: ViewerState;
   readonly previous: Snapshot | undefined;
   readonly next: Snapshot | undefined;
   readonly position: string;
   readonly actions: ReactNode;
+  /** The story's other captures in this build, if any. */
+  readonly variants: ReactNode;
   /** Opens the list of stories on a small screen, where the sidebar is a drawer. */
   readonly storiesButton: ReactNode;
 }
@@ -70,7 +74,8 @@ function StepLink(props: {
   );
 }
 
-function TitleBlock({ item, snapshot, filter, storiesButton }: SnapshotBarProps): ReactElement {
+function TitleBlock(props: SnapshotBarProps): ReactElement {
+  const { item, snapshot, storiesButton } = props;
   const { build, summary } = item;
   const title = `${componentTitle(snapshot)} : ${storyNameWithVariant(snapshot)}`;
   return (
@@ -80,7 +85,7 @@ function TitleBlock({ item, snapshot, filter, storiesButton }: SnapshotBarProps)
           <Link
             to="/builds/$buildId"
             params={{ buildId: build.id }}
-            search={{ filter }}
+            search={{ filter: props.backFilter }}
             hash={snapshot.id}
             className="icon-button back"
             aria-label={`Back to build ${build.number}`}
@@ -94,7 +99,7 @@ function TitleBlock({ item, snapshot, filter, storiesButton }: SnapshotBarProps)
         <h1 className="snapshot-title" title={title}>
           <PathText text={title} />
         </h1>
-        <p className="subline">
+        <p className="subline" title={`Build ${build.number} on ${build.branch}`}>
           <StatusCircle status={summary.status} size={8} />
           Build {build.number} on <span className="mono">{build.branch}</span> ·{' '}
           {deviceLabel(build)}
@@ -108,6 +113,7 @@ function TitleBlock({ item, snapshot, filter, storiesButton }: SnapshotBarProps)
             </span>
           ) : null}
         </p>
+        {props.variants}
       </div>
       {storiesButton}
     </div>

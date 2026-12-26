@@ -87,6 +87,16 @@ describe('captures of the same size', () => {
   });
 });
 
+describe('a long page', () => {
+  it('is fitted to the width of the pane, not to its height', async () => {
+    const container = await openChanged();
+    expect(container.querySelector('.stage-tall')).not.toBeInTheDocument();
+    load('New', 390, 2000);
+    load('Baseline', 390, 1400);
+    expect(container.querySelectorAll('.stage-tall')).toHaveLength(2);
+  });
+});
+
 describe('a capture with no known size', () => {
   it('sits in a placeholder until it loads', async () => {
     const { container } = renderApp('/builds/build-12/snapshots/snap-removed?filter=removed');
@@ -140,13 +150,16 @@ describe('diff styles', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Slider' }));
     load('New', 840, 290);
     load('Baseline', 840, 290);
-    expect(screen.getByRole('button', { name: 'Approve' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Approve' })).not.toHaveAttribute('aria-disabled');
 
     fireEvent.click(screen.getByRole('button', { name: 'Diff' }));
     expect(image('Diff')).toHaveStyle({ width: '100%', opacity: '0.6' });
     expect(image('Diff').style.clipPath).toBe('');
-    expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Approve' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
     load('Diff', 840, 290);
-    expect(screen.getByRole('button', { name: 'Approve' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Approve' })).not.toHaveAttribute('aria-disabled');
   });
 });

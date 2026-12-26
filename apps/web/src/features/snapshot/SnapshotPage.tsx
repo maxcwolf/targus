@@ -1,21 +1,21 @@
+import { Link } from '@tanstack/react-router';
 import {
-  displayPixelRatio,
-  type Build,
   type BuildWithSummary,
+  displayPixelRatio,
   type ProjectSummary,
   type Snapshot,
 } from '@targus/core/browser';
 import type { ReactElement } from 'react';
 
-import { shortSha } from '../../components/format.ts';
 import { PageTitle } from '../../components/PageTitle.tsx';
 import { SidebarLayout } from '../../components/SidebarLayout.tsx';
 import { Skeleton } from '../../components/Skeleton.tsx';
 import { Toast } from '../../components/Toast.tsx';
 import {
+  type Baseline,
   componentTitle,
-  effectiveFilter,
   FailedDecisions,
+  isReviewable,
   type SnapshotFilter,
   storyNameWithVariant,
   useBaseline,
@@ -24,13 +24,19 @@ import {
 import { ErrorView, NotFound, RefetchNotice } from '../errors/index.ts';
 import { StoryHistory } from '../history/index.ts';
 import { ReviewActions } from './ReviewActions.tsx';
+import { ReviewDone } from './ReviewDone.tsx';
 import { SnapshotBar } from './SnapshotBar.tsx';
+import { SnapshotFacts } from './SnapshotFacts.tsx';
 import { SnapshotSidebar } from './SnapshotSidebar.tsx';
-import { SnapshotViewer, type ViewerLabels } from './SnapshotViewer.tsx';
+import { SnapshotViewer } from './SnapshotViewer.tsx';
 import { StateNotice } from './StateNotice.tsx';
-import { useSnapshotReview } from './useSnapshotReview.ts';
+import { usePreload } from './useImages.ts';
+import { type ReviewQueue, useReviewQueue } from './useReviewQueue.ts';
+import { type SnapshotReview, useSnapshotReview } from './useSnapshotReview.ts';
 import { useToast } from './useToast.ts';
 import { useViewer, type ViewerState } from './useViewer.ts';
+import { VariantLinks } from './VariantLinks.tsx';
+import type { ViewerLabels } from './ViewerModes.tsx';
 import './SnapshotPage.css';
 
 export interface SnapshotPageProps {
@@ -44,63 +50,59 @@ interface DetailProps {
   readonly project: ProjectSummary | undefined;
   readonly snapshots: readonly Snapshot[];
   readonly snapshot: Snapshot;
-  readonly filter: SnapshotFilter;
+  readonly filter: SnapshotFilter | undefined;
   readonly refetchError: Error | null;
 }
 
-function BaselineSection({ baseline }: { readonly baseline: BuildWithSummary | null | undefined }) {
-  return (
-    <section className="baseline-section">
-      <p className="section-label">Baseline</p>
-      <p className="muted">
-        {baseline === null
-          ? 'No baseline: first build on this branch'
-          : baseline
-            ? `Compared with build ${baseline.build.number} (${shortSha(baseline.build.sha)})`
-            : 'Compared with the baseline build'}
-      </p>
-    </section>
-  );
-}
-
-function viewerLabels(
-  item: BuildWithSummary,
-  baseline: BuildWithSummary | null | undefined,
-): ViewerLabels {
-  const on = (b: BuildWithSummary): string => `Build ${b.build.number} on ${b.build.branch}`;
+/** Which build each capture is from, the baseline's as a link to it. */
+function viewerLabels(item: BuildWithSummary, baseline: Baseline): ViewerLabels {
+  const on = ({ build }: BuildWithSummary): string => `Build ${build.number} on ${build.branch}`;
   return {
-    baseline: baseline ? on(baseline) : baseline === null ? 'none' : '…',
-    current: on(item),
+    baseline: baseline ? (
+      <Link
+        to="/builds/$buildId"
+        params={{ buildId: baseline.build.id }}
+        search={{ filter: 'all' }}
+      >
+        {on(baseline)}
+      </Link>
+    ) : (
+      <span className="lighter">{baseline === null ? 'none' : '…'}</span>
+    ),
+    current: <span className="lighter">{on(item)}</span>,
   };
 }
 
 function SnapshotContent(props: {
-  readonly build: Build;
-  readonly snapshots: readonly Snapshot[];
-  readonly snapshot: Snapshot;
+  readonly detail: DetailProps;
   readonly viewer: ViewerState;
-  readonly labels: ViewerLabels;
-  readonly baseline: BuildWithSummary | null | undefined;
+  readonly finished: boolean;
 }): ReactElement {
+  const { item, snapshots, snapshot } = props.detail;
+  const { build } = item;
+  const baseline = useBaseline(build.baselineBuildId);
   return (
     <div className="snapshot-content">
-      <FailedDecisions buildId={props.build.id} snapshots={props.snapshots} />
-      <StateNotice state={props.snapshot.state} />
+      <FailedDecisions buildId={build.id} snapshots={snapshots} />
+      {props.finished ? (
+        <ReviewDone buildId={build.id} buildNumber={build.number} snapshots={snapshots} />
+      ) : null}
+      <StateNotice snapshot={snapshot} />
       <SnapshotViewer
-        snapshot={props.snapshot}
+        snapshot={snapshot}
         viewer={props.viewer}
-        labels={props.labels}
-        pixelRatio={displayPixelRatio(props.build)}
+        labels={viewerLabels(item, baseline)}
+        pixelRatio={displayPixelRatio(build)}
       />
-      <BaselineSection baseline={props.baseline} />
+      <SnapshotFacts build={build} snapshot={snapshot} baseline={baseline} />
       <StoryHistory
-        projectId={props.build.projectId}
+        projectId={build.projectId}
         story={{
-          storyId: props.snapshot.storyId,
-          variant: props.snapshot.variant,
-          platform: props.build.platform,
+          storyId: snapshot.storyId,
+          variant: snapshot.variant,
+          platform: build.platform,
         }}
-        currentSnapshotId={props.snapshot.id}
+        currentSnapshotId={snapshot.id}
       />
     </div>
   );
@@ -115,27 +117,31 @@ function DetailTitle({ item, project, snapshot }: DetailProps): ReactElement {
 function DetailBar(props: {
   readonly detail: DetailProps;
   readonly viewer: ViewerState;
-  readonly review: ReturnType<typeof useSnapshotReview>;
+  readonly queue: ReviewQueue;
+  readonly review: SnapshotReview;
   readonly storiesButton: ReactElement;
 }): ReactElement {
-  const { detail, viewer, storiesButton } = props;
-  const { review, list, index, previous, next, canReview, decide } = props.review;
+  const { detail, queue, review } = props;
+  const { snapshot, snapshots } = detail;
   return (
     <SnapshotBar
       item={detail.item}
-      snapshot={detail.snapshot}
-      filter={detail.filter}
-      viewer={viewer}
-      previous={previous}
-      next={next}
-      position={`${index + 1} of ${list.length}`}
-      storiesButton={storiesButton}
+      snapshot={snapshot}
+      filter={queue.filter}
+      backFilter={review.backFilter}
+      viewer={props.viewer}
+      previous={review.previous}
+      next={review.next}
+      position={`${queue.index + 1} of ${queue.list.length}`}
+      storiesButton={props.storiesButton}
+      variants={<VariantLinks snapshots={snapshots} snapshot={snapshot} filter={queue.filter} />}
       actions={
         <ReviewActions
-          review={detail.snapshot.review}
-          disabled={!canReview && !review.isPending}
-          busy={review.isPending}
-          onDecide={decide}
+          review={snapshot.review}
+          reviewable={isReviewable(snapshot)}
+          blocked={review.blocked}
+          busy={review.review.isPending}
+          onDecide={review.decide}
         />
       }
     />
@@ -143,21 +149,33 @@ function DetailBar(props: {
 }
 
 function SnapshotDetail(props: DetailProps): ReactElement {
-  const { item, snapshot, filter } = props;
+  const { item, snapshot, snapshots } = props;
   const toast = useToast();
-  const viewer = useViewer(snapshot);
-  const baseline = useBaseline(item.build.baselineBuildId);
+  const queue = useReviewQueue({
+    buildId: item.build.id,
+    filter: props.filter,
+    snapshots,
+    currentId: snapshot.id,
+  });
+  const viewer = useViewer(snapshot, displayPixelRatio(item.build), toast.show);
   const review = useSnapshotReview({
-    ...props,
-    imagesLoaded: viewer.imagesLoaded,
+    item,
+    snapshots,
+    snapshot,
+    queue,
+    images: viewer.images,
     notify: toast.show,
   });
+  usePreload(
+    [snapshot, review.next, queue.nextPending, review.previous],
+    viewer.images === 'loaded',
+  );
   const sidebar = (
     <SnapshotSidebar
       buildId={item.build.id}
-      snapshots={review.list}
+      snapshots={queue.list}
       currentId={snapshot.id}
-      filter={filter}
+      filter={queue.filter}
     />
   );
   return (
@@ -166,15 +184,14 @@ function SnapshotDetail(props: DetailProps): ReactElement {
         <section className="snapshot-main">
           <DetailTitle {...props} />
           <RefetchNotice error={props.refetchError} />
-          <DetailBar detail={props} viewer={viewer} review={review} storiesButton={storiesButton} />
-          <SnapshotContent
-            build={item.build}
-            snapshots={props.snapshots}
-            snapshot={snapshot}
+          <DetailBar
+            detail={props}
             viewer={viewer}
-            labels={viewerLabels(item, baseline)}
-            baseline={baseline}
+            queue={queue}
+            review={review}
+            storiesButton={storiesButton}
           />
+          <SnapshotContent detail={props} viewer={viewer} finished={queue.finished} />
           <Toast message={toast.message} id={toast.id} />
         </section>
       )}
@@ -195,7 +212,7 @@ export function SnapshotPage({ buildId, snapshotId, filter }: SnapshotPageProps)
       project={data.project}
       snapshots={data.snapshots}
       snapshot={snapshot}
-      filter={effectiveFilter(filter, data.snapshots)}
+      filter={filter}
       refetchError={data.refetchError}
     />
   );

@@ -1,6 +1,7 @@
 import type { Snapshot } from '@targus/core/browser';
 
 import { imageUrl } from '../../api-client/index.ts';
+import type { Region } from './changed-regions.ts';
 
 /** An image's size in its own pixels. */
 export interface Size {
@@ -66,6 +67,23 @@ export function layerBox(
   return {
     width: percent(size.width / canvas.width),
     height: percent(size.height / canvas.height),
+  };
+}
+
+/** Where a rectangle of the canvas is, as shares of it, for a mark laid over the captures. */
+export function regionBox(
+  region: Region,
+  canvas: Size,
+): {
+  readonly left: string;
+  readonly top: string;
+  readonly width: string;
+  readonly height: string;
+} {
+  return {
+    left: percent(region.x / canvas.width),
+    top: percent(region.y / canvas.height),
+    ...layerBox(region, canvas),
   };
 }
 

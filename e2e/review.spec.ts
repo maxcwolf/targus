@@ -55,6 +55,29 @@ async function expectLibraryOfThreeStories(page: Page): Promise<void> {
   if (wide) await page.setViewportSize(wide);
 }
 
+/** What only a real browser can show: the change is found in the pixels of the diff image. */
+async function expectZoomToChange(page: Page): Promise<void> {
+  const pane = page.locator('.viewer-pane');
+  const width = async (): Promise<number> =>
+    (await page.locator('.stage').last().boundingBox())?.width ?? 0;
+  const fitted = await width();
+  await page.keyboard.press('c');
+  await expect(page.getByRole('button', { name: 'Go to change' })).toHaveText('1 of 1');
+  for (let step = 0; step < 9; step += 1) await page.keyboard.press('+');
+  await expect(pane).toHaveAttribute('data-zoom', '8');
+  expect(await width()).toBeGreaterThan(fitted);
+
+  // Ctrl and the wheel zoom the capture, not the page.
+  await page.locator('.frame').last().hover();
+  await page.keyboard.down('Control');
+  await page.mouse.wheel(0, 20);
+  await page.keyboard.up('Control');
+  await expect(pane).toHaveAttribute('data-zoom', /^6\.5/);
+  await page.keyboard.press('0');
+  await expect(pane).toHaveAttribute('data-zoom', 'fit');
+  expect(await width()).toBe(fitted);
+}
+
 let dir: string;
 
 /** A main build (all new) on the merge base of a new project; see support/builds.ts. */
@@ -119,6 +142,7 @@ test('a reviewer approves a baseline, then denies and approves a changed story',
   await expect(page.getByRole('img', { name: 'Baseline' })).toHaveClass(/is-loaded/);
   await expect(page.getByRole('img', { name: 'New' })).toHaveClass(/is-loaded/);
   await expect(page.getByRole('button', { name: 'Approve' })).toBeEnabled();
+  await expectZoomToChange(page);
 
   await page.getByRole('button', { name: 'Deny' }).click();
   await expect(page.getByRole('status', { name: 'Review' })).toHaveText('Denied');
@@ -210,6 +234,7 @@ test('a phone reviews without scrolling sideways, with the decision in reach', a
   await expect(page.getByRole('button', { name: '1 up' })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('button', { name: 'Deny' })).toBeInViewport({ ratio: 1 });
   await expect(page.getByRole('button', { name: 'Approve' })).toBeInViewport({ ratio: 1 });
+  expect((await page.locator('.stage').boundingBox())?.width).toBeGreaterThan(0);
 
   // The sidebar is a drawer here, and following a link in it closes it.
   await page.getByRole('button', { name: 'Stories' }).click();

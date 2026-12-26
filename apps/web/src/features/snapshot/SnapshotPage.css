@@ -19,10 +19,12 @@
   gap: var(--space-2);
   min-width: 0;
 }
-/* One sentence, not a row of parts. */
+/* One sentence on one line: a long branch name must not push the captures down. */
 .snapshot-bar .subline {
   display: block;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .snapshot-bar .subline .status-circle {
   margin-right: var(--space-1);
@@ -37,8 +39,42 @@
 .snapshot-content {
   padding: var(--space-4) clamp(var(--space-4), 2vw, var(--space-5)) var(--space-8);
 }
-.baseline-section .section-label {
-  margin-top: var(--space-6);
+.variant-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  margin-top: var(--space-1);
+  font-size: var(--fs-sm);
+}
+.variant-link {
+  padding: 1px var(--space-2);
+  border-radius: var(--radius);
+}
+.variant-link[aria-current] {
+  background: var(--primary-tint);
+  font-weight: 700;
+}
+.render-error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+.render-error pre {
+  flex: 1;
+  min-width: 0;
+  max-height: 240px;
+  margin: 0;
+  padding: var(--space-3);
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-family: var(--mono);
+  font-size: var(--fs-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .bar-title .sidebar-toggle {
   flex: none;
@@ -76,6 +112,10 @@
   }
   .review-actions .button {
     height: 44px;
+  }
+  /* Above the decision, which the reviewer may want again at once. */
+  .snapshot-main .toast {
+    bottom: calc(76px + var(--rail-h));
   }
   .snapshot-content {
     padding-bottom: 88px;

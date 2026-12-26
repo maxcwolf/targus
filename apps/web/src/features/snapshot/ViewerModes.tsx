@@ -1,32 +1,52 @@
 import type { Snapshot } from '@targus/core/browser';
-import { type ReactElement, useState } from 'react';
+import { type ReactElement, type ReactNode, useState } from 'react';
 
-import { imageUrl } from '../../api-client/index.ts';
 import { SplitControl } from '../../components/CompareSlider.tsx';
 import { ImagePane } from './ImagePane.tsx';
 import { Stage } from './Stage.tsx';
-import { diffLayers, diffTitle } from './stage-layers.ts';
+import { captureLayers, captureNames, diffLayers, diffTitle } from './stage-layers.ts';
 import { splitClip } from './stage-sizes.ts';
-import type { ViewerState } from './useViewer.ts';
+import { StageMarks } from './StageMarks.tsx';
+import type { ImageKind, ViewerState } from './useViewer.ts';
 
-interface ModeProps {
+/** Which build each capture is from: a link, or a few words. */
+export type ViewerLabels = Readonly<Record<ImageKind, ReactNode>>;
+
+export interface ViewerBodyProps {
   readonly snapshot: Snapshot;
   readonly viewer: ViewerState;
+  readonly labels: ViewerLabels;
 }
 
-function TwoUp({ snapshot, viewer }: ModeProps): ReactElement {
+function CaptureLabel(props: { readonly kind: ImageKind; readonly labels: ViewerLabels }) {
+  return (
+    <span className="viewer-label">
+      <strong>{captureNames[props.kind]}</strong> {props.labels[props.kind]}
+    </span>
+  );
+}
+
+function TwoUp({ snapshot, viewer, labels }: ViewerBodyProps): ReactElement {
   return (
     <div className="two-up">
-      <ImagePane kind="baseline" snapshot={snapshot} viewer={viewer} />
-      <ImagePane kind="current" snapshot={snapshot} viewer={viewer} />
+      {(['baseline', 'current'] as const).map((kind) => (
+        <ImagePane
+          key={kind}
+          kind={kind}
+          snapshot={snapshot}
+          viewer={viewer}
+          label={<CaptureLabel kind={kind} labels={labels} />}
+        />
+      ))}
     </div>
   );
 }
 
-function OneUp({ snapshot, viewer }: ModeProps): ReactElement {
+function SliderFallback(props: ViewerBodyProps & { readonly why: string }): ReactElement {
   return (
-    <div className="one-up">
-      <ImagePane kind={viewer.side} snapshot={snapshot} viewer={viewer} />
+    <div className="mode-fallback">
+      <p className="muted">{props.why}</p>
+      <TwoUp {...props} />
     </div>
   );
 }
@@ -35,40 +55,38 @@ function OneUp({ snapshot, viewer }: ModeProps): ReactElement {
  * Both captures on one canvas, cut at the split: left of the line is the baseline, right of it
  * the new capture. With Diff on, the changes are marked on both.
  */
-function Slider({ snapshot, viewer }: ModeProps): ReactElement {
+function Slider(props: ViewerBodyProps): ReactElement {
+  const { snapshot, viewer, labels } = props;
   const [position, setPosition] = useState(50);
-  const { baselineHash, imageHash } = snapshot;
-  if (baselineHash === null || imageHash === null) {
-    return (
-      <div className="mode-fallback">
-        <p className="muted">The slider needs both a baseline and a new image.</p>
-        <TwoUp snapshot={snapshot} viewer={viewer} />
-      </div>
-    );
+  const { canvas } = viewer.stage;
+  if (snapshot.baselineHash === null || snapshot.imageHash === null) {
+    return <SliderFallback {...props} why="The slider needs both a baseline and a new image." />;
   }
-  const { baseline, current, canvas } = viewer.stage;
+  if (viewer.images === 'failed') {
+    return <SliderFallback {...props} why="The slider needs both images to have loaded." />;
+  }
+  const cut = (kind: ImageKind) =>
+    captureLayers(kind, snapshot, viewer).map((layer) => ({
+      ...layer,
+      look: { style: { clipPath: splitClip(kind, position, layer.size, canvas) } },
+    }));
   // The diff covers the whole canvas, on both sides of the split.
   const overlay = diffLayers(snapshot, viewer);
-  const clip = (side: 'baseline' | 'current', size: typeof baseline) => ({
-    clipPath: splitClip(side, position, size, canvas),
-  });
   return (
-    <div className="capture compare-slider">
+    <div className="viewer-capture compare-slider">
+      <span className="slider-labels">
+        <CaptureLabel kind="baseline" labels={labels} />
+        <CaptureLabel kind="current" labels={labels} />
+      </span>
       <Stage
         canvas={canvas}
-        layers={[
-          { src: imageUrl(imageHash), alt: 'New', size: current, style: clip('current', current) },
-          {
-            src: imageUrl(baselineHash),
-            alt: 'Baseline',
-            size: baseline,
-            style: clip('baseline', baseline),
-          },
-          ...overlay,
-        ]}
+        layers={[...cut('current'), ...cut('baseline'), ...overlay]}
         onImageLoad={viewer.onImageLoad}
+        onImageError={viewer.onImageError}
+        pannable={viewer.zoom.level !== 'fit'}
         title={overlay.length > 0 ? diffTitle : undefined}
       >
+        <StageMarks snapshot={snapshot} viewer={viewer} />
         <SplitControl position={position} onChange={setPosition} />
       </Stage>
     </div>
@@ -76,8 +94,12 @@ function Slider({ snapshot, viewer }: ModeProps): ReactElement {
 }
 
 /** The image area for the active mode. */
-export function ViewerBody({ snapshot, viewer }: ModeProps): ReactElement {
-  if (viewer.mode === 'one-up') return <OneUp snapshot={snapshot} viewer={viewer} />;
-  if (viewer.mode === 'slider') return <Slider snapshot={snapshot} viewer={viewer} />;
-  return <TwoUp snapshot={snapshot} viewer={viewer} />;
+export function ViewerBody(props: ViewerBodyProps): ReactElement {
+  if (props.viewer.mode === 'slider') return <Slider {...props} />;
+  if (props.viewer.mode === 'two-up') return <TwoUp {...props} />;
+  return (
+    <div className="one-up">
+      <ImagePane {...props} kind={props.viewer.side} holdOther />
+    </div>
+  );
 }

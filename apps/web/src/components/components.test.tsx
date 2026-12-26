@@ -111,26 +111,65 @@ describe('CrashPanel', () => {
 });
 
 describe('SnapshotImage', () => {
-  it('loads without a listener, and names an unlabelled image that fails', () => {
-    const { container } = render(<SnapshotImage src="/a.png" alt="" />);
+  const picture = (container: HTMLElement): HTMLImageElement => {
     const image = container.querySelector('img');
     if (!image) throw new Error('expected an img');
+    return image;
+  };
 
-    fireEvent.load(image);
-    expect(image).toHaveClass('is-loaded');
-    fireEvent.error(image);
+  it('tries once more when it fails, then names what is missing', () => {
+    const { container } = render(<SnapshotImage src="/a.png" alt="" />);
+    const first = picture(container);
+    fireEvent.error(first);
+
+    const second = picture(container);
+    expect(second).not.toBe(first);
+    expect(second).toHaveAttribute('src', '/a.png');
+    fireEvent.error(second);
+
     expect(screen.getByRole('img', { name: 'Could not load this image' })).toBeInTheDocument();
+    // It may be inside a link, where a button has no place.
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('offers the main picture of a page again, as often as it takes', () => {
+    const onLoad = vi.fn();
+    const onError = vi.fn();
+    const { container } = render(
+      <SnapshotImage main src="/a.png" alt="New" onLoad={onLoad} onError={onError} />,
+    );
+    fireEvent.error(picture(container));
+    expect(onError).not.toHaveBeenCalled();
+    fireEvent.error(picture(container));
+    expect(onError).toHaveBeenCalledExactlyOnceWith('/a.png');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(picture(container)).toHaveClass('is-loading');
+    fireEvent.error(picture(container));
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    fireEvent.load(picture(container));
+
+    expect(picture(container)).toHaveClass('is-loaded');
+    expect(onLoad).toHaveBeenCalledOnce();
   });
 
   it('starts over, as a placeholder, when its src changes', () => {
     const { container, rerender } = render(<SnapshotImage src="/a.png" alt="Thumb" />);
-    const first = container.querySelector('img');
-    if (!first) throw new Error('expected an img');
+    const first = picture(container);
     fireEvent.load(first);
+    expect(first).toHaveClass('is-loaded');
 
     rerender(<SnapshotImage src="/b.png" alt="Thumb" />);
 
     expect(first).not.toBeInTheDocument();
     expect(screen.getByRole('img', { name: 'Thumb' })).toHaveClass('is-loading');
+  });
+});
+
+describe('formatPercent', () => {
+  it('never says 0.00% of something that differs', () => {
+    expect(formatPercent(0.0123)).toBe('1.23%');
+    expect(formatPercent(0.000001)).toBe('<0.01%');
+    expect(formatPercent(0)).toBe('0.00%');
   });
 });

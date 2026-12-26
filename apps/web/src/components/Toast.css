@@ -10,6 +10,7 @@
   color: var(--on-inverse);
   font-size: var(--fs-md);
   font-weight: 700;
+  width: max-content;
   max-width: calc(100vw - 32px);
   box-shadow: var(--shadow-raised);
   animation: toast-fade 2.5s ease forwards;

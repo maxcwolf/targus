@@ -39,8 +39,12 @@ export function shortSha(sha: string): string {
   return sha.slice(0, 7);
 }
 
-/** A 0..1 ratio as a percentage with two decimals, e.g. `1.23%`. */
+/**
+ * A 0..1 ratio as a percentage with two decimals, e.g. `1.23%`. A few pixels of a large capture are
+ * less than that can show, and `0.00%` beside "Changed" would read as a mistake.
+ */
 export function formatPercent(ratio: number): string {
+  if (ratio > 0 && ratio < 0.00005) return '<0.01%';
   return `${(ratio * 100).toFixed(2)}%`;
 }
 

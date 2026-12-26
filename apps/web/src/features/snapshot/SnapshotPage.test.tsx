@@ -33,8 +33,12 @@ describe('SnapshotPage header', () => {
       'href',
       '/builds/build-12?filter=all#snap-changed',
     );
-    expect(await screen.findByText('Compared with build 11 (1234567)')).toBeInTheDocument();
-    expect(screen.getByText('Build 11 on main')).toBeInTheDocument();
+    const comparison = screen.getByRole('region', { name: 'Comparison' });
+    const baseline = await within(comparison).findByRole('link', { name: 'build 11 (1234567)' });
+    expect(baseline).toHaveAttribute('href', '/builds/build-11?filter=all');
+    expect(comparison).toHaveTextContent('Compared with build 11 (1234567)');
+    expect(comparison).toHaveTextContent('Difference: 1.23% of the pixels');
+    expect(screen.getByRole('link', { name: 'Build 11 on main' })).toBeInTheDocument();
     expect(screen.getByText('Build 12 on feature/buttons')).toBeInTheDocument();
   });
 
@@ -50,10 +54,18 @@ describe('SnapshotPage header', () => {
     expect(within(sidebar).getByRole('link', { name: 'Large' })).toBeInTheDocument();
   });
 
-  it('says there is no baseline for a first build', async () => {
-    await openSnapshot('/builds/build-11/snapshots/snap-unstable');
+  it('says why there is no baseline: none was accepted, or this is the first build', async () => {
+    const app = await openSnapshot('/builds/build-11/snapshots/snap-unstable');
+    expect(
+      screen.getByText(
+        'No baseline: no accepted build was found on the commit this build started from',
+      ),
+    ).toBeInTheDocument();
+    app.unmount();
 
-    expect(screen.getByText('No baseline: first build on this branch')).toBeInTheDocument();
+    apiState.builds = apiState.builds.map((build) => ({ ...build, firstBuild: true }));
+    await openSnapshot('/builds/build-11/snapshots/snap-unstable');
+    expect(screen.getByText(/this is the first build, whose stories become/)).toBeInTheDocument();
   });
 
   it('shows not found for a snapshot the build does not have', async () => {
@@ -70,7 +82,7 @@ describe('SnapshotPage viewer modes', () => {
     expect(screen.getByRole('button', { name: '2 up' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('img', { name: 'Baseline' })).toHaveAttribute('src', img('3'));
     expect(screen.getByRole('img', { name: 'New' })).toHaveAttribute('src', img('2'));
-    expect(screen.getByRole('img', { name: 'New' })).toHaveAttribute('loading', 'lazy');
+    expect(screen.getByRole('img', { name: 'New' })).toHaveAttribute('loading', 'eager');
 
     selectMode('1 up');
     expect(screen.getByRole('img', { name: 'New' })).toHaveAttribute('src', img('2'));
@@ -113,7 +125,7 @@ describe('SnapshotPage viewer modes', () => {
 
     expect(container.querySelector('.viewer-pane')).toHaveAttribute('data-zoom', 'fit');
     fireEvent.click(screen.getByRole('button', { name: '100%' }));
-    expect(container.querySelector('.viewer-pane')).toHaveAttribute('data-zoom', 'actual');
+    expect(container.querySelector('.viewer-pane')).toHaveAttribute('data-zoom', '1');
     expect(screen.getByRole('button', { name: '100%' })).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(screen.getByRole('button', { name: 'Fit' }));
     expect(container.querySelector('.viewer-pane')).toHaveAttribute('data-zoom', 'fit');
@@ -176,7 +188,7 @@ describe('SnapshotPage missing images', () => {
 
 describe('SnapshotPage review', () => {
   it('approves, then reverses to deny, updating the badges', async () => {
-    await openSnapshot('/builds/build-12/snapshots/snap-changed?filter=unreviewed');
+    await openSnapshot('/builds/build-12/snapshots/snap-changed?filter=changes');
     loadImages();
     const review = screen.getByRole('status', { name: 'Review' });
 
@@ -187,7 +199,7 @@ describe('SnapshotPage review', () => {
     expect(screen.getByRole('button', { name: 'Approve' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByText(/by octocat on/)).toBeInTheDocument();
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Deny' })).toBeEnabled();
+      expect(screen.getByRole('button', { name: 'Deny' })).not.toHaveAttribute('aria-disabled');
     });
 
     fireEvent.click(screen.getByRole('button', { name: 'Deny' }));
@@ -195,7 +207,7 @@ describe('SnapshotPage review', () => {
       expect(screen.getByRole('status', { name: 'Review' })).toHaveTextContent('Denied');
     });
     expect(apiState.calls).toHaveLength(2);
-    expect(screen.getByText('2 of 2')).toBeInTheDocument();
+    expect(screen.getByText('2 of 3')).toBeInTheDocument();
   });
 
   it('shows the API error when a decision is rejected', async () => {
@@ -211,6 +223,7 @@ describe('SnapshotPage review', () => {
 
   it('keeps the shortcut hints in tooltips, not in the button names', async () => {
     await openSnapshot('/builds/build-12/snapshots/snap-changed');
+    loadImages();
 
     expect(screen.getByRole('button', { name: 'Approve' })).toHaveAttribute('title', 'Approve (a)');
     expect(screen.getByRole('button', { name: 'Deny' })).toHaveAttribute('title', 'Deny (d)');

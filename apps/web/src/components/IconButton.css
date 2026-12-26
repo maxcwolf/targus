@@ -15,7 +15,7 @@
   font-weight: 700;
   cursor: pointer;
 }
-.icon-button:hover:not(:disabled) {
+.icon-button:hover:not(:disabled, [aria-pressed='true']) {
   background: var(--fill);
   color: var(--text);
   text-decoration: none;

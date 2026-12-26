@@ -3,7 +3,7 @@ import type { ReactElement, ReactNode } from 'react';
 import './Banner.css';
 
 export interface BannerProps {
-  readonly tone?: 'info' | 'error';
+  readonly tone?: 'info' | 'error' | 'success';
   /** `alert` interrupts a screen reader; `status` waits its turn. Without one it is plain text. */
   readonly role?: 'alert' | 'status';
   readonly label?: string;
