@@ -2,8 +2,9 @@
 
 Status: plan, written 2026-11-09. Nothing on this page is built unless it says so; N1 is.
 
-targus has two jobs. On native it does what no hosted service does: visual review of the
-on-device Storybook. On the web it aims to replace Chromatic once it matches what a team uses
+targus has two jobs. On native it does visual review of the on-device Storybook, in the team's own
+CI. Chromatic captures React Native since October 2026 and Sherlo is a mobile-only rival; targus
+leads on variants (text size, play functions) and must not fall behind on the rest. On the web it aims to replace Chromatic once it matches what a team uses
 from it. This page orders the work for both, and for the parts they share. The feature-by-feature
 table is in [web-plan.md section 8](web-plan.md#8-toward-chromatic-parity); this page says what
 comes next and why.
