@@ -43,7 +43,12 @@ export function createQueryClient(options: QueryClientOptions = {}): QueryClient
         onSignedOut(queryClient, error);
       },
     }),
-    defaultOptions: { queries: { retry: options.retry ?? shouldRetry } },
+    defaultOptions: {
+      queries: { retry: options.retry ?? shouldRetry },
+      // By default a change made without a connection says nothing, cannot be taken back, and is
+      // sent when the connection returns. This way it fails at once, where it was made.
+      mutations: { networkMode: 'always' },
+    },
   });
   return queryClient;
 }

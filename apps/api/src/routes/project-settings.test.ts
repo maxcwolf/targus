@@ -1,7 +1,9 @@
 import {
   CreateProjectTokenResponse,
+  defaultMaxDiffPixels,
   GetProjectResponse,
   ListProjectTokensResponse,
+  type GitHubClient,
   type RepoPermission,
 } from '@targus/core';
 import { describe, expect, it } from 'vitest';
@@ -22,16 +24,20 @@ let installations = 7100;
 
 /**
  * A project of an org of its own that `octocat` is in, able to do `permission` with its
- * repository, and a function that sends requests about it as `octocat`.
+ * repository (or unable to have GitHub say so), and a function that sends requests about it as `octocat`.
  */
-async function world(permission: RepoPermission = 'write') {
+async function world(permission: RepoPermission | 'unreachable' = 'write') {
   installations += 1;
   const org = uniqueOrg('settings');
   const { project, token } = await createTestProject(installations, org);
-  const github = createRecordingGitHub(
+  const unreachable = permission === 'unreachable';
+  const recording = createRecordingGitHub(
     { [org]: ['octocat'] },
-    { permissions: { [project.repo]: { octocat: permission } } },
+    unreachable ? {} : { permissions: { [project.repo]: { octocat: permission } } },
   );
+  const github: GitHubClient = unreachable
+    ? { ...recording, repoPermissions: () => Promise.reject(new Error('GitHub is down')) }
+    : recording;
   const app = appWith({ github });
   const { cookie, user } = await signIn('octocat');
   const send = (method: string, path = '', body?: unknown, as = cookie) =>
@@ -68,10 +74,24 @@ describe('GET and PATCH /api/projects/:id', () => {
     expect(last).toEqual({ ...after, defaultBranch: 'trunk', maxDiffPixels: null });
   });
 
+  it('says what an unset pixel limit means, and that this member may change things', async () => {
+    const { send } = await world();
+
+    const read = GetProjectResponse.parse(await (await send('GET')).json());
+    const changed = GetProjectResponse.parse(
+      await (await send('PATCH', '', { maxDiffPixels: 5 })).json(),
+    );
+
+    const about = { defaultMaxDiffPixels, readOnlyReason: null };
+    expect(read).toMatchObject({ ...about, project: { maxDiffPixels: null } });
+    expect(changed).toMatchObject({ ...about, project: { maxDiffPixels: 5 } });
+  });
+
   it('answers 400 for a body with nothing or something unknown to change', async () => {
     const { send } = await world();
 
-    for (const body of [{}, { repo: 'other/app' }, { maxDiffPixels: -1 }, { name: ' ' }]) {
+    const branch = { defaultBranch: 'refs/heads/main' };
+    for (const body of [{}, { repo: 'other/app' }, { maxDiffPixels: -1 }, { name: ' ' }, branch]) {
       expect((await send('PATCH', '', body)).status).toBe(400);
     }
   });
@@ -188,10 +208,26 @@ describe('who may see and change a project', () => {
       answers.push((await send(method, path, body)).status);
     }
     expect(answers).toEqual([200, 200, 403, 403, 403]);
+    const reason = `changing this project needs write access to ${project.repo}`;
     const refused = await send('DELETE', '', { repo: project.repo });
-    expect(await refused.json()).toMatchObject({
-      error: { message: `changing this project needs write access to ${project.repo}` },
-    });
+    expect(await refused.json()).toMatchObject({ error: { message: reason } });
+    // The page learns it before anybody tries.
+    const { readOnlyReason } = GetProjectResponse.parse(await (await send('GET')).json());
+    expect(readOnlyReason).toBe(reason);
+  });
+
+  it('does not take a silent GitHub for a no, but changes nothing until it answers', async () => {
+    const { project, send } = await world('unreachable');
+
+    const read = await send('GET');
+    expect(read.status).toBe(200);
+    expect(GetProjectResponse.parse(await read.json()).readOnlyReason).toBeNull();
+
+    const refused = await send('PATCH', '', { name: 'Mine' });
+    expect(refused.status).toBe(403);
+    expect(await refused.text()).toContain('GitHub did not answer; try again in a minute');
+    const after = GetProjectResponse.parse(await (await send('GET')).json());
+    expect(after.project.name).toBe(project.name);
   });
 });
 

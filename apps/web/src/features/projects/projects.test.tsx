@@ -107,6 +107,10 @@ describe('BuildsPage edge cases', () => {
     expect(steps).toHaveTextContent('npx targus run --udid "$UDID" --app build/MyApp.app');
     expect(steps).not.toHaveTextContent('--base-branch');
     expect(within(steps).getAllByRole('button', { name: /^Copy the/ })).toHaveLength(3);
+    expect(screen.getByRole('link', { name: "project's settings" })).toHaveAttribute(
+      'href',
+      `/projects/${project.id}/settings`,
+    );
   });
 
   it('shows the error when the builds request fails', async () => {

@@ -63,7 +63,8 @@ export const Divider: Story = {
 - `diffIncludeAntiAliasing: true` also counts the smoothed edges of text and shapes, which are left
   out by default because they move with sub-pixel positions.
 
-Neither changes the limit of 20 pixels. That is a setting of the project.
+Neither changes the limit of 20 pixels. That is a
+[setting of the project](../guide/project-settings.md#general).
 
 ## On the web
 

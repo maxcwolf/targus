@@ -17,6 +17,7 @@ import {
   validateNewProjectSearch,
   validateSetupSearch,
 } from '../features/onboarding/index.ts';
+import { SettingsPage } from '../features/project-settings/index.ts';
 import { BuildsPage, ProjectsPage } from '../features/projects/index.ts';
 import { SnapshotPage } from '../features/snapshot/index.ts';
 import { RootLayout } from './RootLayout.tsx';
@@ -78,6 +79,16 @@ const libraryRoute = createRoute({
   },
 });
 
+const settingsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/projects/$projectId/settings',
+  component: function SettingsRoute(): ReactElement {
+    const { projectId } = settingsRoute.useParams();
+    // Keyed, so nothing typed for one project is ever saved to another.
+    return <SettingsPage key={projectId} projectId={projectId} />;
+  },
+});
+
 /** A search for stories stays on while moving between a build and its snapshots. */
 const keepQuery = { middlewares: [retainSearchParams<FilterSearch>(['q'])] };
 
@@ -111,6 +122,7 @@ const routeTree = rootRoute.addChildren([
   setupRoute,
   projectRoute,
   libraryRoute,
+  settingsRoute,
   buildRoute,
   snapshotRoute,
 ]);

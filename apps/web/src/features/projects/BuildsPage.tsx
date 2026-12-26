@@ -1,4 +1,5 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
 import type { ProjectSummary } from '@targus/core/browser';
 import type { ReactElement } from 'react';
 
@@ -40,6 +41,13 @@ function BuildsList({ project }: { readonly project: ProjectSummary }): ReactEle
       <>
         {stale}
         <FirstBuildSteps project={project} title="No builds yet" />
+        <p className="muted">
+          No token at hand? Create one in the{' '}
+          <Link to="/projects/$projectId/settings" params={{ projectId: project.id }}>
+            project&apos;s settings
+          </Link>
+          .
+        </p>
       </>
     );
   }

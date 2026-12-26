@@ -24,6 +24,7 @@ export {
   UploadImageResponse,
 } from './build-summary.ts';
 export {
+  BranchName,
   CreateProjectRequest,
   CreateProjectResponse,
   CurrentProjectResponse,

@@ -124,13 +124,23 @@ export async function getJson<Schema extends z.ZodType>(
 }
 
 /** `POST` an optional JSON body; the response is validated when a schema is given. */
-export async function postJson<Schema extends z.ZodType>(
+export function postJson<Schema extends z.ZodType>(
+  path: string,
+  schema: Schema,
+  body?: unknown,
+): Promise<z.output<Schema>> {
+  return sendJson('POST', path, schema, body);
+}
+
+/** Any other request that changes something, as `postJson`. `z.null()` is an empty answer (204). */
+export async function sendJson<Schema extends z.ZodType>(
+  method: 'POST' | 'PATCH' | 'DELETE',
   path: string,
   schema: Schema,
   body?: unknown,
 ): Promise<z.output<Schema>> {
   const headers: Record<string, string> = { accept: 'application/json' };
-  const init: RequestInit = { method: 'POST', headers };
+  const init: RequestInit = { method, headers };
   if (body !== undefined) {
     headers['content-type'] = 'application/json';
     init.body = JSON.stringify(body);

@@ -25,7 +25,9 @@
   margin-bottom: var(--space-3);
 }
 .dialog-header h2 {
+  min-width: 0;
   margin: 0;
+  overflow-wrap: anywhere;
   font-size: var(--fs-lg);
   font-weight: 800;
   /* It has focus only so that the keyboard and a screen reader start there. */

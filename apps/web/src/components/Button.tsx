@@ -5,6 +5,8 @@ import { Tooltip } from './Tooltip.tsx';
 import './Button.css';
 
 export interface ButtonProps extends Omit<ComponentProps<'button'>, 'type' | 'title'>, ButtonStyle {
+  /** `submit` sends the form the button is in. */
+  readonly type?: 'button' | 'submit';
   /** Its action is running. The button does nothing then, but keeps keyboard focus. */
   readonly busy?: boolean | undefined;
   /** Says more than the text on it, such as its key. */
@@ -12,7 +14,8 @@ export interface ButtonProps extends Omit<ComponentProps<'button'>, 'type' | 'ti
 }
 
 /**
- * A button with text. `primary` is the one main action of a view, `ghost` the way out of one.
+ * A button with text. `primary` is the one main action of a view, `ghost` the way out of one, and
+ * `danger` one that cannot be taken back.
  * A link that looks like a button takes `buttonClass()`.
  */
 export function Button(props: ButtonProps): ReactElement {

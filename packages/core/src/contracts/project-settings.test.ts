@@ -30,6 +30,26 @@ describe('UpdateProjectRequest', () => {
   });
 });
 
+describe('a default branch', () => {
+  const settable = (defaultBranch: string) => accepts(UpdateProjectRequest, { defaultBranch });
+
+  it.each(['main', ' trunk ', 'release/2.0', 'feat/#12-login', 'origin/main', 'größe', 'a.b'])(
+    'may be “%s”',
+    (branch) => {
+      expect(settable(branch)).toBe(true);
+    },
+  );
+
+  // What `git check-ref-format --branch` refuses, and a ref pasted whole.
+  it.each([
+    ...['', ' ', 'my branch', 'a..b', 'a~1', 'a^', 'a:b', 'a?', 'a*', 'a[b', 'a\\b', 'a@{1}'],
+    ...['-x', '/a', 'a/', 'a//b', '.a', 'a/.b', 'a.', 'a.lock', 'a.lock/b', '@', 'HEAD', 'a\tb'],
+    ...['refs/heads/main', 'x'.repeat(256)],
+  ])('cannot be “%s”', (branch) => {
+    expect(settable(branch)).toBe(false);
+  });
+});
+
 describe('CreateProjectTokenRequest', () => {
   it('needs a name of at most 100 characters', () => {
     expect(CreateProjectTokenRequest.parse({ name: ' CI ' })).toEqual({ name: 'CI' });

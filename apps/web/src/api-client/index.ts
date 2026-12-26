@@ -17,5 +17,13 @@ export {
   listProjects,
   type StoryRef,
 } from './projects.ts';
+export {
+  createProjectToken,
+  deleteProject,
+  getProject,
+  listProjectTokens,
+  revokeProjectToken,
+  updateProject,
+} from './project-settings.ts';
 export { queryKeys } from './query-keys.ts';
 export { reviewSnapshot } from './snapshots.ts';

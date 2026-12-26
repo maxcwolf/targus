@@ -162,7 +162,7 @@ These rules decide what each build is compared with, and when you are asked to r
    and any difference is `changed` and reviewed as usual.
 
 The comparison itself is pixel-based: a story is `unchanged` when at most 20 of its pixels differ,
-and `changed` otherwise. That is a number of pixels, not a share of the image, so one changed label
+and `changed` otherwise (the 20 is a [project setting](project-settings.md#general)). That is a number of pixels, not a share of the image, so one changed label
 on a full phone screen is a change. A capture that is wider, narrower, taller or shorter than its
 baseline is always `changed`. Two pixels differ when their colours are further apart than a small
 tolerance (0.063, the default Chromatic uses), and differences that are only anti-aliasing are not

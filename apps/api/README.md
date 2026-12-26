@@ -38,7 +38,7 @@ src/cloudflare/    the Worker edge: bindings, env -> deps (D1, R2 or S3), and th
 | `POST /api/auth/logout`                        | session                  | Delete the session and clear the cookie (204)                                             |
 | `GET /api/me`                                  | session                  | The signed-in GitHub user                                                                 |
 | `GET /api/projects`                            | session                  | Projects of the orgs the user belongs to                                                  |
-| `GET /api/projects/:id`                        | session                  | The project and its settings                                                              |
+| `GET /api/projects/:id`                        | session                  | The project, its settings, and `readOnlyReason` when GitHub says they cannot push         |
 | `PATCH /api/projects/:id`                      | session, repo write      | Change `name`, `defaultBranch`, `maxDiffPixels`, `prComments`                             |
 | `DELETE /api/projects/:id`                     | session, repo write      | Delete it; the body repeats the repository: `{ "repo": "owner/name" }`                    |
 | `GET /api/projects/:id/tokens`                 | session                  | Its tokens, revoked ones too; never the token itself                                      |
@@ -140,7 +140,7 @@ run is updated (best effort: a GitHub failure is logged, the review is kept).
 
 A project has any number of tokens, each with a name, so CI can move to a new one before the old one
 is revoked. A token is shown once, when it is made. `lastUsedAt` is accurate to about an hour.
-Someone who can push to the repository makes and revokes tokens through the routes above. When
+Someone who can push to the repository makes and revokes tokens on the project's settings page. When
 nobody can, the admin replaces them all:
 
 ```sh

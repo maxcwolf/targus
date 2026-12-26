@@ -8,6 +8,16 @@ function isRefusal(error: unknown): boolean {
   return typeof error === 'object' && error !== null && 'status' in error && error.status === 403;
 }
 
+/** GitHub gave no answer, which says nothing about what the reviewer may do. */
+export class GitHubSilentError extends TargusError {
+  constructor() {
+    super(
+      'forbidden',
+      'your access cannot be checked right now, because GitHub did not answer; try again in a minute',
+    );
+  }
+}
+
 /**
  * What `ask` answers. When GitHub does not answer, `forbidden` with what to do about it instead of
  * a bare 500, and the reason on the request's log line. The message does not name the account: the
@@ -22,11 +32,10 @@ export async function answerFromGitHub<T>(
     return await ask();
   } catch (error) {
     deps.log.warn('installation_unchecked', { installationId, reason: failureReason(error) });
+    if (!isRefusal(error)) throw new GitHubSilentError();
     throw new TargusError(
       'forbidden',
-      isRefusal(error)
-        ? 'GitHub refused to answer: the targus App may be suspended or lack a permission; check its settings on GitHub'
-        : 'your access cannot be checked right now, because GitHub did not answer; try again in a minute',
+      'GitHub refused to answer: the targus App may be suspended or lack a permission; check its settings on GitHub',
     );
   }
 }

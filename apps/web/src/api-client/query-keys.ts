@@ -4,6 +4,10 @@ import type { Platform } from '@targus/core/browser';
 export const queryKeys = {
   me: ['me'],
   projects: ['projects'],
+  /** Everything about one project is under this. */
+  project: (projectId: string) => ['projects', projectId],
+  projectSettings: (projectId: string) => ['projects', projectId, 'settings'],
+  projectTokens: (projectId: string) => ['projects', projectId, 'tokens'],
   builds: (projectId: string) => ['projects', projectId, 'builds'],
   /** Per platform asked for; `null` is the server's pick (ADR 0036). */
   library: (projectId: string, platform: Platform | null = null) => [

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { ProjectSummary, RepoFullName } from './project.ts';
+import { BranchName, ProjectSummary, RepoFullName } from './project.ts';
 
 /** A name people read in a list: a project's, or a token's. */
 const DisplayName = z.string().trim().min(1).max(100);
@@ -19,14 +19,23 @@ export const ProjectSettings = ProjectSummary.extend({
 export type ProjectSettings = z.infer<typeof ProjectSettings>;
 
 /** `GET` and `PATCH /api/projects/:id` response. */
-export const GetProjectResponse = z.object({ project: ProjectSettings });
+export const GetProjectResponse = z.object({
+  project: ProjectSettings,
+  /** The limit that applies while the project's own `maxDiffPixels` is null. */
+  defaultMaxDiffPixels: z.number().int().nonnegative(),
+  /**
+   * Why the reviewer may not change the project, in words to show. Null when they may, or when
+   * GitHub did not say in time: every change is checked again.
+   */
+  readOnlyReason: z.string().min(1).nullable(),
+});
 export type GetProjectResponse = z.infer<typeof GetProjectResponse>;
 
 /** `PATCH /api/projects/:id` request body: the settings to change, at least one. */
 export const UpdateProjectRequest = z
   .strictObject({
     name: DisplayName,
-    defaultBranch: z.string().trim().min(1).max(255),
+    defaultBranch: BranchName,
     maxDiffPixels: z.number().int().nonnegative().max(maxAllowedDiffPixels).nullable(),
     prComments: z.boolean(),
   })

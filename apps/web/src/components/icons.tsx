@@ -52,6 +52,17 @@ export function LibraryIcon(): ReactElement {
   );
 }
 
+/** Two sliders: the project's settings. */
+export function SettingsIcon(): ReactElement {
+  return (
+    <Icon size={18}>
+      <path d="M2 5h6.5M12.5 5H14M2 11h1.5M7.5 11H14" />
+      <circle cx="10.5" cy="5" r="2" />
+      <circle cx="5.5" cy="11" r="2" />
+    </Icon>
+  );
+}
+
 export function ChevronLeftIcon(): ReactElement {
   return (
     <Icon>

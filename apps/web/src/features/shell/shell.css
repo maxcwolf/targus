@@ -17,6 +17,9 @@
   gap: var(--space-4);
   min-width: 0;
 }
+.top-bar .wordmark {
+  flex: none;
+}
 .context-path {
   font-size: var(--fs-md);
   color: var(--muted);

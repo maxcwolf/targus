@@ -86,7 +86,8 @@ Publishing needs a project on a targus service.
 
 Ask whoever runs your targus service to create a project for your repository and to install the
 targus GitHub App on its account or org. They get a token back, shown once; keep it in a password
-manager or a CI secret, never in a file in the repo.
+manager or a CI secret, never in a file in the repo. Once the project exists, anyone who can push to
+the repository can make more tokens in the [project's settings](project-settings.md#tokens).
 
 On a service that has self-serve projects turned on (the `selfServeProjects` feature), you can do
 this yourself: sign in to the review UI and choose **New project**. Install the targus GitHub App

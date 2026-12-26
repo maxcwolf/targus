@@ -99,9 +99,9 @@ error: the targus API at https://<targus host> rejected TARGUS_TOKEN: export the
 The token is read only from `TARGUS_TOKEN`; there is no flag. In GitHub Actions, check that the
 secret exists and is passed to the step with `env: TARGUS_TOKEN: ${{ secrets.TARGUS_TOKEN }}`.
 Secrets are not passed to workflows triggered from forks. A rejected token is wrong, revoked, or
-belongs to a deleted project. Someone who can push to the repository can make a new one, and the
-targus admin can replace them all; see
-[Tokens](../../apps/api/README.md#tokens-and-deleting-a-project).
+belongs to a deleted project. Someone who can push to the repository can make a new one in the
+[project's settings](project-settings.md#tokens). When nobody can, the targus admin
+[replaces them all](../../apps/api/README.md#tokens-and-deleting-a-project).
 
 ## The API is unreachable or is not targus
 

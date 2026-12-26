@@ -8,12 +8,19 @@ import {
 import type { Project } from '../ports/project-repository.ts';
 import type { ServiceDeps } from './deps.ts';
 import type { Reviewer } from './principal.ts';
-import { requireProject, requireProjectWrite } from './project-access.service.ts';
+import { readOnlyReason, requireProject, requireProjectWrite } from './project-access.service.ts';
 import { summaryOf } from './project.service.ts';
 
-type SettingsDeps = Pick<ServiceDeps, 'clock' | 'github' | 'log' | 'memberships' | 'projects'>;
+type SettingsDeps = Pick<
+  ServiceDeps,
+  'clock' | 'config' | 'github' | 'log' | 'memberships' | 'projects'
+>;
 
-function toResponse(project: Project): GetProjectResponse {
+function toResponse(
+  { config }: Pick<ServiceDeps, 'config'>,
+  project: Project,
+  readOnly: string | null,
+): GetProjectResponse {
   const { maxDiffPixels, prComments, createdAt } = project;
   return {
     project: {
@@ -22,16 +29,19 @@ function toResponse(project: Project): GetProjectResponse {
       prComments,
       createdAt: createdAt.toISOString(),
     },
+    defaultMaxDiffPixels: config.maxDiffPixels,
+    readOnlyReason: readOnly,
   };
 }
 
-/** `GET /api/projects/:id`: the project and its settings. */
+/** `GET /api/projects/:id`: the project, its settings, and whether the reviewer may change them. */
 export async function getProject(
   deps: SettingsDeps,
   reviewer: Reviewer,
   projectId: string,
 ): Promise<GetProjectResponse> {
-  return toResponse(await requireProject(deps, reviewer, projectId));
+  const project = await requireProject(deps, reviewer, projectId);
+  return toResponse(deps, project, await readOnlyReason(deps, reviewer, project));
 }
 
 /** `PATCH /api/projects/:id`: change the settings the request names, and answer them all. */
@@ -44,7 +54,7 @@ export async function updateProject(
   const { id } = await requireProjectWrite(deps, reviewer, projectId);
   const updated = await deps.projects.update(id, changes);
   if (updated === null) throw new TargusError('not_found', `no project ${projectId}`);
-  return toResponse(updated);
+  return toResponse(deps, updated, null);
 }
 
 /**

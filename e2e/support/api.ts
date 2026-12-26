@@ -121,6 +121,17 @@ export async function signInThroughStub(request: APIRequestContext): Promise<voi
 }
 
 /**
+ * Sign `request` in as octocat whoever the stub would sign in next, by answering the login with the
+ * code the stub gives octocat. For a spec that runs beside review.spec.ts, which changes who is next.
+ */
+export async function signInAsOctocat(request: APIRequestContext): Promise<void> {
+  const start = await request.get('/api/auth/github?returnTo=/', { maxRedirects: 0 });
+  const state = redirectTarget(start).searchParams.get('state') ?? '';
+  const query = new URLSearchParams({ code: 'code-octocat', state }).toString();
+  redirectTarget(await request.get(`/api/auth/github/callback?${query}`, { maxRedirects: 0 }));
+}
+
+/**
  * Approve every pending change of a build as the signed-in reviewer. Session writes must carry
  * the `Origin` of `PUBLIC_URL` (ADR 0015), as the review UI's do.
  */

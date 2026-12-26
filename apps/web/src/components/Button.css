@@ -61,6 +61,13 @@
   background: var(--fill);
   color: var(--text);
 }
+.button.danger {
+  border-color: var(--negative);
+  color: var(--negative-text);
+}
+.button.danger:hover:not(:disabled, [aria-disabled='true']) {
+  background: var(--negative-tint);
+}
 .button.deny[aria-pressed='true'] {
   border-color: var(--negative);
   color: var(--negative-text);

@@ -70,6 +70,13 @@ function EmptyLibrary({ view }: { readonly view: LibraryView }): ReactElement {
         <Link to="/projects/$projectId" params={{ projectId: project.id }}>
           Go to builds
         </Link>
+        <p>
+          Is that not your default branch? Change it in the{' '}
+          <Link to="/projects/$projectId/settings" params={{ projectId: project.id }}>
+            project&apos;s settings
+          </Link>
+          .
+        </p>
       </EmptyState>
     </section>
   );
