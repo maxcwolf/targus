@@ -71,6 +71,11 @@
   font-size: var(--fs-sm);
   color: var(--muted);
 }
+/* As the count on its rows (CommentCount.css): somebody still waits for an answer. */
+.more-filter.counter-unresolved :is(.counter-value, .counter-caption) {
+  color: var(--gold-text);
+  font-weight: 700;
+}
 .more-filter:hover,
 .more-filter[aria-pressed='true'] {
   color: var(--primary-text);

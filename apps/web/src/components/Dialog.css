@@ -47,6 +47,18 @@
   border-width: 0 1px 0 0;
   border-radius: 0;
 }
+.drawer-bottom {
+  width: 100vw;
+  max-width: none;
+  height: var(--sheet-h);
+  margin-top: auto;
+  border-width: 1px 0 0;
+  border-radius: 12px 12px 0 0;
+}
+/* What is above it is there to be looked at. */
+.drawer-bottom::backdrop {
+  background: none;
+}
 .drawer .dialog-content {
   padding: var(--space-2) 0 0;
 }
@@ -61,6 +73,9 @@
   .drawer {
     animation-name: drawer-in;
   }
+  .drawer-bottom {
+    animation-name: drawer-in-bottom;
+  }
 }
 @keyframes dialog-in {
   from {
@@ -71,5 +86,10 @@
 @keyframes drawer-in {
   from {
     transform: translateX(-100%);
+  }
+}
+@keyframes drawer-in-bottom {
+  from {
+    transform: translateY(100%);
   }
 }

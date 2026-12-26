@@ -44,13 +44,6 @@
   color: var(--muted);
   font-size: var(--fs-md);
 }
-.failed-decisions {
-  margin: var(--space-1) 0 0;
-  padding-left: var(--space-4);
-}
-.failed-decisions li + li {
-  margin-top: var(--space-1);
-}
 /* While it is stuck (not on a phone, below). */
 @media (width >= 640px) {
   .snapshots-card {

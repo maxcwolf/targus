@@ -1,10 +1,16 @@
-import { CommentThreadResponse, defaultFeatureFlags, ListCommentsResponse } from '@targus/core';
+import {
+  BuildCommentsResponse,
+  CommentThreadResponse,
+  defaultFeatureFlags,
+  ListCommentsResponse,
+} from '@targus/core';
 import { describe, expect, it } from 'vitest';
 
 import { newProject } from '../../test/support/fixtures.ts';
 import { changed, reviewableBuild, reviewedProject } from '../../test/support/reviews.ts';
 import {
   addComment,
+  countComments,
   editComment,
   listComments,
   replyToThread,
@@ -48,8 +54,22 @@ describe('a thread', () => {
     expect(reopened.thread).toMatchObject({ resolvedAt: null, resolvedBy: null });
   });
 
-  it('is shown on the story in later builds until it is resolved', async () => {
-    const { deps, octocat } = await setup('cs-b');
+  it('is opened again by a reply from a page that did not know it was resolved', async () => {
+    const { deps, octocat, hubot } = await setup('cs-i');
+    const { thread } = await addComment(deps, octocat, 'b1-a', 'Too low');
+    await resolveThread(deps, hubot, thread.id, true);
+
+    const answered = await replyToThread(deps, octocat, thread.id, 'Not fixed: still too low');
+
+    expect(answered.thread).toMatchObject({ resolvedAt: null, resolvedBy: null });
+    const counts = await countComments(deps, octocat, 'b2');
+    expect(counts.snapshots).toMatchObject([{ snapshotId: 'b2-a', unresolved: 1 }]);
+  });
+});
+
+describe('a thread in later builds', () => {
+  it('is shown on its story until it is resolved', async () => {
+    const { deps, octocat, project } = await setup('cs-b');
     const { thread } = await addComment(deps, octocat, 'b1-a', 'Too low');
     deps.clock.advance(1000);
     await addComment(deps, octocat, 'b2-a', 'Still too low');
@@ -62,8 +82,28 @@ describe('a thread', () => {
     expect(await bodies('b2-a')).toEqual(['Too low', 'Still too low']);
     expect(await bodies('b1-a')).toEqual(['Too low']);
     await resolveThread(deps, octocat, thread.id, true);
-    expect(await bodies('b2-a')).toEqual(['Still too low']);
-    expect(await bodies('b1-a')).toEqual(['Too low']);
+    // Where it was resolved it can be opened again; the builds made from now on are rid of it.
+    expect(await bodies('b2-a')).toEqual(['Too low', 'Still too low']);
+    deps.clock.advance(1000);
+    await reviewableBuild(deps, project, 'b3', [changed('a', '3')]);
+    expect(await bodies('b3-a')).toEqual(['Still too low']);
+  });
+});
+
+describe('the counts of a build', () => {
+  it('add up the threads of each snapshot, with those carried over to it', async () => {
+    const { deps, octocat, hubot, project } = await setup('cs-h');
+    const { thread } = await addComment(deps, octocat, 'b1-a', 'Too low');
+    await replyToThread(deps, hubot, thread.id, 'By how much?');
+    const second = await addComment(deps, octocat, 'b2-a', 'Too wide');
+    await resolveThread(deps, octocat, second.thread.id, true);
+    await reviewableBuild(deps, project, 'b3', [changed('b', '3')]);
+
+    const counts = await countComments(deps, octocat, 'b2');
+
+    expect(BuildCommentsResponse.parse(counts)).toEqual(counts);
+    expect(counts).toEqual({ snapshots: [{ snapshotId: 'b2-a', comments: 3, unresolved: 1 }] });
+    expect(await countComments(deps, octocat, 'b3')).toEqual({ snapshots: [] });
   });
 });
 
@@ -111,9 +151,9 @@ describe('a comment', () => {
 });
 
 describe('the reason of a denial', () => {
-  const withComments = (deps: ServiceDeps): ServiceDeps => ({
+  const withComments = (deps: ServiceDeps, comments = true): ServiceDeps => ({
     ...deps,
-    config: { ...deps.config, features: { ...defaultFeatureFlags(), comments: true } },
+    config: { ...deps.config, features: { ...defaultFeatureFlags(), comments } },
   });
 
   it('is kept as a comment, also when it is given afterwards', async () => {
@@ -149,7 +189,7 @@ describe('the reason of a denial', () => {
     const { deps, octocat } = await setup('cs-f');
 
     await expect(
-      reviewSnapshot(deps, octocat, 'b1-a', 'deny', 'The icon overlaps'),
+      reviewSnapshot(withComments(deps, false), octocat, 'b1-a', 'deny', 'The icon overlaps'),
     ).rejects.toMatchObject({ code: 'not_found' });
 
     expect(await deps.builds.findSnapshotById('b1-a')).toMatchObject({ review: 'pending' });
@@ -167,6 +207,7 @@ describe('the comments of another org', () => {
 
     for (const refused of [
       listComments(deps, hubot, 'b1-a'),
+      countComments(deps, hubot, 'b1'),
       addComment(deps, hubot, 'b1-a', 'x'),
       replyToThread(deps, hubot, thread.id, 'x'),
       editComment(deps, hubot, thread.id, 'x'),

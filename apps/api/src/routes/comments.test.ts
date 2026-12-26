@@ -26,8 +26,9 @@ async function send(
 async function setup() {
   const { token, snapshots } = await projectWithBuild([storyResult('button')]);
   const path = `/api/snapshots/${snapshots[0]?.id ?? ''}/comments`;
+  const counts = `/api/builds/${snapshots[0]?.buildId ?? ''}/comments`;
   const headers = withCookie((await signIn('octocat')).cookie);
-  return { token, path, headers };
+  return { token, path, counts, headers };
 }
 
 describe('the comments routes', () => {
@@ -64,10 +65,11 @@ describe('the comments routes', () => {
   });
 
   it('do not exist while comments are off, and neither does a reason', async () => {
-    const { path, headers } = await setup();
+    const { path, counts, headers } = await setup();
     const off = appWithFeatures({ comments: false }, { github });
     const requests: [string, string, unknown?][] = [
       ['GET', path],
+      ['GET', counts],
       ['POST', path, { body: 'x' }],
       ['POST', '/api/comments/c/replies', { body: 'x' }],
       ['PATCH', '/api/comments/c', { body: 'x' }],
@@ -82,5 +84,20 @@ describe('the comments routes', () => {
         error: { message: 'the comments feature is turned off on this server' },
       });
     }
+  });
+});
+
+describe('the counts of a build', () => {
+  it('are read by a reviewer of a build', async () => {
+    const { path, counts, headers } = await setup();
+    await send('POST', path, headers, { body: 'Too low' });
+
+    const counted = await send('GET', counts, headers);
+
+    const snapshotId = path.split('/')[3];
+    expect(counted).toEqual({
+      status: 200,
+      body: { snapshots: [{ snapshotId, comments: 1, unresolved: 1 }] },
+    });
   });
 });

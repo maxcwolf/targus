@@ -167,15 +167,16 @@ describe('query plans of the lists of builds', () => {
   });
 });
 
-describe('query plans of what came after a build', () => {
-  const build = {
-    ...newBuild('b', 'p', { prNumber: 7 }),
-    number: 1,
-    tally: emptyTally,
-    storiesHash: null,
-    checkDueAt: null,
-  };
+/** Any build of a pull request. */
+const build = {
+  ...newBuild('b', 'p', { prNumber: 7 }),
+  number: 1,
+  tally: emptyTally,
+  storiesHash: null,
+  checkDueAt: null,
+};
 
+describe('query plans of what came after a build', () => {
   it('finds a newer build of the line straight from its index', async () => {
     const plan = await planOf((db) => new D1BuildRepository(db).findNewerOnLine(build));
 
@@ -218,6 +219,22 @@ describe('query plans of what came after a build', () => {
     expect(carried).toContain('SEARCH comments USING INDEX comments_project_build_idx');
     expect(threads.join('\n')).toContain('comments_parent_id_idx');
     expect([carried, ...threads].join('\n')).not.toMatch(/SCAN (builds|comments|users)/);
+  });
+});
+
+describe('query plans of the comments of a build', () => {
+  it('counts them, and the ones carried over to it, without a scan', async () => {
+    const plans: string[] = [];
+    const recording = recordingDatabase((query) => plans.push(query));
+    await createCommentRepository(recording).countForBuild(build);
+    const [own = '', carried = ''] = await Promise.all(plans.map(explain));
+
+    for (const plan of [own, carried]) {
+      expect(plan).toContain('SEARCH comments USING INDEX comments_project_build_idx');
+      expect(plan).toContain('comments_parent_id_idx');
+      expect(plan).not.toMatch(/SCAN (builds|comments|reply|snapshots)/);
+    }
+    expect(carried).toMatch(/SEARCH snapshots USING .*snapshots_build_story_variant/);
   });
 });
 

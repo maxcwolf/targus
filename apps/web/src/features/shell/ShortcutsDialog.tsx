@@ -3,10 +3,13 @@ import { type ReactElement, useState } from 'react';
 import { Dialog } from '../../components/Dialog.tsx';
 import { Kbd } from '../../components/Kbd.tsx';
 import { setSingleKeys, singleKeysOn } from '../../components/single-keys.ts';
+import { useFeature } from '../auth/index.ts';
 
 interface Shortcut {
   readonly keys: readonly string[];
   readonly does: string;
+  /** The feature it belongs to, when that can be off. */
+  readonly feature?: 'comments';
 }
 
 const groups: readonly { readonly title: string; readonly shortcuts: readonly Shortcut[] }[] = [
@@ -23,8 +26,10 @@ const groups: readonly { readonly title: string; readonly shortcuts: readonly Sh
       { keys: ['3'], does: 'Mark the changed pixels' },
       { keys: ['s'], does: 'Switch between baseline and new, in 1 up' },
       { keys: ['c'], does: 'Zoom to the change, then to the next one' },
+      { keys: ['m'], does: 'Write a comment', feature: 'comments' },
       { keys: ['+', '-'], does: 'Zoom in and out' },
       { keys: ['0'], does: 'Fit the image to the pane' },
+      { keys: ['Esc'], does: 'Close the comments', feature: 'comments' },
       { keys: ['Esc'], does: 'Back to the build' },
     ],
   },
@@ -65,13 +70,15 @@ function SingleKeysSwitch(): ReactElement {
 
 /** Every keyboard shortcut of the app, by where it works. */
 export function ShortcutsDialog({ onClose }: { readonly onClose: () => void }): ReactElement {
+  const comments = useFeature('comments');
+  const isOn = ({ feature }: Shortcut): boolean => feature === undefined || comments;
   return (
     <Dialog title="Keyboard shortcuts" onClose={onClose}>
       {groups.map(({ title, shortcuts }) => (
         <section key={title}>
           <h3 className="shortcuts-group">{title}</h3>
           <dl className="shortcut-list">
-            {shortcuts.map(({ keys, does }) => (
+            {shortcuts.filter(isOn).map(({ keys, does }) => (
               <div key={does} className="shortcut">
                 <dt>
                   {keys.map((key) => (

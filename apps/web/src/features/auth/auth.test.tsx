@@ -2,6 +2,7 @@ import { fireEvent, screen, within } from '@testing-library/react';
 import { http } from 'msw';
 import { describe, expect, it } from 'vitest';
 
+import { readDraft, writeDraft } from '../../components/drafts.ts';
 import { apiError, apiState, server } from '../../test/msw.ts';
 import { renderApp } from '../../test/render.tsx';
 
@@ -56,6 +57,19 @@ describe('auth gate', () => {
     expect(await screen.findByRole('link', { name: 'Sign in with GitHub' })).toBeInTheDocument();
     expect(apiState.calls).toContain('POST /api/auth/logout');
     expect(within(banner).queryByText('octocat')).not.toBeInTheDocument();
+  });
+});
+
+describe('what was typed and not sent', () => {
+  it('is dropped with the session it was typed in', async () => {
+    writeDraft('open:snap-new', 'Too low');
+    renderApp('/');
+    fireEvent.click(await screen.findByRole('button', { name: 'Account: octocat' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Sign out' }));
+
+    await screen.findByRole('link', { name: 'Sign in with GitHub' });
+
+    expect(readDraft('open:snap-new')).toBeNull();
   });
 });
 

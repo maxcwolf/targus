@@ -1,13 +1,14 @@
 import { useQueryClient } from '@tanstack/react-query';
-import type { ReviewDecision, ReviewSnapshotResponse } from '@targus/core/browser';
+import type { MeResponse, ReviewDecision, ReviewSnapshotResponse } from '@targus/core/browser';
 
-import { reviewSnapshot } from '../../api-client/index.ts';
+import { isRefusal, queryKeys, reviewSnapshot } from '../../api-client/index.ts';
 import {
   type ReviewVariables,
   updateSnapshots,
   useDecisionInFlight,
   useReviewMutation,
 } from '../build/index.ts';
+import { isReasonStored } from '../comments/index.ts';
 
 /** Reviewing from a snapshot's page. */
 export interface SnapshotReviewState {
@@ -17,7 +18,26 @@ export interface SnapshotReviewState {
   readonly decide: (
     snapshotId: string,
     decision: ReviewDecision,
+    reason?: string,
   ) => Promise<ReviewSnapshotResponse>;
+}
+
+/**
+ * Sends a decision. When a denial with a reason seems to have failed, only the answer may be lost: once the
+ * reason is there, the denial is too, and sending that again changes nothing and gets the answer.
+ */
+async function send(
+  { snapshotId, decision, reason }: ReviewVariables,
+  userId: string | undefined,
+): Promise<ReviewSnapshotResponse> {
+  try {
+    return await reviewSnapshot(snapshotId, decision, reason);
+  } catch (error) {
+    if (reason === undefined || userId === undefined || isRefusal(error)) throw error;
+    const isStored = await isReasonStored(snapshotId, reason, userId).catch(() => false);
+    if (isStored) return reviewSnapshot(snapshotId, decision);
+    throw error;
+  }
 }
 
 /**
@@ -34,7 +54,8 @@ export interface SnapshotReviewState {
 export function useReview(buildId: string, shownId: string): SnapshotReviewState {
   const queryClient = useQueryClient();
   const mutation = useReviewMutation<ReviewVariables, ReviewSnapshotResponse>(buildId, {
-    send: (variables) => reviewSnapshot(variables.snapshotId, variables.decision),
+    send: (variables) =>
+      send(variables, queryClient.getQueryData<MeResponse>(queryKeys.me)?.user.id),
     show: ({ snapshot }) => {
       updateSnapshots(queryClient, buildId, (other) =>
         // A decision says nothing of the story's quarantine, which stays as it was.
@@ -46,6 +67,7 @@ export function useReview(buildId: string, shownId: string): SnapshotReviewState
   const isPending = useDecisionInFlight(buildId, shownId);
   return {
     isPending,
-    decide: (snapshotId, decision) => mutation.mutateAsync({ snapshotId, decision }),
+    decide: (snapshotId, decision, reason) =>
+      mutation.mutateAsync({ snapshotId, decision, reason }),
   };
 }

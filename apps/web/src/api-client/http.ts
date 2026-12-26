@@ -77,6 +77,11 @@ export class OutdatedPageError extends Error {
   }
 }
 
+/** Whether the API said no. After any other error it may have done what was asked. */
+export function isRefusal(error: unknown): boolean {
+  return error instanceof ApiRequestError && error.status < 500;
+}
+
 async function readBody(response: Response): Promise<unknown> {
   const text = await response.text();
   if (text === '') return null;

@@ -1,3 +1,4 @@
+import type { QueryKey } from '@tanstack/react-query';
 import type { GetLibraryQuery, Platform } from '@targus/core/browser';
 
 /** Every TanStack Query key in the app, so invalidation and `setQueryData` agree on them. */
@@ -48,5 +49,13 @@ export const queryKeys = {
   openedBuilds: ['builds'],
   build: (buildId: string) => ['builds', buildId],
   snapshots: (buildId: string) => ['builds', buildId, 'snapshots'],
+  /** How many comments the build's snapshots have; the threads of each are under it. */
+  comments: (buildId: string) => ['builds', buildId, 'comments'],
+  threads: (buildId: string, snapshotId: string) => ['builds', buildId, 'comments', snapshotId],
   flakiness: (snapshotId: string) => ['flakiness', snapshotId],
 } as const;
+
+/** Whether it is the key of the comment counts of a build, or of the threads of a snapshot. */
+export function isCommentsKey(queryKey: QueryKey): boolean {
+  return queryKey[0] === 'builds' && queryKey[2] === 'comments';
+}

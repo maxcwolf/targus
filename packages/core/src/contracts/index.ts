@@ -64,6 +64,7 @@ export {
   StoryFlakiness,
 } from './quarantine.ts';
 export {
+  BuildCommentsResponse,
   Comment,
   CommentBody,
   CommentRequest,
@@ -72,6 +73,7 @@ export {
   ListCommentsResponse,
   maxCommentLength,
   ResolveThreadRequest,
+  SnapshotCommentCounts,
 } from './comment.ts';
 export { HealthResponse } from './health.ts';
 export {

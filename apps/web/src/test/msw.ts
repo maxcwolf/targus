@@ -21,6 +21,7 @@ import {
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 
+import { comment, commentHandlers, resetComments, storeThread } from './comments-api.ts';
 import {
   initialLibrary,
   initialSnapshots,
@@ -126,6 +127,7 @@ export function resetApiState(): void {
   apiState.installationReposTruncated = false;
   apiState.calls = [];
   apiState.deniedDuringApproveAll = [];
+  resetComments();
   apiState.flakiness = steady;
 }
 resetApiState();
@@ -279,12 +281,15 @@ export const handlers = [
   }),
   http.post('*/api/snapshots/:snapshotId/review', async ({ params, request }) => {
     apiState.calls.push(`POST /api/snapshots/${String(params.snapshotId)}/review`);
-    const { decision } = ReviewRequest.parse(await request.json());
+    const { decision, reason } = ReviewRequest.parse(await request.json());
     const snapshot = apiState.snapshots.find((s) => s.id === params.snapshotId);
     const build = findBuild(snapshot?.buildId);
     if (!snapshot || !build) return apiError(404, 'not_found', 'No snapshot');
     if (!isReviewable(snapshot)) return apiError(409, 'conflict', 'Not reviewable');
     const updated = decide(snapshot, reviewOf[decision]);
+    if (reason !== undefined) {
+      storeThread(snapshot.id, [comment('denial', { kind: 'denial', body: reason })]);
+    }
     return HttpResponse.json({ snapshot: updated, ...withSummary(build) });
   }),
   http.post('*/api/builds/:buildId/review', async ({ params, request }) => {
@@ -318,6 +323,7 @@ export const handlers = [
     const approvedCount = pending.length - skippedCount;
     return HttpResponse.json({ ...withSummary(build), approvedCount, skippedCount });
   }),
+  ...commentHandlers,
   http.get('*/api/images/:hash', () =>
     HttpResponse.arrayBuffer(new ArrayBuffer(0), { headers: { 'content-type': 'image/png' } }),
   ),

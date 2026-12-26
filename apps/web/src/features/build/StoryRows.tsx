@@ -8,6 +8,7 @@ import { OpenIcon } from '../../components/icons.tsx';
 import { Initial } from '../../components/StatusCircle.tsx';
 import { Tooltip } from '../../components/Tooltip.tsx';
 import { variantLabel } from '../../components/variant-label.ts';
+import { CommentCount } from './CommentCount.tsx';
 import { isReviewable, matchesFilter, type SnapshotFilter } from './filters.ts';
 import { ReviewButtons } from './ReviewButtons.tsx';
 import { componentTitle, fullStoryName, storyName, storyNameWithVariant } from './stories.ts';
@@ -100,6 +101,7 @@ export const StoryRow = memo(function StoryRow(props: StoryRowProps): ReactEleme
         {snapshot.diffRatio === null ? null : (
           <span className="diff-ratio">{formatPercent(snapshot.diffRatio)}</span>
         )}
+        <CommentCount snapshot={snapshot} filter={filter} name={fullStoryName(snapshot)} />
         <Notes snapshot={snapshot} failure={props.failure} />
       </td>
       <td>

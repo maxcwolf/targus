@@ -88,7 +88,12 @@ export function Dialog(props: DialogProps): ReactElement {
   return <Modal {...props} className="dialog" />;
 }
 
-/** A panel from the left edge, for what is a column on a wide screen. */
-export function Drawer(props: DialogProps): ReactElement {
-  return <Modal {...props} className="dialog drawer" />;
+export interface DrawerProps extends DialogProps {
+  /** The edge it comes from. One from the bottom leaves the upper half of the page in sight. */
+  readonly from?: 'left' | 'bottom';
+}
+
+/** A panel from an edge of the window, for what is a column on a wide screen. */
+export function Drawer({ from = 'left', ...props }: DrawerProps): ReactElement {
+  return <Modal {...props} className={`dialog drawer drawer-${from}`} />;
 }

@@ -8,7 +8,7 @@ import type {
   Snapshot,
 } from '@targus/core/browser';
 
-import { queryKeys } from '../../api-client/index.ts';
+import { isCommentsKey, queryKeys } from '../../api-client/index.ts';
 
 /** The review each decision gives a snapshot. */
 export const reviewAfter: Record<ReviewDecision, Snapshot['review']> = {
@@ -51,10 +51,14 @@ export function showDecision(
  * than the decisions were stored in. A decision also reaches later builds that show the same change
  * (ADR 0059), so the other opened builds are read again when they are next shown. The returned
  * promise settles when the refetches do.
+ *
+ * Its comments are read again only when `commented`: no other decision changes them, and counting them
+ * goes through the builds before it.
  */
 export function applyBuildUpdate(
   queryClient: QueryClient,
   update: BuildWithSummary,
+  commented = false,
 ): Promise<void> {
   const { build } = update;
   queryClient.setQueryData<GetBuildResponse>(queryKeys.build(build.id), (cached) => ({
@@ -65,13 +69,20 @@ export function applyBuildUpdate(
   }));
   void queryClient.invalidateQueries({ queryKey: queryKeys.openedBuilds, refetchType: 'none' });
   return Promise.all([
-    // The key of the build is the start of its snapshots' key too.
-    queryClient.invalidateQueries({ queryKey: queryKeys.build(build.id) }),
+    refetchBuild(queryClient, build.id, commented),
     queryClient.invalidateQueries({ queryKey: queryKeys.builds(build.projectId) }),
   ]).then(() => undefined);
 }
 
-/** After a decision that failed: start reading the build and its snapshots again, as they now are. */
-export function refetchBuild(queryClient: QueryClient, buildId: string): void {
-  void queryClient.invalidateQueries({ queryKey: queryKeys.build(buildId) });
+/** Reads the build and its snapshots again, as they now are, and with `commented` its comments. */
+export function refetchBuild(
+  queryClient: QueryClient,
+  buildId: string,
+  commented: boolean,
+): Promise<void> {
+  return queryClient.invalidateQueries({
+    // The start of the keys of its snapshots and its comments too.
+    queryKey: queryKeys.build(buildId),
+    predicate: ({ queryKey }) => commented || !isCommentsKey(queryKey),
+  });
 }

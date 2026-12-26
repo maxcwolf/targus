@@ -111,6 +111,19 @@ describe('the keyboard shortcuts', () => {
   });
 });
 
+describe('the shortcut of the comments', () => {
+  it.each([true, false])('is listed only while they are on (%s)', async (comments) => {
+    apiState.features = { ...apiState.features, comments };
+    renderApp('/');
+    const menu = await openMenu();
+
+    fireEvent.click(within(menu).getByRole('menuitem', { name: /Keyboard shortcuts/ }));
+
+    const listed = screen.queryByText('Write a comment') !== null;
+    expect(listed).toBe(comments);
+  });
+});
+
 describe('single-key shortcuts', () => {
   const page = '/builds/build-12/snapshots/snap-changed?filter=all';
   const singleKeys = async (): Promise<HTMLElement> => {

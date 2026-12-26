@@ -2,7 +2,15 @@
 // (.dependency-cruiser.cjs `web-features-use-api-client-index`).
 export { getMe, logout, signInUrl } from './auth.ts';
 export { approveAll, getBuild, listSnapshots, reviewSnapshots } from './builds.ts';
-export { ApiRequestError, isSignedOut, OutdatedPageError } from './http.ts';
+export {
+  countComments,
+  editComment,
+  listComments,
+  openThread,
+  replyToThread,
+  resolveThread,
+} from './comments.ts';
+export { ApiRequestError, isRefusal, isSignedOut, OutdatedPageError } from './http.ts';
 export { imageUrl } from './images.ts';
 export {
   createInstallationProject,
@@ -26,6 +34,6 @@ export {
   updateProject,
 } from './project-settings.ts';
 export { getFlakiness, listQuarantine, quarantineStory, releaseStory } from './quarantine.ts';
-export { queryKeys } from './query-keys.ts';
+export { isCommentsKey, queryKeys } from './query-keys.ts';
 export { reviewSnapshot } from './snapshots.ts';
 export { getStorybook, getStorybookIndex } from './storybooks.ts';

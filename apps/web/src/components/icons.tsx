@@ -50,6 +50,15 @@ export function ListIcon(): ReactElement {
   );
 }
 
+/** A speech bubble. */
+export function CommentIcon(): ReactElement {
+  return (
+    <Icon>
+      <path d="M3.5 3h9A1.5 1.5 0 0 1 14 4.5v5a1.5 1.5 0 0 1-1.5 1.5H8l-3.5 2.8V11h-1A1.5 1.5 0 0 1 2 9.5v-5A1.5 1.5 0 0 1 3.5 3Z" />
+    </Icon>
+  );
+}
+
 /** Three book spines: the project's library of stories. */
 export function LibraryIcon(): ReactElement {
   return (

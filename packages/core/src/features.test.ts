@@ -22,7 +22,7 @@ describe('the feature catalog', () => {
       library: true,
       selfServeProjects: false,
       publishedStorybook: false,
-      comments: false,
+      comments: true,
     });
   });
 

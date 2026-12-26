@@ -6,6 +6,14 @@ import { sessionAuth } from '../middleware/auth.ts';
 import { feature } from '../middleware/feature.ts';
 import { jsonBody } from '../middleware/json-body.ts';
 
+/** `/api/builds/:id/comments`: how many comments each snapshot of a build has. */
+export const buildCommentsRoute = new Hono<AppEnv>().get(
+  '/:id/comments',
+  feature('comments'),
+  sessionAuth,
+  async (c) => c.json(await c.var.services.countComments(c.var.reviewer, c.req.param('id'))),
+);
+
 /** `/api/snapshots/:id/comments`: the threads a reviewer sees on a snapshot, and opening one. */
 export const snapshotCommentsRoute = new Hono<AppEnv>()
   .get('/:id/comments', feature('comments'), sessionAuth, async (c) =>

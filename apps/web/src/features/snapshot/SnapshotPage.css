@@ -66,7 +66,18 @@
 .bar-title .sidebar-toggle {
   flex: none;
 }
-/* Two rows: the whole width for the title, then the tools. */
+/* Two rows, on a smaller window and beside the comments: the whole width for the title, then the tools.
+   Those have just the room they need beside the comments on a small laptop. */
+.with-comments .snapshot-bar {
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-2) var(--space-3);
+}
+.with-comments .bar-title {
+  grid-column: 1 / -1;
+}
+.with-comments :is(.snapshot-bar, .bar-actions) {
+  column-gap: var(--space-2);
+}
 @media (width < 1280px) {
   .snapshot-bar {
     grid-template-columns: auto minmax(0, 1fr);
@@ -179,5 +190,23 @@
   }
   .snapshot-more {
     padding-bottom: 88px;
+  }
+}
+/* Under the sheet of the comments: the capture they are about is fitted to what is left above it. */
+@media (width < 1024px) {
+  .with-comments .viewer-pane {
+    --fit-h: max(var(--fit-min), 100vh - 360px - var(--sheet-h));
+  }
+}
+@media (width < 640px) {
+  .with-comments .snapshot-fold {
+    min-height: calc(100svh - var(--topbar-h) - var(--sheet-h));
+  }
+  /* Out of reach until the sheet is closed. */
+  .with-comments .snapshot-bar > :not(.bar-title) {
+    display: none;
+  }
+  .with-comments .viewer-pane {
+    flex-basis: 160px;
   }
 }

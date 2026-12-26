@@ -31,3 +31,10 @@
   background: var(--positive-tint);
   color: var(--positive-text);
 }
+.banner-list {
+  margin: var(--space-1) 0 0;
+  padding-left: var(--space-4);
+}
+.banner-list li + li {
+  margin-top: var(--space-1);
+}

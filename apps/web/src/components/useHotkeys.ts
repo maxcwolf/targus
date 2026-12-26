@@ -37,6 +37,13 @@ function belongsToControl(target: EventTarget | null, key: string): boolean {
   return ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
 }
 
+/** Whether a letter typed now is text or answers a dialog, and so is no shortcut of the page. */
+export function isTyping(): boolean {
+  return (
+    document.querySelector('dialog[open]') !== null || belongsToControl(document.activeElement, 'a')
+  );
+}
+
 /** The shortcut an event is for, if any. With Caps Lock on, the letter keys send `A` for `a`. */
 function shortcutOf({ key, shiftKey }: KeyboardEvent, keys: Hotkeys): string | undefined {
   if (key.length === 1 && !singleKeysOn()) return undefined;

@@ -74,13 +74,13 @@
   max-height: none;
   border: 0;
 }
+.without-sidebar {
+  grid-template-columns: minmax(0, 1fr);
+}
+.without-sidebar .sidebar-toggle {
+  display: inline-flex;
+}
 @media (width < 1024px) {
-  .sidebar-layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .sidebar-toggle {
-    display: inline-flex;
-  }
   .sidebar-link {
     padding-block: 9px;
   }

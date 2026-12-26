@@ -37,6 +37,8 @@ export interface SnapshotBarProps {
   readonly next: Snapshot | undefined;
   readonly position: string;
   readonly actions: ReactNode;
+  /** Shows and hides the comments, while there are any to show. */
+  readonly commentsButton: ReactNode;
   /** The story's other captures in this build, if any. */
   readonly variants: ReactNode;
   /** Opens the list of stories on a small screen, where the sidebar is a drawer. */
@@ -113,6 +115,7 @@ function TitleBlock(props: SnapshotBarProps): ReactElement {
         </p>
         {props.variants}
       </div>
+      {phone ? props.commentsButton : null}
       {storiesButton}
     </div>
   );
@@ -121,6 +124,7 @@ function TitleBlock(props: SnapshotBarProps): ReactElement {
 /** The sticky header: back + title, the mode switch, previous/next and the decision buttons. */
 export function SnapshotBar(props: SnapshotBarProps): ReactElement {
   const { viewer } = props;
+  const phone = useIsPhone();
   return (
     <div className="snapshot-bar">
       <TitleBlock {...props} />
@@ -132,6 +136,8 @@ export function SnapshotBar(props: SnapshotBarProps): ReactElement {
         segmented
       />
       <div className="bar-actions">
+        {/* On a phone it is beside the title: here it would take a row from the capture. */}
+        {phone ? null : props.commentsButton}
         <StepNav
           label="Snapshots"
           position={props.position}

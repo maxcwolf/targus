@@ -14,8 +14,24 @@
   max-width: calc(100vw - 32px);
   box-shadow: var(--shadow-raised);
   animation: toast-fade 2.5s ease forwards;
-  /* There is nothing on it to press, and a phone has buttons near it. */
+  /* Only its link can be pressed: a phone has buttons near it. */
   pointer-events: none;
+}
+/* As long as `useToast` shows it: there is something to press. */
+.toast.with-action {
+  animation-duration: 7s;
+}
+.toast a {
+  margin: -9px calc(-1 * var(--space-2)) -9px var(--space-1);
+  padding: 9px var(--space-2);
+  color: inherit;
+  text-decoration: underline;
+  white-space: nowrap;
+  pointer-events: auto;
+}
+.toast a:focus-visible {
+  outline-color: currentcolor;
+  outline-offset: -4px;
 }
 @keyframes toast-fade {
   0% {

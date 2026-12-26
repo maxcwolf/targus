@@ -3,6 +3,7 @@ import '@testing-library/jest-dom/vitest';
 import { cleanup, configure } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll } from 'vitest';
 
+import { forgetDrafts } from '../components/drafts.ts';
 import { mediaQuery } from './media.ts';
 import { resetApiState, server } from './msw.ts';
 
@@ -44,6 +45,7 @@ afterEach(() => {
   cleanup();
   server.resetHandlers();
   resetApiState();
+  forgetDrafts();
 });
 afterAll(() => {
   server.close();

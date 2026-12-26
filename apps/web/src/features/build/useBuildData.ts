@@ -9,6 +9,7 @@ import {
 import { useEffect, useMemo } from 'react';
 
 import { getBuild, listSnapshots, queryKeys, uploadPollInterval } from '../../api-client/index.ts';
+import { type CommentCounts, useCommentCounts, withCommentCounts } from '../comments/index.ts';
 import { useProjects } from '../projects/index.ts';
 import { defaultVariantFirst, withSiblingTitles } from './stories.ts';
 
@@ -17,6 +18,8 @@ export interface LoadedBuildData {
   readonly snapshots: readonly Snapshot[];
   /** The build has just finished uploading, and its snapshots are on their way. */
   readonly snapshotsLoading: boolean;
+  /** How many comments the snapshots have; until that is known none seems to have any. */
+  readonly comments: CommentCounts;
   /** Undefined only if the project list does not include the build's project. */
   readonly project: ProjectSummary | undefined;
   /** A failed refetch of data already on screen: the page stays and says so. */
@@ -93,11 +96,12 @@ function useRightCounts(
  */
 export function useBuildData(buildId: string): BuildData {
   const build = useBuild(buildId);
-  const { snapshots, ...snapshotsQuery } = useSnapshots(
-    buildId,
-    build.data?.build.status === 'in_progress',
-  );
-  useRightCounts(build.data, snapshots);
+  const uploading = build.data?.build.status === 'in_progress';
+  const { snapshots: stored, ...snapshotsQuery } = useSnapshots(buildId, uploading);
+  useRightCounts(build.data, stored);
+  const comments = useCommentCounts(buildId, uploading);
+  const { counts } = comments;
+  const snapshots = useMemo(() => stored && withCommentCounts(stored, counts), [stored, counts]);
   const projects = useProjects();
 
   const error = build.error ?? snapshotsQuery.error ?? projects.error;
@@ -110,7 +114,9 @@ export function useBuildData(buildId: string): BuildData {
     build: build.data,
     snapshots,
     snapshotsLoading: snapshotsQuery.loading,
+    comments,
     project: projects.data.projects.find((project) => project.id === projectId),
-    refetchError: error,
+    // The review goes on without the comments.
+    refetchError: error ?? comments.error,
   };
 }

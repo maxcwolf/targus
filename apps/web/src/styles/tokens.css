@@ -9,6 +9,7 @@
      phone   width < 640px    one column, the rail at the bottom, decisions in reach of a thumb
      tablet  width < 1024px   the story sidebar is a drawer
      narrow  width < 1280px   the snapshot bar takes two rows
+     wide    width < 1440px   the comments take the place of the story sidebar
    A width says how much fits, not what points at it: a tablet, or a phone on its side, is wide and is
    touched. So the size of a control asks for `(width < 640px), (pointer: coarse)`. */
 :root {
@@ -98,6 +99,8 @@
   /* What a page's own bars cover of the window, under the top bar and over the rail. */
   --stuck-top: 0px;
   --stuck-bottom: 0px;
+  /* A sheet from the bottom of the window: half of it, and more of one too low to write in half of. */
+  --sheet-h: min(max(50dvh, 340px), 100dvh - 32px);
 }
 :root[data-theme='light'] {
   color-scheme: light;

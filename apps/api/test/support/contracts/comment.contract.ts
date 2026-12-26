@@ -4,6 +4,7 @@ import type { ApiBuildRepository, BuildRecord } from '../../../src/ports/build-r
 import {
   maxCarriedBuilds,
   type CommentRepository,
+  type CountedThread,
   type NewComment,
 } from '../../../src/ports/comment-repository.ts';
 import type { UserRepository } from '../../../src/ports/user-repository.ts';
@@ -65,6 +66,8 @@ function commentOn(build: BuildRecord, id: string, overrides: Partial<NewComment
     ...overrides,
   };
 }
+
+const byComments = (a: CountedThread, b: CountedThread): number => a.comments - b.comments;
 
 const snapshotOf = (build: BuildRecord) => ({
   id: `${build.id}-s`,
@@ -155,7 +158,7 @@ function describeChanges(name: string, harness: Harness): void {
 
 function describeCarried(name: string, harness: Harness): void {
   describe(`${name} listForSnapshot`, () => {
-    it('adds the open threads on the story in earlier builds of the pull request', async () => {
+    it('adds the threads left open on the story in earlier builds of the pull request', async () => {
       const h = harness();
       const projectId = await h.seedProject('cm-d');
       const authorId = await seedUser(h, 'cm-eve');
@@ -174,18 +177,49 @@ function describeCarried(name: string, harness: Harness): void {
       await on('dark', { target: 'dark' });
       await on('web', { platform: 'web' });
       await on('other-story', {}, 'other');
-      const current = await on('current');
+      const current = await on('current', { createdAt: second(20).toISOString() });
       await h.repository.create(commentOn(first, 'cm-variant', { authorId, variant: 'large' }));
       await on('later');
 
       const listed = await h.repository.listForSnapshot(current, snapshotOf(current));
 
       expect(listed.map(({ id }) => id).sort()).toEqual(['cm-on-current', 'cm-on-first', 'cm-re']);
-      // A thread of the snapshot itself is listed whether it is resolved or not.
-      await h.repository.setResolved('cm-on-current', { userId: authorId, at: second(9) });
-      await h.repository.setResolved('cm-on-first', { userId: authorId, at: second(9) });
-      const left = await h.repository.listForSnapshot(current, snapshotOf(current));
-      expect(left.map(({ id }) => id)).toEqual(['cm-on-current']);
+      // One reply, and a thread on another story, which this build does not have.
+      expect((await h.repository.countForBuild(current)).sort(byComments)).toEqual([
+        { snapshotId: 'cm-d-current-s', comments: 1, resolved: false },
+        { snapshotId: 'cm-d-current-s', comments: 2, resolved: false },
+      ]);
+    });
+  });
+}
+
+function describeResolvedCarried(name: string, harness: Harness): void {
+  describe(`${name} listForSnapshot`, () => {
+    it('keeps a carried thread that is resolved after the build was made', async () => {
+      const h = harness();
+      const projectId = await h.seedProject('cm-f');
+      const authorId = await seedUser(h, 'cm-hal');
+      const first = await seedBuild(h, projectId, 'cm-f-first');
+      await h.repository.create(commentOn(first, 'cm-carried', { authorId }));
+      const current = await seedBuild(h, projectId, 'cm-f-now', {
+        createdAt: second(20).toISOString(),
+      });
+      await h.repository.create(commentOn(current, 'cm-own', { authorId }));
+      const listedAfter = async (at: Date) => {
+        for (const id of ['cm-own', 'cm-carried']) {
+          await h.repository.setResolved(id, { userId: authorId, at });
+        }
+        const listed = await h.repository.listForSnapshot(current, snapshotOf(current));
+        const counted = await h.repository.countForBuild(current);
+        expect(counted).toEqual(
+          listed.map(() => ({ snapshotId: 'cm-f-now-s', comments: 1, resolved: true })),
+        );
+        return listed.map(({ id }) => id).sort();
+      };
+
+      expect(await listedAfter(second(20))).toEqual(['cm-carried', 'cm-own']);
+      // A thread of the snapshot itself is listed however long ago it was resolved.
+      expect(await listedAfter(second(19))).toEqual(['cm-own']);
     });
   });
 }
@@ -254,5 +288,6 @@ export function describeCommentContract(name: string, harness: Harness): void {
   describeThreads(name, harness);
   describeChanges(name, harness);
   describeCarried(name, harness);
+  describeResolvedCarried(name, harness);
   describeCarriedLimit(name, harness);
 }

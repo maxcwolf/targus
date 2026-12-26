@@ -1,4 +1,4 @@
-import type { BuildRecord } from '../../src/ports/build-repository.ts';
+import type { BuildRecord, SnapshotRecord } from '../../src/ports/build-repository.ts';
 import {
   maxCarriedBuilds,
   type CommentRecord,
@@ -23,7 +23,7 @@ export interface InMemoryComments extends CommentRepository {
 
 /** The parents a comment names, as D1's foreign keys require. */
 interface CommentParents {
-  readonly builds: Pick<InMemoryBuilds, 'builds' | 'findSnapshotById'>;
+  readonly builds: Pick<InMemoryBuilds, 'builds' | 'findSnapshotById' | 'listSnapshots'>;
   readonly users: Pick<UserRepository, 'findById'>;
 }
 
@@ -63,6 +63,22 @@ function earlierBuilds(builds: readonly BuildRecord[], build: BuildRecord): stri
     .map((b) => b.id);
 }
 
+/** The first comments of the threads on a snapshot of `build`, and of those carried over to it. */
+function threadsShownOn(
+  all: readonly StoredComment[],
+  builds: readonly BuildRecord[],
+  build: BuildRecord,
+  { id, storyId, variant }: Pick<SnapshotRecord, 'id' | 'storyId' | 'variant'>,
+): StoredComment[] {
+  const earlier = earlierBuilds(builds, build);
+  const isCarried = (c: StoredComment): boolean =>
+    (c.resolved === null || c.resolved.at.getTime() >= Date.parse(build.createdAt)) &&
+    c.storyId === storyId &&
+    c.variant === variant &&
+    earlier.includes(c.buildId);
+  return all.filter((c) => c.parentId === null && (c.snapshotId === id || isCarried(c)));
+}
+
 export function createInMemoryComments(parents: CommentParents): InMemoryComments {
   const all: StoredComment[] = [];
   const toRecord = toRecordWith(parents);
@@ -92,17 +108,19 @@ export function createInMemoryComments(parents: CommentParents): InMemoryComment
       return comment === undefined ? null : toRecord(comment);
     },
     listThread: (id) => listThreads(new Set([id])),
-    listForSnapshot(build, { id, storyId, variant }) {
-      const earlier = earlierBuilds(parents.builds.builds, build);
-      const isCarried = (c: StoredComment): boolean =>
-        c.resolved === null &&
-        c.storyId === storyId &&
-        c.variant === variant &&
-        earlier.includes(c.buildId);
-      const threads = all.filter(
-        (c) => c.parentId === null && (c.snapshotId === id || isCarried(c)),
+    listForSnapshot: (build, snapshot) =>
+      listThreads(
+        new Set(threadsShownOn(all, parents.builds.builds, build, snapshot).map((c) => c.id)),
+      ),
+    async countForBuild(build) {
+      const snapshots = await parents.builds.listSnapshots(build.id);
+      return snapshots.flatMap((snapshot) =>
+        threadsShownOn(all, parents.builds.builds, build, snapshot).map(({ id, resolved }) => ({
+          snapshotId: snapshot.id,
+          comments: all.filter((c) => (c.parentId ?? c.id) === id).length,
+          resolved: resolved !== null,
+        })),
       );
-      return listThreads(new Set(threads.map((c) => c.id)));
     },
     edit: (id, body, editedAt) => patch(id, { body, editedAt }),
     setResolved: (id, by) => patch(id, { resolved: by }),

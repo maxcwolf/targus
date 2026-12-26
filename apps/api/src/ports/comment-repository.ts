@@ -30,6 +30,14 @@ export interface CommentRecord extends Comment {
   readonly resolvedBy: string | null;
 }
 
+/** A thread as `countForBuild` finds it, with the snapshot of the build it is shown on. */
+export interface CountedThread {
+  readonly snapshotId: string;
+  /** Its first comment and the replies. */
+  readonly comments: number;
+  readonly resolved: boolean;
+}
+
 /** How many earlier builds are searched for threads that are still open. */
 export const maxCarriedBuilds = 100;
 
@@ -41,13 +49,17 @@ export interface CommentRepository {
   /** The comment that opened the thread `id`, and its replies. */
   listThread(id: string): Promise<CommentRecord[]>;
   /**
-   * The comments of every thread on `snapshot` of `build`, and of the open ones on the same story and
-   * variant in the last `maxCarriedBuilds` builds before it of the same line and scope.
+   * The comments of every thread on `snapshot` of `build`, and of those carried over to it: on the
+   * same story and variant in the last `maxCarriedBuilds` builds before it of the same line and scope,
+   * and not resolved before `build` was made. One resolved since stays, so that it can be opened again
+   * where it was resolved.
    */
   listForSnapshot(
     build: BuildRecord,
     snapshot: Pick<SnapshotRecord, 'id' | 'storyId' | 'variant'>,
   ): Promise<CommentRecord[]>;
+  /** Every thread `listForSnapshot` finds for the snapshots of `build`, in no order. */
+  countForBuild(build: BuildRecord): Promise<CountedThread[]>;
   edit(id: string, body: string, editedAt: Date): Promise<void>;
   /** Mark the thread `id` resolved by a user at a time, or open again with null. */
   setResolved(id: string, by: { readonly userId: string; readonly at: Date } | null): Promise<void>;

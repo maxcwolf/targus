@@ -12,7 +12,6 @@ import { reviewLabel, stateLabel } from '../../components/format.ts';
 import { PageTitle } from '../../components/PageTitle.tsx';
 import { SidebarLayout } from '../../components/SidebarLayout.tsx';
 import { Skeleton } from '../../components/Skeleton.tsx';
-import { Toast } from '../../components/Toast.tsx';
 import {
   type Baseline,
   componentTitle,
@@ -24,16 +23,20 @@ import {
   useBaseline,
   useBuildData,
 } from '../build/index.ts';
+import { CommentsToggle, UnsavedComments } from '../comments/index.ts';
 import { ErrorView, NotFound, RefetchNotice } from '../errors/index.ts';
 import { StoryHistory } from '../history/index.ts';
 import { QuarantineSection } from '../quarantine/index.ts';
+import { DecisionToast } from './DecisionToast.tsx';
 import { ReviewActions } from './ReviewActions.tsx';
 import { ReviewDone } from './ReviewDone.tsx';
 import { SnapshotBar } from './SnapshotBar.tsx';
+import { SnapshotComments } from './SnapshotComments.tsx';
 import { SnapshotFacts } from './SnapshotFacts.tsx';
 import { SnapshotSidebar } from './SnapshotSidebar.tsx';
 import { SnapshotViewer } from './SnapshotViewer.tsx';
 import { StateNotice } from './StateNotice.tsx';
+import { type CommentsPanelState, useCommentsPanel } from './useCommentsPanel.ts';
 import { usePreload } from './useImages.ts';
 import { type ReviewQueue, useReviewQueue } from './useReviewQueue.ts';
 import { type SnapshotReview, useSnapshotReview } from './useSnapshotReview.ts';
@@ -47,6 +50,7 @@ export interface SnapshotPageProps {
   readonly buildId: string;
   readonly snapshotId: string;
   readonly filter: SnapshotFilter | undefined;
+  readonly commentsOpen: boolean;
 }
 
 interface DetailProps {
@@ -55,6 +59,7 @@ interface DetailProps {
   readonly snapshots: readonly Snapshot[];
   readonly snapshot: Snapshot;
   readonly filter: SnapshotFilter | undefined;
+  readonly commentsOpen: boolean;
   readonly refetchError: Error | null;
 }
 
@@ -77,6 +82,33 @@ function viewerLabels(item: BuildWithSummary, baseline: Baseline): ViewerLabels 
   };
 }
 
+/** Under the comparison: what is known about the snapshot, and what its story did before. */
+function MoreAboutIt(props: {
+  readonly detail: DetailProps;
+  readonly baseline: Baseline;
+}): ReactElement {
+  const { item, snapshots, snapshot } = props.detail;
+  const { build } = item;
+  return (
+    <div className="snapshot-more">
+      <SnapshotFacts build={build} snapshot={snapshot} baseline={props.baseline} />
+      {/* A story that is gone cannot be flaky. */}
+      {snapshot.state === 'removed' && snapshot.quarantine === undefined ? null : (
+        <QuarantineSection key={snapshot.id} {...{ build, snapshots, snapshot }} />
+      )}
+      <StoryHistory
+        projectId={build.projectId}
+        story={{
+          storyId: snapshot.storyId,
+          variant: snapshot.variant,
+          platform: build.platform,
+        }}
+        currentSnapshotId={snapshot.id}
+      />
+    </div>
+  );
+}
+
 /**
  * The bar and the comparison, then what is known about it. On a phone the first two together are as
  * tall as the screen (`.snapshot-fold`), so that no decision is made on a capture half out of sight.
@@ -96,6 +128,12 @@ function SnapshotContent(props: {
         {props.bar}
         <div className="snapshot-content">
           <FailedDecisions buildId={build.id} snapshots={snapshots} />
+          <UnsavedComments
+            buildId={build.id}
+            snapshots={snapshots}
+            nameOf={fullStoryName}
+            shownId={props.detail.commentsOpen ? snapshot.id : undefined}
+          />
           {props.finished ? (
             <ReviewDone buildId={build.id} buildNumber={build.number} snapshots={snapshots} />
           ) : null}
@@ -108,22 +146,7 @@ function SnapshotContent(props: {
           />
         </div>
       </div>
-      <div className="snapshot-more">
-        <SnapshotFacts build={build} snapshot={snapshot} baseline={baseline} />
-        {/* A story that is gone cannot be flaky. */}
-        {snapshot.state === 'removed' && snapshot.quarantine === undefined ? null : (
-          <QuarantineSection key={snapshot.id} {...{ build, snapshots, snapshot }} />
-        )}
-        <StoryHistory
-          projectId={build.projectId}
-          story={{
-            storyId: snapshot.storyId,
-            variant: snapshot.variant,
-            platform: build.platform,
-          }}
-          currentSnapshotId={snapshot.id}
-        />
-      </div>
+      <MoreAboutIt detail={props.detail} baseline={baseline} />
     </>
   );
 }
@@ -153,9 +176,10 @@ function DetailBar(props: {
   readonly viewer: ViewerState;
   readonly queue: ReviewQueue;
   readonly review: SnapshotReview;
+  readonly comments: CommentsPanelState | null;
   readonly storiesButton: ReactElement;
 }): ReactElement {
-  const { detail, queue, review } = props;
+  const { detail, queue, review, comments } = props;
   const { snapshot, snapshots } = detail;
   return (
     <SnapshotBar
@@ -168,6 +192,11 @@ function DetailBar(props: {
       next={review.next}
       position={positionIn(queue)}
       storiesButton={props.storiesButton}
+      commentsButton={
+        comments === null ? null : (
+          <CommentsToggle snapshot={snapshot} open={comments.open} onToggle={comments.toggle} />
+        )
+      }
       variants={<VariantLinks snapshots={snapshots} snapshot={snapshot} filter={queue.filter} />}
       actions={
         <ReviewActions
@@ -175,7 +204,7 @@ function DetailBar(props: {
           reviewable={isReviewable(snapshot)}
           blocked={review.blocked}
           busy={review.review.isPending}
-          onDecide={review.decide}
+          onDecide={(decision) => void review.decide(decision)}
           undoes={queue.undoable ? fullStoryName(queue.undoable) : null}
           onUndo={review.undo}
         />
@@ -184,7 +213,8 @@ function DetailBar(props: {
   );
 }
 
-function SnapshotDetail(props: DetailProps): ReactElement {
+/** What the reviewer does on the page: the review, the viewer and the comments. */
+function useDetail(props: DetailProps) {
   const { item, snapshot, snapshots } = props;
   const toast = useToast();
   const queue = useReviewQueue({
@@ -195,18 +225,26 @@ function SnapshotDetail(props: DetailProps): ReactElement {
   });
   useAnnounce(snapshot.id, announcement(snapshot, positionIn(queue)));
   const viewer = useViewer(snapshot, displayPixelRatio(item.build), toast.show);
+  const comments = useCommentsPanel({ snapshot, filter: queue.filter, open: props.commentsOpen });
   const review = useSnapshotReview({
     item,
     snapshots,
     snapshot,
     queue,
     images: viewer.images,
+    comments,
     notify: toast.show,
   });
   usePreload(
     [snapshot, review.next, queue.nextPending, review.previous],
     viewer.images === 'loaded',
   );
+  return { toast, queue, viewer, review, comments };
+}
+
+function SnapshotDetail(props: DetailProps): ReactElement {
+  const { item, snapshot } = props;
+  const { toast, queue, viewer, review, comments } = useDetail(props);
   const sidebar = (
     <SnapshotSidebar
       buildId={item.build.id}
@@ -216,29 +254,48 @@ function SnapshotDetail(props: DetailProps): ReactElement {
     />
   );
   return (
-    <SidebarLayout label="Stories" sidebar={sidebar}>
+    <SidebarLayout label="Stories" sidebar={sidebar} hasPanel={comments?.open === true}>
       {(storiesButton) => (
-        <section className="snapshot-main">
-          <DetailTitle {...props} />
-          <RefetchNotice error={props.refetchError} />
-          <SnapshotContent
-            bar={<DetailBar {...{ viewer, queue, review, storiesButton }} detail={props} />}
-            detail={props}
-            viewer={viewer}
-            finished={queue.finished}
+        <div className={comments?.open ? 'with-comments' : undefined}>
+          <section className="snapshot-main">
+            <DetailTitle {...props} />
+            <RefetchNotice error={props.refetchError} />
+            <SnapshotContent
+              bar={
+                <DetailBar {...{ viewer, queue, review, comments, storiesButton }} detail={props} />
+              }
+              detail={props}
+              viewer={viewer}
+              finished={queue.finished}
+            />
+            <DecisionToast
+              toast={toast}
+              snapshot={snapshot}
+              filter={queue.filter}
+              comments={comments}
+            />
+          </section>
+          <SnapshotComments
+            build={item.build}
+            snapshot={snapshot}
+            review={review}
+            comments={comments}
           />
-          <Toast message={toast.message} id={toast.id} />
-        </section>
+        </div>
       )}
     </SidebarLayout>
   );
 }
 
 /** `/builds/$buildId/snapshots/$snapshotId`: one story's comparison and its review. */
-export function SnapshotPage({ buildId, snapshotId, filter }: SnapshotPageProps): ReactElement {
+export function SnapshotPage(props: SnapshotPageProps): ReactElement {
+  const { buildId, snapshotId, filter, commentsOpen } = props;
   const data = useBuildData(buildId);
-  if (data.status === 'pending') return <Skeleton label="Loading snapshot…" variant="viewer" />;
   if (data.status === 'error') return <ErrorView error={data.error} />;
+  // The stories to step through are fixed when the page opens, so it waits for what picks them.
+  if (data.status === 'pending' || (filter === 'unresolved' && data.comments.loading)) {
+    return <Skeleton label="Loading snapshot…" variant="viewer" />;
+  }
   const snapshot = data.snapshots.find((candidate) => candidate.id === snapshotId);
   if (!snapshot) return <NotFound message="This build has no such snapshot." />;
   return (
@@ -248,6 +305,7 @@ export function SnapshotPage({ buildId, snapshotId, filter }: SnapshotPageProps)
       snapshots={data.snapshots}
       snapshot={snapshot}
       filter={filter}
+      commentsOpen={commentsOpen}
       refetchError={data.refetchError}
     />
   );

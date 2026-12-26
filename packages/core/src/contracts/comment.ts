@@ -44,11 +44,26 @@ export type CommentThread = z.infer<typeof CommentThread>;
 
 /**
  * `GET /api/snapshots/:id/comments` response, oldest thread first: every thread on the snapshot, and
- * those still open on the same story, variant, platform and target in earlier builds of the same pull
- * request (or, without one, the same branch).
+ * those on the same story, variant, platform and target in earlier builds of the same pull request (or,
+ * without one, the same branch) that were still open when this build was made.
  */
 export const ListCommentsResponse = z.object({ threads: z.array(CommentThread) });
 export type ListCommentsResponse = z.infer<typeof ListCommentsResponse>;
+
+/** How many comments a snapshot shows, replies included, and how many of its threads are open. */
+export const SnapshotCommentCounts = z.object({
+  snapshotId: z.string().min(1),
+  comments: z.number().int().positive(),
+  unresolved: z.number().int().nonnegative(),
+});
+export type SnapshotCommentCounts = z.infer<typeof SnapshotCommentCounts>;
+
+/**
+ * `GET /api/builds/:id/comments` response: the snapshots of the build that have comments, counted over
+ * the threads `ListCommentsResponse` has for each.
+ */
+export const BuildCommentsResponse = z.object({ snapshots: z.array(SnapshotCommentCounts) });
+export type BuildCommentsResponse = z.infer<typeof BuildCommentsResponse>;
 
 /**
  * Request body of `POST /api/snapshots/:id/comments`, which opens a thread, of

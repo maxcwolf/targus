@@ -3,11 +3,13 @@ import type { GetBuildResponse } from '@targus/core/browser';
 import { type ReactElement, useDeferredValue, useEffect } from 'react';
 
 import { useAnnounce } from '../../components/Announcer.tsx';
+import { Button } from '../../components/Button.tsx';
 import { EmptyState } from '../../components/EmptyState.tsx';
 import { plural } from '../../components/format.ts';
 import { PageTitle } from '../../components/PageTitle.tsx';
 import { Skeleton } from '../../components/Skeleton.tsx';
-import { ErrorView, RefetchNotice } from '../errors/index.ts';
+import { UnsavedComments } from '../comments/index.ts';
+import { ActionError, ErrorView, RefetchNotice } from '../errors/index.ts';
 import { BuildActions } from './BuildActions.tsx';
 import { BuildCounters } from './BuildCounters.tsx';
 import { BuildHeader } from './BuildHeader.tsx';
@@ -16,7 +18,7 @@ import { FailedDecisions } from './FailedDecisions.tsx';
 import { effectiveFilter, matchesFilter, type SnapshotFilter } from './filters.ts';
 import { ReviewProgress } from './ReviewProgress.tsx';
 import { SnapshotTable } from './SnapshotTable.tsx';
-import { matchesQuery } from './stories.ts';
+import { fullStoryName, matchesQuery } from './stories.ts';
 import { StorySearch, useStoryQuery } from './StorySearch.tsx';
 import { type LoadedBuildData, useBuildData } from './useBuildData.ts';
 import './build.css';
@@ -117,7 +119,24 @@ function Snapshots({ data, active }: SnapshotsProps): ReactElement {
   const query = useDeferredValue(useStoryQuery());
   const shown = snapshots.filter((s) => matchesFilter(s, active) && matchesQuery(s, query));
   useAnnounce(query, `${plural(shown.length, 'snapshot')} found`);
-  if (data.snapshotsLoading) return <Skeleton label="Loading snapshots…" rows={6} />;
+  const { counts, loading, error, retry } = data.comments;
+  if (data.snapshotsLoading || (active === 'unresolved' && loading)) {
+    return <Skeleton label="Loading snapshots…" rows={6} />;
+  }
+  if (active === 'unresolved' && error !== null && counts === undefined) {
+    // None is known to have any, which is not to say that none has.
+    return (
+      <ActionError
+        what="Could not count the comments"
+        error={error}
+        action={
+          <Button size="small" onClick={retry}>
+            Try again
+          </Button>
+        }
+      />
+    );
+  }
   const reason = snapshots.length === 0 ? whyEmpty(data.build) : null;
   if (reason !== null) return reason;
   return (
@@ -168,6 +187,7 @@ function LoadedBuild(props: {
       <PageTitle parts={[`Build ${String(build.build.number)}`, project?.name]} />
       <RefetchNotice error={refetchError} />
       <FailedDecisions buildId={buildId} snapshots={snapshots} />
+      <UnsavedComments buildId={buildId} snapshots={snapshots} nameOf={fullStoryName} />
       <BuildNotices item={build} project={project} snapshots={snapshots} />
       <BuildHeader item={build} project={project} snapshots={snapshots} />
       <p className="section-label">Snapshots</p>

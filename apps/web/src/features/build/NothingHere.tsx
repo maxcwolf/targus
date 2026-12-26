@@ -17,6 +17,7 @@ const titles: Record<SnapshotFilter, string> = {
   changed: 'No changed stories',
   unstable: 'No unstable stories',
   skipped: 'No skipped stories',
+  unresolved: 'No unresolved comments',
   quarantined: 'No quarantined story would hold the check back',
 };
 

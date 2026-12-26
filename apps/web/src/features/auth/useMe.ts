@@ -1,6 +1,6 @@
 import { type UseQueryResult, useQuery } from '@tanstack/react-query';
 import { useRouterState } from '@tanstack/react-router';
-import type { FeatureName, MeResponse } from '@targus/core/browser';
+import type { FeatureName, MeResponse, ReviewerUser } from '@targus/core/browser';
 import { createContext, useContext } from 'react';
 
 import { getMe, isSignedOut, queryKeys } from '../../api-client/index.ts';
@@ -25,6 +25,11 @@ export function useLogin(): string | undefined {
 
 function useLoadedMe(): MeResponse | undefined {
   return useQuery({ queryKey: queryKeys.me, queryFn: getMe, enabled: false }).data;
+}
+
+/** The signed-in reviewer, as `useFeature` reads the flags: it never fetches. */
+export function useReviewer(): ReviewerUser | undefined {
+  return useQuery({ queryKey: queryKeys.me, queryFn: getMe, enabled: false }).data?.user;
 }
 
 /**

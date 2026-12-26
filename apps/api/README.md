@@ -69,9 +69,10 @@ src/cloudflare/    the Worker edge: bindings, env -> deps (D1, R2 or S3), and th
 | `GET /api/storybook-files/:token/*`            | the token                | One file of a published Storybook, sandboxed, for a frame; a tab is redirected (ADR 0052)                            |
 | `POST /api/snapshots/:id/review`               | session                  | `{ "decision": "approve" \| "deny" \| "undo" }`, a denial with an optional `reason`; updates the check run           |
 | `POST /api/builds/:id/review`                  | session                  | One decision on several `snapshotIds`; with `onlyPending`, decided ones are left alone and counted in `skippedCount` |
-| `GET /api/snapshots/:id/comments`              | session                  | The threads on a snapshot, and the open ones on its story in earlier builds of the pull request or branch            |
+| `GET /api/builds/:id/comments`                 | session                  | How many comments and unresolved threads each snapshot of a build has                                                |
+| `GET /api/snapshots/:id/comments`              | session                  | The threads on a snapshot, and those carried over from earlier builds of the pull request or branch (ADR 0059)       |
 | `POST /api/snapshots/:id/comments`             | session                  | Open a thread: `{ "body" }`, plain text                                                                              |
-| `POST /api/comments/:id/replies`               | session                  | Answer a thread                                                                                                      |
+| `POST /api/comments/:id/replies`               | session                  | Answer a thread, which opens a resolved one again                                                                    |
 | `PATCH /api/comments/:id`                      | session                  | Change the text of your own comment                                                                                  |
 | `PUT /api/comments/:id/resolved`               | session                  | `{ "resolved" }`: resolve a thread, or open it again                                                                 |
 | `PUT /api/snapshots/:id/quarantine`            | session                  | `{ "reason", "allVariants"? }`: the snapshot's story holds no check of its platform back (ADR 0061)                  |
@@ -409,7 +410,7 @@ that flag.
 | `library`            | on      | Browse a project's accepted stories on the web, outside any build                                |
 | `selfServeProjects`  | off     | Org members create projects from the review UI, through the GitHub App (ADR 0049)                |
 | `publishedStorybook` | off     | Publish a commit's static Storybook and open it beside the captures (`targus publish`, ADR 0052) |
-| `comments`           | off     | Reviewers comment on snapshots and give a reason when they deny one (the API only; no pages yet) |
+| `comments`           | on      | Reviewers comment on snapshots and give a reason when they deny one (ADR 0059)                   |
 
 ### GitHub App setup
 

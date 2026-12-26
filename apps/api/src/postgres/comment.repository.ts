@@ -1,16 +1,34 @@
-import { aliasedTable, and, asc, desc, eq, getTableColumns, isNull, lt, or } from 'drizzle-orm';
+import {
+  aliasedTable,
+  and,
+  asc,
+  desc,
+  eq,
+  getTableColumns,
+  gte,
+  isNull,
+  lt,
+  or,
+  sql,
+} from 'drizzle-orm';
 
 import type { BuildRecord, SnapshotRecord } from '../ports/build-repository.ts';
 import {
   maxCarriedBuilds,
   type CommentRecord,
   type CommentRepository,
+  type CountedThread,
 } from '../ports/comment-repository.ts';
 import { isOnLine } from './baseline-queries.ts';
 import { byteOrder, inJson, type PostgresDatabase } from './database.ts';
-import { builds, comments, users } from './schema.ts';
+import { builds, comments, snapshots, users } from './schema.ts';
 
 const resolver = aliasedTable(users, 'resolver');
+/** Beside a comment that opened a thread: how many answer it. */
+const replyCount =
+  sql`(SELECT count(*) FROM ${comments} AS reply WHERE reply.parent_id = comments.id)`.mapWith(
+    Number,
+  );
 
 function selectComments(db: PostgresDatabase) {
   return db
@@ -75,7 +93,16 @@ function earlierBuilds(db: PostgresDatabase, build: BuildRecord) {
     .as('earlier');
 }
 
-/** The threads of a snapshot of `build`, and the open ones on its story in the builds before. */
+/** Joins the threads that builds before `build` carry over to it. */
+const isCarriedTo = (build: BuildRecord, earlier: ReturnType<typeof earlierBuilds>) =>
+  and(
+    eq(comments.projectId, build.projectId),
+    eq(comments.buildId, earlier.id),
+    isNull(comments.parentId),
+    or(isNull(comments.resolvedAt), gte(comments.resolvedAt, new Date(build.createdAt))),
+  );
+
+/** The threads of a snapshot of `build`, and the ones on its story carried over to it. */
 async function threadsShownOn(
   db: PostgresDatabase,
   build: BuildRecord,
@@ -89,19 +116,44 @@ async function threadsShownOn(
   const carried = db
     .select({ id: comments.id })
     .from(earlier)
-    .innerJoin(
-      comments,
+    .innerJoin(comments, isCarriedTo(build, earlier))
+    .where(and(eq(comments.storyId, storyId), eq(comments.variant, variant)));
+  const [onSnapshot, before] = await Promise.all([own, carried]);
+  return [...onSnapshot, ...before].map((thread) => thread.id);
+}
+
+/** As `threadsShownOn`, for every snapshot of `build`. */
+async function countThreads(db: PostgresDatabase, build: BuildRecord): Promise<CountedThread[]> {
+  const counted = { replies: replyCount, resolvedAt: comments.resolvedAt };
+  const own = db
+    .select({ snapshotId: comments.snapshotId, ...counted })
+    .from(comments)
+    .where(
       and(
         eq(comments.projectId, build.projectId),
-        eq(comments.buildId, earlier.id),
-        isNull(comments.resolvedAt),
+        eq(comments.buildId, build.id),
+        isNull(comments.parentId),
       ),
-    )
-    .where(
-      and(isNull(comments.parentId), eq(comments.storyId, storyId), eq(comments.variant, variant)),
     );
-  const [onSnapshot, open] = await Promise.all([own, carried]);
-  return [...onSnapshot, ...open].map((thread) => thread.id);
+  const earlier = earlierBuilds(db, build);
+  const carried = db
+    .select({ snapshotId: snapshots.id, ...counted })
+    .from(earlier)
+    .innerJoin(comments, isCarriedTo(build, earlier))
+    .innerJoin(
+      snapshots,
+      and(
+        eq(snapshots.buildId, build.id),
+        eq(snapshots.storyId, comments.storyId),
+        eq(snapshots.variant, comments.variant),
+      ),
+    );
+  const [onBuild, before] = await Promise.all([own, carried]);
+  return [...onBuild, ...before].map((thread) => ({
+    snapshotId: thread.snapshotId,
+    comments: thread.replies + 1,
+    resolved: thread.resolvedAt !== null,
+  }));
 }
 
 /** Postgres adapter for `comments`. */
@@ -117,6 +169,7 @@ export function createPostgresCommentRepository(db: PostgresDatabase): CommentRe
     listThread: (id) => listThreads(db, [id]),
     listForSnapshot: async (build, snapshot) =>
       listThreads(db, await threadsShownOn(db, build, snapshot)),
+    countForBuild: (build) => countThreads(db, build),
     async edit(id, body, editedAt) {
       await db.update(comments).set({ body, editedAt }).where(eq(comments.id, id));
     },

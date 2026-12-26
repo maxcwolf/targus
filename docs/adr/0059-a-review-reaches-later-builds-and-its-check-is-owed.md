@@ -83,12 +83,27 @@ the page then says so and reads the build again every 30 seconds.
 
 The reason of a denial is stored as a comment of kind `denial`, not on the snapshot, so it can be
 answered and resolved. It stays when the denial is undone. Comments are plain text of at most 4000
-characters in threads one level deep. The threads of a snapshot are listed with the open ones on the same
-story in the last 100 builds before it of its branch or pull request, so a remark is not lost with the
-next push. All of it is behind the `comments` flag.
+characters in threads one level deep. The threads of a snapshot are listed with those carried over from
+the last 100 builds before it of its branch or pull request: the ones on the same story that were open
+when its build was made, so a remark is not lost with the next push. One that is resolved later stays
+listed, as resolved, where it can be opened again. `GET /api/builds/:id/comments` counts the same threads
+for every snapshot of a build at once.
+
+A denial can be explained afterwards: denying again with a reason only adds it. When the denial is stored
+and its reason is not, the page says so and keeps the text. A reply opens a resolved thread again, since
+whoever wrote it had not seen that it was resolved, and the next build would not list what they said.
+
+A lost answer must not store a comment twice, since none can be deleted. The web app reads the threads
+before it calls a comment failed and before it sends the same text again. An id chosen by the browser
+would make the API sure of it, for one more field in the contract and one more thing to check on the
+server; it is left for when reading turns out not to be enough.
+
+All of it is behind the `comments` flag, which is on by default since the review UI has pages for it.
 
 ## Consequences
 
+- An open comment does not hold a check back; only a denial does. A comment cannot be deleted, points at
+  a story and not at a spot of the image, and mentions nobody.
 - Reviewing any build of a pull request is enough, whichever came first.
 - Undoing or denying on an old build can turn the green check of a newer one back to pending. That is
   what the reviewer asked for: the change is not approved any more.

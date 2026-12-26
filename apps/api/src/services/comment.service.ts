@@ -1,14 +1,20 @@
 import {
   TargusError,
+  type BuildCommentsResponse,
   type Comment,
   type CommentThread,
   type CommentThreadResponse,
   type ListCommentsResponse,
+  type SnapshotCommentCounts,
 } from '@targus/core';
 
 import type { BuildRecord, SnapshotRecord } from '../ports/build-repository.ts';
 import type { CommentRecord } from '../ports/comment-repository.ts';
-import { requireProjectAccess, requireSnapshotAccess } from './access.service.ts';
+import {
+  requireBuildAccess,
+  requireProjectAccess,
+  requireSnapshotAccess,
+} from './access.service.ts';
 import type { ServiceDeps } from './deps.ts';
 import type { Reviewer } from './principal.ts';
 
@@ -125,6 +131,25 @@ export async function listComments(
   return { threads: toThreads(await deps.comments.listForSnapshot(build, snapshot)) };
 }
 
+/** `GET /api/builds/:id/comments`. */
+export async function countComments(
+  deps: CommentDeps,
+  reviewer: Reviewer,
+  buildId: string,
+): Promise<BuildCommentsResponse> {
+  const { build } = await requireBuildAccess(deps, { kind: 'reviewer', reviewer }, buildId);
+  const counts = new Map<string, SnapshotCommentCounts>();
+  for (const { snapshotId, comments, resolved } of await deps.comments.countForBuild(build)) {
+    const before = counts.get(snapshotId);
+    counts.set(snapshotId, {
+      snapshotId,
+      comments: (before?.comments ?? 0) + comments,
+      unresolved: (before?.unresolved ?? 0) + (resolved ? 0 : 1),
+    });
+  }
+  return { snapshots: [...counts.values()] };
+}
+
 /** `POST /api/snapshots/:id/comments`: open a thread. */
 export async function addComment(
   deps: CommentDeps,
@@ -137,7 +162,10 @@ export async function addComment(
   return threadResponse(deps, { id, parentId: null });
 }
 
-/** `POST /api/comments/:id/replies`. A reply belongs to the build and snapshot of its thread. */
+/**
+ * `POST /api/comments/:id/replies`. A reply belongs to the build and snapshot of its thread. A resolved
+ * thread is opened again: whoever answers it did not see that it was resolved, and has more to say.
+ */
 export async function replyToThread(
   deps: CommentDeps,
   reviewer: Reviewer,
@@ -147,6 +175,7 @@ export async function replyToThread(
   const thread = await requireThread(deps, reviewer, threadId);
   const on = await requireSnapshotAccess(deps, reviewer, thread.snapshotId);
   await writeComment(deps, reviewer, on, { parentId: thread.id, kind: 'comment', body });
+  if (thread.resolvedAt !== null) await deps.comments.setResolved(thread.id, null);
   return threadResponse(deps, thread);
 }
 

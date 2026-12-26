@@ -9,7 +9,7 @@ import { adminRoute } from './routes/admin.ts';
 import { authRoute } from './routes/auth.ts';
 import { buildStoriesRoute } from './routes/build-stories.ts';
 import { buildsRoute } from './routes/builds.ts';
-import { commentsRoute, snapshotCommentsRoute } from './routes/comments.ts';
+import { buildCommentsRoute, commentsRoute, snapshotCommentsRoute } from './routes/comments.ts';
 import { filesRoute } from './routes/files.ts';
 import { healthRoute } from './routes/health.ts';
 import { imagesRoute } from './routes/images.ts';
@@ -53,6 +53,7 @@ export function createApp(
   app.route('/api/projects', projectQuarantineRoute);
   app.route('/api/builds', buildsRoute);
   app.route('/api/builds', buildStoriesRoute);
+  app.route('/api/builds', buildCommentsRoute);
   app.route('/api/snapshots', snapshotsRoute);
   app.route('/api/snapshots', snapshotCommentsRoute);
   app.route('/api/snapshots', snapshotQuarantineRoute);

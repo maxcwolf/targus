@@ -9,5 +9,6 @@ export {
   useFeature,
   useLogin,
   useMe,
+  useReviewer,
   useSessionExpired,
 } from './useMe.ts';

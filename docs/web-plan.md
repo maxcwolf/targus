@@ -230,7 +230,7 @@ is ordered in [parity-plan.md](parity-plan.md).
 | TurboSnap (`onlyChanged`) | Later: `preview-stats.json` plus the git diff picks the stories; unchanged stories carry their baseline hash forward |
 | Firefox, Safari (WebKit), Edge | Later: a browser per variant or per build; Playwright already ships Firefox and WebKit |
 | Published Storybook per build, links from the review | Later: `storybook-static` to R2, served from a public bucket domain, not through the Worker (its request limit) |
-| UI Review (comments, PR-level review) | Later |
+| UI Review (comments, PR-level review) | Comments are built, on a story of a build; a review of the whole PR is later |
 | GitLab, Bitbucket, self-serve projects, Slack | Later; GitHub only today, projects created by admin call |
 | Accessibility tests | Section 9 |
 

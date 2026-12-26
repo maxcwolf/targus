@@ -8,7 +8,9 @@ import {
   reviewedFilter,
   type SnapshotFilter,
 } from '../build/index.ts';
-import { useHotkeys } from '../../components/useHotkeys.ts';
+import { hasUnsentComment } from '../comments/index.ts';
+import { isTyping, useHotkeys } from '../../components/useHotkeys.ts';
+import type { CommentsPanelState } from './useCommentsPanel.ts';
 import { type SnapshotReviewState, useReview } from './useReview.ts';
 import type { ReviewQueue } from './useReviewQueue.ts';
 import { useShownId } from './useShownId.ts';
@@ -21,7 +23,10 @@ export interface SnapshotReviewInput {
   readonly queue: ReviewQueue;
   /** Whether the images of `snapshot` have been on screen: no decision on unseen pixels. */
   readonly images: ImagesState;
-  readonly notify: (message: string) => void;
+  /** Null while comments are off. */
+  readonly comments: CommentsPanelState | null;
+  /** Says what happened; `unexplainedId` is the snapshot that was denied without a reason. */
+  readonly notify: (message: string, unexplainedId?: string) => void;
 }
 
 /** Why the snapshot cannot be decided right now, in words for the reviewer; null when it can. */
@@ -40,29 +45,32 @@ const decisionKeys: readonly string[] = ['a', 'd', 'u'];
 /** Approve or deny: what is decided on the images on screen. */
 type Verdict = keyof typeof verbs;
 
-/** j/k and ←/→ move (and repeat while held), a/d decide, u undoes, Esc goes back to the build. */
+/** j/k and ←/→ move (and repeat while held), a/d decide, u undoes, Esc goes back. */
 function useShortcuts(actions: {
   readonly next: () => void;
   readonly previous: () => void;
-  readonly decide: (decision: Verdict) => void;
+  readonly decide: (decision: Verdict) => Promise<boolean>;
   readonly undo: () => void;
   readonly back: () => void;
+  /** While true the keys do nothing. */
+  readonly isWaiting: () => boolean;
 }): void {
-  const { next, previous, decide, undo, back } = actions;
+  const { decide, isWaiting } = actions;
+  const unlessWaiting = (action: () => void) => () => {
+    if (!isWaiting()) action();
+  };
+  const next = unlessWaiting(actions.next);
+  const previous = unlessWaiting(actions.previous);
   useHotkeys(
     {
       j: next,
       ArrowRight: next,
       k: previous,
       ArrowLeft: previous,
-      a: () => {
-        decide('approve');
-      },
-      d: () => {
-        decide('deny');
-      },
-      u: undo,
-      Escape: back,
+      a: unlessWaiting(() => void decide('approve')),
+      d: unlessWaiting(() => void decide('deny')),
+      u: unlessWaiting(actions.undo),
+      Escape: actions.back,
     },
     decisionKeys,
   );
@@ -97,10 +105,10 @@ function useUndo(input: {
   readonly review: SnapshotReviewState;
   readonly notify: (message: string) => void;
   readonly goTo: (snapshot: Snapshot) => void;
-  /** Whether the reviewer is still on the snapshot Undo was pressed on. */
-  readonly isHere: () => boolean;
+  /** Whether the page may go to another snapshot by itself. */
+  readonly mayMove: () => boolean;
 }): () => void {
-  const { undoable, review, notify, goTo, isHere } = input;
+  const { undoable, review, notify, goTo, mayMove } = input;
   return () => {
     if (!undoable || review.isPending) {
       notify(undoable ? 'Still saving the last decision' : 'No decision to undo');
@@ -110,7 +118,7 @@ function useUndo(input: {
     review.decide(undoable.id, 'undo').then(
       () => {
         notify(`${fullStoryName(undoable)} is unreviewed again`);
-        if (isHere()) goTo(undoable);
+        if (mayMove()) goTo(undoable);
       },
       () => undefined, // FailedDecisions lists the failure
     );
@@ -118,12 +126,67 @@ function useUndo(input: {
 }
 
 /**
- * The review mutation, prev/next within the queue and the review shortcuts for one snapshot.
- * In the Unreviewed filter a decision moves on to the next snapshot still pending, if any.
+ * What is said of a decision that was stored. `last`: it was the last one to make. `unsent`: it left the
+ * reviewer where they were, since they have not sent the comment they wrote there.
  */
+function messageOf(
+  snapshot: Snapshot,
+  decision: Verdict,
+  about: { readonly reason: string | undefined; readonly last: boolean; readonly unsent: boolean },
+): string {
+  const name = fullStoryName(snapshot);
+  const isAddition = about.reason !== undefined && snapshot.review === 'denied';
+  return [
+    isAddition ? `Added the reason to ${name}` : `${verbs[decision]} ${name}`,
+    ...(about.last ? ['All changes reviewed'] : []),
+    ...(about.unsent ? ['Your comment is not sent yet'] : []),
+  ].join('. ');
+}
+
+/**
+ * Approves or denies the snapshot. In the Unreviewed filter that moves on to the next one still pending, if
+ * any. Resolves to whether the decision was stored. The `reason` is that of a denial.
+ */
+function useDecide(
+  input: SnapshotReviewInput & {
+    readonly blocked: string | null;
+    readonly review: SnapshotReviewState;
+    readonly goTo: (snapshot: Snapshot | undefined) => void;
+    readonly mayMove: () => boolean;
+  },
+): (decision: Verdict, reason?: string) => Promise<boolean> {
+  const { snapshots, snapshot, queue, comments, notify, blocked, review, goTo, mayMove } = input;
+  const { filter, nextPending } = queue;
+  return (decision, reason) => {
+    if (blocked !== null || review.isPending) {
+      notify(blocked ?? 'Still saving the last decision');
+      return Promise.resolve(false);
+    }
+    const last = !snapshots.some((other) => other.id !== snapshot.id && isUnreviewed(other));
+    // A promise rather than callbacks passed to mutate(), which TanStack Query skips once the
+    // observer has moved on. The cache is already updated when this resolves: toast, then go.
+    return review.decide(snapshot.id, decision, reason).then(
+      () => {
+        const isMoving = filter === 'unreviewed' && nextPending !== undefined && mayMove();
+        const unsent = isMoving && comments !== null && hasUnsentComment(snapshot.id, reason);
+        const isUnexplained = decision === 'deny' && reason === undefined && comments !== null;
+        notify(
+          messageOf(snapshot, decision, { reason, last, unsent }),
+          isUnexplained ? snapshot.id : undefined,
+        );
+        queue.noteDecision(snapshot.id);
+        if (isMoving && !unsent) goTo(nextPending);
+        return true;
+      },
+      () => false, // FailedDecisions lists the failure, wherever the reviewer is by then
+    );
+  };
+}
+
+/** The review mutation, prev/next within the queue and the review shortcuts for one snapshot. */
 export function useSnapshotReview(input: SnapshotReviewInput) {
-  const { item, snapshots, snapshot, queue, images, notify } = input;
-  const { list, index, filter, nextPending } = queue;
+  const { item, snapshots, snapshot, queue, images, comments, notify } = input;
+  const { list, index, filter } = queue;
   const buildId = item.build.id;
   const { goTo, goBack } = useMoves(buildId, filter, snapshot);
   const review = useReview(buildId, snapshot.id);
@@ -131,29 +194,13 @@ export function useSnapshotReview(input: SnapshotReviewInput) {
   const previous = list[index - 1];
   const next = list[index + 1];
   const blocked = whyBlocked(snapshot, images);
-  const isHere = (): boolean => shown.current === snapshot.id;
-  const undo = useUndo({ undoable: queue.undoable, review, notify, goTo, isHere });
-
-  const decide = (decision: Verdict): void => {
-    if (blocked !== null || review.isPending) {
-      notify(blocked ?? 'Still saving the last decision');
-      return;
-    }
-    const last = !snapshots.some((other) => other.id !== snapshot.id && isUnreviewed(other));
-    // A promise rather than callbacks passed to mutate(), which TanStack Query skips once the
-    // observer has moved on. The cache is already updated when this resolves: toast, then go,
-    // unless the reviewer has meanwhile moved to another snapshot or left the page.
-    review.decide(snapshot.id, decision).then(
-      () => {
-        notify(
-          `${verbs[decision]} ${fullStoryName(snapshot)}${last ? '. All changes reviewed' : ''}`,
-        );
-        queue.noteDecision(snapshot.id);
-        if (isHere() && filter === 'unreviewed') goTo(nextPending);
-      },
-      () => undefined, // FailedDecisions lists the failure, wherever the reviewer is by then
-    );
-  };
+  // The box was asked for and is not there yet: what is typed already is meant for it.
+  const isWaiting = (): boolean => comments?.isOpening() === true;
+  // Whether the page may go to another snapshot by itself. Not once the reviewer has moved on or left,
+  // and never while they write: the letters that were to be text would decide the next story.
+  const mayMove = (): boolean => shown.current === snapshot.id && !isTyping() && !isWaiting();
+  const undo = useUndo({ undoable: queue.undoable, review, notify, goTo, mayMove });
+  const decide = useDecide({ ...input, blocked, review, goTo, mayMove });
   // Nothing is unreviewed once finished: show what was decided instead of an empty list.
   const backFilter = queue.finished && filter === 'unreviewed' ? reviewedFilter(snapshots) : filter;
   useShortcuts({
@@ -166,8 +213,10 @@ export function useSnapshotReview(input: SnapshotReviewInput) {
     decide,
     undo,
     back: () => {
-      goBack(backFilter);
+      if (comments?.open) comments.close();
+      else goBack(backFilter);
     },
+    isWaiting,
   });
   return { review, previous, next, blocked, decide, undo, backFilter };
 }

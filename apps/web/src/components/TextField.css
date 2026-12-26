@@ -35,6 +35,17 @@
 .text-field-input[aria-invalid='true'] {
   border-color: var(--negative);
 }
+/* As tall as its text where the browser can, else three lines that scroll. */
+.text-field-input.text-area {
+  field-sizing: content;
+  max-width: none;
+  height: auto;
+  min-height: 72px;
+  max-height: 40vh;
+  padding: 6px 10px;
+  line-height: 1.5;
+  resize: vertical;
+}
 /* Under 16px, a phone's or tablet's browser zooms into the field when it gets focus. */
 @media (width < 640px), (pointer: coarse) {
   .text-field-input {

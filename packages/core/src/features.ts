@@ -40,7 +40,7 @@ export const featureCatalog: Readonly<Record<FeatureName, FeatureDefinition>> = 
   },
   comments: {
     summary: 'Reviewers comment on snapshots, and give a reason when they deny one',
-    enabledByDefault: false,
+    enabledByDefault: true,
   },
 };
 

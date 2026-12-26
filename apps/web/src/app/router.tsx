@@ -24,7 +24,11 @@ import {
 import { SettingsPage } from '../features/project-settings/index.ts';
 import { BuildsPage, ProjectsPage } from '../features/projects/index.ts';
 import { QuarantinePage } from '../features/quarantine/index.ts';
-import { SnapshotPage } from '../features/snapshot/index.ts';
+import {
+  SnapshotPage,
+  type SnapshotSearch,
+  validateSnapshotSearch,
+} from '../features/snapshot/index.ts';
 import { plainSearch } from './plain-search.ts';
 import { RootLayout } from './RootLayout.tsx';
 
@@ -134,12 +138,20 @@ const buildRoute = createRoute({
 const snapshotRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/builds/$buildId/snapshots/$snapshotId',
-  validateSearch: validateFilterSearch,
-  search: keepQuery,
+  validateSearch: validateSnapshotSearch,
+  // The comments stay open, too, from one snapshot to the next.
+  search: { middlewares: [retainSearchParams<SnapshotSearch>(['q', 'comments'])] },
   component: function SnapshotRoute(): ReactElement {
     const { buildId, snapshotId } = snapshotRoute.useParams();
-    const { filter } = snapshotRoute.useSearch();
-    return <SnapshotPage buildId={buildId} snapshotId={snapshotId} filter={filter} />;
+    const { filter, comments } = snapshotRoute.useSearch();
+    return (
+      <SnapshotPage
+        buildId={buildId}
+        snapshotId={snapshotId}
+        filter={filter}
+        commentsOpen={comments === 'open'}
+      />
+    );
   },
 });
 

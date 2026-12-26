@@ -14,18 +14,24 @@ import type {
 } from '@targus/core/browser';
 
 import { reviewSnapshots } from '../../api-client/index.ts';
+import { useDrafts } from '../../components/drafts.ts';
+import { hasUnsentComment } from '../comments/index.ts';
 import { applyBuildUpdate, refetchBuild, reviewAfter, showDecision } from './cache.ts';
 
 /** What one decision on a story from its own page sends. */
 export interface ReviewVariables {
   readonly snapshotId: string;
   readonly decision: ReviewDecision;
+  /** Why it is denied. */
+  readonly reason?: string | undefined;
 }
 
 /** What one decision from the build's table sends: about a story, or several at once. */
 interface DecidedSnapshots {
   readonly snapshotIds: readonly string[];
   readonly decision: ReviewDecision;
+  /** Why they are denied. */
+  readonly reason?: string | undefined;
 }
 
 export interface BulkReviewVariables extends DecidedSnapshots {
@@ -74,6 +80,7 @@ function outcomeOf(mutation: Mutation): Outcome | undefined {
       id: mutation.mutationId,
       snapshotIds: idsOf(variables),
       decision: variables.decision,
+      reason: variables.reason,
       error: mutation.state.error,
     }
   );
@@ -181,12 +188,12 @@ export function useReviewMutation<
     mutationFn: review.send,
     onSuccess: (response, variables) => {
       const isShown = review.show(response, variables);
-      const refetched = applyBuildUpdate(queryClient, response);
+      const refetched = applyBuildUpdate(queryClient, response, variables.reason !== undefined);
       return isShown ? undefined : refetched;
     },
     // The answer may be all that was lost, or somebody else may have decided.
-    onError: () => {
-      refetchBuild(queryClient, buildId);
+    onError: (_error, { reason }) => {
+      void refetchBuild(queryClient, buildId, reason !== undefined);
     },
     // This decision supersedes the snapshots' earlier ones, so the cache keeps one of each.
     onSettled: (_data, _error, variables) => {
@@ -244,13 +251,15 @@ export function useDecisionInFlight(buildId: string, snapshotId: string): boolea
 /**
  * The build's failed decisions, oldest first, and a way to dismiss one. `snapshots` are those of the
  * build that are on the page: one that has the review that was asked for was decided after all, and
- * only the answer was lost.
+ * only the answer was lost. If it had a reason, that is what failed (`unexplained`), until the reviewer
+ * has sent the text in another way or cleared it.
  */
 export function useFailedDecisions(
   buildId: string,
   snapshots: readonly Snapshot[],
 ): {
   readonly failures: readonly FailedDecision[];
+  readonly unexplained: readonly FailedDecision[];
   readonly dismiss: (failure: FailedDecision) => void;
 } {
   const queryClient = useQueryClient();
@@ -261,8 +270,16 @@ export function useFailedDecisions(
   const reviews = new Map(snapshots.map(({ id, review }) => [id, review]));
   const isDecided = ({ snapshotIds, decision }: FailedDecision): boolean =>
     snapshotIds.every((id) => reviews.get(id) === reviewAfter[decision]);
+  useDrafts();
+  const failed = latestFailures(outcomes);
   return {
-    failures: latestFailures(outcomes).filter((failure) => !isDecided(failure)),
+    failures: failed.filter((failure) => !isDecided(failure)),
+    unexplained: failed.filter(
+      (failure) =>
+        failure.reason !== undefined &&
+        isDecided(failure) &&
+        failure.snapshotIds.some((id) => hasUnsentComment(id)),
+    ),
     dismiss: ({ id }) => {
       removeSettled(queryClient, buildId, (outcome) => outcome.id === id);
     },

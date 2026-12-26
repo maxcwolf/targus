@@ -23,12 +23,12 @@ Turn it off if you speak to your computer. The arrows and `Esc` keep working.
 
 The counters across the top are also filters: **Snapshots**, **Changes**, **Approved**, **Denied**
 and **Unreviewed**, with **New**, **Removed** and **Changed** under **More**. When a build has them,
-**Errors**, **Unstable**, **Skipped** and **Quarantined** are there too. A snapshot is one capture: a story with a
-dark variant has two. **Changes** are the changed and the new ones; removed snapshots are counted
-apart. The page opens on **Unreviewed**, or on **Errors** when a story failed to render: that is
-what keeps the check red. **Find stories** narrows any filter to the stories with those words in
-their component, name, id or variant. The filter and the search are part of the address, so a copied
-link shows the same stories.
+**Errors**, **Unstable**, **Skipped** and **Quarantined** are there too, and so is **Unresolved**: the
+stories with an unresolved [comment](#comments). A snapshot is one capture: a story with a dark variant
+has two. **Changes** are the changed and the new ones; removed snapshots are counted apart. The page
+opens on **Unreviewed**, or on **Errors** when a story failed to render: that is what keeps the check
+red. **Find stories** narrows any filter to the stories with those words in their component, name, id or
+variant. The filter and the search are part of the address, so a copied link shows the same stories.
 
 The header shows the platform and device, the PR, the commit with its CI job, and the baseline
 build the build was compared with. A line above it says when a newer build of the branch is the one
@@ -55,6 +55,8 @@ includes what somebody else decided since you opened the page: the table then sa
 same buttons on a story with several variants. A removed story has the buttons too when the build
 lost most of its stories ([rule 7](#how-baselines-and-approvals-work)). A decision that could not be saved is listed at
 the top of the page and on its row until it goes through.
+
+A row with [comments](#comments) shows how many, and how many of them are unresolved. The count opens them.
 
 ## The snapshot viewer
 
@@ -92,6 +94,7 @@ differ. For a story that failed to render, the viewer shows what it threw, with 
 | `a`       | approve                                  |
 | `d`       | deny                                     |
 | `u`       | undo                                     |
+| `m`       | open the comments and write one          |
 | `1`       | 1 up; again, the other image             |
 | `2`       | 2 up                                     |
 | `3`       | toggle the diff                          |
@@ -99,7 +102,7 @@ differ. For a story that failed to render, the viewer shows what it threw, with 
 | `c`       | zoom to the change, then to the next one |
 | `+` / `-` | zoom in and out                          |
 | `0`       | fit the image to the pane                |
-| `Esc`     | back to the build, at this story's row   |
+| `Esc`     | close the comments, or else back to the build, at this story's row |
 | `?`       | list every shortcut, on any page         |
 
 In the **Unreviewed** filter, a decision moves straight on to the next snapshot that is still
@@ -152,6 +155,32 @@ GitHub does not show its latest state yet. targus sends the check again when som
 reviews a story of it, and once an hour by itself.
 
 Denying is not final. Approve the story later, or push a fix: the next build is compared again.
+
+### Comments
+
+**Comments** in the bar of the viewer, or `m`, opens what people wrote about the story: beside the
+images on a wide screen, under them on a tablet or a phone. The panel stays open as you move to the
+next story. `Esc` closes it.
+
+- **Comment** starts a thread, **Reply** answers it. Ctrl or Cmd with Enter sends either. `Esc`
+  takes the keyboard back to the viewer's shortcuts, and pressed again closes the comments. You can
+  change the text of your own comments.
+- **Deny with this reason** denies the story and keeps what you wrote as the reason. `d` and **Deny**
+  still deny without one; **Add a reason** in the message that follows, or **Add as the reason** under
+  the comments of a denied story, gives it afterwards. Undoing the denial leaves the comment, marked as
+  the reason for a denial that was undone.
+- **Resolve** closes a thread, and **Open again** undoes that. Everybody who can review the build can
+  do both. A resolved thread is folded, not gone. A reply from somebody who had not seen that it was
+  resolved opens it again.
+- A thread that is not resolved is carried over to the next builds of the pull request, or of the
+  branch: it is listed there under the same story and variant, with a link to the build it was written
+  on.
+
+A comment shows at once, and what could not be saved comes back into its box with the reason. A text
+you have not sent stays in this browser tab until you send it, clear it or sign out. The button of
+the comments then says **Draft**, and while you write, or have not sent what you wrote, a decision
+does not move on to the next story. Comments are plain text; web addresses in them become links. An
+open thread does not hold the check back: deny the story for that. Comments cannot be deleted.
 
 ### Flaky stories
 

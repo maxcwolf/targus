@@ -1,5 +1,6 @@
 import { isReviewable, isSetAside, needsReview, type Snapshot } from '@targus/core/browser';
 
+import { hasUnresolvedComments } from '../comments/index.ts';
 import { matchesQuery } from './stories.ts';
 
 export { isReviewable };
@@ -17,6 +18,7 @@ const snapshotFilters = [
   'changed',
   'unstable',
   'skipped',
+  'unresolved',
   'quarantined',
 ] as const;
 export type SnapshotFilter = (typeof snapshotFilters)[number];
@@ -41,6 +43,7 @@ const labels: Record<SnapshotFilter, string> = {
   changed: 'Changed',
   unstable: 'Unstable',
   skipped: 'Skipped',
+  unresolved: 'Unresolved',
   quarantined: 'Quarantined',
 };
 
@@ -59,11 +62,18 @@ export const moreFilters = [
   'changed',
   'unstable',
   'skipped',
+  'unresolved',
   'quarantined',
 ] as const;
 
 /** Most builds have none of these, so their filters are shown only when there are some. */
-const rareFilters: readonly SnapshotFilter[] = ['error', 'unstable', 'skipped', 'quarantined'];
+const rareFilters: readonly SnapshotFilter[] = [
+  'error',
+  'unstable',
+  'skipped',
+  'unresolved',
+  'quarantined',
+];
 
 const predicates: Record<SnapshotFilter, (snapshot: Snapshot) => boolean> = {
   changes: (s) => needsReview(s.state),
@@ -76,6 +86,7 @@ const predicates: Record<SnapshotFilter, (snapshot: Snapshot) => boolean> = {
   changed: (s) => s.state === 'changed',
   unstable: (s) => s.state === 'unstable',
   skipped: (s) => s.state === 'skipped',
+  unresolved: hasUnresolvedComments,
   quarantined: isSetAside,
   // What this build captured, as `snapshotCount` counts it; the others have their own filter.
   all: (s) => s.state !== 'removed' && s.state !== 'skipped',
