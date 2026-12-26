@@ -1,4 +1,4 @@
-import type { S3Fetch } from '../../src/storage/s3-image-store.ts';
+import type { S3Fetch } from '../../src/storage/s3-bucket.ts';
 
 interface StoredObject {
   readonly bytes: Uint8Array;

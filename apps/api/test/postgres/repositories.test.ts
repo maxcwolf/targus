@@ -3,10 +3,12 @@ import { describe, expect, it } from 'vitest';
 
 import { createPostgresOrgRepository } from '../../src/postgres/org.repository.ts';
 import { describeApprovalContract } from '../support/contracts/approval.contract.ts';
+import { describeFileContract } from '../support/contracts/file.contract.ts';
 import { describeImageContract } from '../support/contracts/image.contract.ts';
 import { describeMembershipContract } from '../support/contracts/membership.contract.ts';
 import { describeProjectContract } from '../support/contracts/project.contract.ts';
 import { describeSessionContract } from '../support/contracts/session.contract.ts';
+import { describeStorybookContract } from '../support/contracts/storybook.contract.ts';
 import { describeUserContract } from '../support/contracts/user.contract.ts';
 import { newProject } from '../support/fixtures.ts';
 import { openTestPostgres } from './database.ts';
@@ -16,6 +18,7 @@ const { repositories } = postgres;
 const orgs = createPostgresOrgRepository(postgres.db);
 const at = new Date('2026-01-01T00:00:00.000Z');
 let githubId = 9400;
+const seedProject = async (key: string) => (await repositories.projects.create(newProject(key))).id;
 
 describeProjectContract('createPostgresProjectRepository (Postgres)', () => repositories.projects);
 describeUserContract('createPostgresUserRepository (Postgres)', () => repositories.users);
@@ -27,9 +30,17 @@ describeSessionContract('createPostgresSessionRepository (Postgres)', () => ({
 
 describeApprovalContract('createPostgresApprovalRepository (Postgres)', () => ({
   repository: repositories.approvals,
-  async seedProject(key) {
-    return (await repositories.projects.create(newProject(key))).id;
-  },
+  seedProject,
+}));
+
+describeFileContract('createPostgresFileRepository (Postgres)', () => ({
+  repository: repositories.files,
+  seedProject,
+}));
+
+describeStorybookContract('createPostgresStorybookRepository (Postgres)', () => ({
+  repository: repositories.storybooks,
+  seedProject,
 }));
 
 describeMembershipContract('createPostgresMembershipRepository (Postgres)', () => ({
@@ -141,5 +152,29 @@ describe('Postgres rows the interfaces do not return (Postgres)', () => {
       ['project-up-first', hash],
     );
     expect(rows).toEqual([{ created_at: at }]);
+  });
+});
+
+describe('createPostgresStorybookRepository rows (Postgres)', () => {
+  it('finds no Storybook of a deleted project', async () => {
+    const projectId = await seedProject('sb-gone');
+    await repositories.storybooks.open({
+      id: 'sb-gone',
+      projectId,
+      sha: 'a'.repeat(40),
+      branch: 'main',
+      prNumber: null,
+      storybookVersion: null,
+      manifest: '[]',
+      manifestHash: '0'.repeat(64),
+      fileCount: 0,
+      totalBytes: 0,
+      createdAt: at,
+    });
+    expect(await repositories.storybooks.findById('sb-gone')).not.toBeNull();
+
+    await postgres.rows("UPDATE projects SET deleted_at = now() WHERE id = 'project-sb-gone'");
+
+    expect(await repositories.storybooks.findById('sb-gone')).toBeNull();
   });
 });

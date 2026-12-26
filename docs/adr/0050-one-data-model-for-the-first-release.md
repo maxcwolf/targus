@@ -68,7 +68,7 @@ partial index only when the query repeats its condition as literals, so the hist
 story and variant are repeated so a story's comments are found without its snapshot),
 `project_webhooks`, `quarantined_stories` (keyed by project, platform, story and variant),
 `project_files` (who uploaded which file, as `project_images` is for images, ADR 0014) and
-`storybooks` (a published Storybook, unique per commit and manifest). Nothing reads or writes them
+`storybooks` (a published Storybook, unique per commit and manifest; ADR 0052 adds the branch). Nothing reads or writes them
 yet.
 
 **Contracts.** Every new field in core is optional or has a default, so an older CLI and a newer

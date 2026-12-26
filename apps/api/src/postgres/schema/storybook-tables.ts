@@ -51,11 +51,13 @@ export const storybooks = pgTable(
     readyAt: time('ready_at'),
   },
   (table) => [
-    // A retried publish finds the row it made. Also covers the project_id foreign key and "the
-    // Storybook of this commit".
-    uniqueIndex('storybooks_project_sha_manifest_unique').on(
+    // A retried publish finds the row it made. The branch is part of the key because a new branch
+    // starts at a commit another one has published. Also covers the project_id foreign key and
+    // "the Storybook of this commit".
+    uniqueIndex('storybooks_project_sha_branch_manifest_unique').on(
       table.projectId,
       table.sha,
+      table.branch,
       table.manifestHash,
     ),
     // The newest Storybook of a branch.

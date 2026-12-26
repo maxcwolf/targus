@@ -6,13 +6,17 @@ import { errorHandler, notFoundHandler } from './errors.ts';
 import { requestLogger, type Observability } from './middleware/request-log.ts';
 import { adminRoute } from './routes/admin.ts';
 import { authRoute } from './routes/auth.ts';
+import { buildStoriesRoute } from './routes/build-stories.ts';
 import { buildsRoute } from './routes/builds.ts';
+import { filesRoute } from './routes/files.ts';
 import { healthRoute } from './routes/health.ts';
 import { imagesRoute } from './routes/images.ts';
 import { installationsRoute } from './routes/installations.ts';
 import { meRoute } from './routes/me.ts';
 import { projectsRoute } from './routes/projects.ts';
 import { snapshotsRoute } from './routes/snapshots.ts';
+import { storybookFilesRoute } from './routes/storybook-files.ts';
+import { projectStorybookRoute, storybooksRoute } from './routes/storybooks.ts';
 import { bindServices } from './services/index.ts';
 
 /**
@@ -39,9 +43,14 @@ export function createApp(
   app.route('/api/auth', authRoute);
   app.route('/api/me', meRoute);
   app.route('/api/projects', projectsRoute);
+  app.route('/api/projects', projectStorybookRoute);
   app.route('/api/builds', buildsRoute);
+  app.route('/api/builds', buildStoriesRoute);
   app.route('/api/snapshots', snapshotsRoute);
   app.route('/api/images', imagesRoute);
   app.route('/api/installations', installationsRoute);
+  app.route('/api/files', filesRoute);
+  app.route('/api/storybooks', storybooksRoute);
+  app.route('/api/storybook-files', storybookFilesRoute);
   return app;
 }

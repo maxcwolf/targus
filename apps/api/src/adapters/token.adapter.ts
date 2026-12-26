@@ -1,6 +1,6 @@
-import { sha256Hex } from '../lib/sha256.ts';
+import { hmacSha256Hex, sha256Hex } from '../lib/sha256.ts';
 
-/** Project and admin bearer tokens. Only the SHA-256 of a project token is stored. */
+/** Bearer tokens and signatures. Only the SHA-256 of a project token is stored. */
 export interface Tokens {
   /** A new 48-character url-safe token (36 random bytes, base64url). */
   generate(): string;
@@ -8,6 +8,11 @@ export interface Tokens {
   hash(token: string): Promise<string>;
   /** Compare two secrets in time that does not depend on where they differ. */
   equals(presented: string, expected: string): Promise<boolean>;
+  /**
+   * Lowercase hex HMAC-SHA256 of `message`. One secret signs several kinds of things, so a message
+   * starts with what it is for, and a signature of one kind is worth nothing as another.
+   */
+  sign(secret: string, message: string): Promise<string>;
 }
 
 function base64Url(bytes: Uint8Array): string {
@@ -31,4 +36,5 @@ export const webCryptoTokens: Tokens = {
   // Hashing first makes both sides the same length, so length leaks nothing either.
   equals: async (presented, expected) =>
     constantTimeEqual(await sha256Hex(presented), await sha256Hex(expected)),
+  sign: (secret, message) => hmacSha256Hex(secret, message),
 };

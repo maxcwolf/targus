@@ -6,10 +6,13 @@ import type { ApiConfig } from '../config.ts';
 import type { ServiceLog } from '../logging/request-log.ts';
 import type { ApprovalRepository } from '../ports/approval-repository.ts';
 import type { ApiBuildRepository } from '../ports/build-repository.ts';
+import type { FileRepository } from '../ports/file-repository.ts';
+import type { FileStore } from '../ports/file-store.ts';
 import type { ImageRepository } from '../ports/image-repository.ts';
 import type { MembershipRepository } from '../ports/membership-repository.ts';
 import type { ProjectRepository } from '../ports/project-repository.ts';
 import type { SessionRepository } from '../ports/session-repository.ts';
+import type { StorybookRepository } from '../ports/storybook-repository.ts';
 import type { UserRepository } from '../ports/user-repository.ts';
 
 /** Everything a use-case may touch, as ports. `composition.ts` wires the real adapters. */
@@ -23,6 +26,9 @@ export interface ServiceDeps {
   readonly approvals: ApprovalRepository;
   readonly images: ImageRepository;
   readonly imageStore: ImageStore;
+  readonly files: FileRepository;
+  readonly fileStore: FileStore;
+  readonly storybooks: StorybookRepository;
   readonly users: UserRepository;
   readonly sessions: SessionRepository;
   readonly memberships: MembershipRepository;

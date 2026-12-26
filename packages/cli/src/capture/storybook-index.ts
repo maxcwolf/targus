@@ -1,25 +1,11 @@
-import { TargusError, type StoryIndexEntry } from '@targus/core';
-import { z } from 'zod';
+import { StorybookIndex, TargusError, type StoryIndexEntry } from '@targus/core';
 
 import { summarizeIssues } from '../errors/zod-summary.ts';
 
 /**
- * The parts of a built Storybook's `index.json` (Storybook 7 and later) the web capture reads:
- * every entry with its type. Docs entries are not stories and are left out.
+ * The stories of an `index.json` body, in the order Storybook lists them. Docs entries are not
+ * stories and are left out.
  */
-const StorybookIndex = z.object({
-  entries: z.record(
-    z.string(),
-    z.object({
-      id: z.string().min(1),
-      title: z.string(),
-      name: z.string(),
-      type: z.string().optional(),
-    }),
-  ),
-});
-
-/** The stories of an `index.json` body, in the order Storybook lists them. */
 export function parseStorybookIndex(body: unknown, source: string): readonly StoryIndexEntry[] {
   const parsed = StorybookIndex.safeParse(body);
   if (!parsed.success) {

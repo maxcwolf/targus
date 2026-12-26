@@ -45,6 +45,31 @@ export {
   ListInstallationReposResponse,
   ListInstallationsResponse,
 } from './installation.ts';
+export {
+  CompleteStorybookResponse,
+  GetStorybookQuery,
+  GetStorybookResponse,
+  maxProjectFileBytes,
+  maxStorybookBytes,
+  maxStorybookFiles,
+  PublishStorybookRequest,
+  PublishStorybookResponse,
+  StorybookFile,
+  StorybookFilePath,
+  StorybookIndex,
+  StorybookStatus,
+  UploadFileResponse,
+} from './published-storybook.ts';
+export {
+  BuildStories,
+  ComponentDoc,
+  maxBuildStoriesBytes,
+  maxDescriptionLength,
+  maxDisplayValueLength,
+  maxDocumentedProps,
+  Prop,
+  StoryDetails,
+} from './story-details.ts';
 export { GetLibraryQuery, GetLibraryResponse, LibraryStory } from './library.ts';
 export {
   defaultStoryHistoryLimit,

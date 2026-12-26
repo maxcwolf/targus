@@ -12,12 +12,12 @@ src/logging/       the request log line: its fields, and the ServiceLog services
 src/services/      use-cases; the only place rules live outside packages/core
 src/ports/         the repository interfaces and record types the services are written against,
                    and the paging rules every implementation shares
-src/repositories/  D1 via Drizzle (projects, builds + snapshots, approvals, images, users,
-                   sessions, org membership cache)
+src/repositories/  D1 via Drizzle (projects, builds + snapshots, approvals, images, files,
+                   storybooks, users, sessions, org membership cache)
 src/postgres/      the same repositories on Postgres, for a container host (ADR 0044): schema,
                    one repository per port, createPostgresRepositories(db)
 src/storage/       R2ImageStore and S3ImageStore (bytes in R2 or an S3 bucket, "missing" answered
-                   by the images table)
+                   by the images table), R2FileStore and S3FileStore (the files of a project)
 src/adapters/      Clock, IdGenerator, tokens, GitHub App client (Octokit or no-op), GitHub OAuth,
                    console Logger
 src/app.ts         createApp(deps): the Hono app from plain dependencies (ADR 0023)
@@ -27,29 +27,36 @@ src/cloudflare/    the Worker edge: bindings, env -> deps (D1, R2 or S3), and th
 
 ## Routes
 
-| Route                                     | Auth                     | Purpose                                                                 |
-| ----------------------------------------- | ------------------------ | ----------------------------------------------------------------------- |
-| `GET /api/health`                         | none                     | Liveness and version                                                    |
-| `POST /api/admin/projects`                | `ADMIN_TOKEN`            | Create a project (and its org); returns the token once                  |
-| `GET /api/auth/github?returnTo=`          | none                     | Start GitHub login: state cookie, 302 to GitHub                         |
-| `GET /api/auth/github/callback`           | state cookie             | Finish login: session cookie, 302 to `returnTo` (a local path)          |
-| `POST /api/auth/logout`                   | session                  | Delete the session and clear the cookie (204)                           |
-| `GET /api/me`                             | session                  | The signed-in GitHub user                                               |
-| `GET /api/projects`                       | session                  | Projects of the orgs the user belongs to                                |
-| `GET /api/installations`                  | session                  | Accounts the user can add projects to, and the App's install link       |
-| `GET /api/installations/:id/repos`        | session                  | Repositories the installation sees, each with its project if it has one |
-| `POST /api/installations/:id/projects`    | session                  | Create a project for one of them; returns the token once (ADR 0049)     |
-| `GET /api/projects/:id/builds?limit=`     | session                  | Builds, newest first, with summary and counts (limit 1..100)            |
-| `GET /api/projects/:id/library?platform=` | session                  | Every story of the newest signed-off default-branch build of a platform |
-| `GET /api/projects/current`               | project token            | The token's project; the CLI checks its token with it                   |
-| `POST /api/builds`                        | project token            | Open a build: baseline, baseline hashes, missing image hashes           |
-| `PUT /api/images/:hash`                   | project token            | Upload a PNG (`Content-Type: image/png`, at most 10 MB)                 |
-| `GET /api/images/:hash`                   | session or project token | Read a PNG                                                              |
-| `POST /api/builds/:id/results`            | project token            | Submit story results; stores snapshots, creates check run               |
-| `GET /api/builds/:id`                     | session or project token | Build (with `checkRunId`), its status summary and counts                |
-| `GET /api/builds/:id/snapshots`           | session or project token | Snapshots of a build                                                    |
-| `POST /api/snapshots/:id/review`          | session                  | `{ "decision": "approve" \| "deny" }`; updates the check run            |
-| `POST /api/builds/:id/approve-all`        | session                  | Approve every pending change; answers `approvedCount`, `skippedCount`   |
+| Route                                          | Auth                     | Purpose                                                                      |
+| ---------------------------------------------- | ------------------------ | ---------------------------------------------------------------------------- |
+| `GET /api/health`                              | none                     | Liveness and version                                                         |
+| `POST /api/admin/projects`                     | `ADMIN_TOKEN`            | Create a project (and its org); returns the token once                       |
+| `GET /api/auth/github?returnTo=`               | none                     | Start GitHub login: state cookie, 302 to GitHub                              |
+| `GET /api/auth/github/callback`                | state cookie             | Finish login: session cookie, 302 to `returnTo` (a local path)               |
+| `POST /api/auth/logout`                        | session                  | Delete the session and clear the cookie (204)                                |
+| `GET /api/me`                                  | session                  | The signed-in GitHub user                                                    |
+| `GET /api/projects`                            | session                  | Projects of the orgs the user belongs to                                     |
+| `GET /api/installations`                       | session                  | Accounts the user can add projects to, and the App's install link            |
+| `GET /api/installations/:id/repos`             | session                  | Repositories the installation sees, each with its project if it has one      |
+| `POST /api/installations/:id/projects`         | session                  | Create a project for one of them; returns the token once (ADR 0049)          |
+| `GET /api/projects/:id/builds?limit=`          | session                  | Builds, newest first, with summary and counts (limit 1..100)                 |
+| `GET /api/projects/:id/library?platform=`      | session                  | Every story of the newest signed-off default-branch build of a platform      |
+| `GET /api/projects/current`                    | project token            | The token's project; the CLI checks its token with it                        |
+| `POST /api/builds`                             | project token            | Open a build: baseline, baseline hashes, missing image hashes                |
+| `PUT /api/images/:hash`                        | project token            | Upload a PNG (`Content-Type: image/png`, at most 10 MB)                      |
+| `GET /api/images/:hash`                        | session or project token | Read a PNG                                                                   |
+| `POST /api/builds/:id/results`                 | project token            | Submit story results; stores snapshots, creates check run                    |
+| `GET /api/builds/:id`                          | session or project token | Build (with `checkRunId`), its status summary and counts                     |
+| `GET /api/builds/:id/snapshots`                | session or project token | Snapshots of a build                                                         |
+| `PUT /api/builds/:id/stories`                  | project token            | Keep the details of the build's stories (`BuildStories`, at most 1 MB)       |
+| `GET /api/builds/:id/stories`                  | session or project token | Read them; 404 when the build has none                                       |
+| `POST /api/storybooks`                         | project token            | Open a commit's Storybook from its list of files; answers the hashes to send |
+| `PUT /api/files/:hash`                         | project token            | Upload one of its files (at most 25 MB)                                      |
+| `POST /api/storybooks/:id/complete`            | project token            | Show the Storybook; 400 while a file is missing                              |
+| `GET /api/projects/:id/storybook?sha=&branch=` | session                  | The commit's Storybook, else the branch's newest, with a link to its files   |
+| `GET /api/storybook-files/:token/*`            | the token                | One file of a published Storybook, sandboxed (ADR 0052)                      |
+| `POST /api/snapshots/:id/review`               | session                  | `{ "decision": "approve" \| "deny" }`; updates the check run                 |
+| `POST /api/builds/:id/approve-all`             | session                  | Approve every pending change; answers `approvedCount`, `skippedCount`        |
 
 Every body and response is a zod contract from `@targus/core`. Results with no stories answer
 400, since an empty build would mark every baseline story removed and pass. A build's
@@ -134,6 +141,27 @@ or approving and denying answer 403.
 Image responses carry `Content-Type: image/png`, set by the route rather than read from R2, and
 `X-Content-Type-Options: nosniff`.
 
+## Published Storybooks
+
+The routes of the `publishedStorybook` feature (ADR 0052); they answer 404 while it is off. The CLI
+sends the list of files of a built Storybook (path, SHA-256, size; at most 2,000 files, 25 MB each,
+150 MB together), uploads the ones the project has not sent before, and completes it. Publishing
+the same files for the same commit and branch again answers with the same Storybook.
+
+The files run script that is not ours, on our own host. So every response of
+`/api/storybook-files/` puts the page in a sandbox with an origin of its own, and the type of a file
+comes from its extension, never from the upload (`src/routes/storybook-response.ts`). The sandbox
+sends no cookies, so the signed token in the path is the permission: it opens one Storybook for
+four to eight hours, is given only to members of the project's org, and must be kept out of logs
+and messages. Changing `SESSION_SECRET` ends every link.
+
+A first visit to a story costs 28 to 42 requests to the Worker, each with a read of the Storybook's
+row, and later ones are mostly cached for four hours. A thousand first visits are about a third of
+the Workers free plan's 100,000 requests a day. Nothing deletes old Storybooks yet.
+
+The files are kept beside the images, in R2 or the S3 bucket, as `files/<project id>/<hash>`, and so
+are the details of a build's stories, whose hash is `builds.stories_hash`.
+
 ## Logging and request ids
 
 Every response carries an `x-request-id` header (a UUID from the `IdGenerator`; an id the client
@@ -180,33 +208,33 @@ token per installation per hour instead of one per GitHub call. A new isolate st
 
 Vars live in `wrangler.jsonc` and are validated by `src/config.ts`:
 
-| Name                     | Kind   | Default                  | Meaning                                                                                         |
-| ------------------------ | ------ | ------------------------ | ----------------------------------------------------------------------------------------------- |
-| `PUBLIC_URL`             | var    | `http://localhost:8787`  | Review UI origin: links, and the CSRF check on session writes                                   |
-| `DIFF_THRESHOLD`         | var    | `0.001`                  | Changed-pixel ratio at or under which a snapshot is unchanged; the CLI diffs with it (ADR 0028) |
-| `ADMIN_TOKEN`            | secret | unset                    | Bearer token for `/api/admin/*`; admin routes answer 401 without it                             |
-| `GITHUB_APP_ID`          | secret | unset                    | GitHub App id                                                                                   |
-| `GITHUB_APP_PRIVATE_KEY` | secret | unset                    | GitHub App private key, PKCS#8 PEM                                                              |
-| `SESSION_SECRET`         | secret | unset                    | Signs the session cookies; session routes answer 401 without it                                 |
-| `GITHUB_CLIENT_ID`       | secret | unset                    | The GitHub App's OAuth client id                                                                |
-| `GITHUB_CLIENT_SECRET`   | secret | unset                    | The GitHub App's OAuth client secret                                                            |
-| `GITHUB_OAUTH_ORIGIN`    | var    | `https://github.com`     | Where login happens (`/login/oauth/*`)                                                          |
-| `GITHUB_API_ORIGIN`      | var    | `https://api.github.com` | GitHub REST API, for the user lookup and every App call                                         |
-| `FEATURES`               | var    | unset                    | Features to turn on or off, e.g. `library=off`; see [Feature flags](#feature-flags) (ADR 0048)  |
-| `GITHUB_APP_SLUG`        | var    | unset                    | The App's URL name (`targus-review`); "New project" links to its install page when set          |
-| `S3_ENDPOINT`            | var    | unset                    | Origin of an S3-compatible service; images go to S3 instead of R2 when all five S3 vars are set |
-| `S3_REGION`              | var    | unset                    | The bucket's region (`auto` for R2's S3 API)                                                    |
-| `S3_BUCKET`              | var    | unset                    | The bucket that holds the images (`images/<hash>.png`)                                          |
-| `S3_ACCESS_KEY_ID`       | secret | unset                    | S3 access key id                                                                                |
-| `S3_SECRET_ACCESS_KEY`   | secret | unset                    | S3 secret access key                                                                            |
-| `S3_FORCE_PATH_STYLE`    | var    | `false`                  | `true` for path-style URLs (`endpoint/bucket/key`, MinIO); else virtual-hosted                  |
+| Name                     | Kind   | Default                  | Meaning                                                                                                   |
+| ------------------------ | ------ | ------------------------ | --------------------------------------------------------------------------------------------------------- |
+| `PUBLIC_URL`             | var    | `http://localhost:8787`  | Review UI origin: links, and the CSRF check on session writes                                             |
+| `DIFF_THRESHOLD`         | var    | `0.001`                  | Changed-pixel ratio at or under which a snapshot is unchanged; the CLI diffs with it (ADR 0028)           |
+| `ADMIN_TOKEN`            | secret | unset                    | Bearer token for `/api/admin/*`; admin routes answer 401 without it                                       |
+| `GITHUB_APP_ID`          | secret | unset                    | GitHub App id                                                                                             |
+| `GITHUB_APP_PRIVATE_KEY` | secret | unset                    | GitHub App private key, PKCS#8 PEM                                                                        |
+| `SESSION_SECRET`         | secret | unset                    | Signs the session cookies and Storybook links; session routes answer 401 without it                       |
+| `GITHUB_CLIENT_ID`       | secret | unset                    | The GitHub App's OAuth client id                                                                          |
+| `GITHUB_CLIENT_SECRET`   | secret | unset                    | The GitHub App's OAuth client secret                                                                      |
+| `GITHUB_OAUTH_ORIGIN`    | var    | `https://github.com`     | Where login happens (`/login/oauth/*`)                                                                    |
+| `GITHUB_API_ORIGIN`      | var    | `https://api.github.com` | GitHub REST API, for the user lookup and every App call                                                   |
+| `FEATURES`               | var    | unset                    | Features to turn on or off, e.g. `library=off`; see [Feature flags](#feature-flags) (ADR 0048)            |
+| `GITHUB_APP_SLUG`        | var    | unset                    | The App's URL name (`targus-review`); "New project" links to its install page when set                    |
+| `S3_ENDPOINT`            | var    | unset                    | Origin of an S3-compatible service; images and files go to S3 instead of R2 when all five S3 vars are set |
+| `S3_REGION`              | var    | unset                    | The bucket's region (`auto` for R2's S3 API)                                                              |
+| `S3_BUCKET`              | var    | unset                    | The bucket that holds the images and files                                                                |
+| `S3_ACCESS_KEY_ID`       | secret | unset                    | S3 access key id                                                                                          |
+| `S3_SECRET_ACCESS_KEY`   | secret | unset                    | S3 secret access key                                                                                      |
+| `S3_FORCE_PATH_STYLE`    | var    | `false`                  | `true` for path-style URLs (`endpoint/bucket/key`, MinIO); else virtual-hosted                            |
 
 `GITHUB_OAUTH_ORIGIN` and `GITHUB_API_ORIGIN` exist so the e2e suite and local dev can point
 login, membership checks and check runs at a stub GitHub instead of the real one.
 
 Set the two GitHub App secrets together or not at all, and likewise the two OAuth secrets.
 Set the five S3 variables (all but `S3_FORCE_PATH_STYLE`) together or not at all: with them the
-API keeps images in that bucket with SigV4-signed requests, without them in the `IMAGES` R2
+API keeps images and files in that bucket with SigV4-signed requests, without them in the `IMAGES` R2
 binding (ADR 0041). The `images` table in D1 still answers which hashes are missing, so moving
 from one store to the other means copying the objects; their keys are the same.
 Without the OAuth pair (or without `SESSION_SECRET`), `GET /api/auth/github` answers 501
@@ -243,12 +271,12 @@ than `on` or `off`, stops the server at start with a message, so a typo never le
 a state nobody chose. Take a name out of `FEATURES` before deploying a version that no longer has
 that flag.
 
-| Feature              | Default | What it is                                                                          |
-| -------------------- | ------- | ----------------------------------------------------------------------------------- |
-| `library`            | on      | Browse a project's accepted stories on the web, outside any build                   |
-| `selfServeProjects`  | off     | Org members create projects from the review UI, through the GitHub App (ADR 0049)   |
-| `publishedStorybook` | off     | Publish a commit's static Storybook and open it beside the captures (not built yet) |
-| `comments`           | off     | Reviewers comment on snapshots and give a reason when they deny one (not built yet) |
+| Feature              | Default | What it is                                                                                      |
+| -------------------- | ------- | ----------------------------------------------------------------------------------------------- |
+| `library`            | on      | Browse a project's accepted stories on the web, outside any build                               |
+| `selfServeProjects`  | off     | Org members create projects from the review UI, through the GitHub App (ADR 0049)               |
+| `publishedStorybook` | off     | Publish a commit's static Storybook and open it beside the captures (API only so far, ADR 0052) |
+| `comments`           | off     | Reviewers comment on snapshots and give a reason when they deny one (not built yet)             |
 
 ### GitHub App setup
 

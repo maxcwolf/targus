@@ -30,6 +30,11 @@ import { compareText, uniqueViolation } from './d1-semantics.ts';
 import { createInMemoryApprovals, type InMemoryApprovals } from './in-memory-approvals.ts';
 import { createInMemoryBuilds, type InMemoryBuilds } from './in-memory-builds.ts';
 import { createInMemoryImages, type InMemoryImages } from './in-memory-images.ts';
+import {
+  createInMemoryFiles,
+  createInMemoryStorybooks,
+  type InMemoryFiles,
+} from './in-memory-storybooks.ts';
 import { createRecordingLog, type RecordingLog } from './logs.ts';
 
 export { createInMemoryApprovals, type InMemoryApprovals } from './in-memory-approvals.ts';
@@ -142,6 +147,8 @@ export interface TestDeps extends ServiceDeps {
   readonly approvals: InMemoryApprovals;
   readonly images: InMemoryImages;
   readonly imageStore: InMemoryImages;
+  readonly files: InMemoryFiles;
+  readonly fileStore: InMemoryFiles;
   readonly users: ReturnType<typeof createInMemoryUsers>;
   readonly sessions: ReturnType<typeof createInMemorySessions>;
   readonly memberships: ReturnType<typeof createInMemoryMemberships>;
@@ -166,6 +173,7 @@ export function createTestDeps(overrides: TestOverrides = {}): TestDeps {
   const approvals = createInMemoryApprovals(projects);
   // The images double answers `uploaderOrgs` from the same projects and membership cache.
   const images = createInMemoryImages({ projects, memberships });
+  const files = createInMemoryFiles(projects);
   return {
     config: testConfig,
     clock: createFakeClock(),
@@ -176,6 +184,9 @@ export function createTestDeps(overrides: TestOverrides = {}): TestDeps {
     approvals,
     images,
     imageStore: images,
+    files,
+    fileStore: files,
+    storybooks: createInMemoryStorybooks(projects),
     users,
     sessions: createInMemorySessions(users),
     memberships,

@@ -50,6 +50,18 @@ async function numbersPerProject({ repository, seedProject }: BuildHarness): Pro
   expect(await repository.findAnyById('bc-none')).toBeNull();
 }
 
+async function namesItsStories({ repository, seedProject }: BuildHarness): Promise<void> {
+  const projectId = await seedProject('bc-stories');
+  await repository.create(newBuild('bc-stories', projectId));
+  await repository.create(newBuild('bc-stories-2', projectId));
+
+  await repository.setStoriesHash('bc-stories', 'first');
+  await repository.setStoriesHash('bc-stories', 'second');
+
+  expect(await repository.findAnyById('bc-stories')).toMatchObject({ storiesHash: 'second' });
+  expect(await repository.findAnyById('bc-stories-2')).toMatchObject({ storiesHash: null });
+}
+
 async function storesRunDetails({ repository, seedProject }: BuildHarness): Promise<void> {
   const projectId = await seedProject('bc-details');
   const details = {
@@ -288,6 +300,8 @@ export function describeBuildContract(name: string, harness: Harness): void {
       numbersPerProject(harness()));
     it('stores what the build was captured on and by, and how it ended', () =>
       storesRunDetails(harness()));
+    it('names the story details of a build, replacing the ones it had', () =>
+      namesItsStories(harness()));
     it('rejects a build whose id is taken, keeping the first and its number', () =>
       rejectsTakenId(harness()));
     it('rejects a build of a project that does not exist, storing nothing', () =>

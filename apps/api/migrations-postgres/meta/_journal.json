@@ -15,6 +15,13 @@
       "when": 1798300013140,
       "tag": "0001_foundation_data",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798302226921,
+      "tag": "0002_storybook_branch_key",
+      "breakpoints": true
     }
   ]
 }

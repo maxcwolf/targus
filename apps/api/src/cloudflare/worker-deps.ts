@@ -2,26 +2,36 @@ import { createAppDeps, type AppDeps, type StorageDeps } from '../composition.ts
 import { loadConfig, type ApiConfig } from '../config.ts';
 import { createApprovalRepository } from '../repositories/approval.repository.ts';
 import { D1BuildRepository } from '../repositories/build.repository.ts';
+import { createFileRepository } from '../repositories/file.repository.ts';
 import { createImageRepository } from '../repositories/image.repository.ts';
 import { createMembershipRepository } from '../repositories/membership.repository.ts';
 import { createProjectRepository } from '../repositories/project.repository.ts';
 import { createSessionRepository } from '../repositories/session.repository.ts';
+import { createStorybookRepository } from '../repositories/storybook.repository.ts';
 import { createUserRepository } from '../repositories/user.repository.ts';
+import { R2FileStore } from '../storage/r2-file-store.ts';
 import { R2ImageStore } from '../storage/r2-image-store.ts';
+import { S3FileStore } from '../storage/s3-file-store.ts';
 import { S3ImageStore } from '../storage/s3-image-store.ts';
 import type { Bindings } from './bindings.ts';
 
-/** The image store `config` names (ADR 0041): its S3 bucket when set, else the R2 binding. */
-function imageStoreFor(
+/** The object stores `config` names (ADR 0041): its S3 bucket when set, else the R2 binding. */
+function objectStoresFor(
   config: Pick<ApiConfig, 's3'>,
   bucket: R2Bucket,
   images: ReturnType<typeof createImageRepository>,
-): StorageDeps['imageStore'] {
-  if (config.s3 === null) return new R2ImageStore(bucket, images);
-  return new S3ImageStore(config.s3, images, (request) => fetch(request));
+): Pick<StorageDeps, 'imageStore' | 'fileStore'> {
+  if (config.s3 === null) {
+    return { imageStore: new R2ImageStore(bucket, images), fileStore: new R2FileStore(bucket) };
+  }
+  const send = (request: Request) => fetch(request);
+  return {
+    imageStore: new S3ImageStore(config.s3, images, send),
+    fileStore: new S3FileStore(config.s3, send),
+  };
 }
 
-/** The D1 repositories and the image store (R2, or S3 when configured) over the bindings. */
+/** The D1 repositories and the object stores (R2, or S3 when configured) over the bindings. */
 export function createCloudflareStorage(
   env: Pick<Bindings, 'DB' | 'IMAGES'>,
   config: Pick<ApiConfig, 's3'>,
@@ -32,7 +42,9 @@ export function createCloudflareStorage(
     builds: new D1BuildRepository(env.DB),
     approvals: createApprovalRepository(env.DB),
     images,
-    imageStore: imageStoreFor(config, env.IMAGES, images),
+    ...objectStoresFor(config, env.IMAGES, images),
+    files: createFileRepository(env.DB),
+    storybooks: createStorybookRepository(env.DB),
     users: createUserRepository(env.DB),
     sessions: createSessionRepository(env.DB),
     memberships: createMembershipRepository(env.DB),

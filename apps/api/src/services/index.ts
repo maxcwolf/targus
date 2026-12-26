@@ -62,9 +62,10 @@ import type { Principal, Reviewer } from './principal.ts';
 import { createProject, currentProject, listProjects } from './project.service.ts';
 import { submitResults } from './results.service.ts';
 import { approveAll, reviewSnapshot, reviewSnapshots } from './review.service.ts';
+import { bindStorybookServices, type StorybookServices } from './storybook-services.ts';
 
 /** The use-cases with their dependencies bound: what routes and middleware call. */
-export interface Services {
+export interface Services extends StorybookServices {
   getHealth(): HealthResponse;
   /** Which features are on (ADR 0048). */
   featureFlags(): FeatureFlags;
@@ -134,6 +135,7 @@ export interface Services {
 
 export function bindServices(deps: ServiceDeps): Services {
   return {
+    ...bindStorybookServices(deps),
     getHealth: () => getHealth(deps.config),
     featureFlags: () => featureFlags(deps),
     requireFeature: (feature) => {

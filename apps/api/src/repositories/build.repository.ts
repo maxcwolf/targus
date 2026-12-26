@@ -226,6 +226,10 @@ export class D1BuildRepository implements ApiBuildRepository {
     await this.db.update(builds).set({ checkRunId }).where(eq(builds.id, buildId));
   }
 
+  async setStoriesHash(buildId: string, storiesHash: string): Promise<void> {
+    await this.db.update(builds).set({ storiesHash }).where(eq(builds.id, buildId));
+  }
+
   /** The claim lives in `check_run_id` as minus its time in ms; see `checkRunClaim`. */
   async claimCheckRun(buildId: string, claimedAt: Date, staleBefore: Date): Promise<boolean> {
     const free = or(

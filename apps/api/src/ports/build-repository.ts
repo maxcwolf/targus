@@ -146,6 +146,8 @@ export interface ApiBuildRepository extends BuildRepository {
   findResultsDigest(buildId: string): Promise<string | null>;
   /** Remember the check run created for a completed build, replacing any claim on it. */
   setCheckRunId(buildId: string, checkRunId: number): Promise<void>;
+  /** Name the build's story-details document (`storiesHash`), replacing the one it had. */
+  setStoriesHash(buildId: string, storiesHash: string): Promise<void>;
   /**
    * Claim the creation of the build's check run, so two requests that both see none do not
    * both create one. True when the build has no check run and no claim made at or after

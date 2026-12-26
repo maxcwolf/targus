@@ -10,7 +10,8 @@ import { createInMemoryImages } from '../../test/support/in-memory-images.ts';
 import { createInMemoryProjects } from '../../test/support/in-memory.ts';
 import { createS3Fake } from '../../test/support/s3-fake.ts';
 import type { S3Config } from '../config.ts';
-import { S3ImageStore, s3ObjectUrl } from './s3-image-store.ts';
+import { s3ObjectUrl } from './s3-bucket.ts';
+import { S3ImageStore } from './s3-image-store.ts';
 
 const at = new Date('2026-01-01T00:00:00.000Z');
 

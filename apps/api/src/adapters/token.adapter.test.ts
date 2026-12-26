@@ -21,4 +21,11 @@ describe('webCryptoTokens', () => {
     expect(await webCryptoTokens.equals('secret', 'secreT')).toBe(false);
     expect(await webCryptoTokens.equals('short', 'much longer secret')).toBe(false);
   });
+
+  it('signs with hmac-sha256 hex', async () => {
+    // RFC 4231, test case 2.
+    expect(await webCryptoTokens.sign('Jefe', 'what do ya want for nothing?')).toBe(
+      '5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843',
+    );
+  });
 });

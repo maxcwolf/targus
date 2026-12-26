@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { D1BuildRepository } from './build.repository.ts';
 import { createProjectRepository } from './project.repository.ts';
+import { createStorybookRepository } from './storybook.repository.ts';
 
 // D1 bills every row a query reads, so the lookups that would otherwise walk all of a project's
 // builds, or every tenant's rows, must stay on their index (ADR 0050).
@@ -57,6 +58,20 @@ describe('query plans on D1', () => {
     expect(byRepo).toContain('projects_repo_lower_unique');
     expect(byToken).toContain('project_tokens_token_hash_unique');
     expect(`${byRepo}\n${byToken}`).not.toContain('SCAN');
+  });
+
+  it('finds the Storybook of a commit or a branch without a scan', async () => {
+    const byCommit = await planOf((db) =>
+      createStorybookRepository(db).findReady('p', { sha: 'a' }),
+    );
+    const byBranch = await planOf((db) =>
+      createStorybookRepository(db).findReady('p', { branch: 'main' }),
+    );
+
+    expect(byCommit).toContain(
+      'storybooks_project_sha_branch_manifest_unique (project_id=? AND sha=?)',
+    );
+    expect(byBranch).toContain('storybooks_project_branch_idx (project_id=? AND branch=?)');
   });
 });
 

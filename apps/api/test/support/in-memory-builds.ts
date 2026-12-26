@@ -270,6 +270,10 @@ export function createInMemoryBuilds(
       digests.set(buildId, resultsDigest);
       return Promise.resolve(true);
     },
+    setStoriesHash(buildId, storiesHash) {
+      patch(buildId, { storiesHash });
+      return Promise.resolve();
+    },
     findResultsDigest: (buildId) => Promise.resolve(digests.get(buildId) ?? null),
     ...checkRunClaims(builds, patch),
     listSnapshots: (buildId) => Promise.resolve(storyOrder(snapshots.get(buildId) ?? [])),

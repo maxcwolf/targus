@@ -58,12 +58,18 @@ export function bearer(token: string): { authorization: string } {
 }
 
 /** `POST` JSON with a bearer token. */
-export function postJson(path: string, token: string, body: unknown): Promise<Response> {
-  return call(path, {
+export function postJson(
+  path: string,
+  token: string,
+  body: unknown,
+  app?: Hono<AppEnv>,
+): Promise<Response> {
+  const init = {
     method: 'POST',
     headers: { ...bearer(token), 'content-type': 'application/json' },
     body: JSON.stringify(body),
-  });
+  };
+  return call(path, init, app);
 }
 
 let projectCounter = 0;

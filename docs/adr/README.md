@@ -66,3 +66,4 @@ the same change.
 | [0049](0049-members-create-projects-through-the-installation.md) | Members create projects through the App installation | accepted |
 | [0050](0050-one-data-model-for-the-first-release.md) | One data model for the first release's features | accepted |
 | [0051](0051-one-token-file-and-shared-primitives.md) | One token file, a stylesheet per component, and shared primitives | accepted |
+| [0052](0052-published-storybooks-run-in-a-sandbox.md) | Published Storybooks run in a sandbox, behind a signed link | accepted |
