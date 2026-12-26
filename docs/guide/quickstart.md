@@ -26,13 +26,13 @@ yarn add -D @targus/cli @targus/react-native
 
 ## 2. Wire it into Storybook
 
-In `.rnstorybook/preview.tsx`, add the decorator first:
+In `.rnstorybook/preview.tsx`, add the decorator last:
 
 ```tsx
 import { withTargus } from '@targus/react-native';
 
 const preview: Preview = {
-  decorators: [withTargus /* , your other decorators */],
+  decorators: [/* your other decorators, */ withTargus],
 };
 ```
 

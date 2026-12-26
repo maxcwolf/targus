@@ -66,7 +66,7 @@ describe('formatRunSummary', () => {
   it('lists skipped stories after the counts', () => {
     const lines = formatRunSummary({ ...output, skipped: ['spinner--a', 'spinner--b'] });
 
-    expect(lines[8]).toBe('skipped (2, parameters.targus.skip): spinner--a, spinner--b');
+    expect(lines[8]).toBe('skipped (2, by their parameters): spinner--a, spinner--b');
     expect(lines[9]).toBe('3 to review, 0 denied, 0 errored');
   });
 });

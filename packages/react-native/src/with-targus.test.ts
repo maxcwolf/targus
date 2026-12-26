@@ -156,12 +156,33 @@ describe('createWithTargus parameters', () => {
     ]);
   });
 
-  it('reports only the render error for a story that throws, not its parameters', async () => {
+  it('forwards parameters.chromatic, which the CLI falls back to', async () => {
     const emit = vi.fn();
+    const parameters = { chromatic: { disableSnapshot: true }, layout: 'centered' };
 
-    await render(createWithTargus({ emit })(Broken, { id: 'x', parameters: { targus: {} } }));
+    await render(createWithTargus({ emit })(Healthy, { id: 'a', parameters }));
 
-    expect(emit.mock.calls.map(([event]: unknown[]) => event)).toEqual([storyErrorEvent]);
+    expect(emit.mock.calls).toEqual([
+      [storyParametersEvent, { storyId: 'a', chromatic: { disableSnapshot: true } }],
+    ]);
+  });
+
+  it('sends a story that throws as one error, with the parameters that may skip it', async () => {
+    const emit = vi.fn();
+    const parameters = { targus: { skip: true } };
+
+    await render(createWithTargus({ emit })(Broken, { id: 'x', parameters }));
+
+    expect(emit.mock.calls).toEqual([
+      [
+        storyErrorEvent,
+        expect.objectContaining({
+          storyId: 'x',
+          message: 'No QueryClient set',
+          targus: { skip: true },
+        }),
+      ],
+    ]);
   });
 
   it('does not report again when the same story re-renders', async () => {

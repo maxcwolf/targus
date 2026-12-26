@@ -8,7 +8,7 @@ describe('inParallel', () => {
   it('answers in the order of the items, with one item per worker at a time', async () => {
     const busy = new Set<string>();
     const taken: [string, number][] = [];
-    const results = await inParallel([20, 1, 1, 1], ['a', 'b'], async (ms, worker) => {
+    const results = await inParallel([300, 1, 1, 1], ['a', 'b'], async (ms, worker) => {
       expect(busy.has(worker)).toBe(false);
       busy.add(worker);
       taken.push([worker, ms]);
@@ -16,7 +16,7 @@ describe('inParallel', () => {
       busy.delete(worker);
       return `${worker}${ms}`;
     });
-    expect(results).toEqual(['a20', 'b1', 'b1', 'b1']);
+    expect(results).toEqual(['a300', 'b1', 'b1', 'b1']);
     expect(taken).toHaveLength(4);
   });
 

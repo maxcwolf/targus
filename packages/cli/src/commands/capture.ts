@@ -15,8 +15,11 @@ import {
 import { execFileBuffer, type Exec } from '../adapters/exec.adapter.ts';
 import { SimctlDriver } from '../adapters/simctl.adapter.ts';
 import { systemClock } from '../adapters/system-clock.adapter.ts';
-import { WsStorybookChannel } from '../adapters/ws-channel.adapter.ts';
-import { readBundleId } from '../capture/app-bundle.ts';
+import {
+  WsStorybookChannel,
+  type WsStorybookChannelOptions,
+} from '../adapters/ws-channel.adapter.ts';
+import { checkAppBundle } from '../capture/app-bundle.ts';
 import { defaultAppPollMs, whileAppRuns } from '../capture/app-watch.ts';
 import {
   captureStories,
@@ -26,6 +29,7 @@ import {
 import { compareWithCore } from '../capture/compare-images.ts';
 import { writeCaptureOutput, type CaptureManifest } from '../capture/manifest.ts';
 import { sha256Hex } from '../capture/png.ts';
+import { variantLabel } from '../capture/variant.ts';
 
 export interface CaptureCommandOptions {
   readonly udid: string;
@@ -35,6 +39,8 @@ export interface CaptureCommandOptions {
   readonly appearance: Appearance;
   readonly bundleId?: string;
   readonly port: number;
+  /** Address the channel listens on; only this machine can connect when it is left out. */
+  readonly host?: string;
   readonly settle: number;
   readonly stabilityGap: number;
   readonly renderTimeout: number;
@@ -44,12 +50,15 @@ export interface CaptureCommandOptions {
   readonly limit?: number;
 }
 
+/** Where the channel listens, and how long it waits for the app. */
+type ChannelOptions = Pick<WsStorybookChannelOptions, 'port' | 'host' | 'connectTimeoutMs'>;
+
 export interface CaptureCommandDeps {
   readonly exec: Exec;
   readonly clock: Clock;
   readonly sleep: (ms: number) => Promise<void>;
   readonly log: (line: string) => void;
-  readonly openChannel: (port: number, connectTimeoutMs: number) => Promise<StorybookChannel>;
+  readonly openChannel: (options: ChannelOptions) => Promise<StorybookChannel>;
   readonly createDriver: (udid: string, exec: Exec) => DeviceDriver;
   /** How often the app process is checked during a capture; `defaultAppPollMs` if unset. */
   readonly appPollMs?: number;
@@ -62,13 +71,13 @@ export const defaultCaptureDeps: CaptureCommandDeps = {
   log: (line) => {
     process.stdout.write(`${line}\n`);
   },
-  openChannel: (port, connectTimeoutMs) => WsStorybookChannel.listen({ port, connectTimeoutMs }),
+  openChannel: (options) => WsStorybookChannel.listen(options),
   createDriver: (udid, exec) => new SimctlDriver({ udid, exec }),
 };
 
 export function progressLine({ index, total, result, skipped }: CaptureProgress): string {
-  const position = `${index + 1}/${total} ${result.id}`;
-  if (skipped) return `${position} SKIPPED (parameters.targus.skip)`;
+  const position = `${index + 1}/${total} ${variantLabel(result.id, result.variant)}`;
+  if (skipped) return `${position} SKIPPED (by its parameters)`;
   if (result.error !== null) return `${position} ERROR ${result.error.slice(0, 160)}`;
   const unstable = result.stable ? '' : ` UNSTABLE after ${result.attempts} attempts`;
   return `${position} render=${result.renderMs}ms total=${result.captureMs}ms${unstable}`;
@@ -78,12 +87,17 @@ export function progressLine({ index, total, result, skipped }: CaptureProgress)
 export function formatCaptureSummary(manifest: CaptureManifest): string[] {
   const { summary } = manifest;
   const lines = [
-    `captured ${summary.captured}/${summary.storyCount} stories in ${(summary.durationMs / 1000).toFixed(1)}s`,
+    `captured ${summary.captured}/${summary.storyCount} snapshots in ${(summary.durationMs / 1000).toFixed(1)}s`,
     `failed: ${summary.failed}`,
     `unstable (${summary.unstable.length}): ${summary.unstable.join(', ') || 'none'}`,
   ];
   if (summary.blank.length > 0)
     lines.push(`blank (${summary.blank.length}): ${summary.blank.join(', ')}`);
+  // Only a hint: two stories may well look the same.
+  if (summary.duplicateHashes.length > 0) {
+    const groups = summary.duplicateHashes.map((ids) => ids.join(' = '));
+    lines.push(`identical images (${groups.length}): ${groups.join('; ')}`);
+  }
   if (summary.skipped.length > 0)
     lines.push(`skipped (${summary.skipped.length}): ${summary.skipped.join(', ')}`);
   if (summary.perStoryMs !== null) {
@@ -91,9 +105,22 @@ export function formatCaptureSummary(manifest: CaptureManifest): string[] {
     lines.push(`per story: mean ${mean}ms, median ${median}ms, p90 ${p90}ms, max ${max}ms`);
   }
   for (const story of manifest.stories) {
-    if (story.error !== null) lines.push(`error ${story.id}: ${story.error}`);
+    if (story.error !== null) lines.push(errorLine(story.id, story.variant, story.error));
   }
   return lines;
+}
+
+function errorLine(id: string, variant: string, error: string): string {
+  return `error ${variantLabel(id, variant)}: ${error}`;
+}
+
+const noDecoratorWarning =
+  'warning: the app does not run the withTargus decorator, so a story that throws is captured as ' +
+  'a picture of an error box: add withTargus to `decorators` in .rnstorybook/preview.tsx';
+
+/** Whether stories rendered and none of them reported through `withTargus`. */
+function lacksDecorator(channel: StorybookChannel, manifest: CaptureManifest): boolean {
+  return channel.decorated === false && manifest.summary.captured > 0;
 }
 
 interface DeviceSetup {
@@ -174,10 +201,17 @@ export async function runCapture(
 ): Promise<CaptureManifest> {
   const appPath = path.resolve(options.app);
   const outDir = path.resolve(options.out);
-  const bundleId = options.bundleId ?? (await readBundleId(deps.exec, appPath));
+  const bundleId = await checkAppBundle(options.app, {
+    exec: deps.exec,
+    bundleId: options.bundleId,
+  });
   const driver = deps.createDriver(options.udid, deps.exec);
   // Listen before launching so the app finds the server on its first connection attempt.
-  const channel = await deps.openChannel(options.port, options.connectTimeout);
+  const channel = await deps.openChannel({
+    port: options.port,
+    host: options.host,
+    connectTimeoutMs: options.connectTimeout,
+  });
   try {
     deps.log(
       `installing ${appPath} (${bundleId}) on ${options.udid} in ${options.appearance} mode`,
@@ -194,6 +228,7 @@ export async function runCapture(
       stabilityGapMs: options.stabilityGap,
     });
     for (const line of formatCaptureSummary(manifest)) deps.log(line);
+    if (lacksDecorator(channel, manifest)) deps.log(noDecoratorWarning);
     return manifest;
   } finally {
     await channel.close();

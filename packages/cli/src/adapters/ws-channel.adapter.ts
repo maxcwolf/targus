@@ -1,58 +1,51 @@
-import type { AddressInfo } from 'node:net';
-
 import {
   TargusError,
+  type ShownStory,
   type StoryIndexEntry,
   type StorybookChannel,
   type StorySelection,
 } from '@targus/core';
-import { WebSocket, WebSocketServer, type RawData } from 'ws';
-import { z } from 'zod';
+import type { WebSocket } from 'ws';
 
+import { AppHungError } from '../capture/app-hung-error.ts';
 import { formatDuration } from '../duration.ts';
-import {
-  ChannelEvent,
-  isTargusEvent,
-  selectionAnswers,
-  targusReport,
-  targusReportFor,
-} from './channel-events.ts';
-
-const IndexResponse = z.object({
-  index: z.object({
-    entries: z.record(
-      z.string(),
-      z.object({ id: z.string(), title: z.string(), name: z.string(), type: z.string() }),
-    ),
-  }),
-});
+import { AppConnection } from './app-connection.ts';
+import { ChannelServer } from './channel-server.ts';
 
 const indexRetryMs = 1000;
 
-/**
- * How often each connected app gets Storybook's `{ type: 'ping' }`. Storybook's
- * `WebsocketTransport` closes the socket with code 3008 after 20 s without a message (its 15 s
- * heartbeat interval plus 5 s latency), and the channel only speaks when it switches story, so
- * a story slower than that would drop the app and ADR 0021 would call it a crash. Storybook's
- * own server pings every 15 s; this leaves more room for a busy simulator.
- */
-export const heartbeatIntervalMs = 10_000;
-const ping = JSON.stringify({ type: 'ping' });
-
-/** How long a selection waits after `storyRendered` for the decorator's report (ADR 0022). */
+/** How long a selection waits after `storyRendered` for a decorator nobody has seen yet. */
 export const defaultReportGraceMs = 1000;
+
+/** How often a story is selected before giving up on an app that keeps switching away from it. */
+const maxSelections = 3;
+
+/**
+ * Pings without an answer that, after a selection timed out, mean the app hangs (ADR 0057): two
+ * that each had a whole interval to be answered, and the one just sent, which had no time yet.
+ */
+const hungAfterPings = 3;
 
 export interface WsStorybookChannelOptions {
   /** Port the app connects to; Storybook RN defaults to 7007. Pass 0 for any free port. */
   readonly port: number;
-  readonly host?: string;
-  /** How long `getIndex` waits for the app to connect and answer. */
+  /** Address to listen on; without one, only this machine can connect. */
+  readonly host?: string | undefined;
+  /** How long `getIndex` waits for the app to connect, to answer and to open its first story. */
   readonly connectTimeoutMs: number;
-  /** How long to wait after `storyRendered` for `targus/storyParameters`. */
   readonly reportGraceMs?: number;
+  /** Where a warning goes; stderr by default. */
+  readonly warn?: (line: string) => void;
 }
 
-type Listener = (event: ChannelEvent) => void;
+/** A selection's outcome; `replaced` when the app switched to another story by itself. */
+type Outcome = StorySelection | Extract<ShownStory, { kind: 'replaced' }>;
+
+interface Wait {
+  /** Look again: the app said something, or an app came or went. */
+  readonly check: () => void;
+  readonly fail: (error: Error) => void;
+}
 
 function notConnected(port: number, timeoutMs: number): TargusError {
   return new TargusError(
@@ -63,259 +56,264 @@ function notConnected(port: number, timeoutMs: number): TargusError {
   );
 }
 
+function noIndex(timeoutMs: number): TargusError {
+  return new TargusError(
+    'internal',
+    `the app connected but sent no story index within ${formatDuration(timeoutMs)}: check that ` +
+      'it boots into on-device Storybook and that nothing else uses this port',
+  );
+}
+
+function noFirstStory(timeoutMs: number): TargusError {
+  return new TargusError(
+    'internal',
+    `the app connected but opened no story within ${formatDuration(timeoutMs)}: Storybook loads ` +
+      'every story file first, so look for one that throws, or raise --connect-timeout',
+  );
+}
+
+/** Milliseconds left of `timeoutMs`, counted from now. */
+function countdown(timeoutMs: number): () => number {
+  const started = performance.now();
+  return () => Math.max(0, timeoutMs - (performance.now() - started));
+}
+
 /**
  * `StorybookChannel` adapter: hosts the websocket server Storybook RN's app connects to when
  * `enableWebsockets` is on, and speaks its `{ type, args }` protocol directly. It does not load
- * `@storybook/react-native`; the protocol is small and the capture spike pinned it down.
+ * `@storybook/react-native`; the protocol is small and the capture spike pinned it down. What
+ * the app says is kept by its `StoryTracker`; this class asks it and waits (ADR 0057).
  */
 export class WsStorybookChannel implements StorybookChannel {
-  private readonly clients = new Set<WebSocket>();
-  private readonly listeners = new Set<Listener>();
-  private readonly pending = new Set<(error: Error) => void>();
-  /**
-   * The decorator's report per story, kept even when no selection waits: the report can land in
-   * the same socket read as `storyRendered`, or before a selection of a story that is already on
-   * screen. A render error is never replaced by a later non-error report, since the decorator
-   * may send the story's parameters after it (ADR 0004: an error fails the build); selecting
-   * the story again clears it, unless Storybook answers that the story on screen is unchanged.
-   */
-  private readonly reports = new Map<string, StorySelection>();
-  /** Whether the app runs `withTargus`: unknown until a targus event or a missed report. */
-  private decorator: boolean | null = null;
+  decorated = false;
+  /** Whether the app answered without a decorator, so later stories need not wait for one. */
+  private undecorated = false;
+  /** The connected apps, oldest first. The first is the app; the others wait for its place. */
+  private readonly apps = new Set<AppConnection>();
+  private readonly waits = new Set<Wait>();
   private readonly disconnected: Promise<void>;
   private markDisconnected = (): void => undefined;
+  /** The app had connected and is gone. */
+  private gone = false;
   private closing = false;
+  /** Whether the app has answered since the selected story's `storyRendered`. */
+  private isAwake = (): boolean => true;
+  private readonly connectTimeoutMs: number;
+  private readonly reportGraceMs: number;
+  private readonly warn: (line: string) => void;
 
   private constructor(
-    private readonly server: WebSocketServer,
-    private readonly connectTimeoutMs: number,
-    private readonly reportGraceMs: number,
+    private readonly server: ChannelServer,
+    options: WsStorybookChannelOptions,
   ) {
+    this.connectTimeoutMs = options.connectTimeoutMs;
+    this.reportGraceMs = options.reportGraceMs ?? defaultReportGraceMs;
+    this.warn = options.warn ?? ((line) => process.stderr.write(`${line}\n`));
     this.disconnected = new Promise((resolve) => {
       this.markDisconnected = resolve;
     });
-    server.on('connection', (socket) => {
-      this.clients.add(socket);
-      const heartbeat = setInterval(() => {
-        socket.send(ping);
-      }, heartbeatIntervalMs);
-      socket.on('close', () => {
-        clearInterval(heartbeat);
-        this.clients.delete(socket);
-        if (this.clients.size === 0 && !this.closing) this.markDisconnected();
-      });
-      socket.on('message', (data) => {
-        this.dispatch(data);
-      });
+    server.onConnection((socket) => {
+      this.connect(socket);
     });
   }
 
   /** Start the server and resolve once it is listening. */
-  static listen({
-    port,
-    host,
-    connectTimeoutMs,
-    reportGraceMs = defaultReportGraceMs,
-  }: WsStorybookChannelOptions): Promise<WsStorybookChannel> {
-    return new Promise((resolve, reject) => {
-      const server = new WebSocketServer(host === undefined ? { port } : { port, host });
-      server.once('error', reject);
-      server.once('listening', () => {
-        server.off('error', reject);
-        resolve(new WsStorybookChannel(server, connectTimeoutMs, reportGraceMs));
-      });
-    });
+  static async listen(options: WsStorybookChannelOptions): Promise<WsStorybookChannel> {
+    return new WsStorybookChannel(await ChannelServer.listen(options.port, options.host), options);
   }
 
   /** The port the server is bound to (useful when it was started on port 0). */
   get port(): number {
-    return (this.server.address() as AddressInfo).port;
+    return this.server.port;
   }
 
   async getIndex(): Promise<readonly StoryIndexEntry[]> {
-    await this.waitForClient();
-    const response = this.waitFor(
-      (event) => {
-        if (event.type !== 'RN_GET_INDEX_RESPONSE') return undefined;
-        const parsed = IndexResponse.safeParse(event.args[0]);
-        return parsed.success ? parsed.data.index.entries : undefined;
-      },
-      this.connectTimeoutMs,
-      'RN_GET_INDEX_RESPONSE',
-    );
+    const app = await this.until(() => this.app, this.connectTimeoutMs);
+    if (app === undefined) throw notConnected(this.port, this.connectTimeoutMs);
+    app.index = undefined;
     // The app may connect before its channel listeners are attached; ask again until it answers.
     const ask = (): void => {
-      this.send('RN_GET_INDEX', []);
+      this.app?.requestIndex();
     };
     ask();
     const retry = setInterval(ask, indexRetryMs);
-    const entries = await response.finally(() => {
+    const stories = await this.until(() => this.app?.index, this.connectTimeoutMs).finally(() => {
       clearInterval(retry);
     });
-    return Object.values(entries)
-      .filter((entry) => entry.type === 'story')
-      .map(({ id, title, name }) => ({ id, title, name }));
+    if (stories === undefined) throw noIndex(this.connectTimeoutMs);
+    if (stories.length > 0) await this.waitForFirstStory();
+    return stories;
   }
 
   /**
-   * Storybook RN emits `storyRendered` before React renders the story, so once it arrives the
-   * selection waits up to `reportGraceMs` for the decorator's `targus/storyParameters` (or
-   * `targus/storyError`). An app without the decorator never reports; after its first miss
-   * the channel stops waiting, until a targus event shows the decorator after all.
+   * Storybook RN emits `storyRendered` before React renders the story, so it is not an answer by
+   * itself. An app that runs `withTargus` has to report the story from inside it; until then the
+   * screen still shows the story before. For an app without it the answer to a ping stands in.
    */
   async selectStory(storyId: string, timeoutMs: number): Promise<StorySelection> {
-    // A fresh render reports afresh, so an earlier report, an error above all, must not answer
-    // for it. Only `storyUnchanged` says the earlier render is still what the screen shows.
-    const earlier = this.reports.get(storyId);
-    this.reports.delete(storyId);
-    const first = this.waitFor(selectionAnswers(storyId), timeoutMs, `storyRendered ${storyId}`);
-    this.send('setCurrentStory', [{ storyId }]);
-    const signal = await first;
-    if (typeof signal !== 'string') return signal;
-    if (signal === 'unchanged' && earlier !== undefined) this.remember(storyId, earlier);
-    return this.reportAfterRender(storyId);
+    const left = countdown(timeoutMs);
+    for (let selections = 1; ; selections += 1) {
+      this.app?.select(storyId);
+      const outcome = await this.outcome(storyId, left);
+      if (outcome === undefined) throw this.unanswered(storyId, timeoutMs);
+      if (outcome.kind !== 'replaced') return outcome;
+      if (selections === maxSelections) {
+        throw new Error(`the app keeps switching to ${outcome.by} by itself`);
+      }
+    }
+  }
+
+  shownStory(storyId: string): ShownStory {
+    return this.app?.tracker.shown(storyId) ?? { kind: 'shown' };
   }
 
   whenDisconnected(): Promise<void> {
     return this.disconnected;
   }
 
-  close(): Promise<void> {
+  async close(): Promise<void> {
     this.closing = true;
-    for (const reject of this.pending) reject(new Error('channel closed'));
-    for (const client of this.clients) client.terminate();
-    return new Promise((resolve, reject) => {
-      this.server.close((error) => {
-        if (error) reject(error);
-        else resolve();
-      });
-    });
+    for (const wait of [...this.waits]) wait.fail(new Error('channel closed'));
+    for (const app of this.apps) app.terminate();
+    await this.server.close();
   }
 
-  private async reportAfterRender(storyId: string): Promise<StorySelection> {
-    const cached = this.reports.get(storyId);
-    if (cached !== undefined) return cached;
-    if (this.decorator === false) return { kind: 'rendered' };
-    const grace = this.waitFor(
-      (event) => targusReportFor(event, storyId),
-      this.reportGraceMs,
-      `targus/storyParameters ${storyId}`,
-      null,
+  private get app(): AppConnection | undefined {
+    const [first] = this.apps;
+    return first;
+  }
+
+  private connect(socket: WebSocket): void {
+    const app = new AppConnection(socket, {
+      onChange: () => {
+        this.decorated ||= this.app?.tracker.decorated === true;
+        this.checkWaits();
+      },
+      onClose: () => {
+        this.apps.delete(app);
+        this.gone = this.apps.size === 0;
+        if (this.gone && !this.closing) this.markDisconnected();
+        this.checkWaits();
+      },
+    });
+    if (this.apps.size > 0) {
+      this.warn(
+        `warning: a second app connected to port ${this.port}; it is ignored while the first ` +
+          'one is connected',
+      );
+    }
+    this.apps.add(app);
+    this.gone = false;
+    this.checkWaits();
+  }
+
+  /**
+   * Wait until the app has opened a story by itself. It answers `RN_GET_INDEX` before that, and
+   * the story it then opens would replace one selected in between. It has to load every story
+   * first, which takes a large library a while.
+   */
+  private async waitForFirstStory(): Promise<void> {
+    const tracker = () => this.app?.tracker;
+    const opened = await this.until(() => tracker()?.opened ?? undefined, this.connectTimeoutMs);
+    if (opened === undefined) throw noFirstStory(this.connectTimeoutMs);
+    const decorated = () => (tracker()?.decorated === true ? true : undefined);
+    const isDone = () =>
+      tracker()?.hasSignal(opened) === true || tracker()?.answer(opened) !== undefined;
+    await this.until(() => decorated() ?? (isDone() || undefined), this.connectTimeoutMs);
+    await this.until(decorated, this.reportGraceMs);
+  }
+
+  /** What came of selecting `storyId`, or undefined when the time ran out first. */
+  private async outcome(storyId: string, left: () => number): Promise<Outcome | undefined> {
+    const isRendered = () => this.app?.tracker.hasSignal(storyId) === true || undefined;
+    this.isAwake = () => true;
+    const first = await this.until(() => this.settled(storyId) ?? isRendered(), left());
+    if (first !== true) return this.settled(storyId) ?? first;
+    this.isAwake = this.app?.ping() ?? this.isAwake;
+    return this.decorated
+      ? this.until(() => this.settled(storyId), left())
+      : this.outcomeWithoutDecorator(storyId, left);
+  }
+
+  /**
+   * The outcome of a rendered story in an app that has not shown a decorator: wait a moment for
+   * one, then until React has had its turn. A decorator that shows up after all has to report.
+   */
+  private async outcomeWithoutDecorator(
+    storyId: string,
+    left: () => number,
+  ): Promise<Outcome | undefined> {
+    const settled = () => this.settled(storyId);
+    if (!this.undecorated) {
+      const reported = await this.until(settled, Math.min(this.reportGraceMs, left()));
+      if (reported !== undefined) return reported;
+    }
+    const awake = await this.until(() => settled() ?? (this.isAwake() || undefined), left());
+    if (awake !== true) return awake;
+    if (this.decorated) return this.until(settled, left());
+    this.undecorated = true;
+    return this.app?.tracker.renderedStory(storyId);
+  }
+
+  private settled(storyId: string): Outcome | undefined {
+    const by = this.app?.tracker.replacement() ?? null;
+    return by === null ? this.app?.tracker.answer(storyId) : { kind: 'replaced', by };
+  }
+
+  /** Why a selection ran out of time; an app that has gone silent ends the capture. */
+  private unanswered(storyId: string, timeoutMs: number): Error {
+    const { app } = this;
+    if (app !== undefined && app.silentPings >= hungAfterPings) {
+      return new AppHungError(app.heardDuring ?? storyId);
+    }
+    if (app?.tracker.hasSignal(storyId) !== true) {
+      return new Error(`timeout after ${timeoutMs}ms waiting for storyRendered ${storyId}`);
+    }
+    if (!this.isAwake()) {
+      return new Error(`timeout after ${timeoutMs}ms: the app is still rendering ${storyId}`);
+    }
+    return new Error(
+      `timeout after ${timeoutMs}ms: ${storyId} never mounted inside withTargus. A decorator ` +
+        'outside it may have thrown or still be loading (fonts, translations): put withTargus ' +
+        'last in `decorators`, so that it reports the error',
     );
-    // An app that drops the channel during the grace wait has not rendered anything: answer
-    // nothing, like a render wait, so the crash watch (ADR 0021) ends the run and close()
-    // rejects this wait, rather than reporting the story as rendered when the grace runs out.
-    const gone = this.disconnected.then(() => 'disconnected' as const);
-    const report = await Promise.race([grace, gone]);
-    if (report === 'disconnected') return this.unanswered();
-    if (report !== null) return report;
-    this.decorator ??= false;
-    return { kind: 'rendered' };
   }
 
-  /** A wait that only `close()` ends, by rejecting it. */
-  private unanswered(): Promise<never> {
-    return new Promise((_resolve, reject) => {
-      this.pending.add(reject);
-    });
+  private checkWaits(): void {
+    for (const wait of [...this.waits]) wait.check();
   }
 
-  /** Remember what the decorator says, whether or not a selection is waiting for it. */
-  private observe(event: ChannelEvent): void {
-    if (isTargusEvent(event)) this.decorator = true;
-    const report = targusReport(event);
-    if (report !== undefined) this.remember(report.storyId, report.selection);
-  }
-
-  /** Keep `selection` as the story's report, unless that would hide a render error. */
-  private remember(storyId: string, selection: StorySelection): void {
-    if (selection.kind !== 'error' && this.reports.get(storyId)?.kind === 'error') return;
-    this.reports.set(storyId, selection);
-  }
-
-  private dispatch(data: RawData): void {
-    let json: unknown;
-    try {
-      json = JSON.parse(rawText(data));
-    } catch {
-      return;
-    }
-    const event = ChannelEvent.safeParse(json);
-    // The app answers each ping with `{ type: 'pong' }`; it carries nothing for a wait.
-    if (!event.success || event.data.type === 'pong') return;
-    this.observe(event.data);
-    for (const listener of [...this.listeners]) listener(event.data);
-  }
-
-  private send(type: string, args: readonly unknown[]): void {
-    const payload = JSON.stringify({ type, args });
-    for (const client of this.clients) {
-      if (client.readyState === WebSocket.OPEN) client.send(payload);
-    }
-  }
-
-  private waitForClient(): Promise<void> {
-    if (this.clients.size > 0) return Promise.resolve();
+  /**
+   * Resolve with the first value `probe` finds, now or after a later event, or with undefined
+   * when the time runs out. An app that is gone has answered nothing: the wait then stays open
+   * for the crash watch (ADR 0021) to end the run, and `close` rejects it.
+   */
+  private until<T>(probe: () => T | undefined, timeoutMs: number): Promise<T | undefined> {
+    const now = probe();
+    if (now !== undefined) return Promise.resolve(now);
     return new Promise((resolve, reject) => {
-      // close() ends the wait too, so a run stopped early is not held open by this timer.
-      const fail = (error: Error): void => {
-        clearTimeout(timer);
-        this.server.off('connection', onConnection);
-        this.pending.delete(fail);
-        reject(error);
-      };
       const timer = setTimeout(() => {
-        fail(notConnected(this.port, this.connectTimeoutMs));
-      }, this.connectTimeoutMs);
-      const onConnection = (): void => {
-        clearTimeout(timer);
-        this.pending.delete(fail);
-        resolve();
-      };
-      this.server.once('connection', onConnection);
-      this.pending.add(fail);
-    });
-  }
-
-  /** Resolve on the first event `match` maps to a value; on timeout reject, or yield `onTimeout`. */
-  private waitFor<T>(
-    match: (event: ChannelEvent) => T | undefined,
-    timeoutMs: number,
-    label: string,
-    onTimeout?: T,
-  ): Promise<T> {
-    return new Promise((resolve, reject) => {
+        if (this.gone) return;
+        this.waits.delete(wait);
+        resolve(undefined);
+      }, timeoutMs);
       const settle = (): void => {
         clearTimeout(timer);
-        this.listeners.delete(listener);
-        this.pending.delete(fail);
+        this.waits.delete(wait);
       };
-      const fail = (error: Error): void => {
-        settle();
-        reject(error);
+      const wait: Wait = {
+        check: () => {
+          const value = probe();
+          if (value === undefined) return;
+          settle();
+          resolve(value);
+        },
+        fail: (error) => {
+          settle();
+          reject(error);
+        },
       };
-      const listener: Listener = (event) => {
-        const value = match(event);
-        if (value === undefined) return;
-        settle();
-        resolve(value);
-      };
-      const timer = setTimeout(() => {
-        if (onTimeout === undefined) {
-          fail(new Error(`timeout after ${timeoutMs}ms waiting for ${label}`));
-          return;
-        }
-        settle();
-        resolve(onTimeout);
-      }, timeoutMs);
-      this.listeners.add(listener);
-      this.pending.add(fail);
+      this.waits.add(wait);
     });
   }
-}
-
-function rawText(data: RawData): string {
-  if (Array.isArray(data)) return Buffer.concat(data).toString('utf8');
-  if (data instanceof ArrayBuffer) return Buffer.from(new Uint8Array(data)).toString('utf8');
-  return data.toString('utf8');
 }

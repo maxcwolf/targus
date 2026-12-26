@@ -20,3 +20,4 @@ export {
   type WithTargusOptions,
 } from './with-targus.ts';
 export { onDevice, type DeviceActions, type OnDeviceOptions } from './on-device.ts';
+export { isTargus } from './is-targus.ts';

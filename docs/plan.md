@@ -164,8 +164,8 @@ Internals:
   differ, retry with a doubled settle up to `--attempts` (default 3) and mark the story
   `unstable`, rather than silently diffing noise. `unstable` never blocks the check, and its
   capture never becomes the baseline (ADR 0030).
-  Per-story `parameters.targus.delay` and `parameters.targus.skip` (built, ADR 0022): the
-  `withTargus` decorator reports them over the channel once the story commits; `delay` (0 to
+  Per-story `parameters.targus.delay` and `parameters.targus.skip` (built, ADR 0022 and 0057):
+  read from Storybook's `storyPrepared` event before the story renders; `delay` (0 to
   10 000 ms) replaces `--settle` for that story, and a `skip` story is not captured: it is submitted
   by name only, and keeps its baseline (ADR 0056). An invalid value makes the story an error.
 - Empty capture refused (built): a capture with no stories, because the story index was empty

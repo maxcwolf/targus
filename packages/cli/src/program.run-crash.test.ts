@@ -15,6 +15,7 @@ import { WebSocket } from 'ws';
 import type { Exec } from './adapters/exec.adapter.ts';
 import type { GitMetadata } from './adapters/git.adapter.ts';
 import { WsStorybookChannel } from './adapters/ws-channel.adapter.ts';
+import { writeFakeApp } from './capture/app-bundle.fake.ts';
 import { crashReportDir } from './capture/app-watch.ts';
 import { encodeSolidPng } from './capture/solid-png.fake.ts';
 import { runCapture } from './commands/capture.ts';
@@ -72,7 +73,7 @@ function deps(app: AppScript): RunCommandDeps {
         clock: createFakeClock(),
         sleep: () => Promise.resolve(),
         log,
-        openChannel: async (_port, connectTimeoutMs) => {
+        openChannel: async ({ connectTimeoutMs }) => {
           const channel = await WsStorybookChannel.listen({ port: 0, connectTimeoutMs });
           port = channel.port;
           return channel;
@@ -125,11 +126,16 @@ function scriptedApp(crashOn: string | null): AppScript {
     };
     socket.on('message', (data: Buffer) => {
       const { type, args } = JSON.parse(data.toString('utf8')) as AppEvent;
-      if (type === 'RN_GET_INDEX') send('RN_GET_INDEX_RESPONSE', { index: { entries } });
+      if (type === 'RN_GET_INDEX') {
+        send('RN_GET_INDEX_RESPONSE', { index: { entries } });
+        send('storySpecified', { storyId: 'a--one' });
+        send('targus/storyParameters', { storyId: 'a--one' });
+      }
       if (type !== 'setCurrentStory') return;
       const storyId = args[0]?.storyId;
       if (storyId !== crashOn) {
         send('storyRendered', storyId);
+        send('targus/storyParameters', { storyId });
         return;
       }
       driver.exitApp();
@@ -145,6 +151,7 @@ interface AppEvent {
 
 beforeEach(async () => {
   dir = await mkdtemp(path.join(tmpdir(), 'targus-run-crash-'));
+  await writeFakeApp(path.join(dir, 'A.app'));
   api = createFakeTargusApi();
   driver = createFakeDeviceDriver();
   driver.queueScreenshots(encodeSolidPng(2, 2, [255, 255, 255, 255]));

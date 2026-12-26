@@ -8,6 +8,7 @@ import {
   type StorybookChannel,
 } from '@targus/core';
 
+import { AppHungError } from './app-hung-error.ts';
 import type { CompareImages } from './compare-images.ts';
 import { readPngSize } from './png.ts';
 import { settle, type SettleInput } from './settle.ts';
@@ -88,6 +89,9 @@ export interface CaptureStoriesInput extends Pick<SettleInput, 'movingRegions' |
   readonly signal?: AbortSignal;
 }
 
+/** How often a story is photographed before giving up on an app that keeps replacing it. */
+const maxShots = 3;
+
 /** What an error result says for a story that threw an error with an empty message. */
 export const noErrorMessage = 'the story threw an error with no message';
 
@@ -117,7 +121,7 @@ export function selectStories(
  * the app to commit it, settle, take two screenshots `stabilityGapMs` apart and keep the first
  * if they match. On a mismatch retry with a doubled settle up to `maxAttempts`, then mark the story
  * unstable. Channel errors and timeouts are recorded per story and never thrown; only an aborted
- * `signal` ends the loop early.
+ * `signal` or an app that hangs ends the loop early.
  */
 export async function captureStories(input: CaptureStoriesInput): Promise<CaptureReport> {
   const { channel, clock, options } = input;
@@ -176,12 +180,12 @@ async function captureContentSizes(
   const results: CaptureResult[] = [];
   try {
     for (const size of parameters.contentSizes ?? []) {
-      const at: Selecting = { story, variant: size, started: input.clock.now() };
+      const at: Selecting = { ...selecting(input, story, null), variant: size };
       try {
         await setContentSize(size);
-        results.push(await shoot(input, at, parameters, 0));
+        results.push(await shootStory(input, at, parameters, 0));
       } catch (error) {
-        results.push(failedCapture(input, at, errorMessage(error), 0).result);
+        results.push(failedCapture(input, at, error, 0));
       }
     }
   } finally {
@@ -238,24 +242,26 @@ interface Captured {
 /** Where one selection started, and the variant it captures. */
 interface Selecting {
   readonly story: StoryIndexEntry;
+  readonly mode: CaptureMode | null;
   readonly variant: string;
   readonly started: Date;
 }
 
+/** The result of a capture that failed; an app that hangs fails the whole run instead. */
 function failedCapture(
   input: CaptureStoriesInput,
   at: Selecting,
-  error: string,
+  error: unknown,
   renderMs: number,
-): Captured {
-  const result: CaptureResult = {
+): CaptureResult {
+  if (error instanceof AppHungError) throw error;
+  return {
     ...emptyResult(at.story),
     variant: at.variant,
     renderMs,
     captureMs: elapsedMs(input.clock, at.started),
-    error: storyErrorMessage(error),
+    error: errorMessage(error),
   };
-  return { result };
 }
 
 /** Select without a mode argument when there is none, as channels before modes expect. */
@@ -284,12 +290,36 @@ async function shoot(
   };
 }
 
+/**
+ * `shoot`, then ask the app what it shows (ADR 0057): a story may throw after it has rendered, and
+ * the app may switch to another one by itself. An image of another story is thrown away and the
+ * story selected again.
+ */
+async function shootStory(
+  input: CaptureStoriesInput,
+  at: Selecting,
+  parameters: StoryCaptureParameters | undefined,
+  renderMs: number,
+): Promise<CaptureResult> {
+  for (let shots = 1; ; shots += 1) {
+    const result = await shoot(input, at, parameters, renderMs);
+    const shown = input.channel.shownStory?.(at.story.id) ?? { kind: 'shown' };
+    if (shown.kind === 'shown') return result;
+    if (shown.kind === 'error') throw new Error(storyErrorMessage(shown.message));
+    if (shots === maxShots) {
+      throw new Error(`the app keeps showing ${shown.by} in place of this story`);
+    }
+    const selection = await select(input, at.story.id, at.mode);
+    if (selection.kind === 'error') throw new Error(storyErrorMessage(selection.message));
+  }
+}
+
 function selecting(
   input: CaptureStoriesInput,
   story: StoryIndexEntry,
   mode: CaptureMode | null,
 ): Selecting {
-  return { story, variant: mode?.name ?? defaultVariant, started: input.clock.now() };
+  return { story, mode, variant: mode?.name ?? defaultVariant, started: input.clock.now() };
 }
 
 /** Select the story (in `mode`, if any), then settle and screenshot it. */
@@ -303,7 +333,9 @@ async function captureSelection(
   try {
     const selection = await select(input, story.id, mode);
     renderMs = elapsedMs(input.clock, at.started);
-    if (selection.kind === 'error') return failedCapture(input, at, selection.message, renderMs);
+    if (selection.kind === 'error') {
+      return { result: failedCapture(input, at, selection.message, renderMs) };
+    }
     const { parameters } = selection;
     if (parameters?.skip === true) return 'skipped';
     const withParameters = parameters ? { parameters } : {};
@@ -311,10 +343,10 @@ async function captureSelection(
     if (mode === null && modesOf(input, parameters) !== null) {
       return { result: emptyResult(story), ...withParameters };
     }
-    return { result: await shoot(input, at, parameters, renderMs), ...withParameters };
+    return { result: await shootStory(input, at, parameters, renderMs), ...withParameters };
   } catch (error) {
     const ms = renderMs ?? elapsedMs(input.clock, at.started);
-    return failedCapture(input, at, errorMessage(error), ms);
+    return { result: failedCapture(input, at, error, ms) };
   }
 }
 
@@ -342,6 +374,6 @@ function elapsedMs(clock: Clock, since: Date): number {
 }
 
 function errorMessage(error: unknown): string {
-  if (!(error instanceof Error)) return String(error);
+  if (!(error instanceof Error)) return storyErrorMessage(String(error));
   return error.message.trim() === '' ? `${error.name} thrown with no message` : error.message;
 }

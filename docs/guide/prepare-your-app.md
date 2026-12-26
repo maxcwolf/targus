@@ -85,14 +85,14 @@ In CI, check out the targus repo beside yours (it is public, so no key is needed
 
 ## 2. Add the `withTargus` decorator
 
-In `.rnstorybook/preview.tsx`, put `withTargus` first in `decorators`:
+In `.rnstorybook/preview.tsx`, put `withTargus` last in `decorators`:
 
 ```tsx
 import type { Preview } from '@storybook/react-native';
 import { withTargus } from '@targus/react-native';
 
 const preview: Preview = {
-  decorators: [withTargus /* , your other decorators */],
+  decorators: [/* your other decorators, */ withTargus],
 };
 
 export default preview;
@@ -103,8 +103,13 @@ The decorator does two things:
 - It catches a story that throws while rendering, renders nothing in its place and reports the
   error, so the story is recorded as `error` with its message instead of a screenshot of an
   error screen.
-- It reports the story's [`parameters.targus`](../reference/story-parameters.md) (`skip`,
-  `delay`) to the CLI.
+- It tells the CLI that the story is on screen, so a slow story is never photographed while the
+  one before it is still showing.
+
+Last means outermost in Storybook, so `withTargus` also catches an error thrown by one of your
+other decorators, such as a theme or a query client. If one of them renders nothing until it has
+loaded something (fonts, translations), put that one after `withTargus`: the capture then waits
+until the story itself is there.
 
 It reports through Storybook's own channel, which only targus listens to, so it is safe to leave
 on in the Storybook your team uses every day.
@@ -112,7 +117,8 @@ on in the Storybook your team uses every day.
 ## 3. Switch Storybook into capture mode
 
 The CLI drives the app over Storybook's websocket channel: it hosts the channel on port 7007 of
-the Mac, and the app connects to it (the simulator shares the Mac's `localhost`). Turn the
+the Mac, and the app connects to it (the simulator shares the Mac's `localhost`; nothing outside
+the Mac can connect). Turn the
 channel on, and the on-device UI off, only when the app is built for targus. A second variable,
 `EXPO_PUBLIC_TARGUS`, keeps that separate from the Storybook builds your team uses by hand.
 
@@ -160,12 +166,16 @@ a change nobody made. The usual causes, and their fixes:
 | An animation that runs in, then stops         | `parameters: { targus: { delay: <ms> } }` a little longer than the animation                                             |
 | A blinking text cursor in a focused input     | Do not autofocus inputs in stories, or hide the caret (`caretHidden`) under targus                                       |
 
-Freezing the clock, in `.rnstorybook/preview.tsx`:
+`isTargus()` from `@targus/react-native` says whether targus launched the app to capture it. Use it
+anywhere in the app, at the top of a file or in a component: it answers at once, and is false in
+every other run, in a browser and on a real device. Freezing the clock, in
+`.rnstorybook/preview.tsx`:
 
 ```tsx
+import { isTargus } from '@targus/react-native';
 import MockDate from 'mockdate';
 
-if (process.env.EXPO_PUBLIC_TARGUS === 'true') {
+if (isTargus()) {
   // Every story sees this instant as "now" during a capture.
   MockDate.set('2026-01-15T17:00:00.000Z');
 }

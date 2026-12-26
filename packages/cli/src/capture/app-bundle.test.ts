@@ -1,10 +1,11 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { ExecError, type Exec } from '../adapters/exec.adapter.ts';
+import { writeFakeApp } from './app-bundle.fake.ts';
 import { checkAppBundle } from './app-bundle.ts';
 
 let dir: string;
@@ -20,9 +21,7 @@ function plutil(answer: string | Error): Exec {
 
 beforeEach(async () => {
   dir = await mkdtemp(path.join(tmpdir(), 'targus-app-bundle-'));
-  app = path.join(dir, 'ExampleApp.app');
-  await mkdir(app);
-  await writeFile(path.join(app, 'Info.plist'), '<plist/>');
+  app = await writeFakeApp(path.join(dir, 'ExampleApp.app'));
 });
 
 afterEach(async () => {

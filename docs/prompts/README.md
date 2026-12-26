@@ -43,7 +43,7 @@ that finishes after the first render. Tell me the cause, with the file and line.
 
 Then propose the smallest fix, in this order of preference:
 1. make the story deterministic: fixed props, local fixtures, a frozen clock in
-   .rnstorybook/preview.tsx when process.env.EXPO_PUBLIC_TARGUS === 'true';
+   .rnstorybook/preview.tsx when isTargus() from '@targus/react-native' is true;
 2. for an animation that plays once: parameters: { targus: { delay: <ms> } } on the story
    (0 to 10000, a little longer than the animation);
 3. for an animation that never stops: parameters: { targus: { skip: true } }.

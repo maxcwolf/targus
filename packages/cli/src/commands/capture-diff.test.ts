@@ -11,6 +11,7 @@ import {
 import { afterEach, beforeEach, expect, it } from 'vitest';
 
 import { FakeBrowser } from '../adapters/browser-page.fake.ts';
+import { writeFakeApp } from '../capture/app-bundle.fake.ts';
 import { encodeRgbaPng, type Rgba } from '../capture/solid-png.fake.ts';
 import { captureWebStories } from './capture-web-stories.ts';
 import { defaultCaptureDeps, runCapture } from './capture.ts';
@@ -43,11 +44,12 @@ afterEach(async () => {
 
 /** Capture the story on a device that takes `shots`, and give its record in the manifest. */
 async function captureOnDevice(shots: readonly Uint8Array[]) {
+  const app = await writeFakeApp(path.join(out, 'Example.app'));
   const driver = createFakeDeviceDriver();
   driver.queueScreenshots(...shots);
   const manifest = await runCapture(
     {
-      ...{ udid: 'SIM', app: '/apps/Example.app', bundleId: 'co.example.app', out, port: 7007 },
+      ...{ udid: 'SIM', app, bundleId: 'co.example.app', out, port: 7007 },
       ...{ appearance: 'light', settle: 0, stabilityGap: 0, attempts: 1 },
       ...{ renderTimeout: 1000, connectTimeout: 1000 },
     },

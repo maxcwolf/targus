@@ -63,10 +63,8 @@ describe('parseStoryParameters', () => {
 
 describe('StoryParametersPayload', () => {
   it('needs a story id and passes the raw parameters through', () => {
-    expect(StoryParametersPayload.parse({ storyId: 's', targus: { delay: 1 } })).toEqual({
-      storyId: 's',
-      targus: { delay: 1 },
-    });
+    const payload = { storyId: 's', targus: { delay: 1 }, chromatic: { disable: true } };
+    expect(StoryParametersPayload.parse(payload)).toEqual(payload);
     expect(StoryParametersPayload.safeParse({ storyId: '' }).success).toBe(false);
   });
 

@@ -7,7 +7,7 @@ both; see [Native, web or both](#native-web-or-both).
 
 Stories written for Chromatic work as they are: targus reads `parameters.chromatic`, and
 `isChromatic()` is true in a capture. A setting targus does not support is named in a warning at the
-end of the run. See [Story parameters](../reference/story-parameters.md#on-the-web).
+end of the run. See [Story parameters](../reference/story-parameters.md#stories-written-for-chromatic).
 
 ## What you need
 

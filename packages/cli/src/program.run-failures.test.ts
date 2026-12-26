@@ -17,6 +17,7 @@ import { TargusApiClient, type Fetch } from './adapters/api-client.adapter.ts';
 import type { Exec } from './adapters/exec.adapter.ts';
 import type { GitMetadata } from './adapters/git.adapter.ts';
 import { WsStorybookChannel } from './adapters/ws-channel.adapter.ts';
+import { writeFakeApp } from './capture/app-bundle.fake.ts';
 import { runCapture } from './commands/capture.ts';
 import { runRun, type RunCommandDeps } from './commands/run.ts';
 import { loadConfig } from './config.ts';
@@ -115,7 +116,7 @@ function deps(override: Override = () => null): RunCommandDeps {
         sleep: () => Promise.resolve(),
         log,
         // Any free port: nothing will connect to it, like an app that never started.
-        openChannel: (_port, connectTimeoutMs) =>
+        openChannel: ({ connectTimeoutMs }) =>
           WsStorybookChannel.listen({ port: 0, connectTimeoutMs }),
         createDriver: () => driver,
       }),
@@ -175,6 +176,7 @@ async function fromCapture(override?: Override): Promise<Outcome> {
 
 beforeEach(async () => {
   dir = await mkdtemp(path.join(tmpdir(), 'targus-run-failures-'));
+  await writeFakeApp(path.join(dir, 'A.app'));
   api = createFakeTargusApi();
   driver = createFakeDeviceDriver();
   lines = [];

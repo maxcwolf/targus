@@ -23,6 +23,7 @@ export type {
   CaptureMode,
   GlobalValue,
   ModeViewport,
+  ShownStory,
   StoryCaptureParameters,
   StoryIndexEntry,
   StorybookChannel,

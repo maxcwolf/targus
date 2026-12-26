@@ -13,37 +13,42 @@ import { StoryTree } from './on-device.ts';
 export const storyErrorEvent = 'targus/storyError';
 
 /**
- * Channel event the decorator emits once a story has committed, carrying its raw
- * `parameters.targus` for the CLI to validate and apply (ADR 0022).
+ * Channel event the decorator emits once a story has committed, carrying its raw capture
+ * parameters for the CLI to validate and apply (ADR 0022).
  */
 export const storyParametersEvent = 'targus/storyParameters';
 
 /**
- * The `targus/storyParameters` payload. `targus` is forwarded as the story set it, and left out
- * when the story sets none: Storybook's channel serialises with telejson, which would send an
- * `undefined` value as the string `_undefined_`.
+ * A story's raw `parameters.targus`, and the `parameters.chromatic` the CLI falls back to. Each is
+ * forwarded as the story set it, and left out when the story sets none: Storybook's channel
+ * serialises with telejson, which would send an `undefined` value as the string `_undefined_`.
  */
-export interface StoryParametersReport {
-  readonly storyId: string;
+interface RawParameters {
   readonly targus?: unknown;
+  readonly chromatic?: unknown;
+}
+
+/** The `targus/storyParameters` payload. */
+export interface StoryParametersReport extends RawParameters {
+  readonly storyId: string;
 }
 
 /** Sends one event to the CLI over the Storybook channel. */
 export interface TargusEmit {
-  (event: typeof storyErrorEvent, report: StoryErrorReport): void;
+  (event: typeof storyErrorEvent, report: StoryErrorReport & RawParameters): void;
   (event: typeof storyParametersEvent, report: StoryParametersReport): void;
 }
 
 /** The part of Storybook's decorator context the decorator reads. */
 export interface TargusStoryContext {
   readonly id: string;
-  /** The story's merged Storybook parameters; the decorator reads `parameters.targus`. */
+  /** The story's merged Storybook parameters. */
   readonly parameters?: unknown;
 }
 
 interface ParametersReporterProps {
   readonly storyId: string;
-  readonly targus: unknown;
+  readonly parameters: unknown;
   readonly emit: TargusEmit;
   readonly children: ReactNode;
 }
@@ -54,16 +59,22 @@ interface ParametersReporterProps {
  * sits inside the error boundary: a story that throws while rendering never commits it, so the
  * app sends only `targus/storyError` for that story.
  */
-function ParametersReporter({ storyId, targus, emit, children }: ParametersReporterProps) {
+function ParametersReporter({ storyId, parameters, emit, children }: ParametersReporterProps) {
+  const { targus, chromatic } = rawParameters(parameters);
   useEffect(() => {
-    emit(storyParametersEvent, targus === undefined ? { storyId } : { storyId, targus });
-  }, [emit, storyId, targus]);
+    emit(storyParametersEvent, { storyId, ...rawParameters({ targus, chromatic }) });
+  }, [emit, storyId, targus, chromatic]);
   return children;
 }
 
-function targusOf(parameters: unknown): unknown {
-  if (typeof parameters !== 'object' || parameters === null) return undefined;
-  return Reflect.get(parameters, 'targus');
+function rawParameters(parameters: unknown): RawParameters {
+  if (typeof parameters !== 'object' || parameters === null) return {};
+  const targus: unknown = Reflect.get(parameters, 'targus');
+  const chromatic: unknown = Reflect.get(parameters, 'chromatic');
+  return {
+    ...(targus === undefined ? {} : { targus }),
+    ...(chromatic === undefined ? {} : { chromatic }),
+  };
 }
 
 /** A Storybook decorator: `decorators: [withTargus]` in `.rnstorybook/preview.tsx`. */
@@ -75,8 +86,9 @@ export interface WithTargusOptions {
 
 /**
  * Build the decorator around an `emit` function. It wraps each story in `TargusErrorBoundary`,
- * reports render errors as `targus/storyError`, and reports `parameters.targus` as
- * `targus/storyParameters` once the story commits without a render error. The story sits in a
+ * reports render errors as `targus/storyError`, and reports the capture parameters as
+ * `targus/storyParameters` once the story commits without a render error. The error carries them
+ * too, so a story that cannot render can still be skipped. The story sits in a
  * `StoryTree`, where a play function's `onDevice` actions find it (ADR 0047). Reduced motion
  * and the locked date land with plan.md section 7.
  */
@@ -85,11 +97,11 @@ export function createWithTargus({ emit }: WithTargusOptions): TargusDecorator {
     createElement(TargusErrorBoundary, {
       storyId: context.id,
       report: (report) => {
-        emit(storyErrorEvent, report);
+        emit(storyErrorEvent, { ...report, ...rawParameters(context.parameters) });
       },
       children: createElement(ParametersReporter, {
         storyId: context.id,
-        targus: targusOf(context.parameters),
+        parameters: context.parameters,
         emit,
         children: createElement(StoryTree, {
           storyId: context.id,

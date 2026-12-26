@@ -2,7 +2,9 @@
 
 ## Status
 
-accepted
+accepted, amended by [0057](0057-an-image-is-saved-only-under-the-story-on-screen.md): a `playFunctionThrewException` fails the story
+named by the `errored` phase before it, not the selection that is waiting, because a play function
+goes on running after its story has timed out.
 
 ## Date
 

@@ -1,8 +1,10 @@
 import {
-  parseStoryParameters,
+  parseCaptureParameters,
   StoryParametersPayload,
   storyParametersEvent,
-  type StorySelection,
+  type ParsedStoryParameters,
+  type RawCaptureParameters,
+  type StoryIndexEntry,
 } from '@targus/core';
 import { z } from 'zod';
 
@@ -10,41 +12,54 @@ import { z } from 'zod';
 export const ChannelEvent = z.object({ type: z.string(), args: z.array(z.unknown()).default([]) });
 export type ChannelEvent = z.infer<typeof ChannelEvent>;
 
-const StoryErrorPayload = z.object({ storyId: z.string(), message: z.string() });
-const StoryIdPayload = z.object({ storyId: z.string() });
-
 /** How Storybook answered a selection: it rendered the story, or the story was already shown. */
-type RenderSignal = 'rendered' | 'unchanged';
+export type RenderSignal = 'rendered' | 'unchanged';
 
-const renderSignals = new Map<string, RenderSignal>([
-  ['storyRendered', 'rendered'],
-  ['storyUnchanged', 'unchanged'],
-]);
+/** What the app said about a story, read from one channel event (ADR 0057). */
+export type StoryEvent =
+  /** The app's own start-up selection: until it, a selection of ours would be overridden. */
+  | { readonly kind: 'opened'; readonly storyId: string }
+  | { readonly kind: 'selected'; readonly storyId: string }
+  /** The story's parameters, sent before it renders. */
+  | {
+      readonly kind: 'prepared';
+      readonly storyId: string;
+      readonly parameters: ParsedStoryParameters;
+    }
+  | { readonly kind: 'signal'; readonly storyId: string; readonly signal: RenderSignal }
+  | { readonly kind: 'phase'; readonly storyId: string; readonly phase: string }
+  /** An exception with no story id: the `errored` phase that follows names its story. */
+  | { readonly kind: 'threw'; readonly message: string }
+  /** A play function's exception, with no story id: the `errored` phase before it names it. */
+  | { readonly kind: 'playThrew'; readonly message: string }
+  | { readonly kind: 'missing'; readonly storyId: string }
+  /** `withTargus` committed the story, so it is on screen. */
+  | {
+      readonly kind: 'mounted';
+      readonly storyId: string;
+      readonly parameters: ParsedStoryParameters;
+    }
+  /** `withTargus` caught the story throwing. */
+  | {
+      readonly kind: 'crashed';
+      readonly storyId: string;
+      readonly message: string;
+      readonly parameters: ParsedStoryParameters;
+    };
 
-/** Events only the `withTargus` decorator sends; seeing one means the app runs it. */
-export function isTargusEvent(event: ChannelEvent): boolean {
-  return event.type.startsWith('targus/');
-}
-
-/** `storyRendered`/`storyUnchanged` for `storyId`; the id comes as a string or `{ storyId }`. */
-function renderSignalFor(event: ChannelEvent, storyId: string): RenderSignal | undefined {
-  const signal = renderSignals.get(event.type);
-  return signal !== undefined && eventStoryId(event.args[0]) === storyId ? signal : undefined;
-}
-
-/** What the decorator reported from inside a story: its render error or its parameters. */
-interface TargusReport {
-  readonly storyId: string;
-  /** `rendered` with validated parameters, or `error` for a render error or bad parameters. */
-  readonly selection: StorySelection;
-}
-
-function storyErrorReport(event: ChannelEvent): TargusReport | undefined {
-  if (event.type !== 'targus/storyError') return undefined;
-  const error = StoryErrorPayload.safeParse(event.args[0]);
-  if (!error.success) return undefined;
-  return { storyId: error.data.storyId, selection: { kind: 'error', message: error.data.message } };
-}
+const StoryIdPayload = z.object({ storyId: z.string() });
+const PreparedPayload = z.object({
+  id: z.string(),
+  parameters: z
+    .object({ targus: z.unknown(), chromatic: z.unknown(), viewport: z.unknown() })
+    .partial(),
+});
+/** Storybook's `parameters.viewport`, whose sizes a mode can name. */
+const ViewportParameter = z.object({ options: z.unknown() }).partial();
+const StoryErrorPayload = StoryParametersPayload.extend({ message: z.string() });
+const RenderPhasePayload = z.object({ storyId: z.string(), newPhase: z.string() });
+const ThrownPayload = z.object({ message: z.string().min(1) });
+const ErroredPayload = z.object({ title: z.string(), description: z.string().optional() });
 
 /**
  * Storybook's channel serialises with telejson, which has no `undefined` and sends it as this
@@ -53,85 +68,156 @@ function storyErrorReport(event: ChannelEvent): TargusReport | undefined {
  */
 const telejsonUndefined = '_undefined_';
 
-function fromTelejson(value: unknown): unknown {
+/**
+ * What telejson sends for an object or array it has sent before in the same message, such as a
+ * constant that two parameters share: this, then the JSON path of the first one.
+ */
+const telejsonDuplicate = '_duplicate_';
+
+/** How many references are followed one inside the other; only a circular value has more. */
+const maxReferences = 5;
+
+/** The value in `payload`, a message's first argument, that a telejson reference stands for. */
+function referenced(reference: string, payload: unknown): unknown {
+  const path = z.array(z.string()).safeParse(parseJson(reference.slice(telejsonDuplicate.length)));
+  // The path starts at the message: `args`, then `0`.
+  return path.data?.slice(2).reduce<unknown>((value, key) => {
+    return typeof value === 'object' && value !== null ? Reflect.get(value, key) : undefined;
+  }, payload);
+}
+
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+function fromTelejson(value: unknown, payload: unknown, references = 0): unknown {
   if (value === telejsonUndefined) return undefined;
-  if (Array.isArray(value)) return value.map(fromTelejson);
+  if (typeof value === 'string' && value.startsWith(telejsonDuplicate)) {
+    if (references === maxReferences) return undefined;
+    return fromTelejson(referenced(value, payload), payload, references + 1);
+  }
+  const decode = (item: unknown): unknown => fromTelejson(item, payload, references);
+  if (Array.isArray(value)) return value.map(decode);
   if (typeof value !== 'object' || value === null) return value;
-  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, fromTelejson(item)]));
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, decode(item)]));
 }
 
-function parametersReport(event: ChannelEvent): TargusReport | undefined {
-  if (event.type !== storyParametersEvent) return undefined;
-  const payload = StoryParametersPayload.safeParse(event.args[0]);
-  if (!payload.success) return undefined;
-  const parsed = parseStoryParameters(fromTelejson(payload.data.targus));
-  return {
-    storyId: payload.data.storyId,
-    selection: parsed.ok
-      ? { kind: 'rendered', parameters: parsed.parameters }
-      : { kind: 'error', message: parsed.message },
-  };
+/** The capture parameters in `raw`, which was read from `payload`. */
+function parametersOf(raw: RawCaptureParameters, payload: unknown): ParsedStoryParameters {
+  return parseCaptureParameters({
+    targus: fromTelejson(raw.targus, payload),
+    chromatic: fromTelejson(raw.chromatic, payload),
+    viewports: fromTelejson(raw.viewports, payload),
+  });
 }
 
-/** A `targus/storyError` or `targus/storyParameters` report for any story. */
-export function targusReport(event: ChannelEvent): TargusReport | undefined {
-  return storyErrorReport(event) ?? parametersReport(event);
-}
-
-/** The decorator's report for `storyId`, if `event` is one. */
-export function targusReportFor(event: ChannelEvent, storyId: string): StorySelection | undefined {
-  const report = targusReport(event);
-  return report?.storyId === storyId ? report.selection : undefined;
-}
-
-const RenderPhasePayload = z.object({ storyId: z.string(), newPhase: z.string() });
-const ThrownPayload = z.object({ message: z.string().min(1) });
-
-/** Storybook saying it is running `storyId`'s play function, on a device that runs them. */
-function startsPlaying(event: ChannelEvent, storyId: string): boolean {
-  if (event.type !== 'storyRenderPhaseChanged') return false;
-  const phase = RenderPhasePayload.safeParse(event.args[0]);
-  return phase.success && phase.data.storyId === storyId && phase.data.newPhase === 'playing';
-}
-
-/**
- * A play function that threw. `playFunctionThrewException` carries the error and no story id;
- * Storybook runs one play function at a time, so it belongs to the selection that is waiting.
- */
-function playFailure(event: ChannelEvent): StorySelection | undefined {
-  if (event.type !== 'playFunctionThrewException') return undefined;
-  const thrown = ThrownPayload.safeParse(event.args[0]);
-  const message = thrown.success ? thrown.data.message : 'it threw without a message';
-  return { kind: 'error', message: `play function: ${message}` };
-}
-
-/** What ends the wait of a selection: a render signal, or the story's outcome itself. */
-type SelectionAnswer = RenderSignal | StorySelection;
-
-/**
- * The events that answer a selection of `storyId`, as a function to call with each event in
- * order. Without a play function the first of `storyRendered` and the decorator's report
- * answers. A story with a play function (ADR 0047) reports its parameters when it mounts, which
- * is before the play function has finished, so once Storybook says the story is playing only
- * `storyRendered`, which follows the play function, or an error answers.
- */
-export function selectionAnswers(
-  storyId: string,
-): (event: ChannelEvent) => SelectionAnswer | undefined {
-  let playing = false;
-  return (event) => {
-    playing ||= startsPlaying(event, storyId);
-    const failure = playFailure(event);
-    if (failure !== undefined) return failure;
-    const signal = renderSignalFor(event, storyId);
-    if (signal !== undefined) return signal;
-    const report = targusReportFor(event, storyId);
-    return playing && report?.kind !== 'error' ? undefined : report;
-  };
-}
-
-function eventStoryId(value: unknown): string | null {
+/** Storybook sends a story id as a string or as `{ storyId }`. */
+function storyIdOf(value: unknown): string | null {
   if (typeof value === 'string') return value;
   const parsed = StoryIdPayload.safeParse(value);
   return parsed.success ? parsed.data.storyId : null;
+}
+
+type Read = (payload: unknown) => StoryEvent | null;
+
+/** An event that carries nothing but a story id. */
+function withStoryId(build: (storyId: string) => StoryEvent): Read {
+  return (payload) => {
+    const storyId = storyIdOf(payload);
+    return storyId === null ? null : build(storyId);
+  };
+}
+
+function readPrepared(payload: unknown): StoryEvent | null {
+  const story = PreparedPayload.safeParse(payload);
+  if (!story.success) return null;
+  const { id, parameters } = story.data;
+  const { targus, chromatic, viewport } = parameters;
+  const viewports = ViewportParameter.safeParse(fromTelejson(viewport, payload)).data?.options;
+  return {
+    kind: 'prepared',
+    storyId: id,
+    parameters: parametersOf({ targus, chromatic, viewports }, payload),
+  };
+}
+
+function readPhase(payload: unknown): StoryEvent | null {
+  const phase = RenderPhasePayload.safeParse(payload);
+  if (!phase.success) return null;
+  return { kind: 'phase', storyId: phase.data.storyId, phase: phase.data.newPhase };
+}
+
+function thrownMessage(payload: unknown): string {
+  const thrown = ThrownPayload.safeParse(payload);
+  return thrown.success ? thrown.data.message : 'it threw without a message';
+}
+
+function readErrored(payload: unknown): StoryEvent {
+  const errored = ErroredPayload.safeParse(payload);
+  if (!errored.success) return { kind: 'threw', message: thrownMessage(payload) };
+  const { title, description } = errored.data;
+  return { kind: 'threw', message: description ? `${title}: ${description}` : title };
+}
+
+function readMounted(payload: unknown): StoryEvent | null {
+  const story = StoryParametersPayload.safeParse(payload);
+  if (!story.success) return null;
+  return {
+    kind: 'mounted',
+    storyId: story.data.storyId,
+    parameters: parametersOf(story.data, payload),
+  };
+}
+
+function readCrashed(payload: unknown): StoryEvent | null {
+  const story = StoryErrorPayload.safeParse(payload);
+  if (!story.success) return null;
+  const { storyId, message } = story.data;
+  return { kind: 'crashed', storyId, message, parameters: parametersOf(story.data, payload) };
+}
+
+const readers = new Map<string, Read>([
+  ['storySpecified', withStoryId((storyId) => ({ kind: 'opened', storyId }))],
+  ['currentStoryWasSet', withStoryId((storyId) => ({ kind: 'selected', storyId }))],
+  ['storyPrepared', readPrepared],
+  ['storyRendered', withStoryId((storyId) => ({ kind: 'signal', storyId, signal: 'rendered' }))],
+  ['storyUnchanged', withStoryId((storyId) => ({ kind: 'signal', storyId, signal: 'unchanged' }))],
+  ['storyRenderPhaseChanged', readPhase],
+  ['storyThrewException', (payload) => ({ kind: 'threw', message: thrownMessage(payload) })],
+  ['storyErrored', readErrored],
+  ['storyMissing', withStoryId((storyId) => ({ kind: 'missing', storyId }))],
+  [
+    'playFunctionThrewException',
+    (payload) => ({ kind: 'playThrew', message: thrownMessage(payload) }),
+  ],
+  [storyParametersEvent, readMounted],
+  ['targus/storyError', readCrashed],
+]);
+
+/** What `event` says about a story, or null when it says nothing the capture needs. */
+export function readStoryEvent(event: ChannelEvent): StoryEvent | null {
+  return readers.get(event.type)?.(event.args[0]) ?? null;
+}
+
+const IndexResponse = z.object({
+  index: z.object({
+    entries: z.record(
+      z.string(),
+      z.object({ id: z.string(), title: z.string(), name: z.string(), type: z.string() }),
+    ),
+  }),
+});
+
+/** The stories of the app's answer to `RN_GET_INDEX`, or null when `event` is something else. */
+export function readStoryIndex(event: ChannelEvent): readonly StoryIndexEntry[] | null {
+  if (event.type !== 'RN_GET_INDEX_RESPONSE') return null;
+  const parsed = IndexResponse.safeParse(event.args[0]);
+  if (!parsed.success) return null;
+  return Object.values(parsed.data.index.entries)
+    .filter((entry) => entry.type === 'story')
+    .map(({ id, title, name }) => ({ id, title, name }));
 }

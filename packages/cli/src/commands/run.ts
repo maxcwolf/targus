@@ -155,6 +155,7 @@ async function captureDir(
     out: dir,
     appearance: target.appearance,
     port: options.port,
+    ...(options.host === undefined ? {} : { host: options.host }),
     connectTimeout: options.connectTimeout,
     ...(prepared.bundleId === undefined ? {} : { bundleId: prepared.bundleId }),
   });

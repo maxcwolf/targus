@@ -11,7 +11,7 @@ class MissingBundleIdError extends Error {
 }
 
 /** The app's bundle id from its Info.plist, read with `plutil`. */
-export async function readBundleId(exec: Exec, appPath: string): Promise<string> {
+async function readBundleId(exec: Exec, appPath: string): Promise<string> {
   const plist = path.join(appPath, 'Info.plist');
   const { stdout } = await exec('plutil', [
     '-extract',

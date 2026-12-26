@@ -2,7 +2,12 @@
 
 ## Status
 
-accepted, amended 2026-11-06: the first run on a device showed that Storybook's channel
+accepted, amended by [0057](0057-an-image-is-saved-only-under-the-story-on-screen.md), which replaces three
+parts: the 1 s grace applies only until a `targus/` event was seen, after which a story that does
+not report is an error; parameters are read from Storybook's `storyPrepared` event first, so `skip`
+wins over an error; and `parameters.chromatic` is the fallback on a device too.
+
+Amended 2026-11-06: the first run on a device showed that Storybook's channel
 serialises with telejson, which sends `undefined` as the string `_undefined_`, so every story
 without `parameters.targus` was rejected. The decorator now leaves `targus` out of the payload
 when the story sets none, and the CLI decodes `_undefined_` before validating.

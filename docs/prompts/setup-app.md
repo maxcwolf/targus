@@ -52,7 +52,9 @@ Step 2, make these changes and nothing else:
      path.resolve(fs.realpathSync(require.resolve('@targus/react-native')), '../..').
    If there is no checkout, stop and tell me; step 3 changes nothing, so do it anyway.
 2. In .rnstorybook/preview.tsx: import { withTargus } from '@targus/react-native' and put it
-   first in the `decorators` array, keeping the existing decorators after it.
+   last in the `decorators` array, after the existing decorators, so that it catches their errors
+   too. If an existing decorator renders nothing until it has loaded something (fonts,
+   translations), keep that one after withTargus and tell me.
 3. In .rnstorybook/index.tsx: add
    const isTargus = process.env.EXPO_PUBLIC_TARGUS === 'true';
    and pass these to getStorybookUI, keeping every existing option:
@@ -81,7 +83,8 @@ Step 2, make these changes and nothing else:
 Step 3, find stories that will not render the same twice. Do not change them; list each one with
 the file, the reason and a proposed fix:
 - the current date or time ("today", relative times): propose freezing the clock in
-  preview.tsx when isTargus is true, for example with the mockdate package;
+  preview.tsx when isTargus() from '@targus/react-native' is true, for example with the mockdate
+  package;
 - random values, generated ids, faker data: propose fixed values;
 - remote images or network data: propose local fixtures;
 - a theme that follows the device's light or dark setting needs no fix, since targus captures

@@ -62,6 +62,15 @@ export type StorySelection =
   | { readonly kind: 'error'; readonly message: string };
 
 /**
+ * What the app shows after a screenshot of a story was taken: that story, another one that took
+ * its place, or nothing, because the story threw after it had rendered (ADR 0057).
+ */
+export type ShownStory =
+  | { readonly kind: 'shown' }
+  | { readonly kind: 'replaced'; readonly by: string }
+  | { readonly kind: 'error'; readonly message: string };
+
+/**
  * The Storybook channel between the CLI and the app (ADR 0008). The adapter,
  * `WsStorybookChannel` in `packages/cli`, hosts the websocket server the app connects to.
  */
@@ -69,13 +78,24 @@ export interface StorybookChannel {
   /** Wait for the app to connect, then return the index it actually loaded. */
   getIndex(): Promise<readonly StoryIndexEntry[]>;
   /**
-   * Emit `setCurrentStory` and resolve on `storyRendered`/`storyUnchanged` (`rendered`) or on
-   * `targus/storyError` (`error`). When the app runs the `withTargus` decorator, `rendered` waits
-   * for its `targus/storyParameters` report and carries the story's parameters; an invalid
-   * `parameters.targus` is an `error`. Rejects after `timeoutMs`. `rendered` means React
-   * committed, not that the frame was painted, so callers still apply the settle delay.
+   * Emit `setCurrentStory` and resolve once the story is on screen (`rendered`) or has failed
+   * (`error`). When the app runs the `withTargus` decorator, `rendered` waits for its report from
+   * inside the story. It carries the story's parameters when the app sent them; invalid ones are
+   * an `error`. Rejects after `timeoutMs`. `rendered` means React committed, not that the frame
+   * was painted, so callers still apply the settle delay.
    */
   selectStory(storyId: string, timeoutMs: number, mode?: CaptureMode): Promise<StorySelection>;
+  /**
+   * Whether the app still shows `storyId`, the story selected last. The capture asks after each
+   * screenshot, so an image is never saved under another story's name (ADR 0057). A channel that
+   * loads a page per story leaves it out.
+   */
+  shownStory?(storyId: string): ShownStory;
+  /**
+   * Whether the app has reported a story through the `withTargus` decorator. Left out by a
+   * channel that needs no decorator.
+   */
+  readonly decorated?: boolean;
   /**
    * Whether `selectStory` can apply a `CaptureMode`. A channel without it captures each story
    * once, in its default globals, whatever modes the story sets.

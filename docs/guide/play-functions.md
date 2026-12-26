@@ -109,4 +109,5 @@ for the render timeout: Storybook reports the failure and targus moves on.
 The device Storybook says a story is playing, then the story mounts and `withTargus` reports its
 parameters, then the play function finishes and Storybook says the story is rendered. The CLI
 waits for that last message once it has seen the first, so a slow play function is not captured
-half way. `--render-timeout` covers the play function as well as the render.
+half way. A play function still running at `--render-timeout` fails its own story, never the next
+one. `--render-timeout` covers the play function as well as the render.

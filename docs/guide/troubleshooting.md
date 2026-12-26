@@ -25,12 +25,25 @@ The app launched but never opened the Storybook channel. In order of likelihood:
    app: pass `--connect-timeout 120000`.
 
 ```text
-error: unexpected error: timeout after 60000ms waiting for RN_GET_INDEX_RESPONSE
+error: the app connected but sent no story index within 60s: check that it boots into on-device Storybook and that nothing else uses this port
 ```
 
-Despite the "unexpected error" wording, this is usually not a bug in targus: something connected
-to the channel but never answered with a list of stories. Check that the app boots into on-device
-Storybook, and that no other Storybook server or tool is using the port.
+Something connected to the channel but never answered with a list of stories. Check that the app
+boots into on-device Storybook, and that no other Storybook app or tool is using the port.
+
+```text
+error: the app connected but opened no story within 60s: Storybook loads every story file first, so look for one that throws, or raise --connect-timeout
+```
+
+Storybook opens its first story once every story file has loaded. One file that throws while it
+loads stops that, and the app shows a spinner for ever: open the app by hand and look at its log.
+
+```text
+warning: a second app connected to port 7007; it is ignored while the first one is connected
+```
+
+Another simulator is running a targus build. The capture goes on with the first app; shut the
+other simulator down, or give each its own `--port`.
 
 ## The app crashes
 
@@ -44,6 +57,12 @@ Open the newest `.ips` file for your app in `~/Library/Logs/DiagnosticReports` (
 that folder as an artifact). A crash at launch is usually native: a missing native module in the
 cached app (rebuild it), or an iOS runtime the app does not support yet. A crash mid-run points
 at the story after the last one in the log. Nothing is published from a partial capture.
+
+```text
+error: the app stopped responding while it showed chart--live: look for an endless loop in that story, or leave it out with `parameters.targus.skip`; the partial capture was discarded
+```
+
+The app is still running, but its JavaScript is not. No later story could render.
 
 ## There is nothing to compare
 
@@ -81,12 +100,27 @@ The capture prints one line per story and a summary at the end.
   story differs from its baseline, the story is `changed` and asks for review.
 - **`ERROR <message>`**: the story threw while rendering, and the message is the app's own error
   (for example `No QueryClient set`). Give the story the providers it needs. Errors fail the build.
-- **`ERROR timeout after 10000ms waiting for storyRendered <storyId>`**: the story never finished
-  rendering. Something in it suspends or waits on the network. Raise `--render-timeout` only if it
-  really is slow.
+- **`ERROR timeout after 10000ms waiting for storyRendered <storyId>`**: Storybook never said that
+  the story was rendered. A loader, a `beforeEach` or a play function is still waiting for
+  something, often the network. What they throw is reported at once, as the story's error.
+- **`ERROR timeout after 10000ms: the app is still rendering <storyId>`**: the story keeps
+  JavaScript busy. Raise `--render-timeout` only if it really is slow.
+- **`ERROR timeout after 10000ms: <storyId> never mounted inside withTargus`**: a decorator outside
+  `withTargus` threw, or renders nothing yet. Put `withTargus` last in `decorators`, so that it
+  reports the error; see [Add the decorator](prepare-your-app.md#2-add-the-withtargus-decorator).
+- **`ERROR the app keeps showing <other story> in place of this story`**: something in the story
+  makes Storybook open another one, for example a link that runs when the story mounts.
 - **`ERROR invalid parameters.targus: delay: Too big: expected number to be <=10000`**: a story
   parameter has the wrong type or is out of range. See [Story parameters](../reference/story-parameters.md).
-- **`SKIPPED (parameters.targus.skip)`**: the story asked to be left out. Not an error.
+- **`SKIPPED (by its parameters)`**: the story asked to be left out, with `parameters.targus.skip` or
+  the `disableSnapshot` it has for Chromatic. Not an error.
+
+```text
+warning: the app does not run the withTargus decorator, so a story that throws is captured as a picture of an error box: add withTargus to `decorators` in .rnstorybook/preview.tsx
+```
+
+No story reported through the decorator in the whole capture. Add it, or check that nothing
+replaces the `decorators` of `preview.tsx`.
 
 ## The token is rejected (exit 3)
 
@@ -202,8 +236,7 @@ error: --app build/MyApp.app has no Info.plist: pass the .app directory built fo
 ```
 
 `--app` is the `.app` directory from a **simulator** build (`-sdk iphonesimulator`), not an
-`.ipa`, an archive or a device build. `targus capture` shows the same problem as a raw `plutil`
-error (`plutil -extract CFBundleIdentifier ... failed`).
+`.ipa`, an archive or a device build.
 
 ```text
 error: command not found: xcrun

@@ -42,7 +42,7 @@ export function formatRunSummary({ build, response, counts, skipped }: RunBuildO
     ...rows,
     ...(skipped.length === 0
       ? []
-      : [`skipped (${skipped.length}, parameters.targus.skip): ${skipped.join(', ')}`]),
+      : [`skipped (${skipped.length}, by their parameters): ${skipped.join(', ')}`]),
     `${pendingCount} to review, ${deniedCount} denied, ${errorCount} errored`,
     `review: ${response.reviewUrl}`,
     checkRunLine(response),

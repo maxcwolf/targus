@@ -86,6 +86,22 @@ describe('createFakeStorybookChannel', () => {
     await expect(channel.selectStory('b', 250)).rejects.toThrow('timeout after 250ms');
   });
 
+  it('shows the selected story, unless scripted otherwise', () => {
+    const channel = createFakeStorybookChannel(index);
+    channel.queueShown('a', { kind: 'replaced', by: 'b' });
+    channel.queueShown('a', { kind: 'error', message: 'late' });
+
+    expect(channel.shownStory?.('a')).toEqual({ kind: 'replaced', by: 'b' });
+    expect(channel.shownStory?.('a')).toEqual({ kind: 'error', message: 'late' });
+    expect(channel.shownStory?.('a')).toEqual({ kind: 'shown' });
+    expect(channel.decorated).toBe(true);
+    expect(createFakeStorybookChannel(index, { decorated: false }).decorated).toBe(false);
+  });
+});
+
+describe('createFakeStorybookChannel connection', () => {
+  const index = [{ id: 'button--primary', title: 'Button', name: 'Primary' }];
+
   it('disconnects when told to', async () => {
     const channel = createFakeStorybookChannel(index);
     let disconnected = false;

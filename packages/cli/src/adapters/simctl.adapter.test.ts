@@ -102,7 +102,7 @@ describe('SimctlDriver launch and status bar', () => {
 
     expect(fake.argv()).toEqual([
       ['xcrun', 'simctl', 'terminate', udid, 'co.example'],
-      ['xcrun', 'simctl', 'launch', udid, 'co.example'],
+      ['xcrun', 'simctl', 'launch', udid, 'co.example', '-targus', '1'],
     ]);
     expect(fake.calls[1]?.options).toEqual({
       env: { SIMCTL_CHILD_MODE: 'targus' },

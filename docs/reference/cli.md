@@ -67,6 +67,8 @@ Options:
   --bundle-id <id>        bundle id (default: read from the app Info.plist)
   --port <n>              Storybook channel port the app connects to (default:
                           7007)
+  --host <address>        address the channel listens on (default: this machine
+                          only)
   --settle <ms>           wait after storyRendered before the first screenshot
                           (default: 300)
   --stability-gap <ms>    gap between the two stability screenshots (default:
@@ -96,12 +98,21 @@ would otherwise be captured in that. `manifest.json` records it as `summary.devi
 
 `targus run` publishes a dark capture as the target `dark`, with baselines and a check of its own.
 
-For each story the CLI selects it over the Storybook channel, waits for `storyRendered`, waits
-`--settle` milliseconds, then takes two screenshots `--stability-gap` apart. When they differ it
-tries again with the settle time doubled, up to `--attempts` times; a story that never holds
-still is recorded as `unstable` instead of failing the run, with the places it moved in, which the
-diff leaves out. A story can set its own wait or be
-left out with [story parameters](story-parameters.md).
+The channel listens on this machine only, on `127.0.0.1` and `::1`; `--host` makes it listen on
+another address instead, where anything that can reach that address can connect.
+
+The CLI starts once the app has opened a story by itself. For each story it then selects it over
+the Storybook channel, waits until the story reports that it is on screen (at most
+`--render-timeout`), waits `--settle` milliseconds, then takes two screenshots `--stability-gap`
+apart. When they differ it tries again with the settle time doubled, up to `--attempts` times; a
+story that never holds still is recorded as `unstable` instead of failing the run, with the places
+it moved in, which the diff leaves out. A story can set its own wait or be left out with
+[story parameters](story-parameters.md).
+
+After the screenshots the CLI checks that the app still shows that story. If the app has switched
+to another one the image is thrown away and the story selected again, and a story that threw in
+the meantime is recorded as an error. The summary lists `identical images`: often two stories that
+look the same, sometimes one that shows nothing of its own.
 
 ## `targus compare`
 
@@ -187,6 +198,8 @@ Options:
   --bundle-id <id>        bundle id (default: read from the app Info.plist)
   --port <n>              Storybook channel port the app connects to (default:
                           7007)
+  --host <address>        address the channel listens on (default: this machine
+                          only)
   --settle <ms>           wait after storyRendered before the first screenshot
                           (default: 300)
   --stability-gap <ms>    gap between the two stability screenshots (default:
@@ -275,7 +288,10 @@ instead of running into the CI runner's own limit:
   runs over is stopped and the run fails with `error: <command> did not finish within <time> and
 was stopped`.
 - Every API request is aborted after 60 seconds, body included.
-- `--connect-timeout` bounds the wait for the app to connect to the channel.
+- `--connect-timeout` bounds the wait for the app to connect to the channel, then for its story
+  index, then for it to open its first story.
+- An app whose JavaScript is stuck in an endless loop stops the run once a story has timed out and
+  nothing was heard from the app for about 20 seconds.
 - The app is watched for the whole capture. A crash at launch stops the run within about a
   second; a crash mid-run stops it straight away. The stories captured before the crash are
   discarded: `targus capture` writes no output and `targus run` opens no build, since a partial

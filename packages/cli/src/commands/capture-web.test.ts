@@ -139,8 +139,8 @@ describe('runWebCapture', () => {
     expect(lines[0]).toBe(
       'opening storybook-static in chromium 141.0.1 at 1200x900, pixel ratio 2, concurrency 1',
     );
-    expect(lines).toContain('2/3 a--skip SKIPPED (parameters.targus.skip)');
-    expect(lines).toContain('captured 1/2 stories in 0.0s');
+    expect(lines).toContain('2/3 a--skip SKIPPED (by its parameters)');
+    expect(lines).toContain('captured 1/2 snapshots in 0.0s');
   });
 
   it('opens a URL as it is, without a server, and honours filter and limit', async () => {

@@ -2,7 +2,7 @@ import { isTargusError } from '@targus/core';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { WsStorybookChannel } from './ws-channel.adapter.ts';
-import { connectApp, index } from './ws-channel.scripted-app.ts';
+import { connectApp, index, startApp } from './ws-channel.scripted-app.ts';
 
 let channel: WsStorybookChannel | undefined;
 
@@ -32,6 +32,8 @@ describe('WsStorybookChannel', () => {
     app.send('someOtherEvent', 'noise');
     app.socket.send('not json');
     app.send('RN_GET_INDEX_RESPONSE', { index });
+    app.send('storySpecified', { storyId: 'button--primary', viewMode: 'story' });
+    app.send('targus/storyParameters', { storyId: 'button--primary' });
 
     expect(await indexPromise).toEqual([
       { id: 'button--primary', title: 'Button', name: 'Primary' },
@@ -211,13 +213,7 @@ describe('WsStorybookChannel disconnect during the report wait', () => {
 describe('WsStorybookChannel cached and missing reports', () => {
   it('uses a report sent before the selection when the story is already on screen', async () => {
     const server = await listen(2000, 2000);
-    const app = await connectApp(server.port);
-    app.send('targus/storyParameters', { storyId: 'chat--mine', targus: { skip: true } });
-    // The report is cached only once it is received; a round trip through the server proves it.
-    const indexed = server.getIndex();
-    await app.nextMessage();
-    app.send('RN_GET_INDEX_RESPONSE', { index });
-    await indexed;
+    const app = await startApp(server, 'chat--mine', { skip: true });
 
     const selection = server.selectStory('chat--mine', 1000);
     await app.nextMessage();

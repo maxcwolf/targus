@@ -171,14 +171,17 @@ export class SimctlDriver implements DeviceDriver {
     await this.simctl(['install', this.udid, appPath]);
   }
 
-  /** Terminate any running copy, then launch with `env` passed as `SIMCTL_CHILD_*`. */
+  /**
+   * Terminate any running copy, then launch with `env` passed as `SIMCTL_CHILD_*`, and with the
+   * arguments that `isTargus()` in `@targus/react-native` looks for.
+   */
   async launch(bundleId: string, env: Readonly<Record<string, string>>): Promise<void> {
     // terminate fails when the app is not running, which is the common case.
     await this.simctl(['terminate', this.udid, bundleId]).catch(() => undefined);
     const childEnv = Object.fromEntries(
       Object.entries(env).map(([key, value]) => [`SIMCTL_CHILD_${key}`, value]),
     );
-    const { stdout } = await this.simctl(['launch', this.udid, bundleId], childEnv);
+    const { stdout } = await this.simctl(['launch', this.udid, bundleId, '-targus', '1'], childEnv);
     const pid = launchedPid.exec(stdout.toString('utf8'))?.[1];
     if (pid === undefined) this.pids.delete(bundleId);
     else this.pids.set(bundleId, Number(pid));

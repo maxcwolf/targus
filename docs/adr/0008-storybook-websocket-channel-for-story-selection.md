@@ -2,7 +2,8 @@
 
 ## Status
 
-accepted, amended by [0022](0022-story-parameters-reported-by-the-decorator.md)
+accepted, amended by [0022](0022-story-parameters-reported-by-the-decorator.md) and
+[0057](0057-an-image-is-saved-only-under-the-story-on-screen.md)
 
 ## Amended by
 
@@ -17,6 +18,9 @@ The channel still drives selection. These parts of the text below were overtaken
   `WsStorybookChannel` (`packages/cli/src/adapters/ws-channel.adapter.ts`) runs its own `ws`
   server on `--port` (default 7007) and speaks the `{ type, args }` protocol directly, so
   nothing ties the CLI to the consumer's Storybook RN version.
+- **Who can connect, and when a selection is answered** (ADR 0057). The server listens on the
+  loopback addresses only, unless `--host` is given. A selection waits for the app to have opened
+  its first story, and for the selected story itself to be on screen.
 
 ## Date
 

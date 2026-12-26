@@ -1,9 +1,8 @@
 # Story parameters
 
 A story can tell targus to leave it out, to wait longer before its screenshot, how to compare it, or
-to capture it at other system text sizes, with `parameters.targus`. On a device they all need the [`withTargus` decorator](../guide/prepare-your-app.md#2-add-the-withtargus-decorator):
-it reports them to the CLI over the Storybook channel. Without the decorator the CLI uses its
-defaults.
+to capture it at other system text sizes, with `parameters.targus`. The CLI reads them from
+Storybook before the story renders.
 
 ```tsx
 export const Loading: Story = {
@@ -29,7 +28,7 @@ const targus: TargusParameters = { delay: 500 };
 
 | Parameter | Type                         | Default            | Effect                                                                                                                           |
 | --------- | ---------------------------- | ------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
-| `skip`    | boolean                      | `false`            | The story is selected but never screenshotted or submitted. It is listed as `skipped` in the capture and run summaries, and keeps its baseline. |
+| `skip`    | boolean                      | `false`            | The story is selected but never screenshotted or submitted, and nothing it throws counts as an error. It is listed as `skipped` in the capture and run summaries, and keeps its baseline. |
 | `delay`   | milliseconds, 0 to 10000     | `--settle` (300)   | Replaces the settle wait for this story. A stability retry doubles it, as it doubles `--settle`.                               |
 | `diffThreshold` | number, 0 to 1         | `0.063`            | How far apart two colours may be and still be the same. See [How a story is compared](#how-a-story-is-compared). |
 | `diffIncludeAntiAliasing` | boolean      | `false`            | Count pixels that differ only by anti-aliasing.                                                                               |
@@ -66,11 +65,10 @@ export const Divider: Story = {
 Neither changes the limit of 20 pixels. That is a
 [setting of the project](../guide/project-settings.md#general).
 
-## On the web
+## Stories written for Chromatic
 
-A web capture (`--platform web`) reads the parameters straight from the built Storybook, so it
-needs no decorator. What a story does not set in `parameters.targus` is read from
-`parameters.chromatic`, so stories written for Chromatic work unchanged:
+What a story does not set in `parameters.targus` is read from `parameters.chromatic`, on a device and
+on the web, so stories written for Chromatic work unchanged:
 
 | `parameters.chromatic`       | Effect                                                                            |
 | ---------------------------- | --------------------------------------------------------------------------------- |
@@ -84,10 +82,13 @@ needs no decorator. What a story does not set in `parameters.targus` is read fro
 A key that `parameters.targus` sets too is not looked at, so set it there to use another value for
 targus only, or `modes: {}` for none.
 
-targus ignores other keys. The run ends with a warning that names those that ask for something it
+`modes`, `viewports` and `ignoreSelectors` count on the web only, for now.
+
+targus ignores other keys. A web run ends with a warning that names those that ask for something it
 does not do, and how many stories set them.
 
-A skipped story is not waited for, so it may throw, hang or need a backend.
+A skipped story is not waited for, so it may throw or need a backend. A device still renders it, so
+there it must not block JavaScript for ever.
 
 ## Modes
 

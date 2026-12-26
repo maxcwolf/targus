@@ -163,6 +163,7 @@ function addCaptureFlags(command: Command): Command {
     .addOption(appearanceOption())
     .option('--bundle-id <id>', 'bundle id (default: read from the app Info.plist)')
     .option('--port <n>', 'Storybook channel port the app connects to', integer, 7007)
+    .option('--host <address>', 'address the channel listens on (default: this machine only)')
     .option('--settle <ms>', 'wait after storyRendered before the first screenshot', integer, 300)
     .option('--stability-gap <ms>', 'gap between the two stability screenshots', integer, 150)
     .option('--render-timeout <ms>', 'how long to wait for storyRendered', integer, 10000)
@@ -209,6 +210,7 @@ function captureAction(load: LoadProject, runners: CommandRunners) {
       app: target.app,
       appearance: target.appearance,
       port: flags.port,
+      ...(flags.host === undefined ? {} : { host: flags.host }),
       connectTimeout: flags.connectTimeout,
       ...(target.bundleId === undefined ? {} : { bundleId: target.bundleId }),
     });

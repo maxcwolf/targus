@@ -1,18 +1,28 @@
 import { WebSocket } from 'ws';
 
+import type { WsStorybookChannel } from './ws-channel.adapter.ts';
+
 interface AppMessage {
   readonly type: string;
   readonly args: readonly unknown[];
 }
 
-/** Test-only: a real ws client playing the Storybook RN app. */
+/**
+ * Test-only: a real ws client playing the Storybook RN app. It answers pings, as Storybook does,
+ * until `hang()`; `nextMessage` leaves them out.
+ */
 export async function connectApp(port: number) {
   const socket = new WebSocket(`ws://127.0.0.1:${port}`);
   // Messages not yet taken by nextMessage(); the server may speak before the test listens.
   const unread: AppMessage[] = [];
   const waiters: ((message: AppMessage) => void)[] = [];
+  let hangs = false;
   socket.on('message', (data: Buffer) => {
     const message = JSON.parse(data.toString('utf8')) as AppMessage;
+    if (message.type === 'ping') {
+      if (!hangs) socket.send(JSON.stringify({ type: 'pong' }));
+      return;
+    }
     const waiter = waiters.shift();
     if (waiter) waiter(message);
     else unread.push(message);
@@ -25,6 +35,10 @@ export async function connectApp(port: number) {
   });
   return {
     socket,
+    /** From now on the app's JavaScript is stuck: it answers nothing. */
+    hang: () => {
+      hangs = true;
+    },
     nextMessage: () =>
       new Promise<AppMessage>((resolve) => {
         const message = unread.shift();
@@ -48,3 +62,30 @@ export const index = {
 };
 
 export type ScriptedApp = Awaited<ReturnType<typeof connectApp>>;
+
+/** What Storybook RN sends when it switches to `storyId`, up to and including `storyRendered`. */
+export function showStory(app: ScriptedApp, storyId: string, targus?: unknown): void {
+  app.send('currentStoryWasSet', { storyId, viewMode: 'story' });
+  app.send('storyPrepared', { id: storyId, parameters: { targus } });
+  app.send('storyRendered', storyId);
+}
+
+/**
+ * Connect an app that runs `withTargus` and play its start-up: it sends its index and opens
+ * `storyId` by itself. Resolves once the channel has seen all of it.
+ */
+export async function startApp(
+  server: WsStorybookChannel,
+  storyId = 'button--primary',
+  targus?: unknown,
+): Promise<ScriptedApp> {
+  const app = await connectApp(server.port);
+  const indexed = server.getIndex();
+  await app.nextMessage();
+  app.send('RN_GET_INDEX_RESPONSE', { index });
+  app.send('storySpecified', { storyId, viewMode: 'story' });
+  showStory(app, storyId, targus);
+  app.send('targus/storyParameters', { storyId, targus });
+  await indexed;
+  return app;
+}

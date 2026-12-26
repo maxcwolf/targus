@@ -12,7 +12,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { Exec } from '../adapters/exec.adapter.ts';
-import { readBundleId } from '../capture/app-bundle.ts';
+import { writeFakeApp } from '../capture/app-bundle.fake.ts';
 import { encodeSolidPng } from '../capture/solid-png.fake.ts';
 import {
   defaultCaptureDeps,
@@ -36,7 +36,7 @@ const preparedDevice = [
   { method: 'setAppearance', appearance: 'light' },
   { method: 'setContentSize', contentSize: 'l' },
   { method: 'setStatusBar', overrides: { time: '9:41', batteryLevel: 100, cellularBars: 4 } },
-  { method: 'install', appPath: '/apps/Example.app' },
+  { method: 'install', appPath: expect.stringMatching(/Example\.app$/) as string },
   { method: 'launch', bundleId: 'co.example.app', env: {} },
 ];
 
@@ -69,7 +69,7 @@ function deps(plutilOutput = 'co.example.app\n'): CaptureCommandDeps {
 function options(overrides: Partial<CaptureCommandOptions> = {}): CaptureCommandOptions {
   return {
     udid: 'SIM',
-    app: '/apps/Example.app',
+    app: path.join(dir, 'Example.app'),
     out: path.join(dir, 'out'),
     appearance: 'light',
     port: 7007,
@@ -84,6 +84,7 @@ function options(overrides: Partial<CaptureCommandOptions> = {}): CaptureCommand
 
 beforeEach(async () => {
   dir = await mkdtemp(path.join(tmpdir(), 'targus-capture-'));
+  await writeFakeApp(path.join(dir, 'Example.app'));
   driver = createFakeDeviceDriver();
   channel = createFakeStorybookChannel(index);
   lines = [];
@@ -110,13 +111,13 @@ describe('runCapture', () => {
         'raw',
         '-o',
         '-',
-        '/apps/Example.app/Info.plist',
+        path.join(dir, 'Example.app/Info.plist'),
       ],
     ]);
     expect(driver.calls.slice(0, preparedDevice.length)).toEqual(preparedDevice);
     expect(manifest.summary).toMatchObject({
       device: { udid: 'SIM', appearance: 'light' },
-      app: { bundleId: 'co.example.app', path: '/apps/Example.app' },
+      app: { bundleId: 'co.example.app', path: path.join(dir, 'Example.app') },
       storyCount: 3,
       captured: 2,
       failed: 1,
@@ -163,13 +164,20 @@ describe('runCapture with parameters.targus', () => {
       skipped: ['a--one'],
     });
     expect(manifest.stories.map((story) => story.id)).toEqual(['b--two', 'c--three']);
-    expect(lines).toContain('1/3 a--one SKIPPED (parameters.targus.skip)');
+    expect(lines).toContain('1/3 a--one SKIPPED (by its parameters)');
     expect(lines).toContain('2/3 b--two render=0ms total=1150ms');
     expect(lines).toContain('skipped (1): a--one');
   });
 });
 
 describe('runCapture failures', () => {
+  it('says so when --app is not an app, before it touches the simulator', async () => {
+    const run = runCapture(options({ app: path.join(dir, 'nope.app') }), deps());
+
+    await expect(run).rejects.toThrow('nope.app does not exist: pass the .app directory');
+    expect(driver.calls).toEqual([]);
+  });
+
   it('closes the channel when the device fails', async () => {
     driver.boot = () => Promise.reject(new Error('boot failed'));
 
@@ -222,24 +230,55 @@ describe('runCapture when the app crashes', () => {
   });
 });
 
-describe('readBundleId', () => {
-  it('rejects an app without a bundle id', async () => {
-    await expect(readBundleId(deps('\n').exec, '/apps/Empty.app')).rejects.toThrow(
-      'no CFBundleIdentifier',
-    );
-  });
-});
-
 describe('formatCaptureSummary', () => {
   it('prints "none" when nothing is unstable and skips timings with no captures', async () => {
     channel = createFakeStorybookChannel([]);
     const manifest = await runCapture(options(), deps());
 
     expect(formatCaptureSummary(manifest)).toEqual([
-      'captured 0/0 stories in 0.0s',
+      'captured 0/0 snapshots in 0.0s',
       'failed: 0',
       'unstable (0): none',
     ]);
+  });
+});
+
+describe('what runCapture prints', () => {
+  it('names the variant in progress and error lines, and counts snapshots', async () => {
+    channel.setOutcome('a--one', {
+      kind: 'rendered',
+      parameters: { delay: null, skip: false, contentSizes: ['ax5'] },
+    });
+    channel.queueShown('a--one', { kind: 'shown' }, { kind: 'error', message: 'too big' });
+    driver.queueScreenshots(white);
+
+    await runCapture(options({ limit: 1 }), deps());
+
+    expect(lines).toContain('1/1 a--one render=0ms total=450ms');
+    expect(lines).toContain('1/1 a--one@ax5 ERROR too big');
+    expect(lines).toContain('error a--one@ax5: too big');
+    expect(lines.some((line) => line.startsWith('captured 1/2 snapshots in '))).toBe(true);
+  });
+
+  it('lists the snapshots whose images are identical', async () => {
+    driver.queueScreenshots(white, white, black, black, white, white);
+
+    await runCapture(options(), deps());
+
+    expect(lines).toContain('identical images (1): a--one = c--three');
+  });
+
+  it('warns when no story was seen inside withTargus, unless none was captured', async () => {
+    driver.queueScreenshots(white);
+    channel = createFakeStorybookChannel(index, { decorated: false });
+    await runCapture(options(), deps());
+    expect(lines.at(-1)).toMatch(/^warning: the app does not run the withTargus decorator/);
+
+    lines = [];
+    channel = createFakeStorybookChannel(index, { decorated: false });
+    for (const { id } of index) channel.setOutcome(id, { kind: 'timeout' });
+    await runCapture(options(), deps());
+    expect(lines.join('\n')).not.toContain('warning');
   });
 });
 

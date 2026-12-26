@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
 
-import { heartbeatIntervalMs, WsStorybookChannel } from './ws-channel.adapter.ts';
+import { AppHungError } from '../capture/app-hung-error.ts';
+import { heartbeatIntervalMs } from './app-connection.ts';
+import { WsStorybookChannel } from './ws-channel.adapter.ts';
+import { connectApp } from './ws-channel.scripted-app.ts';
 
 interface AppMessage {
   readonly type: string;
@@ -140,6 +143,50 @@ describe('WsStorybookChannel heartbeat', () => {
   });
 });
 
+describe('WsStorybookChannel when the app hangs', () => {
+  /** An app whose JavaScript stops in `loop--forever`, and that story's failed selection. */
+  async function hangingApp() {
+    const server = await listen();
+    const app = await connectApp(server.port);
+    const select = async (storyId: string): Promise<unknown> => {
+      const failed = server.selectStory(storyId, heartbeatIntervalMs).catch((e: unknown) => e);
+      await app.nextMessage();
+      if (storyId === 'loop--forever') {
+        app.send('currentStoryWasSet', { storyId });
+        await vi.waitFor(() => {
+          expect(server.shownStory('other').kind).toBe('replaced');
+        });
+        app.hang();
+      }
+      await vi.advanceTimersByTimeAsync(heartbeatIntervalMs);
+      return failed;
+    };
+    expect(await select('loop--forever')).not.toBeInstanceOf(AppHungError);
+    return { app, server, select };
+  }
+
+  it('ends the run once two pings went a whole interval unanswered, naming the story', async () => {
+    const { select } = await hangingApp();
+
+    expect(await select('next--story')).not.toBeInstanceOf(AppHungError);
+    const hung = await select('last--story');
+    expect(hung).toBeInstanceOf(AppHungError);
+    expect(String(hung)).toContain('the app stopped responding while it showed loop--forever');
+  });
+
+  it('goes on with an app that was only slow', async () => {
+    const { app, server, select } = await hangingApp();
+    await select('next--story');
+    app.socket.send(JSON.stringify({ type: 'pong' }));
+    app.send('currentStoryWasSet', { storyId: 'awake' });
+    await vi.waitFor(() => {
+      expect(server.shownStory('next--story')).toEqual({ kind: 'replaced', by: 'awake' });
+    });
+
+    expect(await select('last--story')).not.toBeInstanceOf(AppHungError);
+  });
+});
+
 describe('WsStorybookChannel heartbeat replies and cleanup', () => {
   it('ignores the pong the app answers with', async () => {
     const server = await listen();
@@ -151,6 +198,8 @@ describe('WsStorybookChannel heartbeat replies and cleanup', () => {
     app.send('RN_GET_INDEX_RESPONSE', {
       index: { entries: { 'a--b': { id: 'a--b', title: 'A', name: 'B', type: 'story' } } },
     });
+    app.send('storySpecified', { storyId: 'a--b', viewMode: 'story' });
+    app.send('targus/storyParameters', { storyId: 'a--b' });
 
     expect(await index).toEqual([{ id: 'a--b', title: 'A', name: 'B' }]);
   });
