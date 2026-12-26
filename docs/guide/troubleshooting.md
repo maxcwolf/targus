@@ -53,9 +53,9 @@ error: no story matched --filter "Button", or the story index had none, so there
 error: all 12 stories are skipped by `parameters.targus.skip`, so there is nothing to compare: capture at least one story
 ```
 
-`targus run` refuses a capture with no stories before it opens a build. An empty build would mark
-every accepted story `removed`, which needs no review, so the check would pass and, on the default
-branch, the empty build would become the baseline. Check the `stories` glob in
+`targus run` refuses a capture with no stories before it opens a build. When most stories are gone,
+but not all, the build is published and its check waits until a reviewer confirms that they were
+meant to go ([rule 7](review.md#how-baselines-and-approvals-work)). Check the `stories` glob in
 `.rnstorybook/main.ts`, that `storybook.requires.ts` was regenerated before the bundle was built,
 and the `--filter` you passed. If every story is skipped, remove `skip` from at least one, or from
 `.rnstorybook/preview.tsx` if it is set there for all of them.

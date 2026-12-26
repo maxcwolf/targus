@@ -19,6 +19,8 @@ function twoPlatforms(): void {
     web: {
       platform: 'web',
       platforms,
+      target: '',
+      targets: [''],
       build: build && { ...build, platform: 'web', device: 'Chromium', pixelRatio: 1 },
       stories: [
         {
@@ -87,6 +89,9 @@ describe('LibraryPage on another platform', () => {
   });
 });
 
+/** A library with nothing accepted in it yet. */
+const empty = { targets: [], build: null, stories: [] };
+
 describe('LibraryPage switching platform', () => {
   it('keeps the search, and the page while the other platform loads', async () => {
     twoPlatforms();
@@ -128,7 +133,7 @@ describe('LibraryPage switching platform', () => {
   it('names the platform when it has no accepted build yet', async () => {
     const platforms: Platform[] = ['ios', 'web'];
     apiState.libraryByPlatform = {
-      android: { platform: 'android', platforms, build: null, stories: [] },
+      android: { ...initialLibrary(), ...empty, platform: 'android', platforms },
     };
     renderApp(`${library}?platform=android`);
 

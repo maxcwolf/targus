@@ -2,8 +2,9 @@
 
 ## Status
 
-accepted, amended by [0030](0030-an-unstable-capture-never-becomes-the-baseline.md) and
-[0055](0055-a-few-pixels-not-a-share-of-the-image.md)
+accepted, amended by [0030](0030-an-unstable-capture-never-becomes-the-baseline.md),
+[0055](0055-a-few-pixels-not-a-share-of-the-image.md) and
+[0056](0056-baselines-are-decided-story-by-story.md)
 
 ## Amended by
 
@@ -13,6 +14,12 @@ accepted, amended by [0030](0030-an-unstable-capture-never-becomes-the-baseline.
   does under rule 6.
 - [0055](0055-a-few-pixels-not-a-share-of-the-image.md): rule 2 compares a number of differing
   pixels with a limit, not a ratio, and a capture of another size is always `changed`.
+- [0056](0056-baselines-are-decided-story-by-story.md): rules 1, 2, 3 and 5. A build
+  need not be successful to be a baseline, since each story keeps its own accepted image; without
+  one on the merge base or before it, the branch's own last build serves. An `unchanged` story keeps
+  its baseline image, not its capture. A story left out on purpose is `skipped`, not `removed`, and
+  a build that lost most of its stories waits for a reviewer. An approval also covers a capture that
+  matches the approved image within the limit of rule 2.
 
 ## Date
 

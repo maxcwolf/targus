@@ -1,3 +1,4 @@
+import { emptyTally } from '@targus/core/browser';
 import { QueryClient } from '@tanstack/react-query';
 import { describe, expect, it } from 'vitest';
 
@@ -25,7 +26,7 @@ describe('applyBuildUpdate', () => {
         deniedCount: 0,
         errorCount: 0,
       },
-      counts: { unchanged: 0, changed: 1, new: 0, removed: 0, unstable: 0, error: 0, skipped: 0 },
+      counts: { ...emptyTally.counts, changed: 1 },
     });
 
     const isStale = (key: readonly unknown[]) => queryClient.getQueryState(key)?.isInvalidated;

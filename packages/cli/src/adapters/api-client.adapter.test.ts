@@ -52,6 +52,7 @@ const buildResponse = {
   build: { id: 'b1', number: 1 },
   baselineBuildId: null,
   baselines: [],
+  approvedImages: [],
   missingImageHashes: [hash],
   maxDiffPixels: 20,
 };
@@ -202,6 +203,7 @@ describe('TargusApiClient.submitResults', () => {
 
     const response = await client(stub.fetch).submitResults('b 1', {
       results: [],
+      skipped: [],
       durationMs: 5,
       maxDiffPixels: 20,
     });
@@ -214,7 +216,7 @@ describe('TargusApiClient.submitResults', () => {
     const asMessage = stubFetch(() => Response.json({ message: 'clash' }, { status: 409 }));
     const empty = stubFetch(() => new Response('', { status: 500, statusText: 'Server Error' }));
     const lastTry = /500: Server Error \(gave up after 4 attempts\)$/;
-    const request = { results: [], durationMs: 0, maxDiffPixels: 20 };
+    const request = { results: [], skipped: [], durationMs: 0, maxDiffPixels: 20 };
 
     expect((await rejection(client(asString.fetch).submitResults('b', request))).code).toBe(
       'forbidden',

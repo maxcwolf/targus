@@ -93,10 +93,8 @@ The appearance is set before the app is installed and launched, so the app start
 and needs no extra wait. It is pinned on every run because the simulator remembers whatever it
 was last set to, from Xcode, a person or an earlier run, and an app whose theme follows the system
 would otherwise be captured in that. `manifest.json` records it as `summary.device.appearance`.
-Use one appearance for all builds of a project: baselines are picked per project and commit, not
-per device or appearance, so light and dark builds would be diffed against each other. A repository
-has one project, so there is no second one to publish the other appearance to; to cover a dark theme
-as well, add stories that pin it.
+
+`targus run` publishes a dark capture as the target `dark`, with baselines and a check of its own.
 
 For each story the CLI selects it over the Storybook channel, waits for `storyRendered`, waits
 `--settle` milliseconds, then takes two screenshots `--stability-gap` apart. When they differ it
@@ -166,6 +164,9 @@ Options:
   --api-url <url>         targus API base URL, http or https (default: env
                           TARGUS_API_URL, else http://localhost:8787)
   --device-name <name>    device the build is for (default: the simulator name)
+  --target <name>         keeps the baselines and the check of this capture
+                          apart, e.g. ipad (default: dark for a dark capture,
+                          else none)
   --base-branch <branch>  default branch; a build on it without a PR is main
                           (default: "main")
   --branch <name>         branch (default: from CI env, then git)
@@ -205,6 +206,13 @@ The build records the appearance its stories were captured in, shown next to the
 review UI. With `--from-capture` it is the one in the capture's `manifest.json`, and
 `--appearance` is not used.
 
+A **target** keeps the baselines, the library and the check of one capture apart from the platform's
+others. A dark capture has the target `dark`, so running once in light and once with
+`--appearance dark` gives the commit two checks, `targus/ios` and `targus/ios (dark)`. For a second
+device, name it yourself: `--target ipad` reports as `targus/ios (ipad)`. Without a target, a build
+from another device is compared with the same baselines. Changing the target starts without
+baselines, and branch protection has to name the new check.
+
 There is no `--max-diff-pixels`: the server owns the number of pixels an unchanged story may differ
 by, sends it when the build opens, and refuses results judged with any other one.
 
@@ -221,8 +229,7 @@ rejects exits `3`; an address that is not a targus API exits `1`. `targus captur
 call.
 
 After capturing, a capture with no stories exits `1` before a build is opened, since an empty
-build would mark every baseline story removed, pass the check and, on the default branch, become
-the next baseline. When the story index was empty (a broken `stories` glob, an app built without
+build would mark every baseline story removed. When the story index was empty (a broken `stories` glob, an app built without
 Storybook, or a `--filter` that matched nothing) the error says so; when every story was left out
 by `parameters.targus.skip` it says that instead. The API refuses an empty results submission too.
 

@@ -84,6 +84,7 @@ refuses it: set `deviceName` for each platform in the file instead.
 | `deviceName` | `--device-name` | The device recorded on the build; default: the simulator's name.  |
 | `appearance` | `--appearance`  | `light` or `dark`, pinned for the capture; default `light`.       |
 | `bundleId`   | `--bundle-id`   | The app's bundle id; default: read from the `.app`.               |
+| `target`     | `--target`      | Keeps the baselines and the check of this capture apart from the platform's others; default: `dark` for a dark capture, else none. |
 
 ## `platforms.web`
 
@@ -93,5 +94,6 @@ refuses it: set `deviceName` for each platform in the file instead.
 | `viewport`   | `--viewport`    | `WIDTHxHEIGHT` in CSS pixels; default `1200x900`.                |
 | `pixelRatio` | `--pixel-ratio` | Device pixels per CSS pixel, above 0 and at most 4; default `1`. |
 | `deviceName` | `--device-name` | The device recorded on the build; default: the browser version.  |
+| `target`     | `--target`      | Keeps the baselines and the check of this capture apart from the platform's others; default: none. |
 
 See [Capture a web Storybook](../guide/web.md) for what a web capture does with them.

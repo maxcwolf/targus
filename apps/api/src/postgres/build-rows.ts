@@ -10,7 +10,7 @@ import type { builds, snapshots } from './schema.ts';
 type StoredSnapshot = typeof snapshots.$inferSelect;
 type BuildRow = typeof builds.$inferSelect;
 
-/** The tally as the nine `builds` count columns. */
+/** The tally as the `builds` count columns. */
 export function tallyColumns(tally: SnapshotTally) {
   return {
     pendingCount: tally.pendingCount,
@@ -22,6 +22,7 @@ export function tallyColumns(tally: SnapshotTally) {
     unstableCount: tally.counts.unstable,
     errorCount: tally.counts.error,
     skippedCount: tally.counts.skipped,
+    quarantinedCount: tally.counts.quarantined,
   };
 }
 
@@ -35,6 +36,7 @@ function toTally(row: BuildRow): SnapshotTally {
       unstable: row.unstableCount,
       error: row.errorCount,
       skipped: row.skippedCount,
+      quarantined: row.quarantinedCount,
     },
     pendingCount: row.pendingCount,
     deniedCount: row.deniedCount,

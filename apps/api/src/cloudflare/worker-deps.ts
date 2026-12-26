@@ -7,6 +7,7 @@ import { createImageRepository } from '../repositories/image.repository.ts';
 import { createMembershipRepository } from '../repositories/membership.repository.ts';
 import { createProjectRepository } from '../repositories/project.repository.ts';
 import { createProjectTokenRepository } from '../repositories/project-token.repository.ts';
+import { createQuarantineRepository } from '../repositories/quarantine.repository.ts';
 import { createSessionRepository } from '../repositories/session.repository.ts';
 import { createStorybookRepository } from '../repositories/storybook.repository.ts';
 import { createUserRepository } from '../repositories/user.repository.ts';
@@ -43,6 +44,7 @@ export function createCloudflareStorage(
     projectTokens: createProjectTokenRepository(env.DB),
     builds: new D1BuildRepository(env.DB),
     approvals: createApprovalRepository(env.DB),
+    quarantine: createQuarantineRepository(env.DB),
     images,
     ...objectStoresFor(config, env.IMAGES, images),
     files: createFileRepository(env.DB),

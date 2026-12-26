@@ -20,8 +20,11 @@ const skipReasons: Record<SkipReason, string> = {
 };
 
 /** What there is to know about the capture beyond its state; null for most. */
-function noteOf({ error, skipReason, blank }: Snapshot): string | null {
+function noteOf(snapshot: Snapshot): string | null {
+  const { state, error, skipReason, blank } = snapshot;
   if (error !== null) return error;
+  // Its status says how it was reviewed, and so not that the story is gone.
+  if (state === 'removed' && isReviewable(snapshot)) return 'Removed: this build does not have it';
   if (skipReason !== null) return skipReasons[skipReason];
   return blank ? 'The capture is blank' : null;
 }

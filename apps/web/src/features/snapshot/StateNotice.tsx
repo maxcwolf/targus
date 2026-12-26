@@ -1,4 +1,9 @@
-import type { SkipReason, Snapshot, SnapshotState } from '@targus/core/browser';
+import {
+  isReviewable,
+  type SkipReason,
+  type Snapshot,
+  type SnapshotState,
+} from '@targus/core/browser';
 import type { ReactElement } from 'react';
 
 import { Banner } from '../../components/Banner.tsx';
@@ -15,6 +20,10 @@ const notices: Partial<Record<SnapshotState, string>> = {
     'unstable capture never becomes the baseline: the story keeps its accepted image.',
   unchanged: 'Matches the baseline. Nothing to review.',
 };
+
+const unconfirmedRemoval =
+  'This build lost most of the stories of its baseline, this one among them. Approve if it is ' +
+  'meant to be gone. Until then, or when you deny, it stays in the baseline.';
 
 const skipReasons: Record<SkipReason, string> = {
   parameter: "The story's skip parameter turns it off.",
@@ -37,7 +46,8 @@ function RenderError({ text }: { readonly text: string }): ReactElement {
 /** Why a snapshot has no Approve/Deny, and what is odd about its capture. */
 export function StateNotice({ snapshot }: { readonly snapshot: Snapshot }): ReactElement {
   const { state, skipReason, error, blank } = snapshot;
-  const text = notices[state];
+  const isUnconfirmed = state === 'removed' && isReviewable(snapshot);
+  const text = isUnconfirmed ? unconfirmedRemoval : notices[state];
   return (
     <>
       {text ? (

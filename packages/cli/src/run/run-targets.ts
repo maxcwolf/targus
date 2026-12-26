@@ -13,6 +13,7 @@ export interface TargetFlags {
   readonly platforms?: readonly CapturePlatformName[];
   readonly fromCapture?: string;
   readonly deviceName?: string;
+  readonly target?: string;
   readonly udid?: string;
   readonly app?: string;
   readonly appearance?: Appearance;
@@ -23,7 +24,10 @@ export interface TargetFlags {
   readonly concurrency?: number;
 }
 
-/** An iOS capture on a simulator. */
+/**
+ * An iOS capture on a simulator. In each of these, `buildTarget` is the `target` that keeps the
+ * build's baselines and check apart from the platform's other captures (ADR 0056).
+ */
 export interface IosTarget {
   readonly kind: 'ios';
   readonly udid: string;
@@ -31,6 +35,7 @@ export interface IosTarget {
   readonly appearance: Appearance;
   readonly bundleId?: string;
   readonly deviceName?: string;
+  readonly buildTarget?: string;
 }
 
 /** A web capture of a built or running Storybook (ADR 0037). */
@@ -42,6 +47,7 @@ export interface WebTarget {
   /** Stories captured at once; the capture picks a number when unset. */
   readonly concurrency?: number;
   readonly deviceName?: string;
+  readonly buildTarget?: string;
 }
 
 /** What a web capture takes from its target. */
@@ -56,6 +62,7 @@ export interface DirTarget {
   /** The platform `--platform` asked for, checked against the manifest. */
   readonly platform?: CapturePlatformName;
   readonly deviceName?: string;
+  readonly buildTarget?: string;
 }
 
 export type RunTarget = IosTarget | WebTarget | DirTarget;
@@ -66,6 +73,14 @@ export const defaultPixelRatio = 1;
 /** Copy `value` under `key` only when it is set, for exact optional properties. */
 function optional<K extends string, V>(key: K, value: V | undefined): Partial<Record<K, V>> {
   return value === undefined ? {} : ({ [key]: value } as Record<K, V>);
+}
+
+/** What a capture is called: flags over the file. */
+function names(flags: TargetFlags, settings: Pick<IosConfig, 'deviceName' | 'target'>) {
+  return {
+    ...optional('deviceName', flags.deviceName ?? settings.deviceName),
+    ...optional('buildTarget', flags.target ?? settings.target),
+  };
 }
 
 function iosTarget(flags: TargetFlags, config: ProjectConfig | null): IosTarget {
@@ -83,7 +98,7 @@ function iosSettings(flags: TargetFlags, settings: IosConfig) {
   return {
     appearance: flags.appearance ?? settings.appearance ?? 'light',
     ...optional('bundleId', flags.bundleId ?? settings.bundleId),
-    ...optional('deviceName', flags.deviceName ?? settings.deviceName),
+    ...names(flags, settings),
   };
 }
 
@@ -103,7 +118,7 @@ function webTarget(flags: TargetFlags, config: ProjectConfig | null): WebTarget 
     viewport: flags.viewport ?? settings.viewport ?? defaultViewport,
     pixelRatio: flags.pixelRatio ?? settings.pixelRatio ?? defaultPixelRatio,
     ...optional('concurrency', flags.concurrency),
-    ...optional('deviceName', flags.deviceName ?? settings.deviceName),
+    ...names(flags, settings),
   };
 }
 
@@ -116,6 +131,7 @@ function dirTarget(dir: string, flags: TargetFlags): DirTarget {
     dir,
     ...optional('platform', flags.platforms?.[0]),
     ...optional('deviceName', flags.deviceName),
+    ...optional('buildTarget', flags.target),
   };
 }
 

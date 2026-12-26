@@ -1,10 +1,11 @@
-import { baselineBuildStatuses, emptyTally, type Platform, type SnapshotTally } from '@targus/core';
-import { and, desc, eq, gt, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm';
+import { emptyTally, type BuildScope, type SnapshotTally } from '@targus/core';
+import { and, desc, eq, gt, isNull, lt, or, sql } from 'drizzle-orm';
 
 import { checkBuildPageLimit, decodeBuildCursor, toBuildPage } from '../ports/build-page.ts';
 import type {
   ApiBuildRepository,
   BuildCompletion,
+  BuildLine,
   BuildPage,
   BuildPageRequest,
   BuildRecord,
@@ -15,9 +16,16 @@ import type {
   StoryHistoryRecord,
   StoryRef,
 } from '../ports/build-repository.ts';
+import { newestPerDevice } from '../ports/newest-per-device.ts';
+import {
+  baselineForShas,
+  baselineScopesOnBranch,
+  completedBuildsOfSha,
+  latestBaselineOnLine,
+} from './baseline-queries.ts';
 import { checkRunClaim, toBuildRecord, toBuildRow, toSnapshotRecord } from './build-rows.ts';
 import { commitReview, completeWithResults } from './build-writes.ts';
-import { byteOrder, inJson, returned, type PostgresDatabase } from './database.ts';
+import { byteOrder, returned, type PostgresDatabase } from './database.ts';
 import { builds, projects, snapshots } from './schema.ts';
 
 type Reader = Pick<PostgresDatabase, 'select'>;
@@ -98,92 +106,35 @@ export class PostgresBuildRepository implements ApiBuildRepository {
     return toBuildPage(rows.map(toBuildRecord), limit);
   }
 
-  async findLatestBaselineOnBranch(
+  async findLatestBaselineOnLine(
     projectId: string,
-    platform: Platform,
-    branch: string,
+    scope: BuildScope,
+    line: BuildLine,
   ): Promise<BuildRecord | null> {
-    const [row] = await this.db
-      .select()
-      .from(builds)
-      .where(
-        and(
-          eq(builds.projectId, projectId),
-          eq(builds.platform, platform),
-          eq(builds.branch, branch),
-          inArray(builds.status, [...baselineBuildStatuses]),
-        ),
-      )
-      .orderBy(desc(builds.number))
-      .limit(1);
+    const [row] = await latestBaselineOnLine(this.db, projectId, scope, line);
     return row === undefined ? null : toBuildRecord(row);
   }
 
-  async findNewestCompletedForSha(
+  async listNewestCompletedForSha(
     projectId: string,
-    platform: Platform,
+    scope: BuildScope,
     sha: string,
-  ): Promise<BuildRecord | null> {
-    const [row] = await this.db
-      .select()
-      .from(builds)
-      .where(
-        and(
-          eq(builds.projectId, projectId),
-          eq(builds.platform, platform),
-          eq(builds.sha, sha),
-          ne(builds.status, 'in_progress'),
-        ),
-      )
-      .orderBy(desc(builds.number))
-      .limit(1);
-    return row === undefined ? null : toBuildRecord(row);
+  ): Promise<BuildRecord[]> {
+    const rows = await completedBuildsOfSha(this.db, projectId, scope, sha);
+    return newestPerDevice(rows.map(toBuildRecord));
   }
 
-  async listBaselinePlatformsOnBranch(projectId: string, branch: string): Promise<Platform[]> {
-    const rows = await this.db
-      .selectDistinct({ platform: builds.platform })
-      .from(builds)
-      .where(
-        and(
-          eq(builds.projectId, projectId),
-          eq(builds.branch, branch),
-          inArray(builds.status, [...baselineBuildStatuses]),
-        ),
-      );
-    return rows.map((row) => row.platform);
+  async listBaselineScopesOnBranch(projectId: string, branch: string): Promise<BuildScope[]> {
+    return await baselineScopesOnBranch(this.db, projectId, branch);
   }
 
-  /**
-   * The SQL form of core's `resolveBaseline`: among the `platform` builds, the first sha in
-   * `shas` order with a successful build, then the latest `createdAt`, ties broken by the
-   * greater id. `shas` travels as one JSON parameter, read once for membership and once, with
-   * its positions, for the order.
-   */
-  async findLatestSuccessfulForShas(
+  async findBaselineForShas(
     projectId: string,
-    platform: Platform,
+    scope: BuildScope,
     shas: readonly string[],
   ): Promise<BuildRecord | null> {
     if (shas.length === 0) return null;
-    const order = JSON.stringify(shas);
-    const [row] = await this.db
-      .select()
-      .from(builds)
-      .where(
-        and(
-          eq(builds.projectId, projectId),
-          eq(builds.platform, platform),
-          inArray(builds.status, [...baselineBuildStatuses]),
-          inJson(builds.sha, shas),
-        ),
-      )
-      .orderBy(
-        sql`(SELECT MIN(wanted.position) FROM json_array_elements_text(${order}::json) WITH ORDINALITY AS wanted(value, position) WHERE wanted.value = ${builds.sha})`,
-        desc(builds.createdAt),
-        sql`${byteOrder(builds.id)} DESC`,
-      )
-      .limit(1);
+    const [row] = await baselineForShas(this.db, projectId, scope, shas);
     return row === undefined ? null : toBuildRecord(row);
   }
 

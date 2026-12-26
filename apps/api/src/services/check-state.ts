@@ -1,0 +1,70 @@
+import {
+  buildStatusFromTally,
+  sumTallies,
+  type BuildStatusResult,
+  type CheckRunState,
+  type SnapshotTally,
+} from '@targus/core';
+
+import type { BuildRecord } from '../ports/build-repository.ts';
+
+// What a commit's check says (plan.md section 5.2), from the newest build each device has of it.
+
+function count(n: number, singular: string, plural: string): string {
+  return `${n} ${n === 1 ? singular : plural}`;
+}
+
+/** The changes a reviewer still has to decide, and why there are so many when nothing is known. */
+function awaitingReview(builds: readonly BuildRecord[], pendingCount: number): string {
+  return builds.every((build) => build.baselineBuildId === null)
+    ? `No baseline yet: ${count(pendingCount, 'new story', 'new stories')} awaiting review`
+    : `${count(pendingCount, 'change', 'changes')} awaiting review`;
+}
+
+function headline(
+  builds: readonly BuildRecord[],
+  { counts }: SnapshotTally,
+  { status, pendingCount, deniedCount, errorCount }: BuildStatusResult,
+): string {
+  if (status === 'failed') return `${count(errorCount, 'story', 'stories')} failed to render`;
+  if (status === 'denied') return `${count(deniedCount, 'change', 'changes')} denied`;
+  if (status === 'pending') return awaitingReview(builds, pendingCount);
+  if (builds.every((build) => build.firstBuild)) {
+    return `First build: ${count(counts.new, 'story is', 'stories are')} now the baseline`;
+  }
+  return status === 'accepted' ? 'All visual changes approved' : 'No visual changes';
+}
+
+/**
+ * The state of the check of `builds`: `in_progress` while a change waits for a reviewer, else
+ * completed. Removed and quarantined stories do not decide it, so the text says how many there are.
+ */
+export function checkState(builds: readonly BuildRecord[]): CheckRunState {
+  const tally = sumTallies(builds.map((build) => build.tally));
+  const result = buildStatusFromTally(tally);
+  const { removed, quarantined } = tally.counts;
+  const summary = [
+    headline(builds, tally, result),
+    ...(removed > 0 ? [`${removed} removed`] : []),
+    ...(quarantined > 0 ? [`${quarantined} quarantined`] : []),
+  ].join(', ');
+  const { conclusion } = result;
+  return conclusion === null
+    ? { status: 'in_progress', summary }
+    : { status: 'completed', conclusion, summary };
+}
+
+/** From the build most in need of somebody to the least. */
+const urgency: readonly BuildStatusResult['status'][] = [
+  'failed',
+  'denied',
+  'pending',
+  'accepted',
+  'passed',
+];
+
+/** The one of `builds`, newest first, that the check links to: the one that holds it back. */
+export function buildToOpen(builds: readonly BuildRecord[]): BuildRecord | undefined {
+  const rank = (build: BuildRecord) => urgency.indexOf(buildStatusFromTally(build.tally).status);
+  return [...builds].sort((a, b) => rank(a) - rank(b) || b.number - a.number)[0];
+}

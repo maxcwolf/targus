@@ -187,17 +187,27 @@ describe('SubmitResultsRequest', () => {
       false,
     );
   });
+});
 
+describe('SubmitResultsRequest stories', () => {
   it('rejects a submission with no results, which would mark every baseline story removed', () => {
-    const parsed = SubmitResultsRequest.safeParse({
-      results: [],
-      durationMs: 1,
-      maxDiffPixels: 20,
-    });
+    const request = { results: [], durationMs: 1, maxDiffPixels: 20 };
+    const parsed = SubmitResultsRequest.safeParse(request);
 
     expect(parsed.success).toBe(false);
     expect(parsed.error?.issues.map((issue) => issue.path)).toEqual([['results']]);
     expect(parsed.error?.issues[0]?.message).toContain('no story results');
+  });
+
+  it('names the stories a run left out, and why, even when it captured none', () => {
+    const request = { results: [], durationMs: 1, maxDiffPixels: 20 };
+    const skipped = [{ storyId: 'a--b', reason: 'unaffected' }];
+
+    expect(SubmitResultsRequest.parse({ ...request, skipped }).skipped).toEqual(skipped);
+    expect(
+      SubmitResultsRequest.safeParse({ ...request, skipped: [{ storyId: 'a--b', reason: 'x' }] })
+        .success,
+    ).toBe(false);
   });
 });
 

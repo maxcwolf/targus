@@ -79,7 +79,7 @@ describe('StoryResult diff measurement', () => {
 });
 
 describe('StoryResult state', () => {
-  it('refuses a skipped story, which would be stored as removed', () => {
+  it('refuses a skipped story, which has no result and is named in the request', () => {
     const none = { imageHash: null, width: null, height: null, diffHash: null, diffRatio: null };
 
     expect(issues({ ...result, ...none, state: 'skipped' })).toEqual(['state']);

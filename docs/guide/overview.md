@@ -51,14 +51,16 @@ sequenceDiagram
 1. **Capture.** `targus run` boots a simulator, installs your app built with Storybook on, and
    drives it over Storybook's websocket channel: it selects each story, waits for it to render
    and settle, and screenshots it twice to make sure it holds still.
-2. **Compare.** It asks the targus service for the baseline (the accepted screenshots on the
-   commit your branch started from), downloads only the ones whose hash differs, and diffs them
+2. **Compare.** It asks the targus service for the baseline (the accepted screenshot of each story as
+   of the commit your branch started from), downloads only the ones whose hash differs, and diffs them
    on the CI machine. Only images the service does not already have are uploaded.
 3. **Review.** The service records each story's result and creates the `targus/ios` check.
    Reviewers open the build from the check, compare old and new side by side, and approve or deny
    each change. Every decision updates the check.
 4. **Accept.** When the PR merges, the build on `main` picks up the approvals automatically and
-   becomes the baseline for later PRs. Re-pushing a PR does not ask for the same review twice.
+   later PRs are compared with it. Re-pushing a PR does not ask for the same review twice.
+
+The first build on `main` has nothing to be compared with, so it becomes the baseline as it is.
 
 ## Words you will see
 
@@ -66,14 +68,14 @@ sequenceDiagram
 | ------------- | ---------------------------------------------------------------------------------------------------------- |
 | **build**     | one `targus run`: every story of one commit on one device                                                  |
 | **snapshot**  | one story in one build: its screenshot and its state                                                       |
-| **baseline**  | the build a new build is compared with                                                                     |
+| **baseline**  | the last accepted screenshot of each story, which a new build is compared with |
 | `unchanged`   | the screenshot matches the baseline (or differs by a few pixels, 20 by default)                           |
 | `changed`     | it differs from the baseline: needs review                                                                 |
 | `new`         | the baseline has no such story: needs review                                                               |
-| `removed`     | the baseline had the story and this build does not: shown for information                                  |
+| `removed`     | the baseline had the story and this build does not: counted in the check, and needs review only when most stories are gone |
 | `unstable`    | the story never held still, and nothing else in it changed: shown, never blocks the check, never becomes the baseline |
 | `error`       | the story threw while rendering: fails the build until a later build renders it                            |
-| `skipped`     | the story asked to be left out with [`parameters.targus.skip`](../reference/story-parameters.md); never sent to the service |
+| `skipped`     | the story asked to be left out with [`parameters.targus.skip`](../reference/story-parameters.md): not captured, and it keeps its baseline |
 | **check**     | `targus/ios` on the commit, a commit status that links to the build: pending while changes await review, green when all are approved, red on a denial or an error |
 
 ## Next

@@ -213,7 +213,7 @@ have no coverage threshold.
 
 **core.** Fixture-based unit tests for `diffImages`, `isBlankPng`, `compareSnapshot`,
 `resolveBaseline`, `buildStatus`, `acceptedImageHash`, `libraryStories` and the contracts.
-`fast-check` property tests cover `resolveBaseline` (the result is null or a successful
+`fast-check` property tests cover `resolveBaseline` (the result is null or an eligible
 candidate on the earliest sha that has one) and `compareSnapshot` (an approved hash pair is
 never left pending; a build whose non-error captures are all approved is never pending).
 
@@ -260,7 +260,7 @@ Worker's GitHub origins. `.github/workflows/e2e-review.yml` runs it on every pul
 push to `main`, on Linux, with full git history.
 
 - `e2e/review.spec.ts`: builds published by the CLI, sign-in through the stubbed GitHub OAuth,
-  approve-all on the first build so it becomes the baseline, then a changed story on a PR
+  a first build that is the baseline without a review, then a changed story on a PR
   build denied and approved, with the check-run calls the stub received asserted after each
   decision.
 - `e2e/run.spec.ts`: the built `targus run` against the local Worker from a fixture capture,

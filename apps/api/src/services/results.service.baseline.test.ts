@@ -24,7 +24,12 @@ const other = imageHash('3');
 const diff = imageHash('d');
 
 async function submit(deps: TestDeps, project: Project, buildId: string, result: StoryResult) {
-  const body = { durationMs: 1, maxDiffPixels: deps.config.maxDiffPixels, results: [result] };
+  const body = {
+    durationMs: 1,
+    skipped: [],
+    maxDiffPixels: deps.config.maxDiffPixels,
+    results: [result],
+  };
   await markUploaded(deps.images, project.id, body.results);
   return submitResults(deps, project, buildId, body);
 }

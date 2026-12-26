@@ -23,6 +23,16 @@ const snapshotColumnCount = Object.keys(getTableColumns(snapshots)).length;
 const approvalColumnCount = Object.keys(getTableColumns(approvals)).length;
 
 /**
+ * Records the new stories of a first build as approvals, from its stored snapshots, under their ids
+ * (`BuildCompletion.firstBuild`).
+ */
+async function approveFirstStories(tx: Transaction, buildId: string): Promise<void> {
+  await tx.execute(
+    sql`INSERT INTO ${approvals} (id, project_id, story_id, variant, to_hash, approved_by, approved_at) SELECT id, project_id, story_id, variant, image_hash, reviewed_by, reviewed_at FROM ${snapshots} WHERE build_id = ${buildId} AND state = 'new' AND reviewed_by IS NOT NULL ON CONFLICT DO NOTHING`,
+  );
+}
+
+/**
  * Store a build's snapshots and move it out of `in_progress`, or write nothing and answer false
  * when it is no longer `in_progress`. A rejected snapshot rolls the whole transaction back.
  */
@@ -32,7 +42,7 @@ export function completeWithResults(
   records: readonly SnapshotRecord[],
   completion: BuildCompletion,
 ): Promise<boolean> {
-  const { status, tally, completedAt, resultsDigest } = completion;
+  const { tally, firstBuild, ...outcome } = completion;
   return db.transaction(async (tx) => {
     const [build] = await tx
       .select({ id: builds.id, projectId: builds.projectId, status: builds.status })
@@ -47,9 +57,10 @@ export function completeWithResults(
     for (const chunk of chunkForPostgres(rows, snapshotColumnCount)) {
       await tx.insert(snapshots).values(chunk);
     }
+    if (firstBuild) await approveFirstStories(tx, buildId);
     const completed = await tx
       .update(builds)
-      .set({ status, completedAt, resultsDigest, ...tallyColumns(tally) })
+      .set({ ...outcome, firstBuild, ...tallyColumns(tally) })
       .where(and(eq(builds.id, buildId), eq(builds.status, 'in_progress')))
       .returning({ id: builds.id });
     return completed.length === 1;

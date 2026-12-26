@@ -1,6 +1,8 @@
-import { needsReview, type Snapshot } from '@targus/core/browser';
+import { isReviewable, type Snapshot } from '@targus/core/browser';
 
 import { matchesQuery } from './stories.ts';
+
+export { isReviewable };
 
 /** Every `?filter=` value. */
 const snapshotFilters = [
@@ -53,11 +55,6 @@ export const moreFilters = ['new', 'removed', 'changed', 'unstable', 'skipped'] 
 
 /** Most builds have none of these, so their filters are shown only when there are some. */
 const rareFilters: readonly SnapshotFilter[] = ['error', 'unstable', 'skipped'];
-
-/** Only `changed` and `new` snapshots take a decision (ADR 0004). */
-export function isReviewable(snapshot: Snapshot): boolean {
-  return needsReview(snapshot.state);
-}
 
 const predicates: Record<SnapshotFilter, (snapshot: Snapshot) => boolean> = {
   changes: isReviewable,

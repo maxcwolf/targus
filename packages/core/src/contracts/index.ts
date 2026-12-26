@@ -1,9 +1,10 @@
-export { Approval } from './approval.ts';
+export { Approval, removedImageHash } from './approval.ts';
 export {
   Appearance,
   baselineBuildStatuses,
   Build,
   BuildStatus,
+  BuildTarget,
   BuildTrigger,
   GitSha,
   PixelRatio,
@@ -131,4 +132,4 @@ export {
   storyParametersEvent,
   type ParsedStoryParameters,
 } from './story-parameters.ts';
-export { StoryResult, SubmitResultsRequest } from './submit-results.ts';
+export { SkippedStory, StoryResult, SubmitResultsRequest } from './submit-results.ts';

@@ -36,6 +36,8 @@ export interface FakeTargusApiOptions {
    * and serves them from `getImage`.
    */
   readonly baselines?: Readonly<Record<string, Uint8Array>>;
+  /** The approved PNG per story that differs from its baseline, keyed and served as `baselines`. */
+  readonly approvedImages?: Readonly<Record<string, Uint8Array>>;
   /** Extra images the server already has. */
   readonly stored?: readonly Uint8Array[];
   readonly checkRunId?: number | null;
@@ -83,9 +85,9 @@ function currentProject(error: Error | undefined): Promise<CurrentProjectRespons
   return error === undefined ? Promise.resolve({ project: fakeProject }) : Promise.reject(error);
 }
 
-/** Baselines keyed `id` or `id@mode`, their images stored. */
-function seedBaselines(options: FakeTargusApiOptions, images: Map<string, Uint8Array>) {
-  return Object.entries(options.baselines ?? {}).map(([key, png]) => {
+/** Entries for images keyed `id` or `id@mode`, which are stored. */
+function seedImages(pngs: Readonly<Record<string, Uint8Array>>, images: Map<string, Uint8Array>) {
+  return Object.entries(pngs).map(([key, png]) => {
     const imageHash = sha256Hex(png);
     images.set(imageHash, png);
     const [storyId = key, variant = 'default'] = key.split('@');
@@ -101,7 +103,8 @@ function seedBaselines(options: FakeTargusApiOptions, images: Map<string, Uint8A
 export function createFakeTargusApi(options: FakeTargusApiOptions = {}): FakeTargusApi {
   const calls: FakeApiCall[] = [];
   const images = new Map<string, Uint8Array>();
-  const baselines = seedBaselines(options, images);
+  const baselines = seedImages(options.baselines ?? {}, images);
+  const approvedImages = seedImages(options.approvedImages ?? {}, images);
   for (const png of options.stored ?? []) images.set(sha256Hex(png), png);
   const checkRunId = options.checkRunId === undefined ? 1 : options.checkRunId;
 
@@ -121,6 +124,7 @@ export function createFakeTargusApi(options: FakeTargusApiOptions = {}): FakeTar
         build: { id: 'build-1', number: 1 },
         baselineBuildId: baselines.length > 0 ? 'build-0' : null,
         baselines,
+        approvedImages,
         missingImageHashes: [...hashes].filter((hash) => !images.has(hash)),
         maxDiffPixels: options.maxDiffPixels ?? defaultMaxDiffPixels,
       });

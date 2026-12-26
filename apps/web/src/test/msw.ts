@@ -9,7 +9,7 @@ import {
   type GetStorybookResponse,
   type InstallationRepo,
   type ListInstallationsResponse,
-  needsReview,
+  isReviewable,
   ReviewRequest,
   ReviewSnapshotsRequest,
   type Snapshot,
@@ -227,7 +227,7 @@ export const handlers = [
     const snapshot = apiState.snapshots.find((s) => s.id === params.snapshotId);
     const build = findBuild(snapshot?.buildId);
     if (!snapshot || !build) return apiError(404, 'not_found', 'No snapshot');
-    if (!needsReview(snapshot.state)) return apiError(409, 'conflict', 'Not reviewable');
+    if (!isReviewable(snapshot)) return apiError(409, 'conflict', 'Not reviewable');
     const updated = decide(snapshot, decision === 'approve' ? 'approved' : 'denied');
     return HttpResponse.json({ snapshot: updated, ...withSummary(build) });
   }),
@@ -248,7 +248,7 @@ export const handlers = [
     const build = findBuild(params.buildId);
     if (!build) return notFound();
     const pending = apiState.snapshots.filter(
-      (s) => s.buildId === build.id && needsReview(s.state) && s.review === 'pending',
+      (s) => s.buildId === build.id && isReviewable(s) && s.review === 'pending',
     );
     const denied = pending.filter((s) => apiState.deniedDuringApproveAll.includes(s.id));
     for (const snapshot of pending)

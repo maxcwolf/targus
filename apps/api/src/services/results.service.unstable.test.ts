@@ -1,4 +1,4 @@
-import { emptyTally, type StoryResult } from '@targus/core';
+import type { StoryResult } from '@targus/core';
 import { describe, expect, it } from 'vitest';
 
 import type { Project } from '../ports/project-repository.ts';
@@ -34,6 +34,7 @@ async function runBuild(
   await markUploaded(deps.images, project.id, results);
   const submitted = await submitResults(deps, project, created.build.id, {
     durationMs: 1,
+    skipped: [],
     maxDiffPixels: deps.config.maxDiffPixels,
     results,
   });
@@ -44,18 +45,7 @@ async function runBuild(
 async function unstableAfterBaseline(): Promise<{ deps: TestDeps; project: Project }> {
   const deps = createTestDeps();
   const project = await deps.projects.create(newProject('spin'));
-  const first = await runBuild(deps, project, 'a', null, [
-    storyResult('spinner', { imageHash: accepted }),
-  ]);
-  await deps.builds.commitReview(first.created.build.id, 0, {
-    snapshotIds: (first.snapshots ?? []).map((snapshot) => snapshot.id),
-    review: 'approved',
-    reviewedBy: 'octocat',
-    reviewedAt: deps.clock.now(),
-    status: 'accepted',
-    tally: emptyTally,
-    approvals: { record: [], withdraw: [] },
-  });
+  await runBuild(deps, project, 'a', null, [storyResult('spinner', { imageHash: accepted })]);
   const second = await runBuild(deps, project, 'b', 'a', [
     storyResult('spinner', {
       state: 'unstable',

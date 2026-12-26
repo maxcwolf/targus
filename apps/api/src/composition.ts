@@ -22,6 +22,7 @@ export type StorageDeps = Pick<
   | 'projectTokens'
   | 'builds'
   | 'approvals'
+  | 'quarantine'
   | 'images'
   | 'imageStore'
   | 'files'

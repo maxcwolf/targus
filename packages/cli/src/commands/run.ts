@@ -217,6 +217,7 @@ async function publishTarget(prepared: PreparedTarget, shared: RunShared): Promi
     ci: shared.ci,
     device,
     appearance: loaded.appearance,
+    ...(target.buildTarget === undefined ? {} : { target: target.buildTarget }),
     platform: loaded.platform,
     pixelRatio: loaded.pixelRatio,
     api: shared.api,

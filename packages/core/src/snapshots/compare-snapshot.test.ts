@@ -3,10 +3,13 @@ import { describe, expect, it } from 'vitest';
 
 import { buildStatus } from '../build-status.ts';
 import { TargusError } from '../errors.ts';
+import { removedImageHash } from '../contracts/approval.ts';
 import {
+  approvedImageFrom,
   compareSnapshot,
   defaultMaxDiffPixels,
   isWithinDiffLimit,
+  removedOutcome,
   type CompareSnapshotInput,
 } from './compare-snapshot.ts';
 
@@ -207,5 +210,56 @@ describe('compareSnapshot properties', () => {
         expect(buildStatus(snapshots).conclusion).toBe('success');
       }),
     );
+  });
+});
+
+describe('compareSnapshot with a capture that looks like an approved image', () => {
+  const matched = { imageHash: after, unstable: false, error: null, matchedApprovalHash: other };
+
+  it.each([
+    ['changed', { imageHash: before }, before],
+    ['new', null, null],
+  ] as const)('approves a %s story for the approval of that image', (state, baseline, fromHash) => {
+    const approvals = [{ fromHash, toHash: other }];
+
+    expect(compareSnapshot(input({ current: matched, baseline, approvals }))).toEqual({
+      state,
+      review: 'approved',
+    });
+  });
+
+  it('asks for a review when that approval does not exist, or no longer', () => {
+    const approvals = [{ fromHash: null, toHash: other }];
+
+    expect(compareSnapshot(input({ current: matched, approvals })).review).toBe('pending');
+  });
+});
+
+describe('removedOutcome', () => {
+  it('needs no review, unless the build lost most of its stories', () => {
+    expect(removedOutcome(before, false, [])).toEqual({ state: 'removed', review: 'approved' });
+    expect(removedOutcome(before, true, [])).toEqual({ state: 'removed', review: 'pending' });
+  });
+
+  it('carries an approved removal of the same image forward', () => {
+    const approvals = [{ fromHash: before, toHash: removedImageHash }];
+
+    expect(removedOutcome(before, true, approvals).review).toBe('approved');
+    expect(removedOutcome(after, true, approvals).review).toBe('pending');
+  });
+});
+
+describe('approvedImageFrom', () => {
+  it('is the image approved last in place of the given one, and never a removal', () => {
+    const approvals = [
+      { fromHash: before, toHash: after },
+      { fromHash: before, toHash: other },
+      { fromHash: null, toHash: after },
+      { fromHash: before, toHash: removedImageHash },
+    ];
+
+    expect(approvedImageFrom(approvals, before)).toBe(other);
+    expect(approvedImageFrom(approvals, null)).toBe(after);
+    expect(approvedImageFrom(approvals, after)).toBeNull();
   });
 });

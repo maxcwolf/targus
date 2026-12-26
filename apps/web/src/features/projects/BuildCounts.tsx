@@ -13,6 +13,7 @@ function countsLine(counts: SnapshotCounts): string {
     [counts.removed, 'removed'],
     [counts.skipped, 'skipped'],
     [counts.unstable, 'unstable'],
+    [counts.quarantined, 'quarantined'],
     [counts.error, counts.error === 1 ? 'error' : 'errors'],
   ] as const;
   const some = extras

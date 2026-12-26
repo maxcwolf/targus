@@ -74,7 +74,7 @@ export const Snapshot = z.object({
   buildId: z.string().min(1),
   storyId: z.string().min(1),
   variant: z.string().min(1),
-  /** Storybook's component title and story name; null for a `removed` story. */
+  /** Storybook's component title and story name; a `removed` or `skipped` story has its baseline's. */
   title: z.string().min(1).nullable(),
   name: z.string().min(1).nullable(),
   imageHash: ImageHash.nullable(),

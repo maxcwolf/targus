@@ -1,11 +1,12 @@
-import type { Build, Platform } from './contracts/build.ts';
+import type { Build } from './contracts/build.ts';
 
 /**
- * The GitHub check run a build reports under (ADR 0036): `targus/<platform>`, so an iOS build
- * keeps the `targus/ios` that branch protection may already require.
+ * The name of the check a build reports under: `targus/<platform>` (ADR 0036), so an iOS build
+ * keeps the `targus/ios` that branch protection may already require, with the build's target after
+ * it when it has one, as in `targus/ios (dark)` (ADR 0056).
  */
-export function checkRunName(platform: Platform): string {
-  return `targus/${platform}`;
+export function checkRunName({ platform, target }: Pick<Build, 'platform' | 'target'>): string {
+  return target === '' ? `targus/${platform}` : `targus/${platform} (${target})`;
 }
 
 /**

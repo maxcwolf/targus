@@ -22,15 +22,20 @@ test.afterEach(async () => {
   await rm(captureDir, { recursive: true, force: true });
 });
 
-/** A pending build with no baseline whose three fixture stories are all `new`. */
-async function expectPendingNewBuild(
+/** A first build, whose three fixture stories are `new` and accepted; answers their images. */
+async function expectFirstBuild(
   request: APIRequestContext,
   token: string,
   buildId: string,
 ): Promise<string[]> {
   const { build, summary } = await getBuild(request, token, buildId);
-  expect(build).toMatchObject({ status: 'pending', baselineBuildId: null, checkRunId: null });
-  expect(summary).toMatchObject({ status: 'pending', pendingCount: 3 });
+  expect(build).toMatchObject({
+    status: 'accepted',
+    firstBuild: true,
+    baselineBuildId: null,
+    checkRunId: null,
+  });
+  expect(summary).toMatchObject({ status: 'accepted', pendingCount: 0 });
 
   const snapshots = await listSnapshots(request, token, buildId);
   expect(snapshots.map((snapshot) => snapshot.state)).toEqual(['new', 'new', 'new']);
@@ -47,22 +52,20 @@ test('targus run --from-capture publishes builds to the local Worker', async ({ 
 
   const main = await targusRun(token, [...common, '--branch', 'main', '--sha', sha]);
   expect(main.stdout).toContain('check run: none');
-  const hashes = await expectPendingNewBuild(request, token, main.buildId);
+  const hashes = await expectFirstBuild(request, token, main.buildId);
   expect((await getBuild(request, token, main.buildId)).build).toMatchObject({
     sha,
     trigger: 'main',
   });
 
-  // The first build is pending, so it cannot be the baseline of the second.
   const args = [...common, '--branch', 'feature/e2e', '--pr', '1', '--sha', sha];
   const pr = await targusRun(token, args);
   expect(pr.buildId).not.toBe(main.buildId);
-  await expectPendingNewBuild(request, token, pr.buildId);
-  expect((await getBuild(request, token, pr.buildId)).build).toMatchObject({
-    sha,
-    branch: 'feature/e2e',
-    prNumber: 1,
-    trigger: 'pr',
+  // The same images as the first build has, so there is nothing to review, whether or not the first
+  // build is on a commit that this checkout's HEAD came from.
+  expect(await getBuild(request, token, pr.buildId)).toMatchObject({
+    build: { sha, branch: 'feature/e2e', prNumber: 1, trigger: 'pr', firstBuild: false },
+    summary: { conclusion: 'success', pendingCount: 0 },
   });
 
   const [hash] = hashes;

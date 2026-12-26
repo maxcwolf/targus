@@ -1,5 +1,5 @@
-import { baselineBuildStatuses, emptyTally, type Platform, type SnapshotTally } from '@targus/core';
-import { and, asc, desc, eq, gt, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm';
+import { emptyTally, type BuildScope, type SnapshotTally } from '@targus/core';
+import { and, asc, desc, eq, gt, isNull, lt, or, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/d1';
 
 import { builds, snapshots } from '../db/schema.ts';
@@ -7,6 +7,7 @@ import { checkBuildPageLimit, decodeBuildCursor, toBuildPage } from '../ports/bu
 import type {
   ApiBuildRepository,
   BuildCompletion,
+  BuildLine,
   BuildPage,
   BuildPageRequest,
   BuildRecord,
@@ -17,9 +18,17 @@ import type {
   StoryHistoryRecord,
   StoryRef,
 } from '../ports/build-repository.ts';
+import { newestPerDevice } from '../ports/newest-per-device.ts';
+import {
+  baselineForShas,
+  baselineScopesOnBranch,
+  completedBuildsOfSha,
+  latestBaselineOnLine,
+} from './baseline-queries.ts';
 import {
   buildInProgress,
   checkRunClaim,
+  firstBuildApprovals,
   guardedSnapshotInserts,
   runBatch,
   storyHistoryFilter,
@@ -95,95 +104,35 @@ export class D1BuildRepository implements ApiBuildRepository {
     return toBuildPage(rows.map(toBuildRecord), limit);
   }
 
-  async findLatestBaselineOnBranch(
+  async findLatestBaselineOnLine(
     projectId: string,
-    platform: Platform,
-    branch: string,
+    scope: BuildScope,
+    line: BuildLine,
   ): Promise<BuildRecord | null> {
-    const row = await this.db
-      .select()
-      .from(builds)
-      .where(
-        and(
-          eq(builds.projectId, projectId),
-          eq(builds.platform, platform),
-          eq(builds.branch, branch),
-          inArray(builds.status, [...baselineBuildStatuses]),
-        ),
-      )
-      .orderBy(desc(builds.number))
-      .limit(1)
-      .get();
+    const [row] = await latestBaselineOnLine(this.db, projectId, scope, line);
     return row === undefined ? null : toBuildRecord(row);
   }
 
-  async findNewestCompletedForSha(
+  async listNewestCompletedForSha(
     projectId: string,
-    platform: Platform,
+    scope: BuildScope,
     sha: string,
-  ): Promise<BuildRecord | null> {
-    const row = await this.db
-      .select()
-      .from(builds)
-      .where(
-        and(
-          eq(builds.projectId, projectId),
-          eq(builds.platform, platform),
-          eq(builds.sha, sha),
-          ne(builds.status, 'in_progress'),
-        ),
-      )
-      .orderBy(desc(builds.number))
-      .limit(1)
-      .get();
-    return row === undefined ? null : toBuildRecord(row);
+  ): Promise<BuildRecord[]> {
+    const rows = await completedBuildsOfSha(this.db, projectId, scope, sha);
+    return newestPerDevice(rows.map(toBuildRecord));
   }
 
-  async listBaselinePlatformsOnBranch(projectId: string, branch: string): Promise<Platform[]> {
-    const rows = await this.db
-      .selectDistinct({ platform: builds.platform })
-      .from(builds)
-      .where(
-        and(
-          eq(builds.projectId, projectId),
-          eq(builds.branch, branch),
-          inArray(builds.status, [...baselineBuildStatuses]),
-        ),
-      );
-    return rows.map((row) => row.platform);
+  async listBaselineScopesOnBranch(projectId: string, branch: string): Promise<BuildScope[]> {
+    return await baselineScopesOnBranch(this.db, projectId, branch);
   }
 
-  /**
-   * The SQL form of core's `resolveBaseline`: among the `platform` builds, the first sha in
-   * `shas` order with a successful build, then the latest `createdAt`, ties broken by the
-   * greater id. `shas` travels as one JSON parameter because D1 binds at most 100 parameters and
-   * the CLI sends up to 101 shas.
-   */
-  async findLatestSuccessfulForShas(
+  async findBaselineForShas(
     projectId: string,
-    platform: Platform,
+    scope: BuildScope,
     shas: readonly string[],
   ): Promise<BuildRecord | null> {
     if (shas.length === 0) return null;
-    const order = JSON.stringify(shas);
-    const row = await this.db
-      .select()
-      .from(builds)
-      .where(
-        and(
-          eq(builds.projectId, projectId),
-          eq(builds.platform, platform),
-          inArray(builds.status, [...baselineBuildStatuses]),
-          sql`${builds.sha} IN (SELECT value FROM json_each(${order}))`,
-        ),
-      )
-      .orderBy(
-        sql`(SELECT MIN(key) FROM json_each(${order}) WHERE value = ${builds.sha})`,
-        desc(builds.createdAt),
-        desc(builds.id),
-      )
-      .limit(1)
-      .get();
+    const [row] = await baselineForShas(this.db, projectId, scope, shas);
     return row === undefined ? null : toBuildRecord(row);
   }
 
@@ -198,7 +147,7 @@ export class D1BuildRepository implements ApiBuildRepository {
     records: readonly SnapshotRecord[],
     completion: BuildCompletion,
   ): Promise<boolean> {
-    const { status, tally, completedAt, resultsDigest } = completion;
+    const { tally, firstBuild, ...completed } = completion;
     const rows = records.map((record) => toSnapshotRow(buildId, record));
     const clear = this.db
       .delete(snapshots)
@@ -206,10 +155,15 @@ export class D1BuildRepository implements ApiBuildRepository {
     const inserts = guardedSnapshotInserts(buildId, rows);
     const complete = this.db
       .update(builds)
-      .set({ status, completedAt, resultsDigest, ...tallyColumns(tally) })
+      .set({ ...completed, firstBuild, ...tallyColumns(tally) })
       .where(and(eq(builds.id, buildId), eq(builds.status, 'in_progress')))
       .returning({ id: builds.id });
-    const results = await runBatch(this.database, [clear.toSQL(), ...inserts, complete.toSQL()]);
+    const results = await runBatch(this.database, [
+      clear.toSQL(),
+      ...inserts,
+      ...(firstBuild ? [firstBuildApprovals(buildId)] : []),
+      complete.toSQL(),
+    ]);
     return results.at(-1)?.results.length === 1;
   }
 

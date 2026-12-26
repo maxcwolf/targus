@@ -7,6 +7,7 @@ import { createPostgresImageRepository } from './image.repository.ts';
 import { createPostgresMembershipRepository } from './membership.repository.ts';
 import { createPostgresProjectRepository } from './project.repository.ts';
 import { createPostgresProjectTokenRepository } from './project-token.repository.ts';
+import { createPostgresQuarantineRepository } from './quarantine.repository.ts';
 import { createPostgresSessionRepository } from './session.repository.ts';
 import { createPostgresStorybookRepository } from './storybook.repository.ts';
 import { createPostgresUserRepository } from './user.repository.ts';
@@ -21,6 +22,7 @@ export function createPostgresRepositories(db: PostgresDatabase): PostgresReposi
     projectTokens: createPostgresProjectTokenRepository(db),
     builds: new PostgresBuildRepository(db),
     approvals: createPostgresApprovalRepository(db),
+    quarantine: createPostgresQuarantineRepository(db),
     images: createPostgresImageRepository(db),
     files: createPostgresFileRepository(db),
     storybooks: createPostgresStorybookRepository(db),

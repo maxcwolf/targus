@@ -30,6 +30,7 @@ import {
   createInMemoryProjectTokens,
   type InMemoryProjects,
 } from './in-memory-projects.ts';
+import { createInMemoryQuarantine, type InMemoryQuarantine } from './in-memory-quarantine.ts';
 import {
   createInMemoryFiles,
   createInMemoryStorybooks,
@@ -64,6 +65,7 @@ export interface TestDeps extends ServiceDeps {
   readonly projects: InMemoryProjects;
   readonly builds: InMemoryBuilds;
   readonly approvals: InMemoryApprovals;
+  readonly quarantine: InMemoryQuarantine;
   readonly images: InMemoryImages;
   readonly imageStore: InMemoryImages;
   readonly files: InMemoryFiles;
@@ -107,6 +109,7 @@ export function createTestDeps(overrides: TestOverrides = {}): TestDeps {
     projectTokens: createInMemoryProjectTokens(projects, users),
     builds: createInMemoryBuilds(projects, approvals),
     approvals,
+    quarantine: createInMemoryQuarantine(),
     images,
     imageStore: images,
     files,
@@ -129,5 +132,12 @@ export function asProject(project: Project): Principal {
 
 /** A `completeWithResults` completion with an empty tally. */
 export function completion(status: BuildStatus, completedAt: Date): BuildCompletion {
-  return { status, tally: emptyTally, completedAt, resultsDigest: `digest-${status}` };
+  return {
+    status,
+    tally: emptyTally,
+    completedAt,
+    resultsDigest: `digest-${status}`,
+    partial: false,
+    firstBuild: false,
+  };
 }

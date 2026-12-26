@@ -166,13 +166,12 @@ Internals:
   capture never becomes the baseline (ADR 0030).
   Per-story `parameters.targus.delay` and `parameters.targus.skip` (built, ADR 0022): the
   `withTargus` decorator reports them over the channel once the story commits; `delay` (0 to
-  10 000 ms) replaces `--settle` for that story, and a `skip` story is neither captured nor
-  submitted. An invalid value makes the story an error.
+  10 000 ms) replaces `--settle` for that story, and a `skip` story is not captured: it is submitted
+  by name only, and keeps its baseline (ADR 0056). An invalid value makes the story an error.
 - Empty capture refused (built): a capture with no stories, because the story index was empty
   or every story was skipped, fails before `POST /api/builds`, and the API answers 400 to results
-  with no stories. Otherwise every baseline story would be `removed`, which needs no review, so
-  a broken story glob would pass the check and, on the default branch, become the baseline.
-  A collapsed but non-empty index is not detected.
+  with no stories. Otherwise every baseline story would be `removed`. A collapsed but non-empty index
+  makes a build that lost most of its stories, whose check waits for a reviewer (ADR 0056).
 - Error detection (built): Storybook RN's error boundary emits nothing on the channel, so the
   `withTargus` decorator wraps each story in its own boundary and emits `targus/storyError`. The
   CLI records the error instead of a snapshot, and the build fails (ADR 0004, rule 6).
@@ -205,7 +204,7 @@ below is the built one; `apps/api/README.md` has the full table.
 | `GET /api/images/:hash` | session or project token | Streams from R2 after an access check (ADRs 0011, 0014) |
 | `GET /api/auth/github`, `/api/auth/github/callback`, `POST /api/auth/logout` | – | GitHub OAuth via the GitHub App (ADR 0011) |
 | `GET /api/me`, `GET /api/projects`, `GET /api/projects/:id/builds` | session | Review data for the signed-in user |
-| `GET /api/projects/:id/library` | session | Every story of the newest signed-off build on the default branch, with its accepted image |
+| `GET /api/projects/:id/library` | session | Every story of the latest baseline of the default branch, with its accepted image |
 | `POST /webhooks/github` | signature | **Not built** (v1.1): `installation.created` creates an org row. Today the org row is created with the first project. |
 
 GitHub integration uses one GitHub App (ADR 0011):
@@ -237,7 +236,7 @@ Built. Mirrors Chromatic's review UX, trimmed to what v1 stores:
 - Snapshot page: Side-by-side, Diff overlay (pixelmatch output tinted), Slider, and
   Baseline/Current toggle; zoom; Approve and Deny; `j`/`k` to move between changes, `a` to
   approve, `d` to deny.
-- Library page: every story of the newest signed-off build on the default branch, as a
+- Library page: every story of the latest baseline of the default branch, as a
   searchable grid grouped by component and one story at a time (`j`/`k`). It stands in for
   Chromatic's published Storybook, which an on-device Storybook cannot provide.
 - The GitHub user's avatar and login are shown in the app rail.
@@ -246,12 +245,13 @@ Built. Mirrors Chromatic's review UX, trimmed to what v1 stores:
 
 Built. Pure functions with fixture-based and property-based tests:
 
-- `resolveBaseline(platform, shaOrder, candidates)` picks the most recent successful build of
-  the platform (ADR 0036) on the earliest sha that has one (`baselineShaOrder` puts the merge base first, then its ancestors).
+- `resolveBaseline(scope, shaOrder, candidates)` picks the best build of the platform and target
+  that can be a baseline (ADR 0056) on the earliest sha that has one (`baselineShaOrder` puts the merge
+  base first, then its ancestors).
   The API runs the same rule in SQL. Both are tested against `baselineResolutionCases`.
 - `compareSnapshot(input)` yields
   `unchanged | changed | new | removed | unstable | error` and whether an existing approval
-  carries forward.
+  carries forward. `acceptedImageHash(snapshot)` is the image the next build compares the story with.
 - `diffImages(a, b, options)` wraps pixelmatch with an anti-aliasing tolerance, returning the
   changed-pixel ratio and the diff bitmap. Images of different sizes are padded onto the larger
   canvas, anchored top left, and the padding counts as changed.
@@ -274,7 +274,8 @@ project_tokens   id, project_id, name, token_hash, hint, created_by, created_at,
                  revoked_at
 builds           id, project_id, number, sha, branch, pr_number, merge_base_sha,
                  baseline_build_id, trigger (pr|main), platform, target, device, runtime, ci_url,
-                 cli_version, status, check_run_id, review_version, per-state counts, partial,
+                 cli_version, status, check_run_id, review_version, per-state counts,
+                 quarantined_count, partial,
                  first_build, stories_hash, created_at, completed_at, abandoned_at
 snapshots        id, build_id, project_id, story_id, variant, title, name, image_hash, width, height,
                  baseline_hash, diff_hash, diff_ratio, diff_pixels, diff_threshold,
@@ -310,32 +311,31 @@ Writes that change a build's state are single guarded D1 batches (ADR 0013).
 
 ### Baseline and approval rules
 
-These are ADR 0004, with rule 5 amended by ADR 0030 and rule 2 by ADR 0055; core implements them, and the API applies
-them when results are submitted and when a reviewer decides.
+These are ADR 0004, with rule 5 amended by ADR 0030, rule 2 by ADR 0055, and most of them by ADR 0056;
+core implements them, and the API applies them when results are submitted and when a reviewer decides.
 
-1. A PR build's baseline is the most recent successful build on its merge-base commit, else
-   the nearest first-parent ancestor with one.
+1. A build's baseline is the best build on its merge-base commit, else on the nearest first-parent
+   ancestor with one, else the latest of the same pull request or branch. A build can serve when
+   something in it is accepted; it need not be signed off. Baselines are per platform and target. The
+   first whole build of the default branch has none, and its new stories are accepted as it is stored.
 2. A snapshot is `unchanged` when hashes match, or when the size is the same and at most
-   `maxDiffPixels` pixels differ, `new` when the baseline lacks the story, `removed` when the baseline has a story the build
-   lacks.
-3. Approving a `changed` snapshot records `approvals(story, from_hash → to_hash)`. Later
-   builds on any branch whose snapshot matches the same pair are auto-approved, so re-pushing a
-   PR does not require re-review. Denying withdraws that approval.
+   `maxDiffPixels` pixels differ, `new` when the baseline lacks the story, `skipped` when the run left
+   it out on purpose, and `removed` when the baseline has a story the build lacks for no stated reason.
+   Removed stories need a review only when more than 5, and more than half, are gone.
+3. Approving a snapshot records `approvals(story, from_hash → to_hash)`. Later builds on any branch
+   whose snapshot matches the same pair, or looks the same within the limit of rule 2, are
+   auto-approved, so re-pushing a PR does not require re-review. Denying withdraws that approval.
 4. A `main` build applies rule 3; anything still `changed` on main is `pending` and surfaces in
    the UI, since it reached main without review.
-5. The accepted image for a story in a build is `image_hash` when it is unchanged, or approved
-   and not `unstable`, else `baseline_hash`. That is what the next build compares against. An
-   `unstable` story is stored `approved` only so that it never blocks the check; nobody
-   reviewed its capture, so it keeps its previous accepted image (ADR 0030). The next build
-   that captures it stably compares against that image, and a difference is `changed` and
-   reviewed as usual. A story that is unstable on every run keeps its old baseline until it
-   captures stably once.
+5. The accepted image for a story in a build is `image_hash` when it is `changed` or `new` and
+   approved, none when its removal is approved, else `baseline_hash`. That is what the next build
+   compares against. So an `unchanged` story does not drift with the noise of its captures, and an
+   `unstable`, `skipped`, denied or undecided one keeps its previous accepted image.
 6. A story whose render errors is stored with state `error`, keeps its previous accepted image
    as baseline, and fails the build until a later build captures it.
 
-**Not built:** baselines are not partitioned by device. A build stores its `device`, but
-baseline lookup ignores it, so a device change shows up as changed stories rather than new ones
-(section 7).
+Baselines are not kept per device, on purpose: a build stores its `device`, but baseline lookup ignores
+it, so a device change shows up as changed stories rather than new ones (section 7).
 
 ## 7. Determinism on device
 
@@ -350,8 +350,8 @@ Native rendering has more noise than react-native-web. Mitigations, cheapest fir
   instead of being adopted (section 6, rule 5; ADR 0030). What moved is left out of the diff, so
   a regression in the rest of the story is `changed` at once (ADR 0055).
 - Device pinning (partly built): `targus run --device-name` is stored on the build.
-  **Not built:** pinning the simulator device type and iOS runtime in a project config. The
-  intent is that a device change makes every story `new`; today it does not (section 6).
+  **Not built:** pinning the simulator device type and iOS runtime in a project config. A device
+  change keeps the baselines and shows the stories that look different (section 6).
 - Reduced motion (**not built**): the `withTargus` decorator is to wrap stories in Reanimated's
   `ReducedMotionConfig`, and Lottie stories are to render with `autoPlay` off under targus.
 - Date (**not built**): `MockDate` locked the same way the pilot app's web preview does.
@@ -499,7 +499,7 @@ same path.
 
 **v1.1 candidates.** GitHub Action wrapper and CircleCI orb, the `installation.created` webhook
 for self-serve org onboarding, Android via `AdbDriver`, variants (font scale, dark mode), the
-retention job, Slack summary, device-partitioned baselines, and review by repository permission for personal accounts (ADR 0012).
+retention job, Slack summary, and review by repository permission for personal accounts (ADR 0012).
 
 ## 12. Open assumptions
 

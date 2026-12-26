@@ -29,7 +29,7 @@ const targus: TargusParameters = { delay: 500 };
 
 | Parameter | Type                         | Default            | Effect                                                                                                                           |
 | --------- | ---------------------------- | ------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
-| `skip`    | boolean                      | `false`            | The story is selected but never screenshotted or submitted. It is listed as `skipped` in the capture and run summaries.         |
+| `skip`    | boolean                      | `false`            | The story is selected but never screenshotted or submitted. It is listed as `skipped` in the capture and run summaries, and keeps its baseline. |
 | `delay`   | milliseconds, 0 to 10000     | `--settle` (300)   | Replaces the settle wait for this story. A stability retry doubles it, as it doubles `--settle`.                               |
 | `diffThreshold` | number, 0 to 1         | `0.063`            | How far apart two colours may be and still be the same. See [How a story is compared](#how-a-story-is-compared). |
 | `diffIncludeAntiAliasing` | boolean      | `false`            | Count pixels that differ only by anti-aliasing.                                                                               |

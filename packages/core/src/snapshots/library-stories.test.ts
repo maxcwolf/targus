@@ -49,7 +49,7 @@ describe('libraryStories', () => {
         variant: 'default',
         title: 'Button',
         name: 'Primary',
-        imageHash: current,
+        imageHash: baseline,
       },
       {
         storyId: 'b--approved',
@@ -74,9 +74,11 @@ describe('libraryStories', () => {
       },
     ]);
     const response = { platform: null, platforms: [], build: null, stories };
-    expect(GetLibraryResponse.parse(response)).toEqual(response);
+    expect(GetLibraryResponse.parse(response)).toEqual({ ...response, target: '', targets: [] });
   });
+});
 
+describe('libraryStories without an accepted image', () => {
   it('leaves out removed stories and stories without an accepted image', () => {
     const stories = libraryStories([
       snapshot({ storyId: 'gone', state: 'removed', imageHash: null, title: null, name: null }),
@@ -85,6 +87,14 @@ describe('libraryStories', () => {
     ]);
 
     expect(stories).toEqual([]);
+  });
+
+  it('keeps a removed story until a reviewer confirms that it is gone', () => {
+    const removed = { storyId: 'gone', state: 'removed', imageHash: null } as const;
+
+    expect(libraryStories([snapshot({ ...removed, review: 'pending' })])).toMatchObject([
+      { storyId: 'gone', imageHash: baseline },
+    ]);
   });
 });
 

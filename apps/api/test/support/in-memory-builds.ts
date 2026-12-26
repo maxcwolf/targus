@@ -1,13 +1,15 @@
-import { baselineBuildStatuses, emptyTally, resolveBaseline } from '@targus/core';
+import { canBeBaseline, emptyTally, resolveBaseline, type BuildScope } from '@targus/core';
 
 import type {
   ApiBuildRepository,
+  BuildLine,
   BuildRecord,
   SnapshotRecord,
   StoryHistoryRecord,
   StoryRef,
 } from '../../src/ports/build-repository.ts';
 import { checkBuildPageLimit, decodeBuildCursor, toBuildPage } from '../../src/ports/build-page.ts';
+import { newestPerDevice } from '../../src/ports/newest-per-device.ts';
 import type { ProjectRepository } from '../../src/ports/project-repository.ts';
 import { compareText, foreignKeyViolation, uniqueViolation } from './d1-semantics.ts';
 import { createInMemoryApprovals, type InMemoryApprovals } from './in-memory-approvals.ts';
@@ -24,23 +26,35 @@ export interface InMemoryBuilds extends ApiBuildRepository {
   readonly versions: Map<string, number>;
 }
 
+const inScope = (build: BuildRecord, scope: BuildScope): boolean =>
+  build.platform === scope.platform && build.target === scope.target;
+
+/** As `findLatestBaselineOnLine` says: the commits of the line, from the one built last. */
+function latestBaselineOnLine(
+  builds: readonly BuildRecord[],
+  scope: BuildScope,
+  line: BuildLine,
+): BuildRecord | null {
+  const onLine = builds
+    .filter((b) => inScope(b, scope) && b.branch === line.branch && b.prNumber === line.prNumber)
+    .sort((a, b) => a.number - b.number);
+  const lastBuiltFirst = [...new Set(onLine.map((b) => b.sha))].reverse();
+  return resolveBaseline(scope, lastBuiltFirst, onLine);
+}
+
 /** The project-wide build reads of the builds double. */
 function buildQueries(
   builds: readonly BuildRecord[],
 ): Pick<
   ApiBuildRepository,
   | 'listForProject'
-  | 'findLatestBaselineOnBranch'
-  | 'findNewestCompletedForSha'
-  | 'listBaselinePlatformsOnBranch'
-  | 'findLatestSuccessfulForShas'
+  | 'findLatestBaselineOnLine'
+  | 'listNewestCompletedForSha'
+  | 'listBaselineScopesOnBranch'
+  | 'findBaselineForShas'
 > {
   const newestFirst = (projectId: string): BuildRecord[] =>
     builds.filter((b) => b.projectId === projectId).sort((a, b) => b.number - a.number);
-  const signedOffOn = (projectId: string, branch: string): BuildRecord[] =>
-    newestFirst(projectId).filter(
-      (b) => b.branch === branch && baselineBuildStatuses.some((status) => status === b.status),
-    );
   return {
     // As the D1 query: validate first, then `number < cursor`, newest first, one extra build.
     // A rejected promise, not a throw, for a bad limit or cursor, as the D1 adapter's.
@@ -51,24 +65,28 @@ function buildQueries(
         const older = newestFirst(projectId).filter((b) => b.number < before);
         return toBuildPage(older.slice(0, checked + 1), checked);
       }),
-    findLatestBaselineOnBranch: (projectId, platform, branch) =>
-      Promise.resolve(signedOffOn(projectId, branch).find((b) => b.platform === platform) ?? null),
-    findNewestCompletedForSha: (projectId, platform, sha) =>
+    findLatestBaselineOnLine: (projectId, scope, line) =>
+      Promise.resolve(latestBaselineOnLine(newestFirst(projectId), scope, line)),
+    listNewestCompletedForSha: (projectId, scope, sha) =>
       Promise.resolve(
-        newestFirst(projectId).find(
-          (b) => b.platform === platform && b.sha === sha && b.status !== 'in_progress',
-        ) ?? null,
-      ),
-    listBaselinePlatformsOnBranch: (projectId, branch) =>
-      Promise.resolve([...new Set(signedOffOn(projectId, branch).map((b) => b.platform))]),
-    findLatestSuccessfulForShas: (projectId, platform, shas) =>
-      Promise.resolve(
-        resolveBaseline(
-          platform,
-          shas,
-          builds.filter((b) => b.projectId === projectId),
+        newestPerDevice(
+          newestFirst(projectId).filter(
+            (b) => inScope(b, scope) && b.sha === sha && b.status !== 'in_progress',
+          ),
         ),
       ),
+    listBaselineScopesOnBranch(projectId, branch) {
+      const found = newestFirst(projectId).filter(
+        (b) => b.branch === branch && b.prNumber === null && canBeBaseline(b),
+      );
+      return Promise.resolve(
+        found
+          .filter((b, index) => found.findIndex((other) => inScope(other, b)) === index)
+          .map(({ platform, target }) => ({ platform, target })),
+      );
+    },
+    findBaselineForShas: (projectId, scope, shas) =>
+      Promise.resolve(resolveBaseline(scope, shas, newestFirst(projectId))),
   };
 }
 
@@ -154,7 +172,7 @@ function snapshotReviews({
       if (!exists || version !== readVersion) return Promise.resolve(false);
       const { snapshotIds, review, reviewedBy, reviewedAt, status, tally } = commit;
       const ids = new Set(snapshotIds);
-      const decided = { review, reviewedBy, reviewedAt: reviewedAt.toISOString() };
+      const decided = { review, reviewedBy, reviewedAt: reviewedAt?.toISOString() ?? null };
       snapshots.set(
         buildId,
         (snapshots.get(buildId) ?? []).map((s) => (ids.has(s.id) ? { ...s, ...decided } : s)),
@@ -228,6 +246,21 @@ function createBuild(
   };
 }
 
+/** As the insert in D1's batch: the new stories somebody signed for, under their snapshots' ids. */
+function approveFirstStories(
+  approvals: InMemoryApprovals,
+  projectId: string,
+  records: readonly SnapshotRecord[],
+): void {
+  for (const { id, state, storyId, variant, imageHash, reviewedBy, reviewedAt } of records) {
+    if (state !== 'new' || imageHash === null || reviewedBy === null || reviewedAt === null) {
+      continue;
+    }
+    const pair = { projectId, storyId, variant, fromHash: null, toHash: imageHash };
+    approvals.record(id, { ...pair, approvedBy: reviewedBy, approvedAt: reviewedAt });
+  }
+}
+
 /**
  * `projects` is the projects double whose rows builds name; `approvals` is the approvals double
  * a committed review records and withdraws approvals in.
@@ -255,10 +288,9 @@ export function createInMemoryBuilds(
     findById: (projectId, buildId) => find((b) => b.projectId === projectId && b.id === buildId),
     findAnyById: (buildId) => find((b) => b.id === buildId),
     ...buildQueries(builds),
-    completeWithResults(buildId, records, { status, tally, completedAt, resultsDigest }) {
-      if (builds.find((b) => b.id === buildId)?.status !== 'in_progress') {
-        return Promise.resolve(false);
-      }
+    completeWithResults(buildId, records, { completedAt, resultsDigest, ...completed }) {
+      const build = builds.find((b) => b.id === buildId);
+      if (build?.status !== 'in_progress') return Promise.resolve(false);
       // Checked before anything changes, so a rejected write leaves no trace, as in D1.
       const rejected = rejectedSnapshot(snapshots, buildId, records);
       if (rejected !== null) return uniqueViolation(rejected);
@@ -266,7 +298,8 @@ export function createInMemoryBuilds(
         buildId,
         records.map((record) => ({ ...record, buildId })),
       );
-      patch(buildId, { status, tally, completedAt: completedAt.toISOString() });
+      if (completed.firstBuild) approveFirstStories(approvals, build.projectId, records);
+      patch(buildId, { ...completed, completedAt: completedAt.toISOString() });
       digests.set(buildId, resultsDigest);
       return Promise.resolve(true);
     },

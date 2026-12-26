@@ -3,7 +3,9 @@
 When a pull request changes how a story looks, its `targus/ios` check says how many changes
 await review. Clicking the check on the pull request opens the build in the targus review UI. Each platform
 reports its own check, named after it (`targus/ios`, and `targus/web` or `targus/android` once
-those are captured), and has its own baselines; branch protection requires each one separately.
+those are captured), and has its own baselines; branch protection requires each one separately. So
+does each target of a platform, whose check has the target after the platform: `targus/ios (dark)`. A dark capture has the target
+`dark`; for another, such as a tablet, pass [`--target`](../reference/cli.md#targus-run).
 
 ## Who can review
 
@@ -27,8 +29,9 @@ stories.
 
 The header shows the platform and device, the PR, the commit with its CI job, and the baseline
 build the build was compared with. A line above it says when a newer build of the branch is the one
-to review, and when there was nothing to compare with: in a project's first build, or on a pull
-request whose starting point has no build yet. While a run is still capturing, the page refreshes
+to review, when there was nothing to compare with (in a project's first build, or on a pull
+request whose starting point has no build yet), and when the build was compared with an earlier one
+of the same pull request. While a run is still capturing, the page refreshes
 by itself.
 
 Each row has a small picture of the story. The variants of one story, such as `dark`, are listed
@@ -41,7 +44,8 @@ You can also decide from the table without opening a snapshot. Each changed or n
 **Deny** and an **Approve** button on its row; the one it already has is shown pressed, and the
 other changes the decision. A component's row has **Deny N** and **Approve N**, which decide
 every story under it that is still unreviewed and leave the ones already decided alone. So do the
-same buttons on a story with several variants. A decision that could not be saved is listed at
+same buttons on a story with several variants. A removed story has the buttons too when the build
+lost most of its stories ([rule 7](#how-baselines-and-approvals-work)). A decision that could not be saved is listed at
 the top of the page and on its row until it goes through.
 
 ## The snapshot viewer
@@ -101,13 +105,22 @@ There and on a tablet, **Stories** opens the list that a wide screen shows on th
 
 Every decision updates the check at once:
 
-| Build                                         | Check                                    |
-| --------------------------------------------- | ---------------------------------------- |
-| changes still pending                         | pending: "N changes awaiting review"     |
-| every change approved                         | success: "All visual changes approved"   |
-| nothing changed                               | success: "No visual changes"             |
-| at least one change denied                    | failure: "N changes denied"              |
-| at least one story threw while rendering      | failure: "N stories failed to render"    |
+| Build                                    | Check                                                       |
+| ---------------------------------------- | ----------------------------------------------------------- |
+| the first one on the default branch      | success: "First build: N stories are now the baseline"      |
+| changes still pending                    | pending: "N changes awaiting review"                        |
+| a pull request with nothing to compare with | pending: "No baseline yet: N new stories awaiting review" |
+| every change approved                    | success: "All visual changes approved"                      |
+| nothing changed                          | success: "No visual changes"                                |
+| at least one change denied               | failure: "N changes denied"                                 |
+| at least one story threw while rendering | failure: "N stories failed to render"                       |
+
+Stories that are gone, and quarantined ones that would otherwise hold the check back, do not decide
+it. They are counted at the end of its text: "No visual changes, 2 removed, 1 quarantined".
+
+A commit has one check per platform and target. When it was captured more than once, on two devices
+for example, the check adds up the newest build of each device, and opens the one that needs somebody
+most.
 
 Denying is not final. Approve the story later, or push a fix: the next build is compared again.
 
@@ -140,26 +153,44 @@ On a phone or tablet, **Stories** opens the list, and the captures are a strip t
 
 These rules decide what each build is compared with, and when you are asked to review:
 
-1. **A pull request is compared with where it started.** Its baseline is the most recent
-   accepted build on the commit where the branch left `main` (the merge base), or on the nearest
-   commit before it that has one. Changes that landed on `main` after you branched do not show up
-   in your review.
-2. **Each approval is remembered as "this story went from image A to image B".** A later build on
+1. **The first build on `main` is the baseline.** There is nothing to compare it with, so its stories
+   are accepted without a review. A story that failed to render in it is not: it is `new` in the
+   build that first renders it.
+2. **A pull request is compared with where it started.** Its baseline is the build of the commit
+   where the branch left `main` (the merge base), or of the nearest commit before it that has one.
+   Changes that landed on `main` after you branched do not show up in your review. When none of those
+   commits has a build, it is compared with its own last build that has something accepted, so that
+   you see what the new push changed. Without either, every story is `new`.
+3. **Each story keeps the last image that somebody accepted.** That is what it is compared with, so
+   one story that failed, was denied or still waits for a review does not hold the others back: only
+   that story is compared with an older image. A change is accepted when you approve it. An
+   `unchanged` story keeps the image it was compared with, not its new capture, so differences too
+   small to report cannot add up from build to build.
+4. **Each approval is remembered as "this story went from image A to image B".** A later build on
    any branch with the same change for the same story is approved automatically, so re-pushing a
-   PR or rebasing it does not ask for the same review twice.
-3. **Merging accepts what was approved.** The build on `main` after the merge applies the PR's
-   approvals and becomes the baseline for later pull requests. A change that reaches `main`
+   PR or rebasing it does not ask for the same review twice. The new capture need not be image B to
+   the last pixel: it may differ from it by as little as an `unchanged` story may.
+5. **Merging accepts what was approved.** The build on `main` after the merge applies the PR's
+   approvals, and later pull requests are compared with it. A change that reaches `main`
    without an approval stays pending there, so it still gets reviewed. This holds for a merge
    commit, a squash merge and a rebase merge alike ([below](#squash-and-rebase-merges)).
-4. **A story that errors keeps its old baseline.** It fails the build until a later build renders
+6. **A story that errors keeps its old baseline.** It fails the build until a later build renders
    it again.
-5. **`removed` and `unstable` never block the check.** They are shown so you can notice a story
-   that disappeared, or one that never held still. A story is `unstable` when only the part that
-   keeps moving differs. A difference in the part that held still is `changed`, so a regression
-   beside a spinner is reviewed.
-6. **An unstable capture never becomes the baseline.** Nobody reviewed it, so the story keeps its
-   previous accepted image. The next build that captures it stably compares against that image,
-   and any difference is `changed` and reviewed as usual.
+7. **A removed story needs no review, unless most of them are gone.** The check says how many a build
+   lost. When it lost more than 5 and more than half of all stories, a `stories` glob that no longer
+   matches is as likely as a clean-up, so the check waits. Approve the removed stories, or
+   **Approve all**, if they are meant to be gone. Until then, or when you deny, they stay in the
+   baseline.
+8. **A skipped story keeps its baseline.** It is not in the build because it asked not to be
+   ([`skip`](../reference/story-parameters.md)), so it is not `removed`. When it is captured again it
+   is compared with the image it had.
+9. **`unstable` never blocks the check, and never becomes the baseline.** A story is `unstable` when
+   only the part that keeps moving differs. Nobody reviewed that capture, so the story keeps its
+   accepted image, and the next build that captures it stably is compared with that. A difference
+   in the part that held still is `changed`, so a regression beside a spinner is reviewed.
+
+Each platform has its own baselines, and so has each target of a platform. The device has not: after a
+switch to another simulator the stories that look different there are `changed`.
 
 The comparison itself is pixel-based: a story is `unchanged` when at most 20 of its pixels differ,
 and `changed` otherwise (the 20 is a [project setting](project-settings.md#general)). That is a number of pixels, not a share of the image, so one changed label
@@ -177,7 +208,7 @@ A squash merge or a rebase merge puts new commits on `main`, and git no longer c
 the pull request's commits. targus does not use that connection. The build of `main` after the
 merge is compared with the previous build of `main`, so a story the pull request changed shows as
 changed again, from the same image to the same image, and the approval given on the pull request
-(rule 2) accepts it. Nobody reviews it twice, and the check on `main` is green.
+(rule 4) accepts it. Nobody reviews it twice, and the check on `main` is green.
 
 After a rebase merge only the last of the new commits has a build; its baseline is found by
 walking back along `main` to the nearest commit that has one.
@@ -185,9 +216,9 @@ walking back along `main` to the nearest commit that has one.
 A story is reviewed again on `main` in two cases, because the pair of images is no longer the one
 that was approved:
 
-- **The merged commit renders the story differently from the pull request's last build**, even
-  by a few pixels. Stories that render the same way every time do not meet this
-  ([prepare your app](prepare-your-app.md)).
+- **The merged commit renders the story differently from the pull request's last build**, by more
+  than the few pixels an `unchanged` story may differ by. Stories that render the same way every
+  time do not meet this ([prepare your app](prepare-your-app.md)).
 - **`main` changed the same story while the pull request was open**, so the story goes from a
   different image than the one the reviewer saw. Updating the branch from `main` before merging
   has the pull request reviewed against the new image instead.
@@ -197,5 +228,5 @@ that was approved:
 If every story in a build shows as changed, something about the capture environment moved, not
 your components: a new Xcode or iOS runtime, another simulator device, the other light or dark
 mode (shown next to the device), or a font that failed to load. Check the CI runner image before
-approving. If the new look is right, **Approve all**, and the next build on `main` becomes the new
-baseline.
+approving. If the new look is right, **Approve all**, and later builds are compared with the new
+images.

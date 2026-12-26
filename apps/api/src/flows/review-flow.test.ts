@@ -13,7 +13,7 @@ import { describe, expect, it } from 'vitest';
 import { OctokitGitHubClient } from '../adapters/github-client.adapter.ts';
 import type { AppEnv } from '../app-env.ts';
 import { appWith, bearer, call, createTestProject, putImage } from '../../test/support/api.ts';
-import { captured, createBuildRequest, sha, storyResult } from '../../test/support/fixtures.ts';
+import { captured, prBuildRequest, sha, storyResult } from '../../test/support/fixtures.ts';
 import {
   createGitHubStub,
   generatePrivateKeyPem,
@@ -42,7 +42,7 @@ const stories = ['button', 'card', 'header'] as const;
 
 /** The CLI side: open a build with three new stories, upload them, submit the results. */
 async function publishBuild(app: Hono<AppEnv>, token: string, pngs: readonly Png[]) {
-  const request = createBuildRequest(sha('a'), {
+  const request = prBuildRequest(sha('a'), {
     snapshots: stories.map((story, index) => captured(story, pngs[index]?.hash ?? '')),
   });
   const created = await call(
@@ -63,6 +63,7 @@ async function publishBuild(app: Hono<AppEnv>, token: string, pngs: readonly Png
       headers: { ...bearer(token), 'content-type': 'application/json' },
       body: JSON.stringify({
         durationMs: 1,
+        skipped: [],
         maxDiffPixels: 20,
         results: stories.map((story, index) =>
           storyResult(story, { imageHash: pngs[index]?.hash ?? null, title: 'Kit', name: story }),

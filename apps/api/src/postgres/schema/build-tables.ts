@@ -82,6 +82,8 @@ export const builds = pgTable(
     unstableCount: integer('unstable_count').notNull().default(0),
     errorCount: integer('error_count').notNull().default(0),
     skippedCount: integer('skipped_count').notNull().default(0),
+    // Stories that would hold the check back but are quarantined; no other count has them.
+    quarantinedCount: integer('quarantined_count').notNull().default(0),
     // The build holds only some of the project's stories on purpose, the rest being `skipped`.
     partial: boolean('partial').notNull().default(false),
     // The first build of its platform and target on the default branch, whose stories became the
@@ -139,7 +141,7 @@ export const snapshots = pgTable(
     projectId: text('project_id'),
     storyId: text('story_id').notNull(),
     variant: text('variant').notNull(),
-    /** Storybook component title and story name; null for `removed` stories. */
+    /** Storybook component title and story name, if the capture knew them. */
     title: text('title'),
     name: text('name'),
     imageHash: text('image_hash'),

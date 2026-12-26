@@ -60,6 +60,7 @@ describe('createBuild', () => {
       build: { id: 'id-1', number: 1 },
       baselineBuildId: null,
       baselines: [],
+      approvedImages: [],
       missingImageHashes: [imageHash('2')],
       maxDiffPixels: 20,
     });

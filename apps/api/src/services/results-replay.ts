@@ -1,20 +1,14 @@
 import {
   buildStatusFromTally,
-  tallySnapshots,
   TargusError,
-  type Build,
   type SubmitResultsRequest,
   type SubmitResultsResponse,
 } from '@targus/core';
 
 import { sha256Hex } from '../lib/sha256.ts';
+import type { BuildRecord } from '../ports/build-repository.ts';
 import type { Project } from '../ports/project-repository.ts';
-import {
-  createCheckRun,
-  followNewerReviews,
-  reviewUrlOf,
-  type ReviewedSummary,
-} from './check-run.ts';
+import { createCheckRun, reviewUrlOf } from './check-run.ts';
 import type { ServiceDeps } from './deps.ts';
 
 type ReplayDeps = Pick<ServiceDeps, 'builds' | 'clock' | 'config' | 'github' | 'log'>;
@@ -35,26 +29,21 @@ function storedCheckRun(checkRunId: number | null): CheckRunPart | null {
 }
 
 /**
- * The check run of a replayed submission. A build that has none yet (creating it failed when
- * the results first came in) gets one now, in the state of `reviewed`, and the newer reviews
- * are followed as after any late creation (ADR 0026). When another request holds the claim on
- * creating it, as the first attempt does while it waits on GitHub, the build is read once more:
- * the check run it stored since is answered, and one still being created is left to its
- * creator, which follows the newer reviews itself, with `pending`.
+ * The check run of a replayed submission. A build that has none yet (creating it failed when the
+ * results first came in) gets one now, in the state the build is in now. When another request holds
+ * the claim on creating it, as the first attempt does while it waits on GitHub, the build is read
+ * once more: the check run it stored since is answered, and one still being created is left to its
+ * creator, with `pending`.
  */
 async function replayCheckRun(
   deps: ReplayDeps,
   project: Project,
-  build: Build,
-  reviewed: ReviewedSummary,
+  build: BuildRecord,
 ): Promise<CheckRunPart> {
   const stored = storedCheckRun(build.checkRunId);
   if (stored !== null) return stored;
-  const outcome = await createCheckRun(deps, project, build, reviewed.summary);
-  if ('id' in outcome) {
-    await followNewerReviews(deps, project, build, reviewed);
-    return { checkRun: { id: outcome.id }, checkRunMissing: null };
-  }
+  const outcome = await createCheckRun(deps, project, build);
+  if ('id' in outcome) return { checkRun: { id: outcome.id }, checkRunMissing: null };
   if (outcome.missing !== 'pending') return { checkRun: null, checkRunMissing: outcome.missing };
   const reread = await deps.builds.findAnyById(build.id);
   return (
@@ -71,21 +60,16 @@ async function replayCheckRun(
 export async function replayResults(
   deps: ReplayDeps,
   project: Project,
-  build: Build,
+  build: BuildRecord,
   digest: string,
 ): Promise<SubmitResultsResponse> {
   if ((await deps.builds.findResultsDigest(build.id)) !== digest) {
     throw new TargusError('conflict', `build ${build.id} already has other results`);
   }
-  const latest = await deps.builds.readForReview(build.id);
-  const summary = buildStatusFromTally(tallySnapshots(latest.snapshots));
-  const checkRun = await replayCheckRun(deps, project, build, {
-    version: latest.version,
-    summary,
-  });
+  const checkRun = await replayCheckRun(deps, project, build);
   return {
     build: { id: build.id, number: build.number },
-    summary,
+    summary: buildStatusFromTally(build.tally),
     reviewUrl: reviewUrlOf(deps, build.id),
     ...checkRun,
   };

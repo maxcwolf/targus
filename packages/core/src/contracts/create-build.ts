@@ -66,7 +66,7 @@ export const CreateBuildRequest = z.object({
 });
 export type CreateBuildRequest = z.infer<typeof CreateBuildRequest>;
 
-/** The accepted image for one story in the baseline build. */
+/** An image of one story: the accepted one in the baseline build, or an approved one. */
 export const BaselineEntry = z.object({
   storyId: z.string().min(1),
   variant: z.string().min(1),
@@ -82,6 +82,10 @@ export const MaxDiffPixels = z.number().int().nonnegative();
  * the image hashes the server does not have yet (the CLI uploads only those), and the
  * `maxDiffPixels` the server will classify with. The CLI judges with the same limit, so it uploads
  * a diff image for every story the server will store as changed (ADR 0028).
+ *
+ * `approvedImages` has, for each story whose capture is neither its baseline nor approved in its
+ * place, the image that was approved last, if there is one. The CLI measures the capture against it
+ * too, so that a pixel of noise does not ask for the same review again (ADR 0056).
  */
 export const CreateBuildResponse = z.object({
   build: z.object({
@@ -90,6 +94,8 @@ export const CreateBuildResponse = z.object({
   }),
   baselineBuildId: z.string().min(1).nullable(),
   baselines: z.array(BaselineEntry),
+  /** Absent from the answers of a server that predates it. */
+  approvedImages: z.array(BaselineEntry).default([]),
   missingImageHashes: z.array(ImageHash),
   maxDiffPixels: MaxDiffPixels,
 });

@@ -4,6 +4,8 @@ import {
   buildStatus,
   buildStatusFromTally,
   emptyTally,
+  isReviewable,
+  sumTallies,
   tallySnapshots,
   type SnapshotOutcome,
 } from './build-status.ts';
@@ -14,7 +16,9 @@ const changedApproved: SnapshotOutcome = { state: 'changed', review: 'approved' 
 const changedDenied: SnapshotOutcome = { state: 'changed', review: 'denied' };
 const newPending: SnapshotOutcome = { state: 'new', review: 'pending' };
 const newApproved: SnapshotOutcome = { state: 'new', review: 'approved' };
-const removed: SnapshotOutcome = { state: 'removed', review: 'pending' };
+const removed: SnapshotOutcome = { state: 'removed', review: 'approved' };
+const removedPending: SnapshotOutcome = { state: 'removed', review: 'pending' };
+const removedDenied: SnapshotOutcome = { state: 'removed', review: 'denied' };
 const unstable: SnapshotOutcome = { state: 'unstable', review: 'pending' };
 const errored: SnapshotOutcome = { state: 'error', review: 'pending' };
 const skipped: SnapshotOutcome = { state: 'skipped', review: 'approved' };
@@ -113,7 +117,16 @@ describe('tallySnapshots', () => {
     ]);
 
     expect(tally).toEqual({
-      counts: { unchanged: 1, changed: 3, new: 2, removed: 1, unstable: 1, error: 1, skipped: 1 },
+      counts: {
+        unchanged: 1,
+        changed: 3,
+        new: 2,
+        removed: 1,
+        unstable: 1,
+        error: 1,
+        skipped: 1,
+        quarantined: 0,
+      },
       pendingCount: 2,
       deniedCount: 1,
     });
@@ -122,7 +135,9 @@ describe('tallySnapshots', () => {
   it('is the empty tally for no snapshots', () => {
     expect(tallySnapshots([])).toEqual(emptyTally);
   });
+});
 
+describe('buildStatusFromTally', () => {
   it('agrees with buildStatus for every mix', () => {
     const all = [
       unchanged,
@@ -140,5 +155,64 @@ describe('tallySnapshots', () => {
       const mix = all.filter((_, index) => (mask & (1 << index)) !== 0);
       expect(buildStatusFromTally(tallySnapshots(mix))).toEqual(buildStatus(mix));
     }
+  });
+});
+
+describe('a removal a reviewer has to confirm', () => {
+  it('keeps the build pending until it is decided, and fails it when denied', () => {
+    expect(buildStatus([unchanged, removedPending])).toMatchObject({
+      status: 'pending',
+      pendingCount: 1,
+    });
+    expect(buildStatus([removed, removedDenied])).toMatchObject({
+      status: 'denied',
+      deniedCount: 1,
+    });
+  });
+
+  it.each([
+    ['removed', 'pending', null, true],
+    ['removed', 'denied', 'octocat', true],
+    ['removed', 'approved', 'octocat', true],
+    ['removed', 'approved', null, false],
+    ['changed', 'approved', null, true],
+    ['new', 'pending', null, true],
+    ['error', 'pending', null, false],
+    ['unstable', 'approved', null, false],
+  ] as const)('a %s story, %s by %s, is reviewable: %s', (state, review, reviewedBy, expected) => {
+    expect(isReviewable({ state, review, reviewedBy })).toBe(expected);
+  });
+});
+
+describe('quarantined stories', () => {
+  const all = [changedPending, changedDenied, changedApproved, newPending, errored, unstable];
+
+  it('are counted apart, so that they do not hold the check back', () => {
+    const tally = tallySnapshots(all, () => true);
+
+    expect(tally).toEqual({
+      counts: { ...emptyTally.counts, changed: 1, unstable: 1, quarantined: 4 },
+      pendingCount: 0,
+      deniedCount: 0,
+    });
+    expect(buildStatusFromTally(tally).status).toBe('accepted');
+  });
+
+  it('leave the other stories to decide the status', () => {
+    const tally = tallySnapshots([errored, changedPending], (s) => s.state === 'error');
+
+    expect(buildStatusFromTally(tally)).toMatchObject({ status: 'pending', errorCount: 0 });
+  });
+});
+
+describe('sumTallies', () => {
+  it('adds up as if the builds were one', () => {
+    const one = [unchanged, changedPending];
+    const two = [changedDenied, removed, unchanged];
+
+    expect(sumTallies([tallySnapshots(one), tallySnapshots(two)])).toEqual(
+      tallySnapshots([...one, ...two]),
+    );
+    expect(sumTallies([])).toEqual(emptyTally);
   });
 });

@@ -32,6 +32,8 @@ async function setup() {
     tally: tallySnapshots(snapshots),
     completedAt: deps.clock.now(),
     resultsDigest: 'digest',
+    partial: false,
+    firstBuild: false,
   });
   await deps.builds.setCheckRunId(build.id, 901);
   const reviewer = await signInReviewer(deps, 'octocat');

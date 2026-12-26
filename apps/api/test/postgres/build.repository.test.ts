@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { postgresMaxBoundParameters } from '../../src/postgres/database.ts';
 import { completionOf, openBuild, records } from '../support/contracts/build-harness.ts';
+import { describeBuildBaselineContract } from '../support/contracts/build-baseline.contract.ts';
 import { describeBuildHistory } from '../support/contracts/build-history.contract.ts';
 import { describeBuildPaging } from '../support/contracts/build-paging.contract.ts';
 import { describeBuildResultsContract } from '../support/contracts/build-results.contract.ts';
@@ -15,6 +16,7 @@ const postgres = await openTestPostgres('builds');
 const harness = () => postgresBuildHarness(postgres);
 
 describeBuildContract('PostgresBuildRepository (Postgres)', harness);
+describeBuildBaselineContract('PostgresBuildRepository (Postgres)', harness);
 describeBuildResultsContract('PostgresBuildRepository (Postgres)', harness);
 describeBuildReviewContract('PostgresBuildRepository (Postgres)', harness);
 describeBuildPaging('PostgresBuildRepository (Postgres)', harness);

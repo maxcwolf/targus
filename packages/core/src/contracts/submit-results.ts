@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { MaxDiffPixels } from './create-build.ts';
-import { diffMeasurement, ImageHash, SnapshotState } from './snapshot.ts';
+import { diffMeasurement, ImageHash, SkipReason, SnapshotState } from './snapshot.ts';
 
 const StoryResultFields = z.object({
   storyId: z.string().min(1),
@@ -24,19 +24,22 @@ const StoryResultFields = z.object({
   error: z.string().min(1).nullable(),
   /** Every pixel is the same colour, usually a capture taken before the story rendered. */
   blank: z.boolean(),
+  /**
+   * The one of `approvedImages` for this story that the capture is the same picture as, within the
+   * limit on differing pixels (ADR 0056). The server uses it only if the approval still stands. An
+   * `unstable` result with one was diffed against it, so `baselineHash` is that image.
+   */
+  matchedApprovalHash: ImageHash.nullable().default(null),
 });
 type StoryResultFields = z.infer<typeof StoryResultFields>;
 
-/**
- * No server classifies a `skipped` result yet. It must not be taken for a capture that is missing:
- * the story would be stored as `removed` and lose its baseline.
- */
+/** A story that was left out has no result. It is named in the request's `skipped`. */
 function refuseSkipped(result: StoryResultFields, ctx: z.RefinementCtx): void {
   if (result.state !== 'skipped') return;
   ctx.addIssue({
     code: 'custom',
     path: ['state'],
-    message: 'a skipped result is not accepted yet',
+    message: 'a skipped story has no result: name it in `skipped`',
   });
 }
 
@@ -102,17 +105,30 @@ export const StoryResult = StoryResultFields.superRefine((result, ctx) => {
 export type StoryResult = z.infer<typeof StoryResult>;
 
 /**
- * `POST /api/builds/:id/results` request body: every story's result, the run duration, and the
- * `maxDiffPixels` the CLI judged with, which is the one `POST /api/builds` returned. The server
- * rejects results judged with any other limit (ADR 0028). At least one result: with none,
- * every baseline story would be `removed`, which needs no review, so a broken story glob would
- * pass the check and, on the default branch, become the next baseline.
+ * A story the run left out on purpose, and why. It is named by its id alone, since its variants are
+ * known only from rendering it: every variant of the story that the baseline has and the results do
+ * not keeps its baseline, where it would otherwise be `removed` (ADR 0056).
  */
-export const SubmitResultsRequest = z.object({
-  results: z
-    .array(StoryResult)
-    .min(1, 'no story results: an empty build would mark every baseline story removed'),
-  durationMs: z.number().int().nonnegative(),
-  maxDiffPixels: MaxDiffPixels,
-});
+export const SkippedStory = z.object({ storyId: z.string().min(1), reason: SkipReason });
+export type SkippedStory = z.infer<typeof SkippedStory>;
+
+/**
+ * `POST /api/builds/:id/results` request body: every captured story's result, the stories left out
+ * on purpose, the run duration, and the `maxDiffPixels` the CLI judged with, which is the one
+ * `POST /api/builds` returned. The server rejects results judged with any other limit (ADR 0028).
+ * A request that names no story at all is refused: every baseline story would be `removed`, so a
+ * broken story glob would empty the baseline.
+ */
+export const SubmitResultsRequest = z
+  .object({
+    results: z.array(StoryResult),
+    /** Absent from the requests of a CLI that predates it. */
+    skipped: z.array(SkippedStory).default([]),
+    durationMs: z.number().int().nonnegative(),
+    maxDiffPixels: MaxDiffPixels,
+  })
+  .refine(({ results, skipped }) => results.length + skipped.length > 0, {
+    path: ['results'],
+    message: 'no story results: an empty build would mark every baseline story removed',
+  });
 export type SubmitResultsRequest = z.infer<typeof SubmitResultsRequest>;

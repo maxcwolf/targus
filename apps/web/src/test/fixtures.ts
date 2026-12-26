@@ -230,6 +230,8 @@ export function initialLibrary(): GetLibraryResponse {
   return {
     platform: 'ios',
     platforms: ['ios'],
+    target: '',
+    targets: [''],
     build: libraryBuild,
     stories: [
       story('button--primary', 'Button', 'Primary', '1'),

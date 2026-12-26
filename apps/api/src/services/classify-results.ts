@@ -1,0 +1,227 @@
+import {
+  compareSnapshot,
+  isMassRemoval,
+  libraryStories,
+  pinnedDiff,
+  removedOutcome,
+  TargusError,
+  type Build,
+  type LibraryStory,
+  type SkippedStory,
+  type SnapshotOutcome,
+  type StoryResult,
+  type SubmitResultsRequest,
+} from '@targus/core';
+
+import type { SnapshotRecord } from '../ports/build-repository.ts';
+import { loadApprovals, type ApprovalsByStory } from './accepted-images.ts';
+import type { ServiceDeps } from './deps.ts';
+import { storyKey } from './quarantine.ts';
+
+// The server's half of ADR 0016: the CLI measures, the server decides what each story is.
+
+/** What every story of the build is compared against. */
+export interface Comparison {
+  /** Each story the baseline build has an accepted image of, by `storyKey`. */
+  readonly baselines: ReadonlyMap<string, LibraryStory>;
+  readonly approvals: ApprovalsByStory;
+  readonly maxDiffPixels: number;
+}
+
+export async function loadComparison(
+  deps: Pick<ServiceDeps, 'approvals' | 'builds'>,
+  build: Build,
+  maxDiffPixels: number,
+): Promise<Comparison> {
+  const { baselineBuildId } = build;
+  const stories =
+    baselineBuildId === null
+      ? []
+      : libraryStories(await deps.builds.listSnapshots(baselineBuildId));
+  return {
+    baselines: new Map(stories.map((story) => [storyKey(story), story])),
+    approvals: await loadApprovals(deps, build.projectId),
+    maxDiffPixels,
+  };
+}
+
+/** What one result is compared with, and whether it was judged at all. */
+interface Compared {
+  readonly baselineHash: string | null;
+  readonly unstable: boolean;
+}
+
+/**
+ * An unstable capture that looks like an approved image is kept with that image as its baseline,
+ * so that the approved one stays the accepted image and no capture nobody reviewed becomes it
+ * (ADR 0030). When that approval does not stand, the CLI's `unstable` was measured against the
+ * wrong image, and the story is judged like any other.
+ */
+function comparedWith(result: StoryResult, key: string, comparison: Comparison): Compared {
+  const baselineHash = comparison.baselines.get(key)?.imageHash ?? null;
+  const unstable = result.state === 'unstable';
+  const matched = result.matchedApprovalHash;
+  if (!unstable || matched === null) return { baselineHash, unstable };
+  const approvals = comparison.approvals.get(key) ?? [];
+  return approvals.some((a) => a.fromHash === baselineHash && a.toHash === matched)
+    ? { baselineHash: matched, unstable }
+    : { baselineHash, unstable: false };
+}
+
+function outcomeOf(result: StoryResult, compared: Compared, comparison: Comparison) {
+  const { baselineHash, unstable } = compared;
+  const { imageHash, error, matchedApprovalHash } = result;
+  const { diffPixels, sizeChanged } = pinnedDiff(result, baselineHash);
+  // A result with neither an image nor an error says nothing, and `compareSnapshot` refuses it.
+  const current =
+    imageHash === null && error === null
+      ? null
+      : { imageHash, unstable: unstable && error === null, error, matchedApprovalHash };
+  return compareSnapshot({
+    current,
+    baseline: baselineHash === null ? null : { imageHash: baselineHash },
+    diffPixels,
+    sizeChanged,
+    maxDiffPixels: comparison.maxDiffPixels,
+    approvals: comparison.approvals.get(storyKey(result)) ?? [],
+  });
+}
+
+const undecided = { reviewedBy: null, reviewedAt: null };
+
+/**
+ * One stored snapshot per result. The state and review are the server's (ADR 0016 trusts the
+ * CLI's measurement, not its classification), so a disagreeing CLI `state` is overwritten. The
+ * measurement and diff image are kept only when the CLI measured them against the baseline compared
+ * with here, so that all three refer to the stored `baselineHash` (ADR 0032).
+ */
+function recordFor(
+  id: string,
+  buildId: string,
+  result: StoryResult,
+  comparison: Comparison,
+): SnapshotRecord {
+  const compared = comparedWith(result, storyKey(result), comparison);
+  const { baselineHash } = compared;
+  const { diffRatio, diffPixels, diffHash } = pinnedDiff(result, baselineHash);
+  return {
+    id,
+    buildId,
+    storyId: result.storyId,
+    variant: result.variant,
+    title: result.title,
+    name: result.name,
+    imageHash: result.imageHash,
+    width: result.width,
+    height: result.height,
+    baselineHash,
+    diffHash,
+    diffRatio,
+    diffPixels,
+    diffThreshold: result.diffThreshold,
+    diffIncludeAntiAliasing: result.diffIncludeAntiAliasing,
+    ignoredRegions: result.ignoredRegions,
+    ...outcomeOf(result, compared, comparison),
+    ...undecided,
+    blank: result.blank,
+    error: result.error,
+    skipReason: null,
+  };
+}
+
+/** A baseline story this build has no capture of. It is called what the baseline called it. */
+function absentRecord(
+  id: string,
+  buildId: string,
+  story: LibraryStory,
+  outcome: SnapshotOutcome,
+  skipReason: SkippedStory['reason'] | null,
+): SnapshotRecord {
+  return {
+    id,
+    buildId,
+    storyId: story.storyId,
+    variant: story.variant,
+    title: story.title,
+    name: story.name,
+    imageHash: null,
+    width: null,
+    height: null,
+    baselineHash: story.imageHash,
+    diffHash: null,
+    diffRatio: null,
+    diffPixels: null,
+    diffThreshold: null,
+    diffIncludeAntiAliasing: null,
+    ignoredRegions: [],
+    ...outcome,
+    ...undecided,
+    blank: false,
+    error: null,
+    skipReason,
+  };
+}
+
+/**
+ * The baseline stories without a result (plan.md section 6, rule 2): `skipped` when the run says it
+ * left the story out, else `removed`. When most of the baseline is gone, a reviewer has to confirm.
+ */
+function absentRecords(
+  deps: Pick<ServiceDeps, 'ids'>,
+  buildId: string,
+  absent: readonly LibraryStory[],
+  skipped: readonly SkippedStory[],
+  comparison: Comparison,
+): SnapshotRecord[] {
+  const reasons = new Map(skipped.map(({ storyId, reason }) => [storyId, reason]));
+  const removedCount = absent.filter((story) => !reasons.has(story.storyId)).length;
+  const mass = isMassRemoval(removedCount, comparison.baselines.size);
+  return absent.map((story) => {
+    const reason = reasons.get(story.storyId) ?? null;
+    const approvals = comparison.approvals.get(storyKey(story)) ?? [];
+    const outcome: SnapshotOutcome =
+      reason === null
+        ? removedOutcome(story.imageHash, mass, approvals)
+        : { state: 'skipped', review: 'approved' };
+    return absentRecord(deps.ids.next(), buildId, story, outcome, reason);
+  });
+}
+
+/**
+ * A reviewer changed the baseline build while this one was open, so some stories were diffed
+ * against a baseline that is no longer theirs and are stored without the CLI's diff (ADR 0032).
+ */
+function warnIfBaselineMoved(
+  deps: Pick<ServiceDeps, 'log'>,
+  buildId: string,
+  results: readonly StoryResult[],
+  comparison: Comparison,
+): void {
+  const moved = results.filter((result) => {
+    const { baselineHash } = comparedWith(result, storyKey(result), comparison);
+    return pinnedDiff(result, baselineHash).baselineMoved;
+  });
+  if (moved.length > 0) deps.log.warn('baseline_moved', { buildId, stories: moved.length });
+}
+
+/** The snapshots to store for the results of `buildId`. */
+export function classifyResults(
+  deps: Pick<ServiceDeps, 'ids' | 'log'>,
+  buildId: string,
+  { results, skipped }: SubmitResultsRequest,
+  comparison: Comparison,
+): SnapshotRecord[] {
+  const seen = new Set<string>();
+  const records = results.map((result) => {
+    const key = storyKey(result);
+    if (seen.has(key)) {
+      const { storyId, variant } = result;
+      throw new TargusError('bad_request', `duplicate result for ${storyId} (${variant})`);
+    }
+    seen.add(key);
+    return recordFor(deps.ids.next(), buildId, result, comparison);
+  });
+  warnIfBaselineMoved(deps, buildId, results, comparison);
+  const absent = [...comparison.baselines].filter(([key]) => !seen.has(key)).map(([, s]) => s);
+  return [...records, ...absentRecords(deps, buildId, absent, skipped, comparison)];
+}

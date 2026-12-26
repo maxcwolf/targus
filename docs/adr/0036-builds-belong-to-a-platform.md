@@ -2,7 +2,13 @@
 
 ## Status
 
-accepted
+accepted, amended by [0056](0056-baselines-are-decided-story-by-story.md)
+
+## Amended by
+
+What this ADR does per platform is now done per platform and target
+([ADR 0056](0056-baselines-are-decided-story-by-story.md)): baselines, the library and the check, which is `targus/ios (dark)` for a build
+with a target. A build need not be signed off to be the one that baselines or the library come from.
 
 ## Date
 

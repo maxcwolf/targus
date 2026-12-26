@@ -11,11 +11,13 @@ import { describeMembershipContract } from '../support/contracts/membership.cont
 import { describeProjectContract } from '../support/contracts/project.contract.ts';
 import { describeProjectOrgContract } from '../support/contracts/project-org.contract.ts';
 import { describeProjectTokenContract } from '../support/contracts/project-token.contract.ts';
+import { describeQuarantineContract } from '../support/contracts/quarantine.contract.ts';
 import { describeSessionContract } from '../support/contracts/session.contract.ts';
 import { describeStorybookContract } from '../support/contracts/storybook.contract.ts';
 import { describeUserContract } from '../support/contracts/user.contract.ts';
 import { newProject, newToken } from '../support/fixtures.ts';
 import { openTestPostgres } from './database.ts';
+import { quarantineInPostgres } from './quarantine-rows.ts';
 
 const postgres = await openTestPostgres('repositories');
 const { repositories } = postgres;
@@ -40,6 +42,12 @@ describeSessionContract('createPostgresSessionRepository (Postgres)', () => ({
 describeApprovalContract('createPostgresApprovalRepository (Postgres)', () => ({
   repository: repositories.approvals,
   seedProject,
+}));
+
+describeQuarantineContract('createPostgresQuarantineRepository (Postgres)', () => ({
+  repository: repositories.quarantine,
+  seedProject,
+  add: (row) => quarantineInPostgres(postgres, row),
 }));
 
 describeFileContract('createPostgresFileRepository (Postgres)', () => ({

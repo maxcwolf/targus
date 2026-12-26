@@ -36,32 +36,85 @@ export interface SnapshotTally {
 }
 
 export const emptyTally: SnapshotTally = {
-  counts: { unchanged: 0, changed: 0, new: 0, removed: 0, unstable: 0, error: 0, skipped: 0 },
+  counts: {
+    unchanged: 0,
+    changed: 0,
+    new: 0,
+    removed: 0,
+    unstable: 0,
+    error: 0,
+    skipped: 0,
+    quarantined: 0,
+  },
   pendingCount: 0,
   deniedCount: 0,
 };
 
 /**
- * Only `changed` and `new` snapshots wait on a reviewer. `unchanged` needs nothing, `removed`
- * is informational, `unstable` never blocks the check (plan.md section 5.1), `error` fails the
- * build without review, and `skipped` was not captured.
+ * The states a reviewer always decides on. `unchanged` needs nothing, `unstable` never blocks the
+ * check (plan.md section 5.1), `error` fails the build without review, and `skipped` was not
+ * captured. For `removed`, see `isReviewable`.
  */
 export function needsReview(state: SnapshotState): boolean {
   return state === 'changed' || state === 'new';
 }
 
-/** Count a build's snapshots by state, and the reviewable ones by review. */
-export function tallySnapshots(snapshots: readonly SnapshotOutcome[]): SnapshotTally {
+/**
+ * Whether a reviewer can decide on a snapshot: a `changed` or `new` story, or a `removed` one of a
+ * build that lost most of its stories (`isMassRemoval`), which waits for somebody to confirm that.
+ * Any other removal is stored `approved` by nobody.
+ */
+export function isReviewable(
+  snapshot: SnapshotOutcome & { readonly reviewedBy: string | null },
+): boolean {
+  const { state, review, reviewedBy } = snapshot;
+  if (state === 'removed') return review !== 'approved' || reviewedBy !== null;
+  return needsReview(state);
+}
+
+/** Whether a snapshot holds the check back, as an error does until the story renders again. */
+function holdsBack({ state, review }: SnapshotOutcome): boolean {
+  return state === 'error' || (needsReview(state) && review !== 'approved');
+}
+
+/**
+ * Count a build's snapshots by state, and the ones a reviewer has to decide by review. A
+ * quarantined story that would hold the check back is counted as `quarantined` and as nothing
+ * else, so that it does not.
+ */
+export function tallySnapshots<T extends SnapshotOutcome>(
+  snapshots: readonly T[],
+  isQuarantined: (snapshot: T) => boolean = () => false,
+): SnapshotTally {
   const counts = { ...emptyTally.counts };
   let pendingCount = 0;
   let deniedCount = 0;
   for (const snapshot of snapshots) {
+    if (holdsBack(snapshot) && isQuarantined(snapshot)) {
+      counts.quarantined += 1;
+      continue;
+    }
     counts[snapshot.state] += 1;
-    if (!needsReview(snapshot.state)) continue;
+    if (!needsReview(snapshot.state) && snapshot.state !== 'removed') continue;
     if (snapshot.review === 'pending') pendingCount += 1;
     if (snapshot.review === 'denied') deniedCount += 1;
   }
   return { counts, pendingCount, deniedCount };
+}
+
+/** One tally over several builds, as a commit's check needs that was built on several devices. */
+export function sumTallies(tallies: readonly SnapshotTally[]): SnapshotTally {
+  return tallies.reduce<SnapshotTally>((sum, tally) => {
+    const states = Object.keys(sum.counts) as (keyof SnapshotCounts)[];
+    const counts = Object.fromEntries(
+      states.map((state) => [state, sum.counts[state] + tally.counts[state]]),
+    ) as SnapshotCounts;
+    return {
+      counts,
+      pendingCount: sum.pendingCount + tally.pendingCount,
+      deniedCount: sum.deniedCount + tally.deniedCount,
+    };
+  }, emptyTally);
 }
 
 /**

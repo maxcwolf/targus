@@ -2,7 +2,6 @@ import {
   createFakeClock,
   createFakeIdGenerator,
   diffImages,
-  emptyTally,
   isBlankPng,
   isTargusError,
 } from '@targus/core';
@@ -204,6 +203,7 @@ describe('runBuild with an errored story', () => {
       sizeChanged: false,
       error: 'render threw',
       blank: false,
+      matchedApprovalHash: null,
     });
     expect(output.counts.error).toBe(1);
     expect(output.response.summary.errorCount).toBe(1);
@@ -242,11 +242,11 @@ describe('runBuild uploads and submit', () => {
     expect(submit?.buildId).toBe('build-1');
     expect(submit?.request.durationMs).toBe(1250);
     expect(submit?.request.results.map((result) => result.storyId)).toEqual(['a']);
-    expect(output.counts).toEqual({ ...emptyTally.counts, new: 1, removed: 1 });
+    expect(output.counts).toMatchObject({ new: 1, removed: 1, skipped: 0 });
     expect(output.response.reviewUrl).toBe('https://targus.test/builds/build-1');
   });
 
-  it('neither submits nor counts as removed a baseline story that is now skipped', async () => {
+  it('submits a baseline story that is now skipped as skipped, not as removed', async () => {
     const api = createFakeTargusApi({ baselines: { spinner: whitePng } });
 
     const output = await runBuild({
@@ -256,8 +256,9 @@ describe('runBuild uploads and submit', () => {
 
     const [submit] = api.callsOf('submitResults');
     expect(submit?.request.results.map((result) => result.storyId)).toEqual(['a']);
+    expect(submit?.request.skipped).toEqual([{ storyId: 'spinner', reason: 'parameter' }]);
     expect(api.callsOf('createBuild')[0]?.request.snapshots).toHaveLength(1);
-    expect(output.counts.removed).toBe(0);
+    expect(output.counts).toMatchObject({ removed: 0, skipped: 1 });
     expect(output.skipped).toEqual(['spinner']);
   });
 });

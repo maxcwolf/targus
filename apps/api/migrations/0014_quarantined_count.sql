@@ -1,0 +1,1 @@
+ALTER TABLE `builds` ADD `quarantined_count` integer DEFAULT 0 NOT NULL;

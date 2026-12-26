@@ -1,9 +1,10 @@
 import { Link } from '@tanstack/react-router';
-import type { GetBuildResponse, ProjectSummary } from '@targus/core/browser';
+import type { Build, GetBuildResponse, ProjectSummary } from '@targus/core/browser';
 import type { ReactElement } from 'react';
 
 import { Banner } from '../../components/Banner.tsx';
 import { buttonClass } from '../../components/button-class.ts';
+import { useBaseline } from './useBaseline.ts';
 
 function NewerBuild({ newer }: { readonly newer: GetBuildResponse['newerBuild'] }) {
   if (!newer) return null;
@@ -25,6 +26,22 @@ function NewerBuild({ newer }: { readonly newer: GetBuildResponse['newerBuild'] 
   );
 }
 
+/**
+ * Said of a build compared with an earlier one of its own pull request, which only happens when the
+ * commit the branch started from, and those before it, were never built (ADR 0056).
+ */
+function OwnBaselineNotice({ build }: { readonly build: Build }): ReactElement | null {
+  const baseline = useBaseline(build.baselineBuildId)?.build;
+  if (build.prNumber === null || baseline?.prNumber !== build.prNumber) return null;
+  return (
+    <Banner>
+      This build is compared with <strong>build {baseline.number} of the same pull request</strong>,
+      since the commit the branch started from has no build. Update the branch from a commit that
+      has one to see every change of the pull request.
+    </Banner>
+  );
+}
+
 /** What this build means for the next ones, when it is not simply compared with a baseline. */
 function BaselineNotice(props: {
   readonly item: GetBuildResponse;
@@ -40,7 +57,8 @@ function BaselineNotice(props: {
       </Banner>
     );
   }
-  if (build.baselineBuildId !== null || build.trigger !== 'pr') return null;
+  if (build.baselineBuildId !== null) return <OwnBaselineNotice build={build} />;
+  if (build.trigger !== 'pr') return null;
   return (
     <Banner>
       <strong>This build has no baseline</strong>, so every story in it is new. No build that could

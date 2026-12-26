@@ -6,15 +6,15 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
 
 import { e2eConfig } from './config.ts';
 import { getBuild } from './support/api.ts';
-import { publishMainBuild, publishPrBuild } from './support/builds.ts';
+import { publishMainBuild, publishNewStories, publishPrBuild } from './support/builds.ts';
 import { mergeBaseSha, repoCheckout } from './support/cli.ts';
 import { blockedByCsp } from './support/csp.ts';
 import { checkRunsFor, signInNextAs } from './support/github.ts';
 
 // The review flow of docs/engineering-standards.md section 3.3: builds published by the CLI,
-// sign-in through the stubbed GitHub OAuth, approve-all on the first build so it becomes the
-// baseline, then one changed story denied and approved on a PR build, with the check-run calls
-// the stub received asserted after each decision.
+// sign-in through the stubbed GitHub OAuth, the first main build as the baseline, then one changed
+// story denied and approved on a PR build, with the check-run calls the stub received asserted
+// after each decision.
 
 const apiUrl = `http://127.0.0.1:${e2eConfig.port}`;
 
@@ -32,7 +32,7 @@ async function signInOn(page: Page, buildPath: string): Promise<void> {
   await expect(page).toHaveURL(new RegExp(`${buildPath.replaceAll('/', '\\/')}(\\?filter=\\w+)?$`));
 }
 
-/** The accepted main build is what the library shows: its three stories, images included. */
+/** The first main build is what the library shows: its three stories, images included. */
 async function expectLibraryOfThreeStories(page: Page): Promise<void> {
   const rail = page.getByRole('navigation', { name: 'App' });
   await rail.getByRole('link', { name: 'Library' }).click();
@@ -86,15 +86,13 @@ function isOnTop(element: Element): boolean {
 
 let dir: string;
 
-/** A main build (all new) on the merge base of a new project; see support/builds.ts. */
-async function publishBuilds(request: APIRequestContext, buildsDir: string) {
-  return publishMainBuild(request, {
-    apiUrl,
-    repo: `e2e/review-${path.basename(buildsDir)}`,
-    dir: buildsDir,
-    checkout: await repoCheckout(),
-  });
-}
+/** Where the builds of a new project come from and go to; see support/builds.ts. */
+const newProject = async () => ({
+  apiUrl,
+  repo: `e2e/review-${path.basename(dir)}`,
+  dir,
+  checkout: await repoCheckout(),
+});
 
 test.beforeEach(async () => {
   dir = await mkdtemp(path.join(tmpdir(), 'targus-e2e-review-'));
@@ -104,35 +102,35 @@ test.afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-test('a reviewer approves a baseline, then denies and approves a changed story', async ({
+test('a first build is the baseline, and a reviewer denies and approves a change to it', async ({
   page,
   request,
 }) => {
   test.setTimeout(180_000);
   const blocked = blockedByCsp(page);
   await signInNextAs(request, 'octocat');
-  const published = await publishBuilds(request, dir);
+  const published = await publishMainBuild(request, await newProject());
   const { repo, token, mainBuildId } = published;
 
-  // Submitting the results reported the check as pending: three new stories await review.
+  // There was nothing to compare the three stories with, so nobody has to review them.
   expect(await checkRunsFor(request, repo)).toMatchObject([
-    { sha: await mergeBaseSha(), body: { context: 'targus/ios', state: 'pending' } },
+    {
+      sha: await mergeBaseSha(),
+      body: {
+        context: 'targus/ios',
+        state: 'success',
+        description: 'First build: 3 stories are now the baseline',
+      },
+    },
   ]);
 
   await signInOn(page, `/builds/${mainBuildId}`);
   await expect(page.getByRole('banner')).toContainText('octocat');
-  await expect(page.getByRole('status', { name: 'Build status' })).toHaveText('Pending review');
-
-  await page.getByRole('button', { name: /^Approve all/ }).click();
-  await page.getByRole('button', { name: /^Confirm/ }).click();
   await expect(page.getByRole('status', { name: 'Build status' })).toHaveText('Accepted');
-  expect((await checkRunsFor(request, repo)).at(-1)).toMatchObject({
-    body: { state: 'success' },
-  });
 
   await expectLibraryOfThreeStories(page);
 
-  // The accepted main build is the baseline of the PR build: one changed, two unchanged.
+  // The main build is the baseline of the PR build: one changed, two unchanged.
   const prBuildId = await publishPrBuild(published);
   const pr = await getBuild(request, token, prBuildId);
   expect(pr.build.baselineBuildId).toBe(mainBuildId);
@@ -165,12 +163,12 @@ test('a reviewer approves a baseline, then denies and approves a changed story',
   expect(blocked).toEqual([]);
 });
 
-/** Sign in on a fresh main build and open its first story, in the All filter, ready to decide. */
+/** Sign in on a build of three new stories and open its first one, in the All filter, ready to decide. */
 async function openFirstStory(page: Page, request: APIRequestContext): Promise<void> {
   await signInNextAs(request, 'octocat');
-  const { mainBuildId } = await publishBuilds(request, dir);
-  await signInOn(page, `/builds/${mainBuildId}`);
-  await page.goto(`/builds/${mainBuildId}?filter=all`);
+  const buildId = await publishNewStories(request, await newProject());
+  await signInOn(page, `/builds/${buildId}`);
+  await page.goto(`/builds/${buildId}?filter=all`);
   await page.locator('.story-link').first().click();
   await expect(page).toHaveURL(/\/snapshots\/[^?]+\?filter=all$/);
   await expect(page.getByRole('button', { name: 'Approve' })).toBeEnabled();
@@ -302,11 +300,35 @@ test('the chosen theme is there before the app starts, and a dialog keeps focus'
   await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(22, 24, 27)');
 });
 
+test('approve all accepts a pull request of a project without a baseline', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(120_000);
+  await signInNextAs(request, 'octocat');
+  const project = await newProject();
+  await signInOn(page, `/builds/${await publishNewStories(request, project)}`);
+  await expect(page.getByText('This build has no baseline')).toBeVisible();
+  expect(await checkRunsFor(request, project.repo)).toMatchObject([
+    {
+      body: { state: 'pending', description: 'No baseline yet: 3 new stories awaiting review' },
+    },
+  ]);
+
+  await page.getByRole('button', { name: /^Approve all/ }).click();
+  await page.getByRole('button', { name: /^Confirm/ }).click();
+
+  await expect(page.getByRole('status', { name: 'Build status' })).toHaveText('Accepted');
+  expect((await checkRunsFor(request, project.repo)).at(-1)).toMatchObject({
+    body: { state: 'success', description: 'All visual changes approved' },
+  });
+});
+
 test('the keyboard keeps its place through every decision, in sight', async ({ page, request }) => {
   test.setTimeout(120_000);
   await signInNextAs(request, 'octocat');
-  const { mainBuildId } = await publishBuilds(request, dir);
-  await signInOn(page, `/builds/${mainBuildId}`);
+  const buildId = await publishNewStories(request, await newProject());
+  await signInOn(page, `/builds/${buildId}`);
   const focused = page.locator(':focus');
 
   // Low enough that the rows scroll under the two bars that stay on top.
@@ -338,10 +360,10 @@ test('the keyboard keeps its place through every decision, in sight', async ({ p
 
 test('a GitHub user outside the org cannot review', async ({ page, request }) => {
   test.setTimeout(120_000);
-  const { mainBuildId } = await publishBuilds(request, dir);
+  const buildId = await publishNewStories(request, await newProject());
 
   await signInNextAs(request, 'outsider');
-  await signInOn(page, `/builds/${mainBuildId}`);
+  await signInOn(page, `/builds/${buildId}`);
   await signInNextAs(request, 'octocat');
 
   await expect(page.getByText(/not a member/)).toBeVisible();

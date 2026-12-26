@@ -68,11 +68,13 @@ interface StateCounts {
   readonly removed: number;
   readonly unstable: number;
   readonly error: number;
+  readonly quarantined: number;
 }
 
-/** Stories captured in the build: every snapshot except the removed ones. */
+/** Stories captured in the build: every snapshot except the removed and skipped ones. */
 export function storyCount(counts: StateCounts): number {
-  return counts.unchanged + counts.changed + counts.new + counts.unstable + counts.error;
+  const { unchanged, changed, unstable, error, quarantined } = counts;
+  return unchanged + changed + counts.new + unstable + error + quarantined;
 }
 
 /** Visual changes a reviewer decides on: changed and new stories. */

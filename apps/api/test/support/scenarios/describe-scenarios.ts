@@ -1,0 +1,28 @@
+import { describe, it } from 'vitest';
+
+import { removals, leftOut } from './absent.ts';
+import { firstBuilds, targets } from './first-builds.ts';
+import { mainAfterMerges, noMainBaseline } from './merges.ts';
+import { noise } from './noise.ts';
+import { runScenario, type ScenarioStorage } from './run-scenario.ts';
+
+// The baseline rules of docs/guide/review.md, as builds and reviews of one project (ADR 0056).
+const scenarios = [
+  ...firstBuilds,
+  ...targets,
+  ...mainAfterMerges,
+  ...noMainBaseline,
+  ...removals,
+  ...leftOut,
+  ...noise,
+];
+
+/** Run every scenario on `storage`, which is asked for once per scenario. */
+export function describeBaselineRules(name: string, storage: () => ScenarioStorage): void {
+  describe(`the baseline rules ${name}`, () => {
+    it.each(scenarios.map((scenario, index) => ({ ...scenario, index })))(
+      '$name',
+      ({ index, ...scenario }) => runScenario(storage(), scenario, `rules-${String(index)}`),
+    );
+  });
+}

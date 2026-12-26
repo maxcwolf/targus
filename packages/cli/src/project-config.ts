@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { Appearance, TargusError } from '@targus/core';
+import { Appearance, BuildTarget, TargusError } from '@targus/core';
 import { z } from 'zod';
 
 import { summarizeIssues } from './errors/zod-summary.ts';
@@ -26,6 +26,7 @@ const IosConfig = z.strictObject({
   deviceName: z.string().min(1).optional(),
   appearance: Appearance.optional(),
   bundleId: z.string().min(1).optional(),
+  target: BuildTarget.min(1).optional(),
 });
 
 const WebConfig = z.strictObject({
@@ -33,6 +34,7 @@ const WebConfig = z.strictObject({
   viewport: ViewportText.optional(),
   pixelRatio: z.number().positive().max(4).optional(),
   deviceName: z.string().min(1).optional(),
+  target: BuildTarget.min(1).optional(),
 });
 
 /** `targus.config.ts` or `.json`: the platforms a project captures and the settings of each. */

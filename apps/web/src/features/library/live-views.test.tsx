@@ -20,7 +20,14 @@ afterEach(() => {
 
 /** A project whose Storybook is published before its first build is accepted. */
 function noBuildYet(): void {
-  apiState.library = { platform: null, platforms: [], build: null, stories: [] };
+  apiState.library = {
+    platform: null,
+    platforms: [],
+    target: '',
+    targets: [],
+    build: null,
+    stories: [],
+  };
 }
 
 const viewNames = (): (string | null)[] =>

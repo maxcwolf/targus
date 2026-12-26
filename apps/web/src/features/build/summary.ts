@@ -29,6 +29,7 @@ function finished(item: BuildWithSummary): string {
     ...outcome,
     counts.removed > 0 ? `${String(counts.removed)} removed` : '',
     counts.skipped > 0 ? `${String(counts.skipped)} skipped` : '',
+    counts.quarantined > 0 ? `${String(counts.quarantined)} quarantined` : '',
   ]
     .filter((part) => part !== '')
     .join(', ');

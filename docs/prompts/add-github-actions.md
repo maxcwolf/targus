@@ -72,7 +72,7 @@ repository's own check command if it has one, since its linters may cover workfl
 
 Finish with the file, and tell me to:
 1. add the repository secret TARGUS_TOKEN (Settings > Secrets and variables > Actions);
-2. merge the workflow to the default branch first, so the first baseline exists;
+2. merge the workflow to the default branch first: its first build is the baseline, no review needed;
 3. open a test PR that changes one component and look for the targus/ios check.
 ```
 

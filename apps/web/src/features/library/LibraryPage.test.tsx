@@ -173,8 +173,15 @@ describe('LibraryPage sidebar in the app', () => {
 });
 
 describe('LibraryPage states', () => {
-  it('explains an empty library before any main build is accepted', async () => {
-    apiState.library = { platform: null, platforms: [], build: null, stories: [] };
+  it('explains an empty library before the first build of main', async () => {
+    apiState.library = {
+      platform: null,
+      platforms: [],
+      target: '',
+      targets: [],
+      build: null,
+      stories: [],
+    };
     renderApp(library);
 
     expect(await screen.findByText(/its stories show up here/)).toHaveTextContent('main');

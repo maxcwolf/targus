@@ -180,10 +180,10 @@ still, retrying with a longer wait before it calls a story `unstable`.
 
 A theme that follows the system (`useColorScheme()`, or a Storybook decorator that falls back to
 `system`) therefore renders light under targus on every machine, whatever the simulator was last
-set to. `--appearance dark` captures everything in dark mode instead; one project cannot review both
-yet, because its baselines are not kept apart by appearance. To cover a dark theme next to the light
-one, add stories that pin it: a story that pins its own theme is not affected by the setting. See
-[`targus capture`](../reference/cli.md#targus-capture).
+set to. `--appearance dark` captures everything in dark mode instead. To review both, run targus once
+for each: the dark build has its own baselines and its own check, `targus/ios (dark)`
+([`targus run`](../reference/cli.md#targus-run)). For a few stories, add ones that pin the dark theme:
+a story that pins its own theme is not affected by the setting.
 
 ## 5. Build the simulator app
 

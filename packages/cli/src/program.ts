@@ -1,4 +1,4 @@
-import { Appearance, defaultMaxDiffPixels, GitSha, TargusError } from '@targus/core';
+import { Appearance, BuildTarget, defaultMaxDiffPixels, GitSha, TargusError } from '@targus/core';
 import { Command, InvalidArgumentError, Option } from 'commander';
 
 import { runCapture, type CaptureCommandOptions } from './commands/capture.ts';
@@ -110,6 +110,12 @@ function viewport(value: string): { width: number; height: number } {
   return parsed.data;
 }
 
+function buildTarget(value: string): string {
+  const parsed = BuildTarget.min(1).safeParse(value);
+  if (!parsed.success) throw new InvalidArgumentError('expected a name of 1 to 64 characters');
+  return parsed.data;
+}
+
 function platformList(value: string): CapturePlatformName[] {
   try {
     return parsePlatformList(value);
@@ -170,7 +176,7 @@ type Report = <T>(action: (options: T) => Promise<unknown>) => (options: T) => P
 
 /** `capture` options as Commander parses them, before the target is resolved (ADR 0038). */
 type CaptureFlagValues = Omit<CaptureCommandOptions, 'udid' | 'app' | 'appearance'> &
-  Omit<TargetFlags, 'platforms' | 'fromCapture' | 'deviceName'> & {
+  Omit<TargetFlags, 'platforms' | 'fromCapture' | 'deviceName' | 'target'> & {
     readonly platform?: readonly CapturePlatformName[];
     readonly config?: string;
   };
@@ -259,6 +265,12 @@ function addRunCommand(
       'targus API base URL, http or https (default: env TARGUS_API_URL, else http://localhost:8787)',
     )
     .option('--device-name <name>', 'device the build is for (default: the simulator name)')
+    .option(
+      '--target <name>',
+      'keeps the baselines and the check of this capture apart, e.g. ipad (default: dark for a ' +
+        'dark capture, else none)',
+      buildTarget,
+    )
     .option('--base-branch <branch>', 'default branch; a build on it without a PR is main', 'main')
     .option('--branch <name>', 'branch (default: from CI env, then git)')
     .option('--pr <n>', 'pull request number (default: from CI env)', positiveInteger)

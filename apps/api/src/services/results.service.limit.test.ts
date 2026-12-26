@@ -44,6 +44,7 @@ async function buildWithBaseline(deps: TestDeps, project: Project): Promise<stri
   const first = (await createBuild(deps, project, createBuildRequest(sha('a')))).build.id;
   await submit(deps, project, first, {
     durationMs: 1,
+    skipped: [],
     maxDiffPixels: project.maxDiffPixels ?? serverLimit,
     results: [storyResult('s', { imageHash: imageHash('1') })],
   });
@@ -82,7 +83,12 @@ describe('how many pixels an unchanged story may differ by', () => {
     const buildId = await buildWithBaseline(deps, project);
 
     const results = [differing(measured)];
-    await submit(deps, project, buildId, { durationMs: 1, maxDiffPixels: serverLimit, results });
+    await submit(deps, project, buildId, {
+      durationMs: 1,
+      skipped: [],
+      maxDiffPixels: serverLimit,
+      results,
+    });
 
     expect(deps.builds.snapshots.get(buildId)).toMatchObject([{ storyId: 's', ...expected }]);
   });
@@ -94,7 +100,7 @@ describe('how many pixels an unchanged story may differ by', () => {
     const buildId = await buildWithBaseline(deps, project);
 
     const results = [differing({ diffPixels: 1 })];
-    await submit(deps, project, buildId, { durationMs: 1, maxDiffPixels: 0, results });
+    await submit(deps, project, buildId, { durationMs: 1, skipped: [], maxDiffPixels: 0, results });
 
     expect(response.maxDiffPixels).toBe(0);
     expect(deps.builds.snapshots.get(buildId)).toMatchObject([{ state: 'changed' }]);
@@ -106,7 +112,7 @@ describe('how many pixels an unchanged story may differ by', () => {
 
     const results = [differing({ diffPixels: 30 })];
     await expect(
-      submit(deps, project, buildId, { durationMs: 1, maxDiffPixels: 20, results }),
+      submit(deps, project, buildId, { durationMs: 1, skipped: [], maxDiffPixels: 20, results }),
     ).rejects.toMatchObject({
       code: 'conflict',
       message: expect.stringContaining('this project allows 50') as unknown,

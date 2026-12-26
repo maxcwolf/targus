@@ -78,5 +78,7 @@ export function completionOf(snapshots: readonly SnapshotRecord[]): BuildComplet
     tally: tallySnapshots(snapshots),
     completedAt,
     resultsDigest: `digest-of-${String(snapshots.length)}`,
+    partial: false,
+    firstBuild: false,
   };
 }

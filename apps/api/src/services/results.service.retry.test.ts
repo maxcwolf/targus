@@ -2,7 +2,7 @@ import type { GitHubClient, SubmitResultsRequest } from '@targus/core';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { ApiBuildRepository } from '../ports/build-repository.ts';
-import { createBuildRequest, newProject, sha, storyResult } from '../../test/support/fixtures.ts';
+import { prBuildRequest, newProject, sha, storyResult } from '../../test/support/fixtures.ts';
 import { markUploaded } from '../../test/support/in-memory-images.ts';
 import {
   createInMemoryBuilds,
@@ -19,6 +19,7 @@ import { submitResults } from './results.service.ts';
 // answered as a replay, other results are a conflict; ADR 0031).
 const request: SubmitResultsRequest = {
   durationMs: 1,
+  skipped: [],
   maxDiffPixels: 20,
   results: [storyResult('fresh'), storyResult('other')],
 };
@@ -34,7 +35,7 @@ async function setup(
     github === undefined ? { projects, builds } : { projects, builds, github },
   );
   const project = await deps.projects.create(newProject('retry', { installationId: 7 }));
-  const { build } = await createBuild(deps, project, createBuildRequest(sha('a')));
+  const { build } = await createBuild(deps, project, prBuildRequest(sha('a')));
   await markUploaded(deps.images, project.id, request.results);
   return { deps, project, buildId: build.id };
 }
@@ -50,6 +51,7 @@ describe('submitResults twice', () => {
     await expect(
       submitResults(deps, project, buildId, {
         durationMs: 1,
+        skipped: [],
         maxDiffPixels: 20,
         results: [storyResult('late')],
       }),

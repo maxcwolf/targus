@@ -22,6 +22,10 @@ branch, the empty build would become the next baseline. `targus run` exits 1 whe
 is empty, when `--filter` matched nothing, or when every story is skipped, and the API answers
 400 to a `POST /api/builds/:id/results` whose `results` list is empty.
 
+Amended 2026-12-26 by [0056](0056-baselines-are-decided-story-by-story.md): the CLI now
+sends the skipped stories with the results. The server stores them as `skipped`, and they keep their
+baseline, so a story that is no longer skipped is compared with the image it had.
+
 ## Date
 
 2026-11-06

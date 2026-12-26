@@ -1,10 +1,8 @@
 import {
-  buildStatusFromTally,
-  needsReview,
-  tallySnapshots,
+  approvedImageFrom,
+  isReviewable,
   TargusError,
   type ApproveAllResponse,
-  type BuildStatusSummary,
   type ReviewDecision,
   type ReviewSnapshotResponse,
   type ReviewSnapshotsRequest,
@@ -13,17 +11,29 @@ import {
 } from '@targus/core';
 
 import type { ApprovalIdentity } from '../ports/approval-repository.ts';
-import type { ApprovalChanges, BuildRecord, SnapshotRecord } from '../ports/build-repository.ts';
+import type { BuildRecord, SnapshotRecord } from '../ports/build-repository.ts';
 import type { Project } from '../ports/project-repository.ts';
+import { loadApprovals } from './accepted-images.ts';
 import { requireBuildAccess } from './access.service.ts';
 import { withSummary } from './build.service.ts';
 import { syncCheckRun } from './check-run.ts';
+import { commitDecision, pairOf, type Decision } from './commit-decision.ts';
 import type { ServiceDeps } from './deps.ts';
 import type { Reviewer } from './principal.ts';
+import { storyKey } from './quarantine.ts';
 
 type ReviewDeps = Pick<
   ServiceDeps,
-  'builds' | 'clock' | 'config' | 'github' | 'ids' | 'log' | 'memberships' | 'projects'
+  | 'approvals'
+  | 'builds'
+  | 'clock'
+  | 'config'
+  | 'github'
+  | 'ids'
+  | 'log'
+  | 'memberships'
+  | 'projects'
+  | 'quarantine'
 >;
 
 /** A build the reviewer may review: readable, and no longer waiting on its results. */
@@ -39,102 +49,89 @@ async function requireReviewableBuild(
   return access;
 }
 
-/** The approval pair of a reviewable snapshot (plan.md section 6, rule 3). */
-function pairOf(project: Project, snapshot: SnapshotRecord): ApprovalIdentity {
-  if (snapshot.imageHash === null) {
-    throw new TargusError('conflict', 'only changed and new snapshots are reviewable');
-  }
-  return {
-    projectId: project.id,
-    storyId: snapshot.storyId,
-    variant: snapshot.variant,
-    fromHash: snapshot.baselineHash,
-    toHash: snapshot.imageHash,
+/** A reviewer's decision, of which the approvals it changes are worked out here. */
+type Made = Pick<Decision, 'review'> & { readonly reviewedBy: string; readonly reviewedAt: Date };
+
+/**
+ * The approval pairs a decision on a snapshot of `build` is about. When the baseline is not a build
+ * of the default branch (the fallback of `findBaseline`), the default branch has no baseline to move
+ * from: the same image will be `new` there, so a changed story is decided as a new one as well.
+ */
+async function pairsOf(
+  deps: ReviewDeps,
+  project: Project,
+  build: BuildRecord,
+): Promise<(snapshot: SnapshotRecord) => ApprovalIdentity[]> {
+  const { baselineBuildId } = build;
+  const baseline = baselineBuildId === null ? null : await deps.builds.findAnyById(baselineBuildId);
+  const isAccepted =
+    baseline === null || (baseline.branch === project.defaultBranch && baseline.prNumber === null);
+  return (snapshot) => {
+    const pair = pairOf(project.id, snapshot);
+    const isNewThere = !isAccepted && snapshot.state === 'changed';
+    return isNewThere ? [pair, { ...pair, fromHash: null }] : [pair];
   };
 }
 
-/** How often a decision is re-read and retried when another review of the build commits first. */
-const commitAttempts = 5;
-
-interface Decision {
-  readonly review: ReviewState;
-  readonly reviewedBy: string;
-  readonly reviewedAt: Date;
-  /** The approvals the decision changes, given the snapshots it applies to. */
-  readonly approvals: (decided: readonly SnapshotRecord[]) => ApprovalChanges;
-}
-
-/** What a committed decision changed. */
-interface Committed {
-  readonly build: BuildRecord;
-  readonly summary: BuildStatusSummary;
-  /** The build's review version after the commit. */
-  readonly version: number;
-  /** The snapshots the decision applied to, as they now are. */
-  readonly decided: SnapshotRecord[];
-}
-
-/** Approving records each decided snapshot's hash pair, so later builds carry it forward. */
-function recording(deps: ReviewDeps, project: Project, decision: Omit<Decision, 'approvals'>) {
-  return (decided: readonly SnapshotRecord[]): ApprovalChanges => ({
-    record: decided.map((snapshot) => ({
-      id: deps.ids.next(),
-      approval: {
-        ...pairOf(project, snapshot),
-        approvedBy: decision.reviewedBy,
-        approvedAt: decision.reviewedAt.toISOString(),
-      },
-    })),
-    withdraw: [],
-  });
-}
-
-/** Denying withdraws each decided snapshot's hash pair. */
-function withdrawing(project: Project) {
-  return (decided: readonly SnapshotRecord[]): ApprovalChanges => ({
-    record: [],
-    withdraw: decided.map((snapshot) => pairOf(project, snapshot)),
-  });
+/**
+ * The snapshot as the approved image it passed for: an approval nobody gave on this build, of a
+ * capture that is only nearly the approved image, came from the image `POST /api/builds` offered
+ * for the story, the one approved last when the build was opened (ADR 0056). Denying the capture
+ * must withdraw that approval too, or the next capture passes by it again.
+ */
+async function lookalikesOf(
+  deps: ReviewDeps,
+  build: BuildRecord,
+): Promise<(snapshot: SnapshotRecord) => SnapshotRecord[]> {
+  const approvals = await loadApprovals(deps, build.projectId);
+  return (snapshot) => {
+    const { review, reviewedBy, baselineHash } = snapshot;
+    if (snapshot.state === 'removed' || review !== 'approved' || reviewedBy !== null) return [];
+    const known = approvals.get(storyKey(snapshot)) ?? [];
+    if (known.some((a) => a.fromHash === baselineHash && a.toHash === snapshot.imageHash))
+      return [];
+    const offered = known.filter((approval) => approval.approvedAt <= build.createdAt);
+    const imageHash = approvedImageFrom(offered, baselineHash);
+    return imageHash === null ? [] : [{ ...snapshot, imageHash }];
+  };
 }
 
 /**
- * Apply `decision` to the snapshots `pick` chooses, with the approvals it changes, and fold the
- * build's tally and status from all of them, committing only if no other review changed the
- * build since they were read (ADR 0013, ADR 0026). Otherwise read again and redo it, so two
- * reviewers acting at once cannot leave a tally computed before the other's change, and a
- * snapshot another review decided meanwhile is decided again only if `pick` still chooses it.
+ * The decision with its approvals. Approving records the pairs of each decided snapshot, so later
+ * builds carry it forward; denying withdraws them.
  */
-async function commitDecision(
+async function deciding(
   deps: ReviewDeps,
+  project: Project,
   build: BuildRecord,
-  pick: (snapshots: readonly SnapshotRecord[]) => SnapshotRecord[],
-  decision: Decision,
-): Promise<Committed> {
-  const { review, reviewedBy, reviewedAt } = decision;
-  const reviewed = { review, reviewedBy, reviewedAt: reviewedAt.toISOString() };
-  for (let attempt = 0; attempt < commitAttempts; attempt += 1) {
-    const { version, snapshots } = await deps.builds.readForReview(build.id);
-    const picked = pick(snapshots);
-    const ids = new Set(picked.map((snapshot) => snapshot.id));
-    const after = snapshots.map((s) => (ids.has(s.id) ? { ...s, ...reviewed } : s));
-    const tally = tallySnapshots(after);
-    const summary = buildStatusFromTally(tally);
-    const commit = {
-      review,
-      reviewedBy,
-      reviewedAt,
-      snapshotIds: [...ids],
-      status: summary.status,
-      tally,
-      approvals: decision.approvals(picked),
-    };
-    if (await deps.builds.commitReview(build.id, version, commit)) {
-      const decided = after.filter((snapshot) => ids.has(snapshot.id));
-      const committed = { ...build, status: summary.status, tally };
-      return { build: committed, summary, version: version + 1, decided };
-    }
+  made: Made,
+): Promise<Decision> {
+  const pairs = await pairsOf(deps, project, build);
+  if (made.review !== 'approved') {
+    const lookalikes = await lookalikesOf(deps, build);
+    const withdraw = (decided: readonly SnapshotRecord[]) =>
+      decided.flatMap((snapshot) => [snapshot, ...lookalikes(snapshot)].flatMap(pairs));
+    return { ...made, approvals: (decided) => ({ record: [], withdraw: withdraw(decided) }) };
   }
-  throw new TargusError('conflict', `build ${build.id} is being reviewed concurrently; retry`);
+  const by = { approvedBy: made.reviewedBy, approvedAt: made.reviewedAt.toISOString() };
+  return {
+    ...made,
+    approvals: (decided) => {
+      const record = decided.flatMap(pairs).map((pair) => ({
+        id: deps.ids.next(),
+        approval: { ...pair, ...by },
+      }));
+      return { record, withdraw: [] };
+    },
+  };
+}
+
+function requireReviewable(snapshots: readonly SnapshotRecord[]): void {
+  if (snapshots.every(isReviewable)) return;
+  throw new TargusError(
+    'conflict',
+    'only changed and new snapshots, and removals that need confirming, are reviewable',
+  );
 }
 
 /**
@@ -152,22 +149,18 @@ export async function reviewSnapshot(
   const snapshot = await deps.builds.findSnapshotById(snapshotId);
   if (snapshot === null) throw new TargusError('not_found', `no snapshot ${snapshotId}`);
   const { build, project } = await requireReviewableBuild(deps, reviewer, snapshot.buildId);
-  if (!needsReview(snapshot.state)) {
-    throw new TargusError('conflict', 'only changed and new snapshots are reviewable');
-  }
+  requireReviewable([snapshot]);
   const review: ReviewState = decision === 'approve' ? 'approved' : 'denied';
   if (snapshot.review === review) return { snapshot, ...withSummary(build) };
-  pairOf(project, snapshot);
 
   const made = { review, reviewedBy: reviewer.user.login, reviewedAt: deps.clock.now() };
-  const approvals = review === 'approved' ? recording(deps, project, made) : withdrawing(project);
   const committed = await commitDecision(
     deps,
     build,
     (snapshots) => snapshots.filter((s) => s.id === snapshot.id),
-    { ...made, approvals },
+    await deciding(deps, project, build, made),
   );
-  await syncCheckRun(deps, project, committed.build, committed);
+  await syncCheckRun(deps, project, committed.build);
   const [reviewed = snapshot] = committed.decided;
   return { snapshot: reviewed, ...withSummary(committed.build) };
 }
@@ -184,11 +177,9 @@ export async function approveAll(
 ): Promise<ApproveAllResponse> {
   const { build, project } = await requireReviewableBuild(deps, reviewer, buildId);
   const pendingOf = (snapshots: readonly SnapshotRecord[]) =>
-    snapshots.filter((snapshot) => needsReview(snapshot.state) && snapshot.review === 'pending');
+    snapshots.filter((snapshot) => isReviewable(snapshot) && snapshot.review === 'pending');
   const pending = pendingOf(await deps.builds.listSnapshots(build.id));
   if (pending.length === 0) return { ...withSummary(build), approvedCount: 0, skippedCount: 0 };
-  // Refuse before anything is written if one of them cannot be approved.
-  pending.forEach((snapshot) => pairOf(project, snapshot));
   const asked = new Set(pending.map((snapshot) => snapshot.id));
 
   const made = {
@@ -200,9 +191,9 @@ export async function approveAll(
     deps,
     build,
     (snapshots) => pendingOf(snapshots).filter((snapshot) => asked.has(snapshot.id)),
-    { ...made, approvals: recording(deps, project, made) },
+    await deciding(deps, project, build, made),
   );
-  await syncCheckRun(deps, project, committed.build, committed);
+  await syncCheckRun(deps, project, committed.build);
   const approvedCount = committed.decided.length;
   return {
     ...withSummary(committed.build),
@@ -213,7 +204,7 @@ export async function approveAll(
 
 /**
  * `POST /api/builds/:id/review`: one decision on several snapshots of a build, as
- * `reviewSnapshot` makes it on one. Every id must be a changed or new snapshot of the build, or
+ * `reviewSnapshot` makes it on one. Every id must be a reviewable snapshot of the build, or
  * nothing is written. One already decided that way is left as it was; any other takes this
  * decision, whoever decided it before, since the later decision stands.
  */
@@ -229,18 +220,19 @@ export async function reviewSnapshots(
   if (named.length !== asked.size) {
     throw new TargusError('not_found', `build ${build.id} does not have every snapshot named`);
   }
-  if (!named.every((snapshot) => needsReview(snapshot.state))) {
-    throw new TargusError('conflict', 'only changed and new snapshots are reviewable');
-  }
-  named.forEach((snapshot) => pairOf(project, snapshot));
+  requireReviewable(named);
   const review: ReviewState = request.decision === 'approve' ? 'approved' : 'denied';
   const undecided = (snapshots: readonly SnapshotRecord[]) =>
     snapshots.filter((snapshot) => asked.has(snapshot.id) && snapshot.review !== review);
   if (undecided(named).length === 0) return { ...withSummary(build), decidedCount: 0 };
 
   const made = { review, reviewedBy: reviewer.user.login, reviewedAt: deps.clock.now() };
-  const approvals = review === 'approved' ? recording(deps, project, made) : withdrawing(project);
-  const committed = await commitDecision(deps, build, undecided, { ...made, approvals });
-  await syncCheckRun(deps, project, committed.build, committed);
+  const committed = await commitDecision(
+    deps,
+    build,
+    undecided,
+    await deciding(deps, project, build, made),
+  );
+  await syncCheckRun(deps, project, committed.build);
   return { ...withSummary(committed.build), decidedCount: committed.decided.length };
 }

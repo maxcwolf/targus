@@ -1,11 +1,9 @@
 import {
-  acceptedImageHash,
   baselineShaOrder,
   buildStatusFromTally,
   defaultBuildsPageLimit,
   emptyTally,
   TargusError,
-  type BaselineEntry,
   type Build,
   type BuildStatusSummary,
   type BuildWithSummary,
@@ -15,24 +13,14 @@ import {
   type ListBuildsQuery,
   type ListBuildsResponse,
   type ListSnapshotsResponse,
-  type Snapshot,
 } from '@targus/core';
 
 import type { BuildRecord } from '../ports/build-repository.ts';
 import type { Project } from '../ports/project-repository.ts';
+import { approvedImages, baselineEntries } from './accepted-images.ts';
 import { requireBuildAccess, requireProjectAccess } from './access.service.ts';
 import type { ServiceDeps } from './deps.ts';
 import type { Principal, Reviewer } from './principal.ts';
-
-/** The accepted image of every story of a build (plan.md section 6, rule 5), skipping none. */
-export function baselineEntries(snapshots: readonly Snapshot[]): BaselineEntry[] {
-  return snapshots.flatMap((snapshot) => {
-    const imageHash = acceptedImageHash(snapshot);
-    return imageHash === null
-      ? []
-      : [{ storyId: snapshot.storyId, variant: snapshot.variant, imageHash }];
-  });
-}
 
 /** Read a build of `project`, or `not_found` (also when it belongs to another project). */
 export async function requireBuild(
@@ -77,6 +65,23 @@ function refuseAnotherBuild(build: BuildRecord, request: CreateBuildRequest): vo
 }
 
 /**
+ * The baseline of the build `request` asks for (plan.md section 6, rule 1): the one its commit was
+ * branched from, found by the shas the CLI sent, or, when none of those was ever built, the latest
+ * of the same branch or pull request, so that what was approved there is not asked for again.
+ */
+async function findBaseline(
+  deps: Pick<ServiceDeps, 'builds'>,
+  project: Project,
+  request: CreateBuildRequest,
+): Promise<BuildRecord | null> {
+  const shas = baselineShaOrder(request.mergeBaseSha, request.ancestors);
+  return (
+    (await deps.builds.findBaselineForShas(project.id, request, shas)) ??
+    (await deps.builds.findLatestBaselineOnLine(project.id, request, request))
+  );
+}
+
+/**
  * The build `request` opens: a new `in_progress` one, or the build the project already opened
  * under its `idempotencyKey`, in which case it must be the same build (ADR 0027).
  */
@@ -86,12 +91,7 @@ async function openBuild(
   request: CreateBuildRequest,
   now: Date,
 ): Promise<BuildRecord> {
-  const shas = baselineShaOrder(request.mergeBaseSha, request.ancestors);
-  const baseline = await deps.builds.findLatestSuccessfulForShas(
-    project.id,
-    request.platform,
-    shas,
-  );
+  const baseline = await findBaseline(deps, project, request);
   const id = deps.ids.next();
   const build = await deps.builds.create(
     {
@@ -128,14 +128,15 @@ async function openBuild(
 
 /**
  * `POST /api/builds`: open a build. Resolves the baseline (plan.md section 6, rule 1), returns
- * its accepted images, the hashes the CLI still has to upload and the number of pixels an
- * unchanged story may differ by, which the CLI must judge with (ADR 0028), and stores the build as `in_progress` until results arrive.
+ * its accepted images, the approved images to compare a changed capture with, the hashes the CLI
+ * still has to upload and the number of pixels an unchanged story may differ by, which the CLI must
+ * judge with (ADR 0028), and stores the build as `in_progress` until results arrive.
  * "Still has to upload" is per project: an image only another tenant sent is asked for again,
  * so the answer never says what other tenants hold. A replay under the same idempotency key answers
  * for the build it opened, with that build's baseline and the hashes still missing now (ADR 0027).
  */
 export async function createBuild(
-  deps: Pick<ServiceDeps, 'builds' | 'clock' | 'config' | 'ids' | 'images'>,
+  deps: Pick<ServiceDeps, 'approvals' | 'builds' | 'clock' | 'config' | 'ids' | 'images'>,
   project: Project,
   request: CreateBuildRequest,
 ): Promise<CreateBuildResponse> {
@@ -145,15 +146,18 @@ export async function createBuild(
     build.baselineBuildId === null
       ? []
       : baselineEntries(await deps.builds.listSnapshots(build.baselineBuildId));
+  const approved = await approvedImages(deps, project.id, request.snapshots, baselines);
 
   const hashes = [...new Set(request.snapshots.map((snapshot) => snapshot.imageHash))];
   const missing = await deps.images.notUploadedBy(project.id, hashes);
   const present = hashes.filter((hash) => !missing.includes(hash));
-  await deps.images.touch([...present, ...baselines.map((entry) => entry.imageHash)], now);
+  const compared = [...baselines, ...approved].map((entry) => entry.imageHash);
+  await deps.images.touch([...present, ...compared], now);
   return {
     build: { id: build.id, number: build.number },
     baselineBuildId: build.baselineBuildId,
     baselines,
+    approvedImages: approved,
     missingImageHashes: missing,
     maxDiffPixels: maxDiffPixelsOf(deps, project),
   };

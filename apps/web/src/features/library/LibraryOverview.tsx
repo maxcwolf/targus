@@ -52,8 +52,8 @@ export function NoCaptures(props: {
   return (
     <EmptyState title={`No accepted${which} build yet`}>
       <p>
-        Once a build on <span className="mono">{project.defaultBranch}</span> passes or has every
-        change approved, its stories show up here.
+        Once targus has run on <span className="mono">{project.defaultBranch}</span>, its stories
+        show up here.
       </p>
       <Link to="/projects/$projectId" params={{ projectId: project.id }}>
         Go to builds

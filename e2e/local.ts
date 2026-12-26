@@ -5,7 +5,6 @@ import path from 'node:path';
 import { request as playwrightRequest } from '@playwright/test';
 
 import { e2eConfig, localConfigFrom } from './config.ts';
-import { approveAll, signInThroughStub } from './support/api.ts';
 import { publishMainBuild, publishPrBuild, type Published } from './support/builds.ts';
 import { repoRoot } from './support/cli.ts';
 import { startGitHubStub, stopGitHubStub } from './support/github-stub.ts';
@@ -35,7 +34,7 @@ interface Seeded extends Published {
   readonly prBuildId: string;
 }
 
-/** The demo project: main build accepted by octocat (the baseline), then a PR build to review. */
+/** The demo project: its first main build, which is the baseline, then a PR build to review. */
 async function seed(): Promise<Seeded> {
   const request = await playwrightRequest.newContext({ baseURL: apiUrl });
   try {
@@ -46,8 +45,6 @@ async function seed(): Promise<Seeded> {
       // Not this checkout, which may be shallow, lack `main`, or have no `.git` at all.
       checkout: await createSeedCheckout(path.join(baseDir, 'repo')),
     });
-    await signInThroughStub(request);
-    await approveAll(request, worker.publicUrl, published.mainBuildId);
     return { ...published, prBuildId: await publishPrBuild(published) };
   } finally {
     await request.dispose();

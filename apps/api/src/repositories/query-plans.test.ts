@@ -45,12 +45,22 @@ describe('query plans on D1', () => {
     expect(plan).not.toContain('SCAN');
   });
 
-  it('reads the platforms of the library from the builds of the branch', async () => {
-    const plan = await planOf((db) =>
-      new D1BuildRepository(db).listBaselinePlatformsOnBranch('p', 'main'),
+  it('reads the library from the builds of the branch', async () => {
+    const scope = { platform: 'ios', target: '' } as const;
+    const scopes = await planOf((db) =>
+      new D1BuildRepository(db).listBaselineScopesOnBranch('p', 'main'),
+    );
+    const latest = await planOf((db) =>
+      new D1BuildRepository(db).findLatestBaselineOnLine('p', scope, {
+        branch: 'main',
+        prNumber: null,
+      }),
     );
 
-    expect(plan).toContain('builds_branch_platform_target_idx');
+    expect(scopes).toContain('builds_branch_platform_target_idx');
+    expect(latest).toMatch(/^SEARCH builds USING INDEX builds_branch_platform_target_idx/);
+    // Newest first straight from the index, so the walk can stop at the first that qualifies.
+    expect(`${scopes}\n${latest}`).not.toMatch(/SCAN|USE TEMP B-TREE FOR ORDER BY/);
   });
 
   it('finds a project by its repository or a token without a scan', async () => {

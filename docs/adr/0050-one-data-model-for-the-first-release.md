@@ -2,7 +2,13 @@
 
 ## Status
 
-accepted
+accepted, amended by [0056](0056-baselines-are-decided-story-by-story.md)
+
+## Amended by
+
+`target` now chooses the baselines, `StoryResult` still refuses `skipped` because skipped stories have
+a list of their own (`SubmitResultsRequest.skipped`), and `quarantined_stories` is read when a build is
+counted ([ADR 0056](0056-baselines-are-decided-story-by-story.md)).
 
 ## Date
 

@@ -132,8 +132,8 @@ It prints `project: my-app (my-org/my-app)`, a count per state and a review URL.
 sign in with GitHub to see the build.
 
 > [!WARNING]
-> A build published from `main` becomes the baseline for later pull requests. Let CI publish the
-> baselines: screenshots from your Mac can differ from the CI runner's (another iOS runtime, other
+> The first build published from `main` becomes the baseline for later pull requests, without a
+> review. Let CI publish the baselines: screenshots from your Mac can differ from the CI runner's (another iOS runtime, other
 > fonts), and every story would then show as changed.
 
 ## Next

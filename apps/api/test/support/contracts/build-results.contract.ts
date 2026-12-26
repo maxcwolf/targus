@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { snapshotRecord } from '../fixtures.ts';
+import { imageHash, snapshotRecord } from '../fixtures.ts';
 import {
   completedAt,
   completionOf,
@@ -172,6 +172,57 @@ async function unknownBuild({ repository }: BuildHarness): Promise<void> {
   expect(await repository.findResultsDigest('br-none')).toBeNull();
 }
 
+/** A first build's new stories are approved by whoever the server says, all else is not. */
+async function recordsFirstBuildApprovals(harness: BuildHarness): Promise<void> {
+  const { repository, approvals } = harness;
+  const { projectId, buildId } = await openBuild(harness, 'br-first');
+  const at = '2026-01-03T00:00:00.000Z';
+  const by = { review: 'approved', reviewedBy: 'targus', reviewedAt: at } as const;
+  const [one, two, broken, known] = [
+    snapshotRecord('br-first-1', buildId, { ...by, imageHash: imageHash('1') }),
+    snapshotRecord('br-first-2', buildId, { ...by, imageHash: imageHash('2'), variant: 'dark' }),
+    snapshotRecord('br-first-3', buildId, errored),
+    // Approved on another build before: the approval that exists stands.
+    snapshotRecord('br-first-4', buildId, { ...by, imageHash: imageHash('4') }),
+  ];
+  const approvalOf = (record: typeof one, approvedBy: string) => ({
+    projectId,
+    storyId: record.storyId,
+    variant: record.variant,
+    fromHash: null,
+    toHash: record.imageHash ?? '',
+    approvedBy,
+    approvedAt: at,
+  });
+  await approvals.create('br-first-known', approvalOf(known, 'octocat'));
+  const stored = [one, two, broken, known];
+  const completion = { ...completionOf(stored), firstBuild: true };
+
+  expect(await repository.completeWithResults(buildId, stored, completion)).toBe(true);
+  // A second submission changes no approval either.
+  expect(await repository.completeWithResults(buildId, [], completion)).toBe(false);
+
+  expect(await repository.findById(projectId, buildId)).toMatchObject({ firstBuild: true });
+  const listed = await approvals.listForProject(projectId);
+  expect(listed).toHaveLength(3);
+  expect(listed).toEqual(
+    expect.arrayContaining([
+      approvalOf(one, 'targus'),
+      approvalOf(two, 'targus'),
+      approvalOf(known, 'octocat'),
+    ]),
+  );
+}
+
+async function recordsNoOtherApprovals(harness: BuildHarness): Promise<void> {
+  const { projectId, buildId } = await openBuild(harness, 'br-later');
+  const carried = snapshotRecord('br-later-1', buildId, { review: 'approved' });
+
+  await harness.repository.completeWithResults(buildId, [carried], completionOf([carried]));
+
+  expect(await harness.approvals.listForProject(projectId)).toEqual([]);
+}
+
 /** `completeWithResults` and the snapshot reads of a builds repository. */
 export function describeBuildResultsContract(name: string, harness: Harness): void {
   describe(`${name} completeWithResults`, () => {
@@ -183,6 +234,12 @@ export function describeBuildResultsContract(name: string, harness: Harness): vo
       rejectsDuplicateStory(harness()));
     it('writes nothing when a snapshot id belongs to another build', () =>
       rejectsTakenSnapshotId(harness()));
+  });
+
+  describe(`${name} completeWithResults of a first build`, () => {
+    it('records the approved new stories as approvals, once', () =>
+      recordsFirstBuildApprovals(harness()));
+    it('records none for any other build', () => recordsNoOtherApprovals(harness()));
   });
 
   describe(`${name} completeWithResults happens once`, () => {

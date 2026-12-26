@@ -1,0 +1,83 @@
+import {
+  buildStatusFromTally,
+  removedImageHash,
+  tallySnapshots,
+  TargusError,
+  type BuildStatusSummary,
+  type ReviewState,
+} from '@targus/core';
+
+import type { ApprovalIdentity } from '../ports/approval-repository.ts';
+import type { ApprovalChanges, BuildRecord, SnapshotRecord } from '../ports/build-repository.ts';
+import type { ServiceDeps } from './deps.ts';
+import { quarantineOf } from './quarantine.ts';
+
+/** The approval pair of a reviewable snapshot (plan.md section 6, rule 3). */
+export function pairOf(projectId: string, snapshot: SnapshotRecord): ApprovalIdentity {
+  const toHash = snapshot.state === 'removed' ? removedImageHash : snapshot.imageHash;
+  if (toHash === null)
+    throw new TargusError('conflict', 'a snapshot without an image has no review');
+  const { storyId, variant, baselineHash: fromHash } = snapshot;
+  return { projectId, storyId, variant, fromHash, toHash };
+}
+
+/** How often a decision is re-read and retried when another review of the build commits first. */
+const commitAttempts = 5;
+
+export interface Decision {
+  readonly review: ReviewState;
+  /** Both null for an approval carried over from another build. */
+  readonly reviewedBy: string | null;
+  readonly reviewedAt: Date | null;
+  /** The approvals the decision changes, given the snapshots it applies to. */
+  readonly approvals: (decided: readonly SnapshotRecord[]) => ApprovalChanges;
+}
+
+/** What a committed decision changed. */
+export interface Committed {
+  readonly build: BuildRecord;
+  readonly summary: BuildStatusSummary;
+  /** The snapshots the decision applied to, as they now are. */
+  readonly decided: SnapshotRecord[];
+}
+
+/**
+ * Apply `decision` to the snapshots `pick` chooses, with the approvals it changes, and fold the
+ * build's tally and status from all of them, committing only if no other review changed the
+ * build since they were read (ADR 0013, ADR 0026). Otherwise read again and redo it, so two
+ * reviewers acting at once cannot leave a tally computed before the other's change, and a
+ * snapshot another review decided meanwhile is decided again only if `pick` still chooses it.
+ */
+export async function commitDecision(
+  deps: Pick<ServiceDeps, 'builds' | 'quarantine'>,
+  build: BuildRecord,
+  pick: (snapshots: readonly SnapshotRecord[]) => SnapshotRecord[],
+  decision: Decision,
+): Promise<Committed> {
+  const { review, reviewedBy, reviewedAt } = decision;
+  const reviewed = { review, reviewedBy, reviewedAt: reviewedAt?.toISOString() ?? null };
+  const isQuarantined = await quarantineOf(deps, build);
+  for (let attempt = 0; attempt < commitAttempts; attempt += 1) {
+    const { version, snapshots } = await deps.builds.readForReview(build.id);
+    const picked = pick(snapshots);
+    const ids = new Set(picked.map((snapshot) => snapshot.id));
+    const after = snapshots.map((s) => (ids.has(s.id) ? { ...s, ...reviewed } : s));
+    const tally = tallySnapshots(after, isQuarantined);
+    const summary = buildStatusFromTally(tally);
+    const { status } = summary;
+    const commit = {
+      review,
+      reviewedBy,
+      reviewedAt,
+      snapshotIds: [...ids],
+      status,
+      tally,
+      approvals: decision.approvals(picked),
+    };
+    if (await deps.builds.commitReview(build.id, version, commit)) {
+      const decided = after.filter((snapshot) => ids.has(snapshot.id));
+      return { build: { ...build, status, tally }, summary, decided };
+    }
+  }
+  throw new TargusError('conflict', `build ${build.id} is being reviewed concurrently; retry`);
+}

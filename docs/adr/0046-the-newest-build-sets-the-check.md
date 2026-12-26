@@ -2,7 +2,14 @@
 
 ## Status
 
-accepted
+accepted, amended by [0056](0056-baselines-are-decided-story-by-story.md)
+
+## Amended by
+
+The check is still the newest build's, but per platform, target and device
+([ADR 0056](0056-baselines-are-decided-story-by-story.md)): when a commit was captured on several devices, its check adds up the newest
+build of each. An older build sends nothing after it is reviewed; the check is worked out from what is
+stored, so there is no state of an older build to take back.
 
 ## Date
 

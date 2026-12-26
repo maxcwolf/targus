@@ -8,7 +8,13 @@ import {
 import { describe, expect, it } from 'vitest';
 
 import { bearer, call, createTestProject, postJson, putImage } from '../../test/support/api.ts';
-import { captured, createBuildRequest, sha, storyResult } from '../../test/support/fixtures.ts';
+import {
+  captured,
+  createBuildRequest,
+  prBuildRequest,
+  sha,
+  storyResult,
+} from '../../test/support/fixtures.ts';
 import { pngFixture } from '../../test/support/png.ts';
 import { getAsReviewer, postAsReviewer, projectWithBuild } from '../../test/support/review.ts';
 import { signIn } from '../../test/support/session.ts';
@@ -21,7 +27,7 @@ describe('/api/builds', () => {
     const created = await postJson(
       '/api/builds',
       token,
-      createBuildRequest(sha('a'), { snapshots: [captured('button', png.hash)] }),
+      prBuildRequest(sha('a'), { snapshots: [captured('button', png.hash)] }),
     );
     expect(created.status).toBe(201);
     const { build, missingImageHashes } = CreateBuildResponse.parse(await created.json());
@@ -35,6 +41,7 @@ describe('/api/builds', () => {
 
     const submitted = await postJson(`/api/builds/${build.id}/results`, token, {
       durationMs: 5,
+      skipped: [],
       maxDiffPixels: 20,
       results: [storyResult('button', { imageHash: png.hash })],
     });
@@ -66,6 +73,7 @@ describe('/api/builds/:id/results sent again', () => {
     await putImage(token, png.hash, png.bytes);
     const body = {
       durationMs: 5,
+      skipped: [],
       maxDiffPixels: 20,
       results: [storyResult('button', { imageHash: png.hash })],
     };
@@ -96,6 +104,7 @@ describe('/api/builds authorization', () => {
     }
     const results = await postJson(`/api/builds/${build.id}/results`, stranger.token, {
       durationMs: 1,
+      skipped: [],
       maxDiffPixels: 20,
       results: [storyResult('button')],
     });
@@ -109,6 +118,7 @@ describe('/api/builds authorization', () => {
     expect((await postJson('/api/builds', token, { sha: 'short' })).status).toBe(400);
     const errorWithImage = await postJson('/api/builds/any/results', token, {
       durationMs: 1,
+      skipped: [],
       maxDiffPixels: 20,
       results: [storyResult('x', { state: 'error', error: 'boom' })],
     });
@@ -138,6 +148,7 @@ describe('/api/builds results with no stories', () => {
 
     const empty = await postJson(`/api/builds/${build.id}/results`, token, {
       durationMs: 1,
+      skipped: [],
       maxDiffPixels: 20,
       results: [],
     });

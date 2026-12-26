@@ -8,14 +8,18 @@ export {
 } from './baseline/baseline-resolution-cases.ts';
 export {
   baselineShaOrder,
+  canBeBaseline,
   resolveBaseline,
   type BaselineCandidate,
+  type BuildScope,
 } from './baseline/resolve-baseline.ts';
 export {
   buildStatus,
   buildStatusFromTally,
   emptyTally,
+  isReviewable,
   needsReview,
+  sumTallies,
   tallySnapshots,
   type BuildReviewStatus,
   type BuildStatusResult,
@@ -38,12 +42,15 @@ export { checkRunName, displayPixelRatio } from './platform.ts';
 export * from './ports/index.ts';
 export { acceptedImageHash } from './snapshots/accepted-image-hash.ts';
 export {
+  approvedImageFrom,
   compareSnapshot,
   defaultMaxDiffPixels,
   isWithinDiffLimit,
+  removedOutcome,
   type ApprovalPair,
   type CompareSnapshotInput,
   type MeasuredDiff,
 } from './snapshots/compare-snapshot.ts';
+export { isMassRemoval } from './snapshots/mass-removal.ts';
 export { libraryStories } from './snapshots/library-stories.ts';
 export { pinnedDiff, type PinnedDiff } from './snapshots/pinned-diff.ts';

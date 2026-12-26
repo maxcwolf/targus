@@ -142,6 +142,19 @@ describe('runRun --platform web', () => {
     expect(lines).not.toContain('== web ==');
   });
 
+  it('gives a dark capture a target of its own, unless the flag or the file names one', async () => {
+    const dark = { app: 'A.app', udid: 'SIM', appearance: 'dark' } as const;
+    const targetOf = async (ios: object, flags: Partial<RunCommandOptions> = {}) => {
+      await runRun(options({ platforms: ['ios'], ...flags }), config, deps({ platforms: { ios } }));
+      return api.callsOf('createBuild').at(-1)?.request.target;
+    };
+
+    expect(await targetOf({ ...dark, appearance: 'light' })).toBe('');
+    expect(await targetOf(dark)).toBe('dark');
+    expect(await targetOf({ ...dark, target: 'ipad' })).toBe('ipad');
+    expect(await targetOf({ ...dark, target: 'ipad' }, { target: 'tablet' })).toBe('tablet');
+  });
+
   it('names the device with --device-name instead', async () => {
     await runRun(
       options({ platforms: ['web'], storybook: 'sb', deviceName: 'Chrome desktop' }),

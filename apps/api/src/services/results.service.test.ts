@@ -1,5 +1,4 @@
 import {
-  emptyTally,
   SubmitResultsResponse,
   type GitHubClient,
   type SnapshotState,
@@ -13,6 +12,7 @@ import {
   createBuildRequest,
   imageHash,
   newProject,
+  prBuildRequest,
   sha,
   storyResult,
 } from '../../test/support/fixtures.ts';
@@ -41,6 +41,9 @@ async function openBuild(
   return (await createBuild(deps, project, request)).build.id;
 }
 
+const openPrBuild = async (deps: TestDeps, project: Project, onSha: string) =>
+  (await createBuild(deps, project, prBuildRequest(onSha))).build.id;
+
 /**
  * `submitResults` once the project has uploaded every image the results name, judged with
  * the server's limit (ADR 0028).
@@ -49,17 +52,17 @@ async function submit(
   deps: TestDeps,
   project: Project,
   buildId: string,
-  request: Omit<SubmitResultsRequest, 'maxDiffPixels'>,
+  request: Omit<SubmitResultsRequest, 'maxDiffPixels' | 'skipped'>,
 ) {
   await markUploaded(deps.images, project.id, request.results);
   const { maxDiffPixels } = deps.config;
-  return submitResults(deps, project, buildId, { ...request, maxDiffPixels });
+  return submitResults(deps, project, buildId, { ...request, skipped: [], maxDiffPixels });
 }
 
 describe('submitResults', () => {
-  it('fails a first build with an errored story and stores the server-side states', async () => {
+  it('fails a build with an errored story and stores the server-side states', async () => {
     const { deps, project } = await setup();
-    const buildId = await openBuild(deps, project, sha('a'));
+    const buildId = await openPrBuild(deps, project, sha('a'));
 
     const response = await submit(deps, project, buildId, {
       durationMs: 10,
@@ -122,16 +125,6 @@ describe('submitResults against a baseline', () => {
         storyResult('wobbly', { imageHash: imageHash('4') }),
       ],
     });
-    await deps.builds.commitReview(first, 0, {
-      snapshotIds: (await deps.builds.listSnapshots(first)).map((snapshot) => snapshot.id),
-      review: 'approved',
-      reviewedBy: 'octocat',
-      reviewedAt: deps.clock.now(),
-      status: 'accepted',
-      tally: emptyTally,
-      approvals: { record: [], withdraw: [] },
-    });
-
     const second = await openBuild(deps, project, sha('b'), sha('a'));
     const response = await submit(deps, project, second, {
       durationMs: 1,
@@ -164,7 +157,7 @@ describe('submitResults against a baseline', () => {
 describe('submitResults with approvals', () => {
   it('carries approvals forward by hash pair', async () => {
     const { deps, project } = await setup();
-    const buildId = await openBuild(deps, project, sha('a'));
+    const buildId = await openPrBuild(deps, project, sha('a'));
     await deps.approvals.create('a1', {
       projectId: project.id,
       storyId: 'fresh',
@@ -239,6 +232,7 @@ describe('submitResults image ownership', () => {
       await expect(
         submitResults(deps, project, buildId, {
           durationMs: 1,
+          skipped: [],
           maxDiffPixels: 20,
           results: [result],
         }),
@@ -257,7 +251,7 @@ describe('submitResults check runs', () => {
       stub.fetch,
     );
     const { deps, project } = await setup(github, 42);
-    const buildId = await openBuild(deps, project, sha('c'));
+    const buildId = await openPrBuild(deps, project, sha('c'));
 
     const response = await submit(deps, project, buildId, {
       durationMs: 1,
@@ -275,7 +269,7 @@ describe('submitResults check runs', () => {
       context: 'targus/ios',
       target_url: `https://targus.test/builds/${buildId}`,
       state: 'pending',
-      description: '1 change awaiting review',
+      description: 'No baseline yet: 1 new story awaiting review',
     });
   });
 });
@@ -310,7 +304,7 @@ describe('submitResults without a check run', () => {
   it('keeps the results when GitHub fails', async () => {
     const github = githubWith(vi.fn().mockRejectedValue(new Error('GitHub is down')));
     const { deps, project } = await setup(github, 7);
-    const buildId = await openBuild(deps, project, sha('a'));
+    const buildId = await openPrBuild(deps, project, sha('a'));
 
     const response = await submit(deps, project, buildId, {
       durationMs: 1,

@@ -29,6 +29,11 @@ export const SnapshotCounts = z.object({
   error: count,
   /** Absent from the answers of a server that predates the state. */
   skipped: count.default(0),
+  /**
+   * Changed, new and failing stories that are quarantined. They are counted here and not under
+   * their state, since they do not hold the check back. Absent as `skipped` is.
+   */
+  quarantined: count.default(0),
 });
 export type SnapshotCounts = z.infer<typeof SnapshotCounts>;
 

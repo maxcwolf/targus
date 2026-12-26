@@ -1,20 +1,22 @@
-import type { ImageHash, Snapshot, SnapshotState } from '../contracts/snapshot.ts';
-
-/** The states whose capture, if there is one, was never judged. */
-const keepsBaseline: ReadonlySet<SnapshotState> = new Set(['error', 'unstable', 'skipped']);
+import type { ImageHash, Snapshot } from '../contracts/snapshot.ts';
 
 /**
- * The image the next build compares this story against (plan.md section 6, rule 5): the
- * captured image when it is unchanged or approved, otherwise the baseline it was compared with.
- * `null` for a removed story, or a new story nobody has approved yet. An `error` snapshot
- * keeps its baseline (ADR 0004, rule 6), and so does an `unstable` one: it is `approved` only
- * so that it never blocks the check, not because anyone reviewed it, so its capture never
- * becomes the baseline (ADR 0030). A `skipped` story was not captured at all (ADR 0050).
+ * The image the next build compares this story against (plan.md section 6, rule 5, and ADR 0056):
+ * the captured image of a `changed` or `new` story once it is approved, no image for a story whose
+ * removal stands, and otherwise the baseline it was compared with. So the accepted image moves only
+ * when somebody accepts one:
+ *
+ * - `unchanged` keeps the baseline too. The capture may differ from it by a few pixels, and taking
+ *   it over would let small changes add up unseen, and would lose approvals given for the old image;
+ * - `unstable`, `error` and `skipped` have no capture that was judged (ADR 0004, 0030, 0050);
+ * - a `removed` story that waits for a reviewer, or whose removal was denied, is still expected.
+ *
+ * `null` for a new story nobody has approved yet.
  */
 export function acceptedImageHash(
   snapshot: Pick<Snapshot, 'imageHash' | 'baselineHash' | 'state' | 'review'>,
 ): ImageHash | null {
-  if (keepsBaseline.has(snapshot.state)) return snapshot.baselineHash;
-  if (snapshot.state === 'unchanged' || snapshot.review === 'approved') return snapshot.imageHash;
-  return snapshot.baselineHash;
+  const { state, review, imageHash, baselineHash } = snapshot;
+  const moves = state === 'changed' || state === 'new' || state === 'removed';
+  return moves && review === 'approved' ? imageHash : baselineHash;
 }

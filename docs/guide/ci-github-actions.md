@@ -4,8 +4,8 @@ One job, on every pull request and every push to `main`:
 
 - **Pull requests** get a `targus/ios` check that stays pending until each visual change is
   approved.
-- **Pushes to `main`** become the baseline for later pull requests, with the approvals from the
-  merged PR applied.
+- **Pushes to `main`** give later pull requests something to be compared with, with the approvals
+  from the merged PR applied.
 
 The job builds the native simulator app only when native code changes, and otherwise just
 re-bundles the JavaScript into a cached copy. Expect roughly a second per story, plus a few minutes
@@ -133,9 +133,9 @@ Why the less obvious lines are there:
   baseline, and refuses a shallow clone, which would make every story `new`.
 - **`--sha`.** On `pull_request` events `actions/checkout` checks out a synthetic merge commit.
   The check run has to land on the PR's head commit, or it does not show on the PR.
-- **`--device-name`.** It is recorded on the build. Baselines are not kept per device yet, so
+- **`--device-name`.** It is recorded on the build. Baselines are not kept per device, so
   capture every build on the same device type and iOS runtime, or each switch shows every story
-  as changed.
+  as changed. To review a second device next to the first, give it its own baselines with `--target`.
 - **`--connect-timeout 120000`.** The first launch of a freshly installed app on a cold CI
   simulator can take longer than the default minute.
 - **`runs-on: macos-26`.** Its default Xcode has to be one your Expo SDK supports; check the
@@ -169,7 +169,9 @@ the CLI with the app's own script runner, for example `yarn workspace <app packa
 ## 3. Open a pull request
 
 1. Merge the workflow to `main` first, or push to `main` once: the first `main` build is the
-   baseline, and every story in it is `new`.
+   baseline. Its stories are accepted without a review, and its check says so: "First build: 42
+   stories are now the baseline". A story that failed to render makes the check red, but does not
+   hold the others back: pull requests are compared with them all the same.
 2. Open a pull request that changes a component. The job's log ends with a count per state and a
    review URL, and the PR shows the `targus/ios` check: "3 changes awaiting review".
 3. Click the check on the PR, sign in with GitHub and [review the changes](review.md).

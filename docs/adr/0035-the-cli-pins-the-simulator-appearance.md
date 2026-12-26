@@ -2,7 +2,12 @@
 
 ## Status
 
-accepted
+accepted, amended by [0056](0056-baselines-are-decided-story-by-story.md)
+
+## Amended by
+
+Baselines can be kept apart by `target` ([ADR 0056](0056-baselines-are-decided-story-by-story.md)), so the two appearances no longer
+need a project each: the CLI gives a dark capture the target `dark`.
 
 ## Date
 

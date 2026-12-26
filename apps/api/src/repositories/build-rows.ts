@@ -2,7 +2,7 @@ import type { NewBuild, SnapshotTally } from '@targus/core';
 import { and, eq, getTableColumns, sql, type Query, type SQL } from 'drizzle-orm';
 import { SQLiteAsyncDialect } from 'drizzle-orm/sqlite-core';
 
-import { builds, snapshots } from '../db/schema.ts';
+import { approvals, builds, snapshots } from '../db/schema.ts';
 import type { BuildRecord, SnapshotRecord, StoryRef } from '../ports/build-repository.ts';
 import { decodeIgnoredRegions, encodeIgnoredRegions } from '../ports/ignored-regions.ts';
 import { chunkForD1 } from './d1-limits.ts';
@@ -14,7 +14,7 @@ type StoredSnapshot = typeof snapshots.$inferSelect;
 type SnapshotRow = Omit<StoredSnapshot, 'projectId'>;
 type BuildRow = typeof builds.$inferSelect;
 
-/** The tally as the nine `builds` count columns. */
+/** The tally as the `builds` count columns. */
 export function tallyColumns(tally: SnapshotTally) {
   return {
     pendingCount: tally.pendingCount,
@@ -26,6 +26,7 @@ export function tallyColumns(tally: SnapshotTally) {
     unstableCount: tally.counts.unstable,
     errorCount: tally.counts.error,
     skippedCount: tally.counts.skipped,
+    quarantinedCount: tally.counts.quarantined,
   };
 }
 
@@ -39,6 +40,7 @@ function toTally(row: BuildRow): SnapshotTally {
       unstable: row.unstableCount,
       error: row.errorCount,
       skipped: row.skippedCount,
+      quarantined: row.quarantinedCount,
     },
     pendingCount: row.pendingCount,
     deniedCount: row.deniedCount,
@@ -174,6 +176,16 @@ export function guardedSnapshotInserts(buildId: string, rows: readonly SnapshotR
     dialect.sqlToQuery(
       sql`INSERT INTO ${snapshots} (${names}) SELECT stories.*, ${builds.projectId} FROM (VALUES ${sql.join(chunk.map(tuple), sql`, `)}) AS stories JOIN ${builds} ON ${builds.id} = ${buildId} AND ${builds.status} = ${'in_progress'}`,
     ),
+  );
+}
+
+/**
+ * Records the new stories of a first build as approvals, from its stored snapshots, under their ids
+ * (`BuildCompletion.firstBuild`). A no-op like the inserts above. Binds three parameters.
+ */
+export function firstBuildApprovals(buildId: string): Query {
+  return dialect.sqlToQuery(
+    sql`INSERT INTO ${approvals} (id, project_id, story_id, variant, to_hash, approved_by, approved_at) SELECT id, project_id, story_id, variant, image_hash, reviewed_by, reviewed_at FROM ${snapshots} WHERE build_id = ${buildId} AND state = 'new' AND reviewed_by IS NOT NULL AND ${buildInProgress(buildId)} ON CONFLICT DO NOTHING`,
   );
 }
 

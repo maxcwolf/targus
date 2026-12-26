@@ -1,10 +1,13 @@
-import type { Build, BuildWithSummary, SnapshotCounts } from '@targus/core/browser';
+import {
+  emptyTally,
+  type Build,
+  type BuildWithSummary,
+  type SnapshotCounts,
+} from '@targus/core/browser';
 import { describe, expect, it } from 'vitest';
 
 import { prBuild } from '../../test/fixtures.ts';
 import { summaryLine } from './summary.ts';
-
-const zero = { unchanged: 0, changed: 0, new: 0, removed: 0, unstable: 0, error: 0, skipped: 0 };
 
 function line(
   summary: Partial<BuildWithSummary['summary']>,
@@ -21,7 +24,7 @@ function line(
       errorCount: 0,
       ...summary,
     },
-    counts: { ...zero, ...counts },
+    counts: { ...emptyTally.counts, ...counts },
   });
   return [errors ?? '-', text].join(' | ');
 }
@@ -45,9 +48,9 @@ describe('summaryLine', () => {
     );
   });
 
-  it('mentions the stories that are gone or were left out', () => {
-    expect(line({ status: 'passed' }, { removed: 2, skipped: 40 })).toBe(
-      '- | No visual changes, 2 removed, 40 skipped',
+  it('mentions the stories that are gone, were left out or do not count', () => {
+    expect(line({ status: 'passed' }, { removed: 2, skipped: 40, quarantined: 1 })).toBe(
+      '- | No visual changes, 2 removed, 40 skipped, 1 quarantined',
     );
   });
 

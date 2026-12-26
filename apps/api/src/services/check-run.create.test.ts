@@ -1,4 +1,4 @@
-import type { BuildStatusSummary, GitHubClient } from '@targus/core';
+import type { GitHubClient } from '@targus/core';
 import { describe, expect, it } from 'vitest';
 
 import { newBuild, newProject } from '../../test/support/fixtures.ts';
@@ -6,14 +6,6 @@ import { createRecordingGitHub } from '../../test/support/github-recorder.ts';
 import { createTestDeps } from '../../test/support/in-memory.ts';
 import { NoopGitHubClient } from '../adapters/github-client.adapter.ts';
 import { createCheckRun } from './check-run.ts';
-
-const base: BuildStatusSummary = {
-  status: 'passed',
-  conclusion: 'success',
-  pendingCount: 0,
-  deniedCount: 0,
-  errorCount: 0,
-};
 
 async function setup(github: GitHubClient) {
   const deps = createTestDeps({ github });
@@ -28,8 +20,8 @@ describe('createCheckRun claims', () => {
     const { deps, project, build } = await setup(github);
 
     const outcomes = await Promise.all([
-      createCheckRun(deps, project, build, base),
-      createCheckRun(deps, project, build, base),
+      createCheckRun(deps, project, build),
+      createCheckRun(deps, project, build),
     ]);
 
     expect(outcomes).toEqual([{ id: 901 }, { missing: 'pending' }]);
@@ -41,9 +33,9 @@ describe('createCheckRun claims', () => {
     const github = createRecordingGitHub([], { failCreates: 1 });
     const { deps, project, build } = await setup(github);
 
-    expect(await createCheckRun(deps, project, build, base)).toEqual({ missing: 'failed' });
+    expect(await createCheckRun(deps, project, build)).toEqual({ missing: 'failed' });
     expect(deps.builds.builds[0]?.checkRunId).toBeNull();
-    expect(await createCheckRun(deps, project, build, base)).toEqual({ id: 901 });
+    expect(await createCheckRun(deps, project, build)).toEqual({ id: 901 });
     expect(deps.log.warnings).toEqual([
       { event: 'check_run_create_failed', reason: 'GitHub is down' },
     ]);
@@ -54,9 +46,9 @@ describe('createCheckRun claims', () => {
     const { deps, project, build } = await setup(github);
     await deps.builds.claimCheckRun(build.id, deps.clock.now(), deps.clock.now());
 
-    expect(await createCheckRun(deps, project, build, base)).toEqual({ missing: 'pending' });
+    expect(await createCheckRun(deps, project, build)).toEqual({ missing: 'pending' });
     deps.clock.advance(5 * 60_000 + 1);
-    expect(await createCheckRun(deps, project, build, base)).toEqual({ id: 901 });
+    expect(await createCheckRun(deps, project, build)).toEqual({ id: 901 });
   });
 });
 
@@ -64,7 +56,7 @@ describe('createCheckRun without a check run', () => {
   it('answers no_github_app for the no-op client and frees the claim', async () => {
     const { deps, project, build } = await setup(new NoopGitHubClient());
 
-    expect(await createCheckRun(deps, project, build, base)).toEqual({ missing: 'no_github_app' });
+    expect(await createCheckRun(deps, project, build)).toEqual({ missing: 'no_github_app' });
     expect(await deps.builds.claimCheckRun(build.id, deps.clock.now(), deps.clock.now())).toBe(
       true,
     );
@@ -76,13 +68,13 @@ describe('createCheckRun without a check run', () => {
     const down = () => Promise.reject(new Error('D1 is unavailable'));
     const builds = { ...deps.builds, setCheckRunId: down, releaseCheckRunClaim: down };
 
-    expect(await createCheckRun({ ...deps, builds }, project, build, base)).toEqual({
+    expect(await createCheckRun({ ...deps, builds }, project, build)).toEqual({
       missing: 'failed',
     });
     deps.clock.advance(5 * 60_000 + 1);
-    expect(await createCheckRun({ ...deps, builds }, project, build, base)).toEqual({ id: 901 });
+    expect(await createCheckRun({ ...deps, builds }, project, build)).toEqual({ id: 901 });
     const claimDown = { ...deps.builds, claimCheckRun: down };
-    expect(await createCheckRun({ ...deps, builds: claimDown }, project, build, base)).toEqual({
+    expect(await createCheckRun({ ...deps, builds: claimDown }, project, build)).toEqual({
       missing: 'failed',
     });
     expect(deps.log.warnings.map((warning) => warning.event)).toEqual([

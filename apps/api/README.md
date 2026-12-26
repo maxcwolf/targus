@@ -48,9 +48,9 @@ src/cloudflare/    the Worker edge: bindings, env -> deps (D1, R2 or S3), and th
 | `GET /api/installations/:id/repos?search=`     | session                  | Repositories the installation and the user both see, each with its project if it has one  |
 | `POST /api/installations/:id/projects`         | session, repo write      | Create a project for one of them; returns the token once (ADR 0049)                       |
 | `GET /api/projects/:id/builds?limit=`          | session                  | Builds, newest first, with summary and counts (limit 1..100)                              |
-| `GET /api/projects/:id/library?platform=`      | session                  | Every story of the newest signed-off default-branch build of a platform                   |
+| `GET /api/projects/:id/library?platform=`      | session                  | The accepted image of every story on the default branch                                   |
 | `GET /api/projects/current`                    | project token            | The token's project; the CLI checks its token with it                                     |
-| `POST /api/builds`                             | project token            | Open a build: baseline, baseline hashes, missing image hashes                             |
+| `POST /api/builds`                             | project token            | Open a build: baseline and approved hashes, missing image hashes                          |
 | `PUT /api/images/:hash`                        | project token            | Upload a PNG (`Content-Type: image/png`, at most 10 MB)                                   |
 | `GET /api/images/:hash`                        | session or project token | Read a PNG                                                                                |
 | `POST /api/builds/:id/results`                 | project token            | Submit story results; stores snapshots, creates check run                                 |
@@ -66,20 +66,28 @@ src/cloudflare/    the Worker edge: bindings, env -> deps (D1, R2 or S3), and th
 | `POST /api/snapshots/:id/review`               | session                  | `{ "decision": "approve" \| "deny" }`; updates the check run                              |
 | `POST /api/builds/:id/approve-all`             | session                  | Approve every pending change; answers `approvedCount`, `skippedCount`                     |
 
-Every body and response is a zod contract from `@targus/core`. Results with no stories answer
-400, since an empty build would mark every baseline story removed and pass. A build's
+Every body and response is a zod contract from `@targus/core`. Results that name no story answer
+400, since an empty build would mark every baseline story removed. Stories the run left out on purpose
+are named in `skipped`, with a reason: they keep their baseline, where one that is just missing is
+`removed`. When more than 5 stories and more than half of them are removed, the removed ones are
+`pending` and can be reviewed. A build's
 `summary.status` is `in_progress` (no conclusion, every count 0) until its results arrive, then
 the fold of its snapshots; `counts` is how many snapshots are in each state. Both come from the tally stored on
 the build row, so the builds list never reads snapshots. Every build has a `platform` (`ios`,
 `android` or `web`; `ios` when the CLI sends none) and a `pixelRatio` (null when it sends none),
-and its baselines, check run and library are per platform (ADR 0036). `build.checkRunId` is the build's
-`targus/<platform>` check run (`targus/ios` for iOS), or null when none was created. Only
-`passed` and `accepted` builds (core's `baselineBuildStatuses`) of the same platform serve as
-baselines, so a build still `pending` review is never the baseline of the next one, and a web
-build never that of an iOS one. The library reads one platform: `?platform=` names it, else the
-first of `ios`, `android`, `web` that has a signed-off default-branch build; the response's
-`platform` is the one read (null when none has) and `platforms` lists every platform that has
-one. Any other `platform` value answers 400. Errors are `{ "error": { "code", "message", "requestId" } }`, with the
+and a `target`, '' for a platform's only one. Its baselines, check run and library are per platform and
+target (ADR 0036, ADR 0056). `build.checkRunId` is the build's check run, `targus/<platform>` or
+`targus/<platform> (<target>)`, or null when none was created.
+
+The baseline of a build is the best build on the nearest commit that has one (core's
+`resolveBaseline`), else the latest of the same pull request or branch. It need not be signed off:
+`acceptedImageHash` gives each story the last image that was accepted, so a story that failed, was
+denied or is still pending keeps the one it had. The first whole build of the default branch has
+`firstBuild: true`, and its new stories are approved by `targus` as it is stored. The library reads the
+latest baseline of the default branch: `?platform=` names the platform, else it is the first of
+`ios`, `android`, `web` that has one, and `?target=` the target, else '' or the first that has one. The
+response has the `platform` and `target` read, and `platforms` and `targets` list what there is. An
+unknown platform answers 400. Errors are `{ "error": { "code", "message", "requestId" } }`, with the
 code mapped to a status in `src/errors.ts`; `requestId` is the request's `x-request-id` (see
 [Logging](#logging-and-request-ids)).
 
@@ -130,8 +138,14 @@ works out at submit, which a review of the baseline build can move while the run
 the two differ, it drops the CLI's ratio and diff image and classifies by hash alone, stores its
 own baseline, and logs a `baseline_moved` warning (ADR 0032).
 
-Reviews: only `changed` and `new` snapshots of a build that has its results can be reviewed (409
-otherwise); repeating a decision is a no-op. Approving records the snapshot's hash pair in
+`approvedImages` in the answer to `POST /api/builds` has, for a capture that is neither its story's
+baseline nor approved in its place, the image that was approved last in its place. A result whose
+capture is the same picture within the pixel limit names that image in `matchedApprovalHash`, and is
+approved with it if the approval still stands.
+
+Reviews: only `changed` and `new` snapshots of a build that has its results can be reviewed, and
+`removed` ones of a build that lost most of its stories (409 otherwise); repeating a decision is
+a no-op. Approving records the snapshot's hash pair in
 `approvals`, so later builds carry it forward (plan.md section 6, rule 3); denying removes that
 pair's approval. After each decision the build's status and tally are recomputed and its check
 run is updated (best effort: a GitHub failure is logged, the review is kept).

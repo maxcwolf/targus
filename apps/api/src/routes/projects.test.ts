@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 
 import { call, postJson } from '../../test/support/api.ts';
 import { createBuildRequest, sha, storyResult } from '../../test/support/fixtures.ts';
-import { getAsReviewer, postAsReviewer, projectWithBuild } from '../../test/support/review.ts';
+import { getAsReviewer, projectWithBuild } from '../../test/support/review.ts';
 import { signIn } from '../../test/support/session.ts';
 
 describe('GET /api/projects', () => {
@@ -101,22 +101,28 @@ describe('GET /api/projects/:id/builds access', () => {
 });
 
 describe('GET /api/projects/:id/library', () => {
-  it('lists the stories of the accepted default-branch build', async () => {
-    const { project, buildId } = await projectWithBuild([storyResult('button')]);
+  it('is empty while nothing is accepted on the default branch', async () => {
+    const { project } = await projectWithBuild([storyResult('button')]);
+    const { cookie } = await signIn('octocat');
+
+    const response = await getAsReviewer(`/api/projects/${project.id}/library`, cookie);
+
+    expect(GetLibraryResponse.parse(await response.json())).toEqual({
+      platform: null,
+      platforms: [],
+      target: '',
+      targets: [],
+      build: null,
+      stories: [],
+    });
+  });
+
+  it('lists the accepted stories of the default branch', async () => {
+    const { project, buildId } = await projectWithBuild([storyResult('button')], { main: true });
     const member = await signIn('octocat');
     const outsider = await signIn('outsider');
     const library = `/api/projects/${project.id}/library`;
 
-    const before = await getAsReviewer(library, member.cookie);
-    expect(GetLibraryResponse.parse(await before.json())).toEqual({
-      platform: null,
-      platforms: [],
-      build: null,
-      stories: [],
-    });
-
-    const approved = await postAsReviewer(`/api/builds/${buildId}/approve-all`, member.cookie);
-    expect(approved.status).toBe(200);
     const after = await getAsReviewer(library, member.cookie);
 
     expect(after.status).toBe(200);
@@ -128,11 +134,12 @@ describe('GET /api/projects/:id/library', () => {
     expect((await getAsReviewer('/api/projects/nope/library', member.cookie)).status).toBe(404);
     expect((await call(library)).status).toBe(401);
   });
+});
 
+describe('GET /api/projects/:id/library of a platform', () => {
   it('reads the library of the platform asked for, and refuses an unknown platform', async () => {
-    const { project, buildId } = await projectWithBuild([storyResult('button')]);
+    const { project, buildId } = await projectWithBuild([storyResult('button')], { main: true });
     const member = await signIn('octocat');
-    await postAsReviewer(`/api/builds/${buildId}/approve-all`, member.cookie);
     const library = `/api/projects/${project.id}/library`;
 
     const web = await getAsReviewer(`${library}?platform=web`, member.cookie);
@@ -142,13 +149,18 @@ describe('GET /api/projects/:id/library', () => {
     expect(GetLibraryResponse.parse(await web.json())).toEqual({
       platform: 'web',
       platforms: ['ios'],
+      target: '',
+      targets: [],
       build: null,
       stories: [],
     });
     expect(GetLibraryResponse.parse(await ios.json()).build).toMatchObject({ id: buildId });
     expect(unknown.status).toBe(400);
     expect(await unknown.json()).toMatchObject({
-      error: { code: 'bad_request', message: 'platform must be one of ios, android, web' },
+      error: {
+        code: 'bad_request',
+        message: 'platform must be one of ios, android, web, and target at most 64 characters',
+      },
     });
   });
 });

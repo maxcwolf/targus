@@ -42,6 +42,8 @@ export interface RunBuildInput extends Omit<StoryJudge, 'api' | 'maxDiffPixels'>
   readonly device: string;
   /** What the capture's manifest records; null for a capture that predates it (ADR 0035). */
   readonly appearance: Appearance | null;
+  /** What keeps this capture apart from the platform's others; `dark` or nothing when unset. */
+  readonly target?: string;
   /** The platform the capture is for (ADR 0036); `ios` when unset. */
   readonly platform?: CapturePlatform;
   /** Device pixels per CSS pixel of a web capture; null when unknown. */
@@ -61,11 +63,11 @@ export interface RunBuildOutput {
   readonly response: SubmitResultsResponse;
   readonly results: readonly StoryResult[];
   /**
-   * Per-state counts; `removed` counts baseline stories this capture did not have, except the
-   * ones `parameters.targus.skip` left out.
+   * Per-state counts. `removed` counts the baseline stories this capture did not have, and
+   * `skipped` the ones among them that `parameters.targus.skip` left out.
    */
   readonly counts: StateCounts;
-  /** Stories left out by `parameters.targus.skip`: not submitted, not counted as removed. */
+  /** Stories left out by `parameters.targus.skip`: they keep their baseline (ADR 0056). */
   readonly skipped: readonly string[];
   /** Every hash uploaded: missing captures first, then diff images. */
   readonly uploaded: readonly string[];
@@ -91,6 +93,7 @@ export function createBuildRequest(input: RunBuildInput): CreateBuildRequest {
     device: input.device,
     appearance: input.appearance,
     platform: input.platform ?? 'ios',
+    target: input.target ?? (input.appearance === 'dark' ? 'dark' : ''),
     pixelRatio: input.pixelRatio ?? null,
     snapshots: input.report.stories.filter(isCaptured).map((story) => ({
       storyId: story.id,
@@ -111,13 +114,15 @@ function baselineKey(storyId: string, variant: string): string {
   return `${storyId}\u0000${variant}`;
 }
 
-export function countStates(results: readonly StoryResult[], removed: number): StateCounts {
+/** The baseline stories without a result: the ones left out on purpose, and the ones gone. */
+type AbsentCounts = Pick<StateCounts, 'removed' | 'skipped'>;
+
+function countStates(results: readonly StoryResult[], absent: AbsentCounts): StateCounts {
   const counts = Object.fromEntries(
     SnapshotState.options.map((state) => [state, 0]),
   ) as StateCounts;
   for (const { state } of results) counts[state] += 1;
-  counts.removed += removed;
-  return counts;
+  return { ...counts, ...absent };
 }
 
 interface Judged {
@@ -125,20 +130,26 @@ interface Judged {
   readonly diffs: DiffImage[];
 }
 
+const byStory = (entries: readonly BaselineEntry[]): ReadonlyMap<string, BaselineEntry> =>
+  new Map(entries.map((entry) => [baselineKey(entry.storyId, entry.variant), entry]));
+
 async function judgeAll(input: RunBuildInput, created: CreateBuildResponse): Promise<Judged> {
-  const { baselines, maxDiffPixels } = created;
-  const judge: StoryJudge = { ...input, maxDiffPixels };
-  const byKey = new Map(
-    baselines.map((entry) => [baselineKey(entry.storyId, entry.variant), entry]),
-  );
+  const judge: StoryJudge = { ...input, maxDiffPixels: created.maxDiffPixels };
+  const baselines = byStory(created.baselines);
+  const approvedImages = byStory(created.approvedImages);
   const judged: Judged = { results: [], diffs: [] };
   for (const story of input.report.stories) {
-    const baseline = byKey.get(baselineKey(story.id, story.variant));
+    const key = baselineKey(story.id, story.variant);
+    const baseline = baselines.get(key);
     if (!isCaptured(story)) {
       judged.results.push(errorResult(story, baseline));
       continue;
     }
-    const { result, diff } = await judgeStory(story, baseline, judge);
+    const { result, diff } = await judgeStory(
+      story,
+      { baseline, approved: approvedImages.get(key) },
+      judge,
+    );
     judged.results.push(result);
     if (diff !== null) judged.diffs.push(diff);
   }
@@ -172,12 +183,12 @@ async function uploadImages(
   return [...uploaded];
 }
 
-function removedCount(input: RunBuildInput, baselines: readonly BaselineEntry[]): number {
+function absentCounts(input: RunBuildInput, baselines: readonly BaselineEntry[]): AbsentCounts {
   const keys = new Set(input.report.stories.map((story) => baselineKey(story.id, story.variant)));
-  const skipped = new Set(input.report.skipped);
-  return baselines.filter(
-    (entry) => !skipped.has(entry.storyId) && !keys.has(baselineKey(entry.storyId, entry.variant)),
-  ).length;
+  const left = new Set(input.report.skipped);
+  const absent = baselines.filter((entry) => !keys.has(baselineKey(entry.storyId, entry.variant)));
+  const skipped = absent.filter((entry) => left.has(entry.storyId)).length;
+  return { removed: absent.length - skipped, skipped };
 }
 
 const indexHint =
@@ -236,6 +247,7 @@ export async function runBuild(input: RunBuildInput): Promise<RunBuildOutput> {
   const durationMs = Math.max(0, Math.round(input.report.durationMs + elapsedMs));
   const response = await input.api.submitResults(created.build.id, {
     results,
+    skipped: input.report.skipped.map((storyId) => ({ storyId, reason: 'parameter' })),
     durationMs,
     maxDiffPixels: created.maxDiffPixels,
   });
@@ -243,7 +255,7 @@ export async function runBuild(input: RunBuildInput): Promise<RunBuildOutput> {
     build: created.build,
     response,
     results,
-    counts: countStates(results, removedCount(input, created.baselines)),
+    counts: countStates(results, absentCounts(input, created.baselines)),
     skipped: input.report.skipped,
     uploaded,
   };

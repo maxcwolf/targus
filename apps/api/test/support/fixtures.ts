@@ -1,8 +1,11 @@
 import {
+  emptyTally,
   fakeClockEpoch,
   type CreateBuildRequest,
   type NewBuild,
+  type SnapshotTally,
   type StoryResult,
+  type SubmitResultsRequest,
 } from '@targus/core';
 
 import type { SnapshotRecord } from '../../src/ports/build-repository.ts';
@@ -124,8 +127,25 @@ export function storyResult(storyId: string, overrides: Partial<StoryResult> = {
     sizeChanged: false,
     error: null,
     blank: false,
+    matchedApprovalHash: null,
     ...overrides,
   };
+}
+
+/** A `POST /api/builds/:id/results` body with the limit the test config has. */
+export function resultsRequest(
+  results: StoryResult[],
+  overrides: Partial<SubmitResultsRequest> = {},
+): SubmitResultsRequest {
+  return { results, skipped: [], durationMs: 1, maxDiffPixels: 20, ...overrides };
+}
+
+/** The tally of a build with `counts` snapshots in each state, none of them undecided. */
+export function tallyOf(
+  counts: Partial<SnapshotTally['counts']>,
+  undecided: Partial<Pick<SnapshotTally, 'pendingCount' | 'deniedCount'>> = {},
+): SnapshotTally {
+  return { ...emptyTally, ...undecided, counts: { ...emptyTally.counts, ...counts } };
 }
 
 /** A captured story as `POST /api/builds` reports it. */
@@ -156,4 +176,16 @@ export function createBuildRequest(
     snapshots: [],
     ...overrides,
   };
+}
+
+/**
+ * A `POST /api/builds` body for a pull request's build. Without a baseline its stories wait for a
+ * review, where those of a project's first main build are accepted at once.
+ */
+export function prBuildRequest(
+  onSha: string,
+  overrides: Partial<CreateBuildRequest> = {},
+): CreateBuildRequest {
+  const line = { branch: 'feature', prNumber: 3, trigger: 'pr' } as const;
+  return createBuildRequest(onSha, { ...line, ...overrides });
 }

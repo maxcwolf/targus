@@ -2,6 +2,7 @@ import type {
   Approval,
   Build,
   BuildRepository,
+  BuildScope,
   BuildStatus,
   NewBuild,
   Platform,
@@ -37,8 +38,9 @@ export interface ApprovalChanges {
 export interface ReviewCommit {
   readonly snapshotIds: readonly string[];
   readonly review: ReviewState;
-  readonly reviewedBy: string;
-  readonly reviewedAt: Date;
+  /** Both null for an approval carried over from another build, as on a snapshot that got it here. */
+  readonly reviewedBy: string | null;
+  readonly reviewedAt: Date | null;
   readonly status: BuildStatus;
   readonly tally: SnapshotTally;
   readonly approvals: ApprovalChanges;
@@ -51,6 +53,20 @@ export interface BuildCompletion {
   readonly completedAt: Date;
   /** SHA-256 of the results request, so a resend of it can be told from other results. */
   readonly resultsDigest: string;
+  /** See `Build.partial`. */
+  readonly partial: boolean;
+  /**
+   * See `Build.firstBuild`. The new stories the server approved are then also recorded as
+   * approvals, in the same transaction, so that a branch older than this build does not have the
+   * same images reviewed.
+   */
+  readonly firstBuild: boolean;
+}
+
+/** The builds of a branch, or, with a number, of a pull request from it. */
+export interface BuildLine {
+  readonly branch: string;
+  readonly prNumber: number | null;
 }
 
 /** A build's snapshots as of one read, and the review version they were read at. */
@@ -77,7 +93,7 @@ export interface BuildPage {
   readonly nextCursor: string | null;
 }
 
-/** One story of one platform of a project: what its baselines and its history are kept by. */
+/** One story of one platform of a project: what its history is kept by. */
 export interface StoryRef {
   readonly storyId: string;
   readonly variant: string;
@@ -99,9 +115,9 @@ export interface ApiBuildRepository extends BuildRepository {
    */
   create(build: NewApiBuild, tally?: SnapshotTally): Promise<BuildRecord>;
   findById(projectId: string, buildId: string): Promise<BuildRecord | null>;
-  findLatestSuccessfulForShas(
+  findBaselineForShas(
     projectId: string,
-    platform: Platform,
+    scope: BuildScope,
     shas: readonly string[],
   ): Promise<BuildRecord | null>;
   /** A build of any project; the caller authorizes it through its project. */
@@ -111,23 +127,28 @@ export interface ApiBuildRepository extends BuildRepository {
    * `bad_request` for a limit outside 1..`maxBuildsPageLimit` or a cursor it did not issue.
    */
   listForProject(projectId: string, page: BuildPageRequest): Promise<BuildPage>;
-  /** The newest signed-off build (`baselineBuildStatuses`) of a project's `platform` on `branch`. */
-  findLatestBaselineOnBranch(
+  /**
+   * The build of `line` and `scope` that shows how the line looks now, or null: of the builds that
+   * can be a baseline (`canBeBaseline`), one of the commit that was built last, and of that
+   * commit's the one `resolveBaseline` prefers. A commit counts from its first build, so running an
+   * old commit again does not make it the latest (ADR 0056).
+   */
+  findLatestBaselineOnLine(
     projectId: string,
-    platform: Platform,
-    branch: string,
+    scope: BuildScope,
+    line: BuildLine,
   ): Promise<BuildRecord | null>;
   /**
-   * The newest build of a project's `platform` on the commit `sha` that has its results (any
-   * status but `in_progress`), or null. It is the build the commit's check shows (ADR 0046).
+   * The newest build with results (any status but `in_progress`) that each device and appearance has
+   * of `scope` on the commit `sha`, newest first. The commit's check shows them together (ADR 0056).
    */
-  findNewestCompletedForSha(
+  listNewestCompletedForSha(
     projectId: string,
-    platform: Platform,
+    scope: BuildScope,
     sha: string,
-  ): Promise<BuildRecord | null>;
-  /** Every platform with a signed-off build of the project on `branch`, in no set order. */
-  listBaselinePlatformsOnBranch(projectId: string, branch: string): Promise<Platform[]>;
+  ): Promise<BuildRecord[]>;
+  /** Every platform and target that has a baseline on the branch itself, in no set order. */
+  listBaselineScopesOnBranch(projectId: string, branch: string): Promise<BuildScope[]>;
   /**
    * Store a build's snapshots and move it out of `in_progress`, in one transaction, only if it
    * is still `in_progress` when the transaction runs. False, with nothing written, when it is

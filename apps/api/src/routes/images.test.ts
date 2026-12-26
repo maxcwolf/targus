@@ -10,7 +10,7 @@ import {
   storyResult,
 } from '../../test/support/fixtures.ts';
 import { pngFixture } from '../../test/support/png.ts';
-import { getAsReviewer, postAsReviewer, projectWithBuild } from '../../test/support/review.ts';
+import { getAsReviewer, projectWithBuild } from '../../test/support/review.ts';
 import { signIn } from '../../test/support/session.ts';
 import { maxImageBytes } from './images.ts';
 
@@ -94,6 +94,7 @@ describe('images of another project', () => {
     expect(missingImageHashes).toEqual([png.hash]);
     const adopted = await postJson(`/api/builds/${build.id}/results`, stranger.token, {
       durationMs: 1,
+      skipped: [],
       maxDiffPixels: 20,
       results: [storyResult('button', { imageHash: png.hash })],
     });
@@ -143,11 +144,11 @@ describe('GET /api/images/:hash for reviewers of a changed story', () => {
       pngFixture(2, 2, 82),
       pngFixture(2, 2, 83),
     ]);
-    const main = await projectWithBuild([storyResult('button', { imageHash: baseline.hash })]);
+    const main = await projectWithBuild([storyResult('button', { imageHash: baseline.hash })], {
+      main: true,
+    });
     await putImage(main.token, baseline.hash, baseline.bytes);
     const member = await signIn('octocat');
-    const accepted = await postAsReviewer(`/api/builds/${main.buildId}/approve-all`, member.cookie);
-    expect(accepted.status).toBe(200);
 
     const opened = await postJson(
       '/api/builds',
@@ -172,7 +173,7 @@ describe('GET /api/images/:hash for reviewers of a changed story', () => {
       diffRatio: 0.5,
       diffPixels: 900,
     });
-    const body = { durationMs: 1, maxDiffPixels: 20, results: [changed] };
+    const body = { durationMs: 1, skipped: [], maxDiffPixels: 20, results: [changed] };
     const submitted = await postJson(`/api/builds/${build.id}/results`, main.token, body);
     expect(submitted.status).toBe(200);
     const listed = await call(`/api/builds/${build.id}/snapshots`, { headers: bearer(main.token) });

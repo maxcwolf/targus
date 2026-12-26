@@ -1,4 +1,4 @@
-import type { Approval } from '../contracts/approval.ts';
+import { removedImageHash, type Approval } from '../contracts/approval.ts';
 import type { ImageHash, ReviewState, SnapshotState } from '../contracts/snapshot.ts';
 import { TargusError } from '../errors.ts';
 import type { SnapshotOutcome } from '../build-status.ts';
@@ -39,6 +39,11 @@ export interface CompareSnapshotInput extends MeasuredDiff {
      */
     readonly unstable: boolean;
     readonly error: string | null;
+    /**
+     * An image the CLI measured this capture to be the same picture as, within the limit, though
+     * not byte for byte. An approval of that image covers this capture too.
+     */
+    readonly matchedApprovalHash?: ImageHash | null;
   } | null;
   /** The baseline build's accepted image for the story, or `null` when it lacks the story. */
   readonly baseline: { readonly imageHash: ImageHash } | null;
@@ -60,12 +65,32 @@ function outcome(state: SnapshotState, review: ReviewState): SnapshotOutcome {
   return { state, review };
 }
 
-/** A story the baseline has but this build lacks. `removed` is informational, never reviewed. */
-function removedOutcome(baseline: CompareSnapshotInput['baseline']): SnapshotOutcome {
-  if (baseline === null) {
-    throw new TargusError('bad_request', 'a story needs a capture or a baseline');
-  }
-  return outcome('removed', 'approved');
+/**
+ * A story the baseline has but this build lacks. That needs no review, unless the build lost most
+ * of its stories (`isMassRemoval`): then it is `pending` until a reviewer approves the removal, here
+ * or in an earlier build.
+ */
+export function removedOutcome(
+  baselineHash: ImageHash,
+  mass: boolean,
+  approvals: readonly ApprovalPair[],
+): SnapshotOutcome {
+  const settled = !mass || hasApproval(approvals, baselineHash, removedImageHash);
+  return outcome('removed', settled ? 'approved' : 'pending');
+}
+
+/**
+ * The image most recently approved for a story in place of `fromHash`, or `null`. `approvals` are
+ * the story's, oldest first. An approved removal is not an image.
+ */
+export function approvedImageFrom(
+  approvals: readonly ApprovalPair[],
+  fromHash: ImageHash | null,
+): ImageHash | null {
+  const images = approvals.filter(
+    (approval) => approval.fromHash === fromHash && approval.toHash !== removedImageHash,
+  );
+  return images.at(-1)?.toHash ?? null;
 }
 
 /** A capture that rendered: it must have an image to compare. */
@@ -76,11 +101,24 @@ function requireImage(imageHash: ImageHash | null): ImageHash {
   return imageHash;
 }
 
+/** Whether this change was approved, for this very image or one the CLI found to look the same. */
+function isApproved(
+  { approvals, baseline }: CompareSnapshotInput,
+  imageHash: ImageHash,
+  matched: ImageHash | null | undefined,
+): boolean {
+  const from = baseline?.imageHash ?? null;
+  return (
+    hasApproval(approvals, from, imageHash) ||
+    (matched != null && hasApproval(approvals, from, matched))
+  );
+}
+
 /**
  * Classify one story against its baseline and carry approvals forward (plan.md section 6,
  * rules 2 to 4):
  *
- * - no capture but a baseline: `removed`, informational, so already `approved`;
+ * - no capture but a baseline: `removed`, already `approved` (but see `removedOutcome`);
  * - the render errored: `error`, `pending` but never approvable, and it fails the build;
  * - no baseline: `new`, `approved` only if a new-story approval (`fromHash` null) matches;
  * - same hash: `unchanged`;
@@ -88,22 +126,25 @@ function requireImage(imageHash: ImageHash | null): ImageHash {
  *   never becomes the baseline (`acceptedImageHash`, ADR 0030). A story without a baseline is
  *   `new` first, so an `unstable` one always has a baseline to keep;
  * - the size is the same and no more than `maxDiffPixels` pixels differ: `unchanged`;
- * - otherwise `changed`, `approved` only if an approval for this exact hash pair exists.
+ * - otherwise `changed`, `approved` only if an approval of this change exists.
  *
  * A story that is in neither the build nor the baseline, and a capture with neither an error nor
  * an image, throw `TargusError('bad_request')`.
  */
 export function compareSnapshot(input: CompareSnapshotInput): SnapshotOutcome {
-  const { current, baseline, approvals } = input;
-  if (current === null) return removedOutcome(baseline);
+  const { current, baseline } = input;
+  if (current === null) {
+    if (baseline === null) {
+      throw new TargusError('bad_request', 'a story needs a capture or a baseline');
+    }
+    return removedOutcome(baseline.imageHash, false, []);
+  }
   if (current.error !== null) return outcome('error', 'pending');
   const imageHash = requireImage(current.imageHash);
-  if (baseline === null) {
-    return outcome('new', hasApproval(approvals, null, imageHash) ? 'approved' : 'pending');
-  }
+  const review = isApproved(input, imageHash, current.matchedApprovalHash) ? 'approved' : 'pending';
+  if (baseline === null) return outcome('new', review);
   if (imageHash === baseline.imageHash) return outcome('unchanged', 'approved');
   if (current.unstable) return outcome('unstable', 'approved');
   if (isWithinDiffLimit(input, input.maxDiffPixels)) return outcome('unchanged', 'approved');
-  const approved = hasApproval(approvals, baseline.imageHash, imageHash);
-  return outcome('changed', approved ? 'approved' : 'pending');
+  return outcome('changed', review);
 }

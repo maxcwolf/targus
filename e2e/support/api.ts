@@ -17,12 +17,17 @@ const BuildBody = z.object({
     trigger: z.enum(['pr', 'main']),
     status: z.string(),
     baselineBuildId: z.string().nullable(),
+    firstBuild: z.boolean(),
     checkRunId: z.number().nullable(),
     platform: z.enum(['ios', 'android', 'web']),
     pixelRatio: z.number().nullable(),
     appearance: z.string().nullable(),
   }),
-  summary: z.object({ status: z.string(), pendingCount: z.number() }),
+  summary: z.object({
+    status: z.string(),
+    conclusion: z.string().nullable(),
+    pendingCount: z.number(),
+  }),
 });
 export type BuildBody = z.infer<typeof BuildBody>;
 
