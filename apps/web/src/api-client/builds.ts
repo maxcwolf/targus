@@ -1,7 +1,9 @@
 import {
   ApproveAllResponse,
+  type BuildWithSummary,
   GetBuildResponse,
   ListSnapshotsResponse,
+  maxReviewSnapshots,
   type ReviewDecision,
   type ReviewSnapshotsRequest,
   ReviewSnapshotsResponse,
@@ -28,12 +30,21 @@ export function approveAll(buildId: string): Promise<ApproveAllResponse> {
   return postJson(`${buildPath(buildId)}/approve-all`, ApproveAllResponse);
 }
 
-/** `POST /api/builds/:id/review`: one decision on several snapshots of the build. */
-export function reviewSnapshots(
+/**
+ * `POST /api/builds/:id/review`: one decision on several snapshots of the build, in as many requests
+ * as that takes. Answers with the build after the last one. A failure leaves the parts before it
+ * decided.
+ */
+export async function reviewSnapshots(
   buildId: string,
   decision: ReviewDecision,
   snapshotIds: readonly string[],
-): Promise<ReviewSnapshotsResponse> {
-  const body: ReviewSnapshotsRequest = { decision, snapshotIds: [...snapshotIds] };
-  return postJson(`${buildPath(buildId)}/review`, ReviewSnapshotsResponse, body);
+): Promise<BuildWithSummary> {
+  const body: ReviewSnapshotsRequest = {
+    decision,
+    snapshotIds: snapshotIds.slice(0, maxReviewSnapshots),
+  };
+  const answer = await postJson(`${buildPath(buildId)}/review`, ReviewSnapshotsResponse, body);
+  const rest = snapshotIds.slice(maxReviewSnapshots);
+  return rest.length === 0 ? answer : reviewSnapshots(buildId, decision, rest);
 }

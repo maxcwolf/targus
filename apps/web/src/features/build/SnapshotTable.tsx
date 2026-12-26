@@ -1,100 +1,64 @@
-import { Link } from '@tanstack/react-router';
 import type { Snapshot } from '@targus/core/browser';
-import { type ReactElement, useState } from 'react';
+import { type ReactElement, useRef, useState } from 'react';
 
-import { ReviewPill, StateBadge } from '../../components/Badges.tsx';
-import { EmptyState } from '../../components/EmptyState.tsx';
-import { formatPercent } from '../../components/format.ts';
-import { CaretIcon, OpenIcon } from '../../components/icons.tsx';
+import { CaretIcon } from '../../components/icons.tsx';
 import { PathText } from '../../components/PathText.tsx';
-import { Initial } from '../../components/StatusCircle.tsx';
-import { Tooltip } from '../../components/Tooltip.tsx';
-import {
-  groupByTitle,
-  isReviewable,
-  type SnapshotFilter,
-  type SnapshotGroup,
-  storyName,
-} from './filters.ts';
+import { matchesFilter, type SnapshotFilter } from './filters.ts';
+import { LazyRows } from './LazyRows.tsx';
+import { NothingHere } from './NothingHere.tsx';
 import { ReviewButtons } from './ReviewButtons.tsx';
 import { ReviewProgress } from './ReviewProgress.tsx';
+import { groupByTitle, type SnapshotGroup } from './stories.ts';
+import { StoryRow, VariantsRow } from './StoryRows.tsx';
+import { rowChunks, type RowChunk } from './table-rows.ts';
+import { useReturnToRow } from './useReturnToRow.ts';
+import { type TableReview, useTableReview } from './useTableReview.ts';
 import './SnapshotTable.css';
 
 export interface SnapshotTableProps {
   readonly buildId: string;
+  /** Every snapshot of the build, in its order. */
   readonly snapshots: readonly Snapshot[];
+  /** The ones that match the filter and the search. */
+  readonly shown: readonly Snapshot[];
   readonly filter: SnapshotFilter;
+  readonly query: string;
 }
 
-interface RowProps {
+interface GroupProps {
+  readonly group: SnapshotGroup;
+  readonly chunks: readonly RowChunk[];
   readonly buildId: string;
-  readonly snapshot: Snapshot;
   readonly filter: SnapshotFilter;
+  readonly review: TableReview;
+  /** The row to go to, which has to be there whether or not it is near the window. */
+  readonly target: string | undefined;
 }
 
-function Status({ snapshot }: { readonly snapshot: Snapshot }): ReactElement {
-  if (!isReviewable(snapshot)) return <StateBadge state={snapshot.state} />;
+function Chunk({
+  chunk,
+  target,
+  ...rest
+}: { chunk: RowChunk } & Omit<GroupProps, 'chunks' | 'group'>) {
+  const hasTarget = chunk.rows.some((row) => row.kind === 'snapshot' && row.snapshot.id === target);
   return (
-    <span className="status-cell">
-      <ReviewPill review={snapshot.review} />
-      {snapshot.review !== 'pending' && snapshot.reviewedBy ? (
-        <Initial login={snapshot.reviewedBy} />
-      ) : null}
-    </span>
+    <LazyRows count={chunk.rows.length} eager={chunk.nearTop || hasTarget}>
+      {() =>
+        chunk.rows.map((row) =>
+          row.kind === 'variants' ? (
+            <VariantsRow key={row.key} variants={row.variants} review={rest.review} />
+          ) : (
+            <StoryRow key={row.key} snapshot={row.snapshot} underStory={row.underStory} {...rest} />
+          ),
+        )
+      }
+    </LazyRows>
   );
 }
 
-function StoryRow({ buildId, snapshot, filter }: RowProps): ReactElement {
-  const to = '/builds/$buildId/snapshots/$snapshotId';
-  const params = { buildId, snapshotId: snapshot.id };
-  return (
-    <tr className="story-row">
-      <td className="story-cell">
-        <Link to={to} params={params} search={{ filter }} className="story-link">
-          {storyName(snapshot)}
-        </Link>
-        <span className="story-id">
-          {snapshot.storyId}
-          {snapshot.variant === 'default' ? '' : ` · ${snapshot.variant}`}
-        </span>
-        {snapshot.diffRatio === null ? null : (
-          <span className="diff-ratio">{formatPercent(snapshot.diffRatio)}</span>
-        )}
-      </td>
-      <td>
-        <Status snapshot={snapshot} />
-      </td>
-      <td className="actions-cell">
-        {isReviewable(snapshot) ? (
-          <ReviewButtons buildId={buildId} snapshots={[snapshot]} name={storyName(snapshot)} />
-        ) : null}
-        <Tooltip text="Open snapshot">
-          {() => (
-            <Link
-              to={to}
-              params={params}
-              search={{ filter }}
-              className="icon-button open-snapshot"
-              aria-label="Open snapshot"
-            >
-              <OpenIcon />
-            </Link>
-          )}
-        </Tooltip>
-      </td>
-    </tr>
-  );
-}
-
-function Group({
-  group,
-  buildId,
-  filter,
-}: { readonly group: SnapshotGroup } & Omit<RowProps, 'snapshot'>) {
+function Group({ group, chunks, ...rest }: GroupProps): ReactElement {
   const [open, setOpen] = useState(true);
-  const unreviewed = group.snapshots.filter(
-    (snapshot) => isReviewable(snapshot) && snapshot.review === 'pending',
-  );
+  const unreviewed = group.snapshots.filter((snapshot) => matchesFilter(snapshot, 'unreviewed'));
   return (
     <tbody aria-label={group.title}>
       <tr className="group-row">
@@ -117,42 +81,49 @@ function Group({
         </td>
         <td className="actions-cell">
           {unreviewed.length > 0 ? (
-            <ReviewButtons buildId={buildId} snapshots={unreviewed} name={group.title} counted />
+            <ReviewButtons snapshots={unreviewed} name={group.title} review={rest.review} counted />
           ) : null}
         </td>
       </tr>
-      {open
-        ? group.snapshots.map((snapshot) => (
-            <StoryRow key={snapshot.id} buildId={buildId} snapshot={snapshot} filter={filter} />
-          ))
-        : null}
+      {open ? chunks.map((chunk) => <Chunk key={chunk.key} chunk={chunk} {...rest} />) : null}
     </tbody>
   );
 }
 
 /** "Changes | Status | Actions": component rows with their stories indented under them. */
-export function SnapshotTable({ buildId, snapshots, filter }: SnapshotTableProps): ReactElement {
-  if (snapshots.length === 0) {
-    return (
-      <EmptyState title="Nothing to review">
-        <Link to="/builds/$buildId" params={{ buildId }} search={{ filter: 'all' }}>
-          Show all snapshots
-        </Link>
-      </EmptyState>
-    );
-  }
+export function SnapshotTable(props: SnapshotTableProps): ReactElement {
+  const { buildId, snapshots, shown, filter, query } = props;
+  const region = useRef<HTMLDivElement>(null);
+  const review = useTableReview(buildId, shown, region);
+  const target = useReturnToRow(snapshots, shown);
+  const groups = groupByTitle(shown);
+  const chunks = rowChunks(groups);
   return (
-    <table className="snap-table">
-      <thead>
-        <tr>
-          <th>Changes</th>
-          <th>Status</th>
-          <th className="actions-cell">Actions</th>
-        </tr>
-      </thead>
-      {groupByTitle(snapshots).map((group) => (
-        <Group key={group.title} group={group} buildId={buildId} filter={filter} />
-      ))}
-    </table>
+    <div ref={region} className="snapshots" role="region" aria-label="Snapshots" tabIndex={-1}>
+      {shown.length === 0 ? (
+        <NothingHere buildId={buildId} snapshots={snapshots} filter={filter} query={query} />
+      ) : (
+        <table className="snap-table">
+          <thead>
+            <tr>
+              <th>Changes</th>
+              <th className="status-column">Status</th>
+              <th className="actions-cell">Actions</th>
+            </tr>
+          </thead>
+          {groups.map((group, index) => (
+            <Group
+              key={group.title}
+              group={group}
+              chunks={chunks[index] ?? []}
+              buildId={buildId}
+              filter={filter}
+              review={review}
+              target={target}
+            />
+          ))}
+        </table>
+      )}
+    </div>
   );
 }

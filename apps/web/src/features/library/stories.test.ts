@@ -2,13 +2,7 @@ import type { LibraryStory } from '@targus/core/browser';
 import { describe, expect, it } from 'vitest';
 
 import { hash } from '../../test/fixtures.ts';
-import {
-  findStory,
-  matchesQuery,
-  storyEntries,
-  storyTitle,
-  validateLibrarySearch,
-} from './stories.ts';
+import { findStory, storyEntries, storyTitle, validateLibrarySearch } from './stories.ts';
 
 function story(storyId: string, variant = 'default', title: string | null = 'Forms/Card') {
   return { storyId, variant, title, name: 'Open', imageHash: hash('1') } satisfies LibraryStory;
@@ -39,14 +33,6 @@ describe('findStory', () => {
     expect(find('a--b~ax5')).toMatchObject({ storyId: 'a--b', variant: 'default' });
     expect(find('a--')).toBeUndefined();
     expect(find(undefined)).toBeUndefined();
-  });
-});
-
-describe('matchesQuery', () => {
-  it('matches every word against the title, name, id and variant', () => {
-    expect(matchesQuery(story('card--open', 'iPad'), 'ipad CARD')).toBe(true);
-    expect(matchesQuery(story('card--open', 'iPad'), 'ipad button')).toBe(false);
-    expect(matchesQuery(story('card--open'), '')).toBe(true);
   });
 });
 

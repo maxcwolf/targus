@@ -52,15 +52,22 @@ export function UserMenu(props: {
     </>
   );
   return (
-    <Menu label={`Account: ${user.login}`} trigger={trigger}>
-      {children}
-      <MenuItem
-        onSelect={() => {
-          signOut.mutate();
-        }}
-      >
-        Sign out
-      </MenuItem>
-    </Menu>
+    <div className="user-menu">
+      <Menu label={`Account: ${user.login}`} trigger={trigger}>
+        {children}
+        <MenuItem
+          onSelect={() => {
+            signOut.mutate();
+          }}
+        >
+          Sign out
+        </MenuItem>
+      </Menu>
+      {signOut.isError ? (
+        <p role="alert" className="sign-out-error">
+          Could not sign out: you are still signed in. Try again.
+        </p>
+      ) : null}
+    </div>
   );
 }

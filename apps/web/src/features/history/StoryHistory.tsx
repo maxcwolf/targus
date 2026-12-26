@@ -31,6 +31,7 @@ function Entry(props: {
       <Link
         to="/builds/$buildId/snapshots/$snapshotId"
         params={{ buildId: build.id, snapshotId: snapshot.id }}
+        search={{ filter: 'all' }}
         className={props.current ? 'history-entry current' : 'history-entry'}
         aria-current={props.current ? 'page' : undefined}
         aria-label={`Build ${String(build.number)} on ${build.branch}`}

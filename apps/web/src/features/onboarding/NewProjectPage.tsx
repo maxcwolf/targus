@@ -22,13 +22,18 @@ function useCreateProject() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ id, repo }: { id: number; repo: string }) => createInstallationProject(id, repo),
-    onSuccess: () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: queryKeys.projects }),
-        // Every installation's repositories are under this key too.
-        queryClient.invalidateQueries({ queryKey: queryKeys.installations }),
-      ]),
+    // Not awaited: the token is shown only here, and must not wait for these lists to be read.
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.projects });
+      // Every installation's repositories are under this key too.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.installations });
+    },
   });
+}
+
+/** Why creating a project failed, when that was in the installation on screen. */
+function errorIn(create: ReturnType<typeof useCreateProject>, installation: number): Error | null {
+  return create.variables?.id === installation ? create.error : null;
 }
 
 /** `/new`: choose a GitHub account, then a repository; the new project's token is shown once. */
@@ -72,7 +77,7 @@ export function NewProjectPage({ installation }: NewProjectPageProps): ReactElem
           key={selected}
           installationId={selected}
           creating={create.isPending ? create.variables.repo : null}
-          error={create.error}
+          error={errorIn(create, selected)}
           onCreate={(repo) => {
             create.mutate({ id: selected, repo });
           }}

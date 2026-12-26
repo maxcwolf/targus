@@ -22,12 +22,27 @@
 .toolbar .counter-row {
   margin: 0;
 }
+.toolbar-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-2);
+  margin-left: auto;
+}
 .build-actions {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: var(--space-2);
-  margin-left: auto;
+}
+.toolbar .story-search {
+  width: 240px;
+}
+.filter-note {
+  padding: var(--space-3) var(--space-4);
+  color: var(--muted);
+  font-size: var(--fs-md);
 }
 .failed-decisions {
   margin: var(--space-1) 0 0;
@@ -41,8 +56,15 @@
   .toolbar {
     position: static;
   }
-  .build-actions {
+  .toolbar-side {
+    align-items: stretch;
     width: 100%;
     margin: 0;
+  }
+  .build-actions {
+    justify-content: flex-start;
+  }
+  .toolbar .story-search {
+    width: 100%;
   }
 }

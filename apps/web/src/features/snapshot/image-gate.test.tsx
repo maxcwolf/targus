@@ -18,7 +18,7 @@ const press = (key: string): void => {
 
 async function openSnapshot(path: string): Promise<void> {
   renderApp(path);
-  await screen.findByRole('tablist', { name: 'Viewer mode' });
+  await screen.findByRole('group', { name: 'Viewer mode' });
 }
 
 describe('snapshot images', () => {
@@ -92,13 +92,13 @@ describe('review waits for the images on screen', () => {
 
   it('waits only for the image 1 up shows, and for both in the slider', async () => {
     await openSnapshot('/builds/build-12/snapshots/snap-changed');
-    fireEvent.click(screen.getByRole('tab', { name: '1 up' }));
+    fireEvent.click(screen.getByRole('button', { name: '1 up' }));
     fireEvent.click(screen.getByRole('button', { name: 'Baseline' }));
 
     fireEvent.load(image('Baseline'));
     expect(approve()).toBeEnabled();
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Slider' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Slider' }));
     expect(approve()).toBeDisabled();
     fireEvent.load(image('New'));
     expect(approve()).toBeEnabled();

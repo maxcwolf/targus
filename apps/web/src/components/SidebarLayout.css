@@ -14,6 +14,13 @@
   border-right: 1px solid var(--border);
   font-size: var(--fs-md);
 }
+.sidebar-search {
+  position: sticky;
+  top: -6px;
+  z-index: 1;
+  padding: 10px var(--space-3) var(--space-2);
+  background: var(--surface);
+}
 .sidebar-group h2 {
   margin: var(--space-3) var(--space-4) var(--space-1);
   font-size: var(--fs-sm);

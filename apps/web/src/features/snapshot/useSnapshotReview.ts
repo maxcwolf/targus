@@ -3,11 +3,11 @@ import type { BuildWithSummary, ReviewDecision, Snapshot } from '@targus/core/br
 import { type RefObject, useEffect, useRef } from 'react';
 
 import {
-  componentTitle,
+  fullStoryName,
   isReviewable,
   navigationList,
   type SnapshotFilter,
-  storyName,
+  useStoryQuery,
 } from '../build/index.ts';
 import { useReview } from './useReview.ts';
 import { useHotkeys } from './useHotkeys.ts';
@@ -107,7 +107,7 @@ export function useSnapshotReview({
   const navigate = useNavigate();
   const review = useReview(buildId, snapshot.id);
   const shown = useShownId(snapshot.id);
-  const list = navigationList(snapshots, filter, snapshot.id);
+  const list = navigationList(snapshots, filter, snapshot.id, useStoryQuery());
   const index = list.findIndex((candidate) => candidate.id === snapshot.id);
   const previous = list[index - 1];
   const next = list[index + 1];
@@ -125,7 +125,7 @@ export function useSnapshotReview({
     if (!canReview) return;
     const advanceTo = advanceTarget(list, index, filter);
     const verb = decision === 'approve' ? 'Approved' : 'Denied';
-    const message = `${verb} ${componentTitle(snapshot)} / ${storyName(snapshot)}`;
+    const message = `${verb} ${fullStoryName(snapshot)}`;
     // A promise rather than callbacks passed to mutate(), which TanStack Query skips once the
     // observer has moved on. The cache is already updated when this resolves: toast, then go,
     // unless the reviewer has meanwhile moved to another snapshot or left the page.
@@ -143,7 +143,8 @@ export function useSnapshotReview({
     },
     decide,
     () => {
-      void navigate({ to: '/builds/$buildId', params: { buildId }, search: { filter } });
+      const search = { filter };
+      void navigate({ to: '/builds/$buildId', params: { buildId }, search, hash: snapshot.id });
     },
   );
   return { review, list, index, previous, next, canReview, decide };

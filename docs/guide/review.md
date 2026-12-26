@@ -17,18 +17,32 @@ browser. Captures are shown on the same neutral background in both.
 
 ## The build page
 
-The counters across the top are also filters: **Stories**, **Changes**, **Accepted**,
-**Denied** and **Unreviewed**, with **New**, **Removed** and **Changed** under **More**. The page
-opens on **Unreviewed**. The header shows the platform and device, the PR, the commit and the
-baseline build the build was compared with.
+The counters across the top are also filters: **Stories**, **Changes**, **Approved**,
+**Denied** and **Unreviewed**, with **New**, **Removed** and **Changed** under **More**. When a
+build has them, **Errors**, **Unstable** and **Skipped** are there too. The page opens on
+**Unreviewed**, or on **Errors** when a story failed to render: that is what keeps the check red.
+**Find stories** narrows any filter to the stories with those words in their component, name, id
+or variant. The filter and the search are part of the address, so a copied link shows the same
+stories.
 
-**Approve all** approves every change still pending in the build. If someone else decides one of
+The header shows the platform and device, the PR, the commit with its CI job, and the baseline
+build the build was compared with. A line above it says when a newer build of the branch is the one
+to review, and when there was nothing to compare with: in a project's first build, or on a pull
+request whose starting point has no build yet. While a run is still capturing, the page refreshes
+by itself.
+
+Each row has a small picture of the story. The variants of one story, such as `dark`, are listed
+under its name. Opening a story and coming back, with `Esc` or the arrow, returns to its row.
+
+**Approve all** approves every change still pending in the build, whatever the filter shows. If someone else decides one of
 them while it runs, their decision stands and the result says how many were left that way.
 
 You can also decide from the table without opening a snapshot. Each changed or new story has a
 **Deny** and an **Approve** button on its row; the one it already has is shown pressed, and the
 other changes the decision. A component's row has **Deny N** and **Approve N**, which decide
-every story under it that is still unreviewed and leave the ones already decided alone.
+every story under it that is still unreviewed and leave the ones already decided alone. So do the
+same buttons on a story with several variants. A decision that could not be saved is listed at
+the top of the page and on its row until it goes through.
 
 ## The snapshot viewer
 

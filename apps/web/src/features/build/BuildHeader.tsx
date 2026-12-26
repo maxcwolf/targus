@@ -1,3 +1,4 @@
+import { Link } from '@tanstack/react-router';
 import type { BuildWithSummary, ProjectSummary } from '@targus/core/browser';
 import type { ReactElement, ReactNode } from 'react';
 
@@ -13,6 +14,7 @@ import {
 import { StatusChip } from '../../components/StatusChip.tsx';
 import { StatusCircle } from '../../components/StatusCircle.tsx';
 import { summaryLine } from './summary.ts';
+import { useBaseline } from './useBaseline.ts';
 import './BuildHeader.css';
 
 export interface BuildHeaderProps {
@@ -38,6 +40,20 @@ function InfoCell({ label, children }: { readonly label: string; readonly childr
   );
 }
 
+/** "Build 11 (1234567)", as a link to it. */
+function Baseline({ buildId }: { readonly buildId: string | null }): ReactNode {
+  const baseline = useBaseline(buildId);
+  if (baseline === null) return 'None';
+  // Still loading, or it cannot be read; the build itself does not depend on it.
+  if (baseline === undefined) return '…';
+  const { id, number, sha } = baseline.build;
+  return (
+    <Link to="/builds/$buildId" params={{ buildId: id }}>
+      Build {number} <span className="mono">({shortSha(sha)})</span>
+    </Link>
+  );
+}
+
 function InfoCard({ item, project }: BuildHeaderProps): ReactElement {
   const { build, counts } = item;
   const repo = project?.repo;
@@ -46,7 +62,7 @@ function InfoCard({ item, project }: BuildHeaderProps): ReactElement {
       <InfoCell label="Stories">{storyCount(counts)}</InfoCell>
       <InfoCell label="Changes">{changeCount(counts)}</InfoCell>
       <InfoCell label="Device">{deviceLabel(build)}</InfoCell>
-      <InfoCell label="PR">
+      <InfoCell label={build.prNumber === null ? 'Branch' : 'PR'}>
         {repo && build.prNumber !== null ? (
           <a href={pullRequestUrl(repo, build.prNumber)}>PR #{build.prNumber}</a>
         ) : null}
@@ -60,11 +76,33 @@ function InfoCard({ item, project }: BuildHeaderProps): ReactElement {
         ) : (
           <span className="mono">{shortSha(build.sha)}</span>
         )}
+        {build.ciUrl === null ? null : <a href={build.ciUrl}>CI job</a>}
       </InfoCell>
       <InfoCell label="Baseline">
-        <span className="mono">{build.baselineBuildId?.slice(0, 8) ?? 'none'}</span>
+        <Baseline buildId={build.baselineBuildId} />
       </InfoCell>
     </div>
+  );
+}
+
+/** The state of the build in words; the stories that failed to render are one click away. */
+function Summary({ item }: { readonly item: BuildWithSummary }): ReactElement {
+  const { errors, text } = summaryLine(item);
+  return (
+    <p className="summary-line">
+      {errors === null ? null : (
+        <Link
+          to="/builds/$buildId"
+          params={{ buildId: item.build.id }}
+          search={{ filter: 'error', q: undefined }}
+          className="summary-errors"
+        >
+          {errors}
+        </Link>
+      )}
+      {errors !== null && text !== '' ? ', ' : null}
+      {text}
+    </p>
   );
 }
 
@@ -82,7 +120,7 @@ export function BuildHeader({ item, project }: BuildHeaderProps): ReactElement {
           <p className="subline">
             Started {formatDateTime(build.createdAt)} · {deviceLabel(build)}
           </p>
-          <p className="summary-line">{summaryLine(summary)}</p>
+          <Summary item={item} />
         </div>
         <div className="stats">
           <Stat value={changeCount(counts)} caption="Changes" />

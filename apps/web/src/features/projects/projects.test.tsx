@@ -1,9 +1,9 @@
-import { fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { project } from '../../test/fixtures.ts';
-import { apiError, server } from '../../test/msw.ts';
+import { apiError, apiState, server } from '../../test/msw.ts';
 import { renderApp } from '../../test/render.tsx';
 
 function buildRow(link: HTMLElement): HTMLElement {
@@ -101,7 +101,12 @@ describe('BuildsPage edge cases', () => {
     server.use(http.get('*/api/projects/:id/builds', () => HttpResponse.json({ builds: [] })));
     renderApp(`/projects/${project.id}`);
 
-    expect(await screen.findByText('No builds yet')).toBeInTheDocument();
+    const steps = await screen.findByRole('region', { name: 'No builds yet' });
+    expect(steps).toHaveTextContent('acme/mobile');
+    expect(steps).toHaveTextContent(`export TARGUS_API_URL=${globalThis.location.origin}`);
+    expect(steps).toHaveTextContent('npx targus run --udid "$UDID" --app build/MyApp.app');
+    expect(steps).not.toHaveTextContent('--base-branch');
+    expect(within(steps).getAllByRole('button', { name: /^Copy the/ })).toHaveLength(3);
   });
 
   it('shows the error when the builds request fails', async () => {
@@ -113,5 +118,50 @@ describe('BuildsPage edge cases', () => {
     renderApp(`/projects/${project.id}`);
 
     expect(await screen.findByRole('alert')).toHaveTextContent("You're not a member of acme");
+  });
+});
+
+describe('builds that have no results', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('reads the list again until the build that is uploading has finished', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'], now: 60_000 });
+    const counts = { unchanged: 0, changed: 0, new: 0, removed: 0, unstable: 0, error: 0 };
+    const summary = { conclusion: null, pendingCount: 0, deniedCount: 0, errorCount: 0 };
+    const createdAt = new Date(0).toISOString();
+    const [newest, older] = apiState.builds;
+    let answers = 0;
+    server.use(
+      http.get('*/api/projects/:id/builds', () => {
+        answers += 1;
+        if (answers > 1) return undefined;
+        return HttpResponse.json({
+          builds: [
+            {
+              build: { ...newest, status: 'in_progress', createdAt },
+              summary: { ...summary, status: 'in_progress' },
+              counts,
+            },
+            {
+              build: { ...older, abandonedAt: createdAt, target: 'ipad' },
+              summary: { ...summary, status: 'failed' },
+              counts,
+            },
+          ],
+        });
+      }),
+    );
+    renderApp(`/projects/${project.id}`);
+
+    expect(await screen.findByText('Capturing…')).toBeInTheDocument();
+    expect(screen.getByText('The run did not finish')).toBeInTheDocument();
+    expect(screen.getByText('ipad')).toBeInTheDocument();
+    act(() => {
+      vi.advanceTimersByTime(5_000);
+    });
+    expect(await screen.findByText('3 changes · 1 new · 1 removed')).toBeInTheDocument();
+    expect(screen.queryByText('Capturing…')).not.toBeInTheDocument();
   });
 });

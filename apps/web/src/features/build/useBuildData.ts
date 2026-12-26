@@ -1,21 +1,53 @@
 import { useQuery } from '@tanstack/react-query';
-import type { BuildWithSummary, ProjectSummary, Snapshot } from '@targus/core/browser';
+import type { GetBuildResponse, ProjectSummary, Snapshot } from '@targus/core/browser';
+import { useMemo } from 'react';
 
-import { getBuild, listSnapshots, queryKeys } from '../../api-client/index.ts';
+import { getBuild, listSnapshots, queryKeys, uploadPollInterval } from '../../api-client/index.ts';
 import { useProjects } from '../projects/index.ts';
+import { withSiblingTitles } from './stories.ts';
+
+export interface LoadedBuildData {
+  readonly build: GetBuildResponse;
+  readonly snapshots: readonly Snapshot[];
+  /** The build has just finished uploading, and its snapshots are on their way. */
+  readonly snapshotsLoading: boolean;
+  /** Undefined only if the project list does not include the build's project. */
+  readonly project: ProjectSummary | undefined;
+  /** A failed refetch of data already on screen: the page stays and says so. */
+  readonly refetchError: Error | null;
+}
 
 export type BuildData =
   | { readonly status: 'pending' }
   | { readonly status: 'error'; readonly error: Error }
-  | {
-      readonly status: 'success';
-      readonly build: BuildWithSummary;
-      readonly snapshots: readonly Snapshot[];
-      /** Undefined only if the project list does not include the build's project. */
-      readonly project: ProjectSummary | undefined;
-      /** A failed refetch of data already on screen: the page stays and says so. */
-      readonly refetchError: Error | null;
-    };
+  | ({ readonly status: 'success' } & LoadedBuildData);
+
+const none: readonly Snapshot[] = [];
+
+/** The build, read again every few seconds for as long as it is uploading. */
+function useBuild(buildId: string) {
+  return useQuery({
+    queryKey: queryKeys.build(buildId),
+    queryFn: () => getBuild(buildId),
+    refetchInterval: ({ state }) =>
+      uploadPollInterval(state.data ? [state.data.build] : [], state.dataUpdatedAt),
+  });
+}
+
+/**
+ * The build's snapshots. They all arrive at once, when the build finishes, so there is nothing to
+ * read before that; `enabled` turning true then reads them.
+ */
+function useSnapshots(buildId: string, uploading: boolean) {
+  const query = useQuery({
+    queryKey: queryKeys.snapshots(buildId),
+    queryFn: () => listSnapshots(buildId),
+    enabled: !uploading,
+  });
+  const stored = uploading ? none : query.data?.snapshots;
+  const snapshots = useMemo(() => stored && withSiblingTitles(stored), [stored]);
+  return { snapshots, error: query.error, loading: query.isFetching && snapshots?.length === 0 };
+}
 
 /**
  * Everything the build and snapshot pages need: the build, its snapshots and its project. An
@@ -23,22 +55,23 @@ export type BuildData =
  * failed refetch keeps the cached data and is reported as `refetchError`.
  */
 export function useBuildData(buildId: string): BuildData {
-  const build = useQuery({ queryKey: queryKeys.build(buildId), queryFn: () => getBuild(buildId) });
-  const snapshots = useQuery({
-    queryKey: queryKeys.snapshots(buildId),
-    queryFn: () => listSnapshots(buildId),
-  });
+  const build = useBuild(buildId);
+  const { snapshots, ...snapshotsQuery } = useSnapshots(
+    buildId,
+    build.data?.build.status === 'in_progress',
+  );
   const projects = useProjects();
 
-  const error = build.error ?? snapshots.error ?? projects.error;
-  if (!build.data || !snapshots.data || !projects.data) {
+  const error = build.error ?? snapshotsQuery.error ?? projects.error;
+  if (!build.data || !snapshots || !projects.data) {
     return error ? { status: 'error', error } : { status: 'pending' };
   }
   const projectId = build.data.build.projectId;
   return {
     status: 'success',
     build: build.data,
-    snapshots: snapshots.data.snapshots,
+    snapshots,
+    snapshotsLoading: snapshotsQuery.loading,
     project: projects.data.projects.find((project) => project.id === projectId),
     refetchError: error,
   };

@@ -16,15 +16,22 @@ export function platformLabel(platform: Platform): string {
 
 /**
  * Where a build ran, e.g. `iOS · iPhone 16 · dark` (ADR 0036). A build from a CLI that did not
- * pin the appearance leaves it out (ADR 0035).
+ * pin the appearance leaves it out (ADR 0035). The target is named when it says more than that.
  */
 export function deviceLabel(build: {
   readonly platform: Platform;
   readonly device: string;
   readonly appearance: string | null;
+  readonly target?: string;
 }): string {
-  const where = `${platformLabel(build.platform)} · ${build.device}`;
-  return build.appearance === null ? where : `${where} · ${build.appearance}`;
+  const { platform, device, appearance, target } = build;
+  const parts = [
+    platformLabel(platform),
+    device,
+    appearance,
+    target === appearance ? null : target,
+  ];
+  return parts.filter((part) => part !== null && part !== undefined && part !== '').join(' · ');
 }
 
 /** The 7-character abbreviation of a commit sha. */

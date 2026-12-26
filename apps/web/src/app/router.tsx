@@ -3,12 +3,13 @@ import {
   createRoute,
   createRouter,
   redirect,
+  retainSearchParams,
   type RouterHistory,
 } from '@tanstack/react-router';
 import type { ReactElement } from 'react';
 
 import { useFeature } from '../features/auth/index.ts';
-import { BuildPage, validateFilterSearch } from '../features/build/index.ts';
+import { BuildPage, type FilterSearch, validateFilterSearch } from '../features/build/index.ts';
 import { NotFound, RouteCrash } from '../features/errors/index.ts';
 import { LibraryPage, validateLibrarySearch } from '../features/library/index.ts';
 import {
@@ -77,10 +78,14 @@ const libraryRoute = createRoute({
   },
 });
 
+/** A search for stories stays on while moving between a build and its snapshots. */
+const keepQuery = { middlewares: [retainSearchParams<FilterSearch>(['q'])] };
+
 const buildRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/builds/$buildId',
   validateSearch: validateFilterSearch,
+  search: keepQuery,
   component: function BuildRoute(): ReactElement {
     const { buildId } = buildRoute.useParams();
     const { filter } = buildRoute.useSearch();
@@ -92,6 +97,7 @@ const snapshotRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/builds/$buildId/snapshots/$snapshotId',
   validateSearch: validateFilterSearch,
+  search: keepQuery,
   component: function SnapshotRoute(): ReactElement {
     const { buildId, snapshotId } = snapshotRoute.useParams();
     const { filter } = snapshotRoute.useSearch();

@@ -6,7 +6,7 @@ import { loadImages, renderApp } from '../../test/render.tsx';
 
 async function openSnapshot(path: string): Promise<ReturnType<typeof renderApp>> {
   const app = renderApp(path);
-  await screen.findByRole('tablist', { name: 'Viewer mode' });
+  await screen.findByRole('group', { name: 'Viewer mode' });
   return app;
 }
 
@@ -31,7 +31,6 @@ describe('snapshot sidebar', () => {
       'Large',
       'Primary',
       'Default',
-      'legacy--old',
       'Body',
     ]);
     const current = within(sidebar).getByRole('link', { name: 'Primary' });
@@ -53,7 +52,7 @@ describe('snapshot sidebar', () => {
 describe('keyboard navigation', () => {
   it('moves with j/k and the arrow keys, keeping the filter', async () => {
     const { router } = await openSnapshot('/builds/build-12/snapshots/snap-new?filter=all');
-    expect(screen.getByText('1 of 5')).toBeInTheDocument();
+    expect(screen.getByText('1 of 4')).toBeInTheDocument();
 
     press('j');
     await waitFor(() => {
@@ -93,7 +92,7 @@ describe('keyboard shortcuts', () => {
     await openSnapshot('/builds/build-12/snapshots/snap-changed');
 
     press('1');
-    expect(screen.getByRole('tab', { name: '1 up' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('button', { name: '1 up' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('img', { name: 'New' })).toBeInTheDocument();
     press('s');
     expect(screen.getByRole('img', { name: 'Baseline' })).toBeInTheDocument();
@@ -103,7 +102,7 @@ describe('keyboard shortcuts', () => {
     expect(screen.getByRole('button', { name: 'Diff' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('img', { name: 'Diff' })).toBeInTheDocument();
     press('2');
-    expect(screen.getByRole('tab', { name: '2 up' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('button', { name: '2 up' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('img', { name: 'Baseline' })).toBeInTheDocument();
     press('3');
     expect(screen.queryByRole('img', { name: 'Diff' })).not.toBeInTheDocument();
@@ -148,7 +147,7 @@ describe('shortcuts with the Diff opacity slider focused', () => {
 describe('shortcuts after the compare slider', () => {
   it('works again straight after the slider is dragged with the mouse', async () => {
     await openSnapshot('/builds/build-12/snapshots/snap-changed?filter=all');
-    fireEvent.click(screen.getByRole('tab', { name: 'Slider' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Slider' }));
     const slider = screen.getByRole('slider', { name: 'Reveal baseline' });
 
     // What a browser does for a drag: focus on press, input events, release (maybe elsewhere).
@@ -166,7 +165,7 @@ describe('shortcuts after the compare slider', () => {
 
   it('keeps focus and the arrow keys when reached with the keyboard', async () => {
     await openSnapshot('/builds/build-12/snapshots/snap-changed?filter=all');
-    fireEvent.click(screen.getByRole('tab', { name: 'Slider' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Slider' }));
     const slider = screen.getByRole('slider', { name: 'Reveal baseline' });
     slider.focus();
 
@@ -273,7 +272,7 @@ describe('auto-advance staying put', () => {
 describe('slider control', () => {
   it('covers the image with an invisible range input for the split', async () => {
     await openSnapshot('/builds/build-12/snapshots/snap-changed');
-    fireEvent.click(screen.getByRole('tab', { name: 'Slider' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Slider' }));
 
     const input = screen.getByRole('slider', { name: 'Reveal baseline' });
     expect(input).toHaveValue('50');

@@ -9,6 +9,7 @@ import {
   isReviewable,
   type SnapshotFilter,
   storyNameWithVariant,
+  StorySearch,
 } from '../build/index.ts';
 import './SnapshotSidebar.css';
 
@@ -33,6 +34,9 @@ export function SnapshotSidebar(props: SnapshotSidebarProps): ReactElement {
   }, [currentId]);
   return (
     <nav className="sidebar" aria-label="Build snapshots">
+      <div className="sidebar-search">
+        <StorySearch />
+      </div>
       {groupByTitle(snapshots).map((group) => (
         <section key={group.title} className="sidebar-group">
           <h2>

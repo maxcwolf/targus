@@ -40,7 +40,7 @@ describe('StoryHistory on a snapshot', () => {
     expect(rows[0]).toHaveTextContent('Build 12feature/buttons');
     expect(rows[0]).toHaveTextContent('ChangedUnreviewed');
     expect(rows[1]).not.toHaveAttribute('aria-current');
-    expect(rows[1]).toHaveAttribute('href', '/builds/build-11/snapshots/snap-first');
+    expect(rows[1]).toHaveAttribute('href', '/builds/build-11/snapshots/snap-first?filter=all');
     expect(rows[1]).toHaveTextContent('main · 1234567');
     expect(rows[1]?.querySelector('img')).toHaveAttribute('src', `/api/images/${hash('3')}`);
   });
@@ -88,6 +88,6 @@ describe('StoryHistory in the library', () => {
     });
 
     expect(row).not.toHaveAttribute('aria-current');
-    expect(row).toHaveAttribute('href', '/builds/build-12/snapshots/snap-changed');
+    expect(row).toHaveAttribute('href', '/builds/build-12/snapshots/snap-changed?filter=all');
   });
 });

@@ -66,7 +66,7 @@ describe('NewProjectPage', () => {
 
     expect(await screen.findByRole('heading', { name: 'web is ready' })).toBeInTheDocument();
     expect(screen.getByLabelText('Project token')).toHaveTextContent(newProjectToken);
-    expect(screen.getByText(/npx targus run --from-capture/)).toHaveTextContent(
+    expect(screen.getByRole('region', { name: 'Send the first build' })).toHaveTextContent(
       `TARGUS_API_URL=${globalThis.location.origin}`,
     );
     expect(screen.getByRole('link', { name: 'Open the project' })).toHaveAttribute(

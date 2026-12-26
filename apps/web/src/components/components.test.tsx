@@ -15,6 +15,9 @@ describe('deviceLabel', () => {
     expect(deviceLabel({ platform: 'web', device: 'Chromium', appearance: 'light' })).toBe(
       'Web · Chromium · light',
     );
+    const ipad = { platform: 'ios', device: 'iPad', appearance: 'dark' } as const;
+    expect(deviceLabel({ ...ipad, target: 'dark' })).toBe('iOS · iPad · dark');
+    expect(deviceLabel({ ...ipad, target: 'tablet' })).toBe('iOS · iPad · dark · tablet');
     expect(platformLabel('android')).toBe('Android');
   });
 });
@@ -34,6 +37,29 @@ describe('ConfirmButton', () => {
     expect(screen.getByRole('button', { name: 'Go' })).toBeInTheDocument();
   });
 
+  it('takes the keyboard along: to the confirmation, and back after Escape or an answer', () => {
+    const { rerender } = render(
+      <ConfirmButton label="Go" confirmLabel="Confirm" onConfirm={vi.fn()} />,
+    );
+    const focused = (): string | null | undefined => document.activeElement?.textContent;
+
+    expect(document.body).toHaveFocus();
+    fireEvent.click(screen.getByRole('button', { name: 'Go' }));
+    expect(focused()).toBe('Confirm');
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Confirm' }), { key: 'Escape' });
+    expect(focused()).toBe('Go');
+    fireEvent.click(screen.getByRole('button', { name: 'Go' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+    rerender(<ConfirmButton label="Go" confirmLabel="Confirm" disabled onConfirm={vi.fn()} />);
+
+    // There is nothing left to do, yet the place on the page is kept.
+    expect(focused()).toBe('Go');
+    fireEvent.click(screen.getByRole('button', { name: 'Go' }));
+    expect(screen.queryByRole('button', { name: 'Confirm' })).not.toBeInTheDocument();
+  });
+});
+
+describe('ConfirmButton look and states', () => {
   it('does nothing while busy', () => {
     render(<ConfirmButton label="Go" confirmLabel="Confirm" busy onConfirm={vi.fn()} />);
 

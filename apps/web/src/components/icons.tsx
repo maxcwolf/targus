@@ -95,7 +95,7 @@ export function CloseIcon(): ReactElement {
 export function OpenIcon(): ReactElement {
   return (
     <Icon size={14}>
-      <path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.5v2.5h-2.5" />
+      <path d="M6 3.5 10.5 8 6 12.5" />
     </Icon>
   );
 }

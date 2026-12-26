@@ -41,13 +41,7 @@ export function ReviewBadge({ review }: { readonly review: ReviewState }): React
   );
 }
 
-const tableLabels: Record<ReviewState, string> = {
-  pending: 'Unreviewed',
-  approved: 'Accepted',
-  denied: 'Denied',
-};
-
-/** The review as the build table words it (Chromatic says "Accepted" there). */
+/** The same, for the rows of a list, where a status role on each would be noise. */
 export function ReviewPill({ review }: { readonly review: ReviewState }): ReactElement {
-  return <span className={`pill review-${review}`}>{tableLabels[review]}</span>;
+  return <span className={`pill review-${review}`}>{reviewLabels[review]}</span>;
 }

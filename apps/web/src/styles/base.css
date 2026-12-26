@@ -26,8 +26,15 @@ h1 {
   margin: 0;
   font-weight: 800;
 }
+/* It has focus only so that the keyboard starts there; it cannot be acted on. */
+h1[tabindex='-1']:focus-visible {
+  outline: none;
+}
 p {
   margin: 0;
+}
+code {
+  font-family: var(--mono);
 }
 .mono {
   font-family: var(--mono);

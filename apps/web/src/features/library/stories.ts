@@ -95,14 +95,3 @@ export function storyTitle(story: LibraryStory): string {
   const label = entryTitle({ title: componentTitle(story), name: storyName(story) });
   return story.variant === 'default' ? label : `${label} (${story.variant})`;
 }
-
-/** Whether every word of `query` is in the title, name, id or variant, whatever the case. */
-export function matchesQuery(story: LibraryStory, query: string): boolean {
-  const text = [componentTitle(story), storyName(story), story.storyId, story.variant]
-    .join(' ')
-    .toLowerCase();
-  return query
-    .toLowerCase()
-    .split(/\s+/)
-    .every((word) => text.includes(word));
-}

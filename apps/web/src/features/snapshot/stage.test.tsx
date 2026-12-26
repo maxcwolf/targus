@@ -21,7 +21,7 @@ async function openChanged(): Promise<HTMLElement> {
     snapshot.id === 'snap-changed' ? { ...snapshot, width: 840, height: 290 } : snapshot,
   );
   const { container } = renderApp('/builds/build-12/snapshots/snap-changed');
-  await screen.findByRole('tablist', { name: 'Viewer mode' });
+  await screen.findByRole('group', { name: 'Viewer mode' });
   return container;
 }
 
@@ -63,7 +63,7 @@ describe('captures of different sizes', () => {
 
   it('are each cut where the slider crosses them, so neither shows through the other', async () => {
     await openChanged();
-    fireEvent.click(screen.getByRole('tab', { name: 'Slider' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Slider' }));
     load('New', 840, 290);
     load('Baseline', 420, 290);
 
@@ -90,7 +90,7 @@ describe('captures of the same size', () => {
 describe('a capture with no known size', () => {
   it('sits in a placeholder until it loads', async () => {
     const { container } = renderApp('/builds/build-12/snapshots/snap-removed?filter=removed');
-    await screen.findByRole('tablist', { name: 'Viewer mode' });
+    await screen.findByRole('group', { name: 'Viewer mode' });
 
     expect(container.querySelector('.stage')).toHaveClass('stage-unsized');
     load('Baseline', 300, 200);
@@ -137,7 +137,7 @@ describe('diff styles', () => {
 
   it('marks the changes in the slider too, and review waits for that image', async () => {
     await openChanged();
-    fireEvent.click(screen.getByRole('tab', { name: 'Slider' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Slider' }));
     load('New', 840, 290);
     load('Baseline', 840, 290);
     expect(screen.getByRole('button', { name: 'Approve' })).toBeEnabled();

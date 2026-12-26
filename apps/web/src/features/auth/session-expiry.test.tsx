@@ -34,7 +34,7 @@ describe('a session that expires mid-visit', () => {
   it('keeps a failed approve on screen as not saved and offers sign-in back to the page', async () => {
     const path = '/builds/build-12/snapshots/snap-changed?filter=all#viewer';
     renderApp(path);
-    await screen.findByRole('tablist', { name: 'Viewer mode' });
+    await screen.findByRole('group', { name: 'Viewer mode' });
     const banner = screen.getByRole('banner');
     expect(within(banner).getByText('octocat')).toBeInTheDocument();
 
@@ -58,7 +58,7 @@ describe('a session that expires mid-visit', () => {
 
   it('shows a failed batch approve as not saved', async () => {
     renderApp('/builds/build-12');
-    fireEvent.click(await screen.findByRole('button', { name: 'Batch' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Approve all (2)' }));
 
     apiState.signedIn = false;
     fireEvent.click(screen.getByRole('button', { name: /^Confirm/ }));
@@ -66,7 +66,7 @@ describe('a session that expires mid-visit', () => {
     await expiredNotice();
     expect(screen.getByText(/^Not saved: your session has expired/)).toBeInTheDocument();
     expect(screen.queryByText('All changes approved')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Batch' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Approve all (2)' })).toBeEnabled();
   });
 
   it('says a page could not load and links to sign-in once, from the notice', async () => {

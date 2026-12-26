@@ -1,9 +1,10 @@
 import { Outlet, useRouterState } from '@tanstack/react-router';
-import type { ReactElement } from 'react';
+import { type ReactElement, useRef } from 'react';
 
 import { isSessionExpired, useMe } from '../features/auth/index.ts';
 import { AppRail, TopBar, useProjectContext } from '../features/shell/index.ts';
 import { AuthGate } from './AuthGate.tsx';
+import { useRouteFocus } from './useRouteFocus.ts';
 import './layout.css';
 
 const wideRoutes = ['/builds/$buildId/snapshots/$snapshotId', '/projects/$projectId/library'];
@@ -18,12 +19,14 @@ export function RootLayout(): ReactElement {
     select: (state) =>
       state.matches.some((match) => wideRoutes.some((routeId) => routeId === match.routeId)),
   });
+  const main = useRef<HTMLElement>(null);
+  useRouteFocus(main);
   return (
     <>
       <TopBar project={project} user={expired ? undefined : me.data?.user} />
       <div className="shell">
         {me.data ? <AppRail project={project} /> : null}
-        <main className={wide ? 'page page-wide' : 'page'}>
+        <main ref={main} className={wide ? 'page page-wide' : 'page'}>
           <AuthGate>
             <Outlet />
           </AuthGate>

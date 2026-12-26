@@ -228,11 +228,12 @@ GitHub integration uses one GitHub App (ADR 0011):
 Built. Mirrors Chromatic's review UX, trimmed to what v1 stores:
 
 - Projects and builds list: status chips (Pending review, Accepted, Denied, Passed, Failed,
-  In progress), branch, PR link, commit, and counts of changed, new, removed and unstable
-  snapshots.
-- Build page: changes grouped by component title, filters for Unreviewed / Approved / Denied /
-  New / Removed, "Verify changes" (primary; opens the first unreviewed change) and "Batch"
-  (approve all, with confirmation).
+  In progress), branch, PR link, commit, platform, and counts of changed, new, removed, skipped,
+  unstable and failed stories. A project without builds shows the commands for its first one.
+- Build page: changes grouped by component title and by story, filters for Unreviewed / Approved /
+  Denied / New / Removed / Errors / Unstable / Skipped, a search, "Verify changes" (primary; opens
+  the first unreviewed change) and "Approve all" (with confirmation). Rows are rendered as they
+  come near the screen, so a build of 2000 stories opens as fast as a small one.
 - Snapshot page: Side-by-side, Diff overlay (pixelmatch output tinted), Slider, and
   Baseline/Current toggle; zoom; Approve and Deny; `j`/`k` to move between changes, `a` to
   approve, `d` to deny.

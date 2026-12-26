@@ -30,16 +30,17 @@
 .counter-approved .counter-value {
   color: var(--positive-text);
 }
-.counter-denied .counter-value {
+.counter-denied .counter-value,
+.counter-error .counter-value {
   color: var(--negative-text);
 }
 .counter-unreviewed .counter-value {
   color: var(--gold-text);
 }
-.counter[aria-selected='true'] {
+.counter[aria-pressed='true'] {
   border-bottom-color: var(--primary);
 }
-.counter[aria-selected='true'] .counter-caption {
+.counter[aria-pressed='true'] .counter-caption {
   color: var(--primary-text);
   font-weight: 700;
 }
@@ -65,10 +66,10 @@
   color: var(--muted);
 }
 .more-filter:hover,
-.more-filter[aria-selected='true'] {
+.more-filter[aria-pressed='true'] {
   color: var(--primary-text);
 }
-.more-filter[aria-selected='true'] .counter-caption {
+.more-filter[aria-pressed='true'] .counter-caption {
   color: var(--primary-text);
   font-weight: 700;
 }

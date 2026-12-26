@@ -19,6 +19,10 @@
   font-size: var(--fs-md);
   font-weight: 700;
 }
+.summary-errors {
+  color: var(--negative-text);
+  text-decoration: underline;
+}
 .stats {
   display: flex;
   gap: var(--space-6);

@@ -16,7 +16,10 @@ export interface TabsProps<Id extends string> {
   readonly segmented?: boolean;
 }
 
-/** A row of tab buttons; the parent owns which one is active. */
+/**
+ * A row of buttons of which one is on; the parent owns which. They switch what the page shows rather
+ * than open panels of their own, so to a screen reader they are pressed buttons, not tabs.
+ */
 export function Tabs<Id extends string>({
   label,
   items,
@@ -25,13 +28,12 @@ export function Tabs<Id extends string>({
   segmented = false,
 }: TabsProps<Id>): ReactElement {
   return (
-    <div role="tablist" aria-label={label} className={segmented ? 'tabs segmented' : 'tabs'}>
+    <div role="group" aria-label={label} className={segmented ? 'tabs segmented' : 'tabs'}>
       {items.map((item) => (
         <button
           key={item.id}
           type="button"
-          role="tab"
-          aria-selected={item.id === active}
+          aria-pressed={item.id === active}
           className={segmented ? 'segment' : 'tab'}
           onClick={() => {
             onSelect(item.id);

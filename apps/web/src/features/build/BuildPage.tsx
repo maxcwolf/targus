@@ -1,17 +1,21 @@
 import { useNavigate } from '@tanstack/react-router';
-import type { ReactElement } from 'react';
+import { type ReactElement, useEffect } from 'react';
 
+import { EmptyState } from '../../components/EmptyState.tsx';
 import { PageTitle } from '../../components/PageTitle.tsx';
 import { Skeleton } from '../../components/Skeleton.tsx';
 import { ErrorView, RefetchNotice } from '../errors/index.ts';
 import { BuildActions } from './BuildActions.tsx';
 import { BuildCounters } from './BuildCounters.tsx';
 import { BuildHeader } from './BuildHeader.tsx';
+import { BuildNotices } from './BuildNotices.tsx';
 import { FailedDecisions } from './FailedDecisions.tsx';
 import { effectiveFilter, matchesFilter, type SnapshotFilter } from './filters.ts';
 import { ReviewProgress } from './ReviewProgress.tsx';
 import { SnapshotTable } from './SnapshotTable.tsx';
-import { useBuildData } from './useBuildData.ts';
+import { matchesQuery } from './stories.ts';
+import { StorySearch, useStoryQuery } from './StorySearch.tsx';
+import { type LoadedBuildData, useBuildData } from './useBuildData.ts';
 import './build.css';
 
 export interface BuildPageProps {
@@ -19,45 +23,126 @@ export interface BuildPageProps {
   readonly filter: SnapshotFilter | undefined;
 }
 
-/** `/builds/$buildId`: Chromatic's build screen: header, info card, counters, the table. */
-export function BuildPage({ buildId, filter }: BuildPageProps): ReactElement {
+/**
+ * Puts the filter the page opened on in the address, once the build has its snapshots. The default
+ * follows from what is left to do, so without this, deciding the last change would swap the table
+ * for another list under the reviewer.
+ */
+function usePinnedFilter(buildId: string, opened: SnapshotFilter | undefined): void {
   const navigate = useNavigate();
-  const data = useBuildData(buildId);
-  if (data.status === 'pending') return <Skeleton label="Loading build…" rows={8} />;
-  if (data.status === 'error') return <ErrorView error={data.error} />;
+  useEffect(() => {
+    if (opened === undefined) return;
+    void navigate({
+      to: '/builds/$buildId',
+      params: { buildId },
+      search: { filter: opened },
+      hash: true,
+      replace: true,
+      resetScroll: false,
+    });
+  }, [navigate, buildId, opened]);
+}
 
-  const { build, snapshots, project, refetchError } = data;
+/** The counters that filter the table, the search and the actions, over the table. */
+function Toolbar(props: {
+  readonly data: LoadedBuildData;
+  readonly active: SnapshotFilter;
+}): ReactElement {
+  const { data, active } = props;
+  const { snapshots } = data;
+  const { build } = data.build;
+  const navigate = useNavigate();
+  return (
+    <div className="toolbar">
+      <BuildCounters
+        snapshots={snapshots}
+        active={active}
+        onSelect={(filter) => {
+          void navigate({
+            to: '/builds/$buildId',
+            params: { buildId: build.id },
+            search: { filter },
+            resetScroll: false,
+          });
+        }}
+      />
+      <div className="toolbar-side">
+        <BuildActions
+          buildId={build.id}
+          pending={snapshots.filter((snapshot) => matchesFilter(snapshot, 'unreviewed'))}
+          uploading={build.status === 'in_progress'}
+        />
+        <StorySearch />
+      </div>
+    </div>
+  );
+}
+
+function Snapshots(props: {
+  readonly data: LoadedBuildData;
+  readonly active: SnapshotFilter;
+}): ReactElement {
+  const { data, active } = props;
+  const { snapshots } = data;
+  const query = useStoryQuery();
+  if (data.build.build.status === 'in_progress') {
+    return (
+      <EmptyState title="Capturing">
+        <p>
+          The stories appear here when the run has finished. This page looks for them by itself.
+        </p>
+      </EmptyState>
+    );
+  }
+  if (data.snapshotsLoading) return <Skeleton label="Loading snapshots…" rows={6} />;
+  return (
+    <SnapshotTable
+      buildId={data.build.build.id}
+      snapshots={snapshots}
+      shown={snapshots.filter((s) => matchesFilter(s, active) && matchesQuery(s, query))}
+      filter={active}
+      query={query}
+    />
+  );
+}
+
+function LoadedBuild(props: {
+  readonly data: LoadedBuildData;
+  readonly filter: SnapshotFilter | undefined;
+}): ReactElement {
+  const { data, filter } = props;
+  const { build, snapshots, project, refetchError, snapshotsLoading } = data;
+  const buildId = build.build.id;
   const active = effectiveFilter(filter, snapshots);
-  const shown = snapshots.filter((snapshot) => matchesFilter(snapshot, active));
+  const settled = build.build.status !== 'in_progress' && !snapshotsLoading;
+  usePinnedFilter(buildId, filter === undefined && settled ? active : undefined);
   return (
     <section>
       <PageTitle parts={[`Build ${String(build.build.number)}`, project?.name]} />
       <RefetchNotice error={refetchError} />
       <FailedDecisions buildId={buildId} snapshots={snapshots} />
+      <BuildNotices item={build} project={project} />
       <BuildHeader item={build} project={project} />
       <p className="section-label">Snapshots</p>
       <div className="card snapshots-card">
-        <div className="toolbar">
-          <BuildCounters
-            snapshots={snapshots}
-            active={active}
-            onSelect={(id) => {
-              void navigate({
-                to: '/builds/$buildId',
-                params: { buildId },
-                search: { filter: id },
-              });
-            }}
-          />
-          <BuildActions
-            buildId={buildId}
-            pending={snapshots.filter((snapshot) => matchesFilter(snapshot, 'unreviewed'))}
-            uploading={build.build.status === 'in_progress'}
-          />
-        </div>
+        <Toolbar data={data} active={active} />
         <ReviewProgress snapshots={snapshots} />
-        <SnapshotTable buildId={buildId} snapshots={shown} filter={active} />
+        {active === 'error' && build.counts.error > 0 ? (
+          <p className="filter-note">
+            These stories threw an error while rendering, so there is no image to review. The check
+            passes once a later build renders them.
+          </p>
+        ) : null}
+        <Snapshots data={data} active={active} />
       </div>
     </section>
   );
+}
+
+/** `/builds/$buildId`: the header, the info card, the counters and the table of snapshots. */
+export function BuildPage({ buildId, filter }: BuildPageProps): ReactElement {
+  const data = useBuildData(buildId);
+  if (data.status === 'pending') return <Skeleton label="Loading build…" rows={8} />;
+  if (data.status === 'error') return <ErrorView error={data.error} />;
+  return <LoadedBuild key={buildId} data={data} filter={filter} />;
 }

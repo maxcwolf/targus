@@ -12,6 +12,24 @@
   font-weight: 800;
   font-size: var(--fs-sm);
 }
+.user-menu {
+  position: relative;
+}
+/* Under the menu's button, over the page: the bar has no room for a sentence. */
+.sign-out-error {
+  position: absolute;
+  top: calc(100% + var(--space-2));
+  right: 0;
+  z-index: 30;
+  width: max-content;
+  max-width: min(320px, calc(100vw - 2 * var(--space-4)));
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--negative);
+  border-radius: var(--radius);
+  background: var(--negative-tint);
+  color: var(--negative-text);
+  font-size: var(--fs-md);
+}
 .sign-in {
   max-width: 440px;
   margin: clamp(var(--space-4), 8vh, 72px) auto;

@@ -1,10 +1,14 @@
 import { MutationCache, QueryCache, QueryClient, type QueryKey } from '@tanstack/react-query';
 
-import { ApiRequestError, isSignedOut, queryKeys } from '../api-client/index.ts';
+import { ApiRequestError, isSignedOut, OutdatedPageError, queryKeys } from '../api-client/index.ts';
 
-/** 4xx answers are final (signed out, no access, not found); only retry other failures. */
+/**
+ * 4xx answers are final (signed out, no access, not found), and so is one this page cannot read;
+ * only retry other failures.
+ */
 function shouldRetry(failureCount: number, error: Error): boolean {
   if (error instanceof ApiRequestError && error.status < 500) return false;
+  if (error instanceof OutdatedPageError) return false;
   return failureCount < 2;
 }
 

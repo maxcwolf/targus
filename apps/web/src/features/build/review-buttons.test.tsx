@@ -62,28 +62,31 @@ describe('a component row', () => {
     const card = await group('Card');
 
     expect(within(card).queryByRole('button', { name: 'Approve Card' })).not.toBeInTheDocument();
-    expect(within(card).getByRole('button', { name: 'Approve Default' })).toBeInTheDocument();
+    expect(
+      within(card).getByRole('button', { name: 'Approve Card / Default' }),
+    ).toBeInTheDocument();
   });
 });
 
 describe('a story row', () => {
   it('approves or denies that story, and presses the decision it has', async () => {
     const card = await group('Card');
-    const approve = within(card).getByRole('button', { name: 'Approve Default' });
-    const deny = within(card).getByRole('button', { name: 'Deny Default' });
+    const approve = within(card).getByRole('button', { name: 'Approve Card / Default' });
+    const deny = within(card).getByRole('button', { name: 'Deny Card / Default' });
 
     expect(approve).toHaveAttribute('aria-pressed', 'true');
-    expect(approve).toBeDisabled();
+    expect(approve).toHaveAttribute('aria-disabled', 'true');
     expect(deny).toHaveAttribute('aria-pressed', 'false');
     fireEvent.click(deny);
 
     // Both wait for the request and the re-read of the build; then Deny is the pressed one.
     await waitFor(() => {
-      expect(within(card).getByRole('button', { name: 'Approve Default' })).toBeEnabled();
+      expect(
+        within(card).getByRole('button', { name: 'Approve Card / Default' }),
+      ).not.toHaveAttribute('aria-disabled');
     });
     expect(review('snap-approved')).toBe('denied');
-    expect(within(card).getByRole('button', { name: 'Deny Default' })).toBeDisabled();
-    expect(within(card).getByRole('button', { name: 'Deny Default' })).toHaveAttribute(
+    expect(within(card).getByRole('button', { name: 'Deny Card / Default' })).toHaveAttribute(
       'aria-pressed',
       'true',
     );
@@ -93,7 +96,7 @@ describe('a story row', () => {
     const text = await group('Text');
 
     expect(within(text).queryByRole('button', { name: /Approve|Deny/ })).not.toBeInTheDocument();
-    expect(within(text).getByRole('link', { name: 'Open snapshot' })).toBeInTheDocument();
+    expect(within(text).getByRole('link', { name: 'Open Text / Body' })).toBeInTheDocument();
   });
 
   it('shows the API error when the decision fails', async () => {
@@ -104,11 +107,13 @@ describe('a story row', () => {
     );
     const buttons = await group('Button');
 
-    fireEvent.click(within(buttons).getByRole('button', { name: 'Approve Primary' }));
+    fireEvent.click(within(buttons).getByRole('button', { name: 'Approve Button / Primary' }));
 
-    expect(await within(buttons).findByRole('alert')).toHaveTextContent(
-      'build build-12 is being reviewed concurrently; retry',
+    const message = 'Approve failed. build build-12 is being reviewed concurrently; retry';
+    expect(await screen.findByRole('alert', { name: 'Failed decisions' })).toHaveTextContent(
+      `Button / Primary: ${message}`,
     );
+    expect(within(buttons).getByText(message)).toBeInTheDocument();
     expect(review('snap-changed')).toBe('pending');
   });
 });

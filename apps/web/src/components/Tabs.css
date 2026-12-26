@@ -25,7 +25,6 @@
 .segment:hover {
   color: var(--text);
 }
-.segment[aria-selected='true'],
 .segment[aria-pressed='true'] {
   background: var(--surface);
   color: var(--text);
@@ -55,7 +54,7 @@
   white-space: nowrap;
   cursor: pointer;
 }
-.tab[aria-selected='true'] {
+.tab[aria-pressed='true'] {
   color: var(--primary-text);
   font-weight: 700;
 }

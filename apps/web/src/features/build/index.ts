@@ -10,14 +10,21 @@ export {
 } from './decisions.ts';
 export { FailedDecisions } from './FailedDecisions.tsx';
 export {
-  componentTitle,
   effectiveFilter,
-  groupByTitle,
+  type FilterSearch,
   isReviewable,
   navigationList,
   type SnapshotFilter,
-  storyName,
-  storyNameWithVariant,
   validateFilterSearch,
 } from './filters.ts';
+export {
+  componentTitle,
+  fullStoryName,
+  groupByTitle,
+  matchesQuery,
+  storyName,
+  storyNameWithVariant,
+} from './stories.ts';
+export { StorySearch, useStoryQuery } from './StorySearch.tsx';
+export { useBaseline } from './useBaseline.ts';
 export { useBuildData } from './useBuildData.ts';

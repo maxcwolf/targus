@@ -2,13 +2,14 @@
 // (.dependency-cruiser.cjs `web-features-use-api-client-index`).
 export { getMe, logout, signInUrl } from './auth.ts';
 export { approveAll, getBuild, listSnapshots, reviewSnapshots } from './builds.ts';
-export { ApiRequestError, isSignedOut } from './http.ts';
+export { ApiRequestError, isSignedOut, OutdatedPageError } from './http.ts';
 export { imageUrl } from './images.ts';
 export {
   createInstallationProject,
   listInstallationRepos,
   listInstallations,
 } from './installations.ts';
+export { uploadPollInterval } from './polling.ts';
 export {
   getLibrary,
   getStoryHistory,

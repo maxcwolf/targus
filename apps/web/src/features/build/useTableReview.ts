@@ -1,0 +1,72 @@
+import type { ReviewDecision, Snapshot } from '@targus/core/browser';
+import { type RefObject, useEffect, useRef } from 'react';
+
+import {
+  type FailedDecision,
+  useBulkReview,
+  useFailedDecisions,
+  useSnapshotsInFlight,
+} from './decisions.ts';
+
+/** Reviewing from the build's table: what its rows need. */
+export interface TableReview {
+  /** Approves or denies the snapshots; `button` is the one that was pressed. */
+  readonly decide: (
+    button: HTMLElement,
+    decision: ReviewDecision,
+    snapshots: readonly Snapshot[],
+  ) => void;
+  readonly inFlight: ReadonlySet<string>;
+  /** The latest decision of a snapshot, if the API rejected it. */
+  readonly failureOf: (snapshotId: string) => FailedDecision | undefined;
+}
+
+/** The buttons like `pressed` in the other rows, nearest first: the ones below, then above. */
+function sameButtonElsewhere(table: HTMLElement | null, pressed: HTMLElement): HTMLElement[] {
+  const kind = pressed.dataset.decision ?? '';
+  const all = [...(table?.querySelectorAll<HTMLElement>(`[data-decision="${kind}"]`) ?? [])];
+  const index = all.indexOf(pressed);
+  return [...all.slice(index + 1), ...all.slice(0, index).reverse()];
+}
+
+/**
+ * A decision can take the row it was made on out of the filter, and the pressed button with it. The
+ * browser then forgets where the keyboard was, so focus goes to the same button of the nearest row
+ * that is left, or to the table when none is.
+ */
+function useFocusAfterDecision(
+  table: RefObject<HTMLElement | null>,
+  shown: readonly Snapshot[],
+): (pressed: HTMLElement) => void {
+  const last = useRef<{ pressed: HTMLElement; others: HTMLElement[] } | null>(null);
+  useEffect(() => {
+    if (last.current === null || last.current.pressed.isConnected) return;
+    const next = last.current.others.find((button) => button.isConnected) ?? table.current;
+    last.current = null;
+    if (document.activeElement === document.body) next?.focus();
+  }, [shown, table]);
+  return (pressed) => {
+    last.current = { pressed, others: sameButtonElsewhere(table.current, pressed) };
+  };
+}
+
+/** `shown` are the snapshots in the table, and `table` the element that holds it. */
+export function useTableReview(
+  buildId: string,
+  shown: readonly Snapshot[],
+  table: RefObject<HTMLElement | null>,
+): TableReview {
+  const review = useBulkReview(buildId);
+  const inFlight = useSnapshotsInFlight(buildId);
+  const { failures } = useFailedDecisions(buildId);
+  const keepFocus = useFocusAfterDecision(table, shown);
+  const failed = new Map(failures.flatMap((f) => f.snapshotIds.map((id) => [id, f] as const)));
+  return {
+    decide: (button, decision, snapshots) => {
+      keepFocus(button);
+      review({ decision, snapshotIds: snapshots.map(({ id }) => id) });
+    },
+    inFlight,
+    failureOf: (snapshotId) => failed.get(snapshotId),
+  };
+}

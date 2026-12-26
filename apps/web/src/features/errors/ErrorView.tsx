@@ -1,7 +1,10 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import type { ReactElement } from 'react';
 
-import { ApiRequestError, isSignedOut } from '../../api-client/index.ts';
+import { ApiRequestError, isSignedOut, OutdatedPageError } from '../../api-client/index.ts';
+import { buttonClass } from '../../components/button-class.ts';
+import { Button } from '../../components/Button.tsx';
 import { CrashPanel } from '../../components/CrashPanel.tsx';
 import { PageTitle } from '../../components/PageTitle.tsx';
 import { SignIn, useSessionExpired } from '../auth/index.ts';
@@ -77,6 +80,38 @@ function SignedOut(): ReactElement {
   );
 }
 
+function reloadPage(): void {
+  globalThis.location.reload();
+}
+
+/**
+ * Anything else that went wrong. Trying again reads what failed once more; for a page that is older
+ * than the server that cannot help, so it loads the page itself again.
+ */
+function SomethingWrong({ error }: { readonly error: Error }): ReactElement {
+  const queryClient = useQueryClient();
+  const outdated = error instanceof OutdatedPageError;
+  const retry = (): void => {
+    void queryClient.resetQueries({ predicate: (query) => query.state.status === 'error' });
+  };
+  return (
+    <section className="panel" role="alert">
+      <PageTitle parts={['Something went wrong']} />
+      <h1>Something went wrong</h1>
+      <p>{error.message}</p>
+      <RequestId requestId={requestIdOf(error)} />
+      <div className="panel-actions">
+        <Button variant="primary" onClick={outdated ? reloadPage : retry}>
+          {outdated ? 'Reload page' : 'Try again'}
+        </Button>
+        <Link to="/" className={buttonClass()}>
+          Back to projects
+        </Link>
+      </div>
+    </section>
+  );
+}
+
 /**
  * Turns a failed query into the right page: sign in, no access, not found, or a generic error.
  * Each but the sign-in page shows the request id when the API answered with one.
@@ -88,14 +123,7 @@ export function ErrorView({ error }: { readonly error: Error }): ReactElement {
     if (error.status === 403) return <Forbidden message={error.message} requestId={requestId} />;
     if (error.status === 404) return <NotFound message={error.message} requestId={requestId} />;
   }
-  return (
-    <section className="panel" role="alert">
-      <PageTitle parts={['Something went wrong']} />
-      <h1>Something went wrong</h1>
-      <p>{error.message}</p>
-      <RequestId requestId={requestId} />
-    </section>
-  );
+  return <SomethingWrong error={error} />;
 }
 
 /**
@@ -103,11 +131,5 @@ export function ErrorView({ error }: { readonly error: Error }): ReactElement {
  * page shows this inside the layout instead of the router's bare default.
  */
 export function RouteCrash(): ReactElement {
-  return (
-    <CrashPanel
-      onReload={() => {
-        globalThis.location.reload();
-      }}
-    />
-  );
+  return <CrashPanel onReload={reloadPage} />;
 }

@@ -4,17 +4,43 @@ import type { ReactElement } from 'react';
 
 import { Banner } from '../../components/Banner.tsx';
 import { Button } from '../../components/Button.tsx';
-import { useFailedDecisions } from './decisions.ts';
-import { componentTitle, storyName } from './filters.ts';
+import { storyLabel } from '../../components/format.ts';
+import { type FailedDecision, useFailedDecisions } from './decisions.ts';
+import { componentTitle, fullStoryName } from './stories.ts';
 
 export interface FailedDecisionsProps {
   readonly buildId: string;
   readonly snapshots: readonly Snapshot[];
 }
 
-function label(snapshots: readonly Snapshot[], snapshotId: string): string {
-  const snapshot = snapshots.find((candidate) => candidate.id === snapshotId);
-  return snapshot ? `${componentTitle(snapshot)} / ${storyName(snapshot)}` : snapshotId;
+/** The story a decision was about, or for several: "Button (3 stories)". */
+function nameOf({ snapshotIds }: FailedDecision, snapshots: readonly Snapshot[]): string {
+  const stories = snapshots.filter(({ id }) => snapshotIds.includes(id));
+  const [first] = stories;
+  if (!first) return storyLabel(snapshotIds.length);
+  if (stories.length === 1) return fullStoryName(first);
+  const title = componentTitle(first);
+  const count = storyLabel(stories.length);
+  return stories.every((story) => componentTitle(story) === title) ? `${title} (${count})` : count;
+}
+
+/** The story, as a link when it is one. */
+function Subject(props: {
+  readonly buildId: string;
+  readonly snapshotIds: readonly string[];
+  readonly name: string;
+}): ReactElement {
+  const [snapshotId, ...others] = props.snapshotIds;
+  if (snapshotId === undefined || others.length > 0) return <strong>{props.name}</strong>;
+  return (
+    <Link
+      to="/builds/$buildId/snapshots/$snapshotId"
+      params={{ buildId: props.buildId, snapshotId }}
+      search={{ filter: 'all' }}
+    >
+      {props.name}
+    </Link>
+  );
 }
 
 /**
@@ -32,23 +58,17 @@ export function FailedDecisions({ buildId, snapshots }: FailedDecisionsProps): R
         <strong>Decisions not saved.</strong> These stories keep their previous review:
       </p>
       <ul className="failed-decisions">
-        {failures.map(({ snapshotId, decision, error }) => {
-          const story = label(snapshots, snapshotId);
+        {failures.map((failure) => {
+          const name = nameOf(failure, snapshots);
           return (
-            <li key={snapshotId}>
-              <Link
-                to="/builds/$buildId/snapshots/$snapshotId"
-                params={{ buildId, snapshotId }}
-                search={{ filter: 'all' }}
-              >
-                {story}
-              </Link>
-              : {decision === 'approve' ? 'Approve' : 'Deny'} failed. {error.message}{' '}
+            <li key={failure.id}>
+              <Subject buildId={buildId} snapshotIds={failure.snapshotIds} name={name} />:{' '}
+              {failure.decision === 'approve' ? 'Approve' : 'Deny'} failed. {failure.error.message}{' '}
               <Button
                 size="small"
-                aria-label={`Dismiss ${story}`}
+                aria-label={`Dismiss ${name}`}
                 onClick={() => {
-                  dismiss(snapshotId);
+                  dismiss(failure);
                 }}
               >
                 Dismiss

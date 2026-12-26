@@ -9,6 +9,7 @@ import { platformLabel } from '../../components/format.ts';
 import { PageTitle } from '../../components/PageTitle.tsx';
 import { SidebarLayout } from '../../components/SidebarLayout.tsx';
 import { Skeleton } from '../../components/Skeleton.tsx';
+import { matchesQuery } from '../build/index.ts';
 import { ErrorView, NotFound, RefetchNotice } from '../errors/index.ts';
 import { useProjects } from '../projects/index.ts';
 import type { LibraryPlace } from './LibraryLink.tsx';
@@ -17,7 +18,6 @@ import { LibrarySidebar } from './LibrarySidebar.tsx';
 import {
   entryTitle,
   findStory,
-  matchesQuery,
   type StoryEntry,
   storyEntries,
   type StoryViewId,

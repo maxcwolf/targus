@@ -40,9 +40,15 @@ export const BuildWithSummary = z.object({
 });
 export type BuildWithSummary = z.infer<typeof BuildWithSummary>;
 
-/** `GET /api/builds/:id` response: one `BuildWithSummary` (its own schema object, so knip sees
- * two exports rather than one value under two names). */
-export const GetBuildResponse = z.object({ ...BuildWithSummary.shape });
+/**
+ * `GET /api/builds/:id` response: the build, and the newest completed build of the same pull request
+ * (or, without one, the same branch) and platform when that is a later one. A reviewer who followed
+ * an old link is sent there. Absent when there is none, or from a server that does not look for one.
+ */
+export const GetBuildResponse = z.object({
+  ...BuildWithSummary.shape,
+  newerBuild: z.object({ id: z.string().min(1), number: z.number().int().positive() }).optional(),
+});
 export type GetBuildResponse = z.infer<typeof GetBuildResponse>;
 
 /** How many builds one page of the builds list holds when the request names no `limit`. */

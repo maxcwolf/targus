@@ -1,4 +1,3 @@
-import { useQuery } from '@tanstack/react-query';
 import {
   displayPixelRatio,
   type Build,
@@ -8,7 +7,6 @@ import {
 } from '@targus/core/browser';
 import type { ReactElement } from 'react';
 
-import { getBuild, queryKeys } from '../../api-client/index.ts';
 import { shortSha } from '../../components/format.ts';
 import { PageTitle } from '../../components/PageTitle.tsx';
 import { SidebarLayout } from '../../components/SidebarLayout.tsx';
@@ -20,6 +18,7 @@ import {
   FailedDecisions,
   type SnapshotFilter,
   storyNameWithVariant,
+  useBaseline,
   useBuildData,
 } from '../build/index.ts';
 import { ErrorView, NotFound, RefetchNotice } from '../errors/index.ts';
@@ -47,16 +46,6 @@ interface DetailProps {
   readonly snapshot: Snapshot;
   readonly filter: SnapshotFilter;
   readonly refetchError: Error | null;
-}
-
-/** The baseline build, for "Build 11 on main" and the BASELINE line. Null when there is none. */
-function useBaseline(baselineBuildId: string | null): BuildWithSummary | null | undefined {
-  const baseline = useQuery({
-    queryKey: queryKeys.build(baselineBuildId ?? ''),
-    queryFn: () => getBuild(baselineBuildId ?? ''),
-    enabled: baselineBuildId !== null,
-  });
-  return baselineBuildId === null ? null : baseline.data;
 }
 
 function BaselineSection({ baseline }: { readonly baseline: BuildWithSummary | null | undefined }) {

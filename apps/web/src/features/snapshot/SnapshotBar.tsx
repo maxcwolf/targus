@@ -81,6 +81,7 @@ function TitleBlock({ item, snapshot, filter, storiesButton }: SnapshotBarProps)
             to="/builds/$buildId"
             params={{ buildId: build.id }}
             search={{ filter }}
+            hash={snapshot.id}
             className="icon-button back"
             aria-label={`Back to build ${build.number}`}
             aria-describedby={describedBy}

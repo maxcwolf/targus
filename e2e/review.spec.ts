@@ -22,11 +22,14 @@ const apiUrl = `http://127.0.0.1:${e2eConfig.port}`;
 // (other files still run in parallel; they never sign in).
 test.describe.configure({ mode: 'default' });
 
-/** Open a build page signed out, sign in through the stub, and land back on the build. */
+/**
+ * Open a build page signed out, sign in through the stub, and land back on the build, which then
+ * puts the filter it opened on in the address.
+ */
 async function signInOn(page: Page, buildPath: string): Promise<void> {
   await page.goto(buildPath);
   await page.getByRole('link', { name: 'Sign in with GitHub' }).click();
-  await expect(page).toHaveURL(new RegExp(`${buildPath.replaceAll('/', '\\/')}$`));
+  await expect(page).toHaveURL(new RegExp(`${buildPath.replaceAll('/', '\\/')}(\\?filter=\\w+)?$`));
 }
 
 /** The accepted main build is what the library shows: its three stories, images included. */
@@ -91,7 +94,7 @@ test('a reviewer approves a baseline, then denies and approves a changed story',
   await expect(page.getByRole('banner')).toContainText('octocat');
   await expect(page.getByRole('status', { name: 'Build status' })).toHaveText('Pending review');
 
-  await page.getByRole('button', { name: 'Batch' }).click();
+  await page.getByRole('button', { name: /^Approve all/ }).click();
   await page.getByRole('button', { name: /^Confirm/ }).click();
   await expect(page.getByRole('status', { name: 'Build status' })).toHaveText('Accepted');
   expect((await checkRunsFor(request, repo)).at(-1)).toMatchObject({
@@ -204,7 +207,7 @@ test('a phone reviews without scrolling sideways, with the decision in reach', a
 
   await openFirstStory(page, request);
   await fits();
-  await expect(page.getByRole('tab', { name: '1 up' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('button', { name: '1 up' })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('button', { name: 'Deny' })).toBeInViewport({ ratio: 1 });
   await expect(page.getByRole('button', { name: 'Approve' })).toBeInViewport({ ratio: 1 });
 
@@ -270,5 +273,5 @@ test('a GitHub user outside the org cannot review', async ({ page, request }) =>
   await signInNextAs(request, 'octocat');
 
   await expect(page.getByText(/not a member/)).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Batch' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Approve all/ })).toHaveCount(0);
 });

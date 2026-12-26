@@ -11,12 +11,12 @@ const img = (digit: string): string => `/api/images/${hash(digit)}`;
 
 async function openSnapshot(path: string): Promise<ReturnType<typeof renderApp>> {
   const app = renderApp(path);
-  await screen.findByRole('tablist', { name: 'Viewer mode' });
+  await screen.findByRole('group', { name: 'Viewer mode' });
   return app;
 }
 
 function selectMode(name: string): void {
-  fireEvent.click(screen.getByRole('tab', { name }));
+  fireEvent.click(screen.getByRole('button', { name }));
 }
 
 describe('SnapshotPage header', () => {
@@ -31,7 +31,7 @@ describe('SnapshotPage header', () => {
     expect(screen.getByRole('status', { name: 'Review' })).toHaveTextContent('Unreviewed');
     expect(screen.getByRole('link', { name: 'Back to build 12' })).toHaveAttribute(
       'href',
-      '/builds/build-12?filter=all',
+      '/builds/build-12?filter=all#snap-changed',
     );
     expect(await screen.findByText('Compared with build 11 (1234567)')).toBeInTheDocument();
     expect(screen.getByText('Build 11 on main')).toBeInTheDocument();
@@ -67,7 +67,7 @@ describe('SnapshotPage viewer modes', () => {
   it('shows 2 up, 1 up with its Baseline/New switch, and the slider', async () => {
     await openSnapshot('/builds/build-12/snapshots/snap-changed');
 
-    expect(screen.getByRole('tab', { name: '2 up' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('button', { name: '2 up' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('img', { name: 'Baseline' })).toHaveAttribute('src', img('3'));
     expect(screen.getByRole('img', { name: 'New' })).toHaveAttribute('src', img('2'));
     expect(screen.getByRole('img', { name: 'New' })).toHaveAttribute('loading', 'lazy');

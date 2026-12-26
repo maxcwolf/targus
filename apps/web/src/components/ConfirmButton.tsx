@@ -22,8 +22,14 @@ interface ConfirmStepProps {
 
 function ConfirmStep({ variant, label, busy, onAnswer }: ConfirmStepProps): ReactElement {
   return (
-    <span className="confirm-group">
+    <span
+      className="confirm-group"
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') onAnswer(false);
+      }}
+    >
       <Button
+        autoFocus
         variant={variant}
         busy={busy}
         onClick={() => {
@@ -44,7 +50,10 @@ function ConfirmStep({ variant, label, busy, onAnswer }: ConfirmStepProps): Reac
   );
 }
 
-/** A button that asks for a second, explicit click before it acts (no `window.confirm`). */
+/**
+ * A button that asks for a second, explicit click before it acts (no `window.confirm`). Focus
+ * follows the step on screen: to the confirmation, and back to the button after an answer.
+ */
 export function ConfirmButton({
   label,
   confirmLabel,
@@ -54,16 +63,16 @@ export function ConfirmButton({
   busy = false,
   onConfirm,
 }: ConfirmButtonProps): ReactElement {
-  const [confirming, setConfirming] = useState(false);
+  const [step, setStep] = useState<'ready' | 'confirming' | 'answered'>('ready');
   const look = variant === 'primary' ? 'primary' : 'default';
-  if (confirming && !disabled) {
+  if (step === 'confirming' && !disabled) {
     return (
       <ConfirmStep
         variant={look}
         label={confirmLabel}
         busy={busy}
         onAnswer={(confirmed) => {
-          setConfirming(false);
+          setStep('answered');
           if (confirmed) onConfirm();
         }}
       />
@@ -73,10 +82,12 @@ export function ConfirmButton({
     <Button
       variant={look}
       title={title}
-      disabled={disabled}
+      autoFocus={step === 'answered'}
       busy={busy}
+      // Not `disabled`: what was just confirmed often leaves nothing to do, and focus is on it.
+      aria-disabled={disabled || busy ? true : undefined}
       onClick={() => {
-        setConfirming(true);
+        if (!disabled) setStep('confirming');
       }}
     >
       {label}

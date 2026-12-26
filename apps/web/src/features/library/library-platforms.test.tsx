@@ -65,7 +65,9 @@ describe('LibraryPage platforms', () => {
       `${library}?platform=web`,
     );
   });
+});
 
+describe('LibraryPage on another platform', () => {
   it('keeps the open story when switching, and Escape keeps the platform', async () => {
     twoPlatforms();
     const { router } = renderApp(`${library}?story=button--primary`);

@@ -9,13 +9,21 @@ const said: Record<'copied' | 'failed', string> = {
   failed: 'Could not copy',
 };
 
-/** Copies `text` to the clipboard and says whether it worked. `label` names what is copied. */
-export function CopyButton(props: { readonly text: string; readonly label: string }): ReactElement {
+export interface CopyButtonProps {
+  readonly text: string;
+  /** Names what is copied: "Copy the token". */
+  readonly label: string;
+  readonly onCopied?: () => void;
+}
+
+/** Copies `text` to the clipboard and says whether it worked. */
+export function CopyButton(props: CopyButtonProps): ReactElement {
   const [outcome, setOutcome] = useState<Outcome>(null);
   const copy = async (): Promise<void> => {
     try {
       await navigator.clipboard.writeText(props.text);
       setOutcome('copied');
+      props.onCopied?.();
     } catch {
       // The browser refused, or the page is not on https; the text can still be selected.
       setOutcome('failed');

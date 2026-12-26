@@ -30,7 +30,7 @@ async function expectPageKept(heading: string | RegExp): Promise<void> {
 describe('a failed refetch keeps the review pages', () => {
   it('keeps the snapshot page when the refetch after an approve fails', async () => {
     renderApp('/builds/build-12/snapshots/snap-new?filter=all');
-    await screen.findByRole('tablist', { name: 'Viewer mode' });
+    await screen.findByRole('group', { name: 'Viewer mode' });
     loadImages();
     failGets('*/api/builds/:buildId/snapshots', '*/api/projects/:projectId/builds');
 
@@ -93,13 +93,13 @@ describe('a failed refetch keeps the project pages', () => {
   it('marks an empty builds list as out of date too', async () => {
     server.use(http.get('*/api/projects/:projectId/builds', () => HttpResponse.json(noBuilds)));
     renderApp('/projects/project-1');
-    await screen.findByText('No builds yet');
+    await screen.findByRole('heading', { name: 'No builds yet' });
     failGets('*/api/projects/:projectId/builds');
 
     refocusWindow();
 
     await expectPageKept('Mobile app');
-    expect(screen.getByText('No builds yet')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'No builds yet' })).toBeInTheDocument();
   });
 
   it('keeps the library page', async () => {

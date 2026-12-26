@@ -1,61 +1,74 @@
-import type { BuildStatusSummary } from '@targus/core/browser';
+import type { Snapshot } from '@targus/core/browser';
 import { describe, expect, it } from 'vitest';
 
-import { initialSnapshots } from '../../test/fixtures.ts';
-import { componentTitle, effectiveFilter, groupByTitle, validateFilterSearch } from './filters.ts';
-import { summaryLine } from './summary.ts';
+import { initialSnapshots, prBuild } from '../../test/fixtures.ts';
+import {
+  counterFilters,
+  effectiveFilter,
+  filterTabs,
+  moreFilters,
+  navigationList,
+  validateFilterSearch,
+} from './filters.ts';
 
-const summary = (fields: Partial<BuildStatusSummary>): BuildStatusSummary => ({
-  status: 'pending',
-  conclusion: null,
-  pendingCount: 0,
-  deniedCount: 0,
-  errorCount: 0,
-  ...fields,
-});
+const ofPrBuild = (): Snapshot[] => initialSnapshots().filter((s) => s.buildId === prBuild.id);
 
-describe('filters', () => {
+describe('validateFilterSearch', () => {
   it('keeps only known filters from the search string', () => {
     expect(validateFilterSearch({ filter: 'new' })).toEqual({ filter: 'new' });
+    expect(validateFilterSearch({ filter: 'error' })).toEqual({ filter: 'error' });
     expect(validateFilterSearch({ filter: 'bogus' })).toEqual({});
     expect(validateFilterSearch({})).toEqual({});
   });
 
-  it('defaults to unreviewed only when something is pending', () => {
-    const snapshots = initialSnapshots();
-    expect(effectiveFilter(undefined, snapshots)).toBe('unreviewed');
-    expect(effectiveFilter('removed', snapshots)).toBe('removed');
-    expect(effectiveFilter(undefined, [])).toBe('all');
-  });
-
-  it('groups by title, falling back to the story id prefix', () => {
-    const groups = groupByTitle(initialSnapshots());
-    expect(groups.map((group) => group.title)).toEqual([
-      'Avatar',
-      'Button',
-      'Card',
-      'legacy',
-      'Text',
-      'Chart',
-      'Spinner',
-    ]);
-    const [first] = initialSnapshots();
-    if (!first) throw new Error('fixture missing');
-    expect(componentTitle({ ...first, title: null, storyId: 'plain' })).toBe('plain');
+  it('keeps what is searched for, also when the router read it as a number', () => {
+    expect(validateFilterSearch({ q: 'button dark' })).toEqual({ q: 'button dark' });
+    expect(validateFilterSearch({ q: 404 })).toEqual({ q: '404' });
+    expect(validateFilterSearch({ q: '  ' })).toEqual({});
+    expect(validateFilterSearch({ q: ['x'] })).toEqual({});
   });
 });
 
-describe('summaryLine', () => {
-  it('describes every build status', () => {
-    expect(summaryLine(summary({ pendingCount: 1 }))).toBe('1 change awaiting review');
-    expect(summaryLine(summary({ status: 'denied', deniedCount: 2 }))).toBe('2 changes denied');
-    expect(summaryLine(summary({ status: 'denied', deniedCount: 1, pendingCount: 3 }))).toBe(
-      '1 change denied, 3 awaiting review',
+describe('effectiveFilter', () => {
+  it('opens on the errors, then the unreviewed changes, then everything', () => {
+    expect(effectiveFilter(undefined, initialSnapshots())).toBe('error');
+    expect(effectiveFilter(undefined, ofPrBuild())).toBe('unreviewed');
+    expect(effectiveFilter(undefined, [])).toBe('all');
+    expect(effectiveFilter('removed', initialSnapshots())).toBe('removed');
+  });
+});
+
+describe('filterTabs', () => {
+  const labels = (snapshots: Snapshot[], active: 'all' | 'skipped' = 'all'): string[] =>
+    filterTabs(snapshots, [...counterFilters, ...moreFilters], active).map(
+      ({ count, label }) => `${String(count)} ${label}`,
     );
-    expect(summaryLine(summary({ status: 'accepted' }))).toBe('All changes approved');
-    expect(summaryLine(summary({ status: 'passed' }))).toBe('No visual changes');
-    expect(summaryLine(summary({ status: 'failed', errorCount: 2 }))).toBe(
-      '2 stories failed to render; a later build must fix them',
+
+  it('counts the captured stories, and leaves the removed ones to their own filter', () => {
+    expect(labels(ofPrBuild())).toEqual([
+      '4 Stories',
+      '3 Changes',
+      '1 Approved',
+      '0 Denied',
+      '2 Unreviewed',
+      '1 New',
+      '1 Removed',
+      '2 Changed',
+    ]);
+  });
+
+  it('offers errors, unstable and skipped stories only when there are some, or it is on', () => {
+    expect(labels(initialSnapshots())).toEqual(
+      expect.arrayContaining(['1 Errors', '1 Unstable']) as string[],
     );
+    expect(labels(initialSnapshots())).not.toContain('0 Skipped');
+    expect(labels(initialSnapshots(), 'skipped')).toContain('0 Skipped');
+  });
+});
+
+describe('navigationList', () => {
+  it('steps through the matches of the filter and the search, and keeps the current one', () => {
+    const ids = navigationList(ofPrBuild(), 'changes', 'snap-new', 'button').map((s) => s.id);
+    expect(ids).toEqual(['snap-new', 'snap-changed']);
   });
 });

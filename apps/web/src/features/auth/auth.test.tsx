@@ -59,6 +59,26 @@ describe('auth gate', () => {
   });
 });
 
+describe('a sign-out that fails', () => {
+  it('says that one is still signed in, until it works', async () => {
+    server.use(
+      http.post('*/api/auth/logout', () => apiError(500, 'internal', 'boom'), { once: true }),
+    );
+    renderApp('/');
+    const signOut = async (): Promise<void> => {
+      fireEvent.click(await screen.findByRole('button', { name: 'Account: octocat' }));
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Sign out' }));
+    };
+
+    await signOut();
+    expect(await screen.findByRole('alert')).toHaveTextContent(/^Could not sign out/);
+    expect(screen.getByText('octocat')).toBeInTheDocument();
+
+    await signOut();
+    expect(await screen.findByRole('link', { name: 'Sign in with GitHub' })).toBeInTheDocument();
+  });
+});
+
 describe('error pages', () => {
   it('shows the API message and a link home on 403', async () => {
     server.use(
