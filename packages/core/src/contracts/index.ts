@@ -3,9 +3,11 @@ export {
   Appearance,
   baselineBuildStatuses,
   Build,
+  BuildRuntime,
   BuildStatus,
   BuildTarget,
   BuildTrigger,
+  CiUrl,
   GitSha,
   PixelRatio,
   Platform,
@@ -133,4 +135,5 @@ export {
   storyParametersEvent,
   type ParsedStoryParameters,
 } from './story-parameters.ts';
+export { SkipReviewRequest, SkipReviewResponse } from './skip-review.ts';
 export { SkippedStory, StoryResult, SubmitResultsRequest } from './submit-results.ts';

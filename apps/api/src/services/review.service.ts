@@ -1,8 +1,10 @@
 import {
   approvedImageFrom,
   isReviewable,
+  needsReview,
   TargusError,
   type ApproveAllResponse,
+  type BuildStatusSummary,
   type ReviewDecision,
   type ReviewSnapshotResponse,
   type ReviewSnapshotsRequest,
@@ -36,6 +38,9 @@ type ReviewDeps = Pick<
   | 'quarantine'
 >;
 
+/** What a decision needs once somebody was allowed to make it. */
+type DecidingDeps = Pick<ServiceDeps, 'approvals' | 'builds' | 'clock' | 'ids' | 'quarantine'>;
+
 /** A build the reviewer may review: readable, and no longer waiting on its results. */
 async function requireReviewableBuild(
   deps: ReviewDeps,
@@ -58,7 +63,7 @@ type Made = Pick<Decision, 'review'> & { readonly reviewedBy: string; readonly r
  * from: the same image will be `new` there, so a changed story is decided as a new one as well.
  */
 async function pairsOf(
-  deps: ReviewDeps,
+  deps: Pick<ServiceDeps, 'builds'>,
   project: Project,
   build: BuildRecord,
 ): Promise<(snapshot: SnapshotRecord) => ApprovalIdentity[]> {
@@ -80,7 +85,7 @@ async function pairsOf(
  * must withdraw that approval too, or the next capture passes by it again.
  */
 async function lookalikesOf(
-  deps: ReviewDeps,
+  deps: Pick<ServiceDeps, 'approvals'>,
   build: BuildRecord,
 ): Promise<(snapshot: SnapshotRecord) => SnapshotRecord[]> {
   const approvals = await loadApprovals(deps, build.projectId);
@@ -101,7 +106,7 @@ async function lookalikesOf(
  * builds carry it forward; denying withdraws them.
  */
 async function deciding(
-  deps: ReviewDeps,
+  deps: DecidingDeps,
   project: Project,
   build: BuildRecord,
   made: Made,
@@ -163,6 +168,27 @@ export async function reviewSnapshot(
   await syncCheckRun(deps, project, committed.build);
   const [reviewed = snapshot] = committed.decided;
   return { snapshot: reviewed, ...withSummary(committed.build) };
+}
+
+/**
+ * Approve what still waits on a build that was just stored, in the name of `reviewedBy`, as the run
+ * asked with `autoAccept` (ADR 0058). Removals that wait for somebody to confirm them stay pending:
+ * they are the sign of a run that found only a few of the stories (ADR 0056).
+ */
+export async function acceptChanges(
+  deps: DecidingDeps,
+  project: Project,
+  build: BuildRecord,
+  reviewedBy: string,
+): Promise<BuildStatusSummary> {
+  const made = { review: 'approved' as const, reviewedBy, reviewedAt: deps.clock.now() };
+  const committed = await commitDecision(
+    deps,
+    build,
+    (snapshots) => snapshots.filter((s) => needsReview(s.state) && s.review === 'pending'),
+    await deciding(deps, project, build, made),
+  );
+  return committed.summary;
 }
 
 /**

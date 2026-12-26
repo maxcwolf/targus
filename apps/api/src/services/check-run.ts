@@ -36,7 +36,7 @@ export function reviewUrlOf(deps: Pick<ServiceDeps, 'config'>, buildId: string):
 }
 
 /** Run a best-effort call, logging `event` and answering null instead of throwing. */
-async function bestEffort<T>(
+export async function bestEffort<T>(
   deps: Pick<ServiceDeps, 'log'>,
   event: string,
   call: () => Promise<T>,
@@ -182,6 +182,19 @@ async function updateCheckRun(
     return check;
   });
   if (sent !== null) await followChanges(deps, address, build, sent);
+}
+
+/**
+ * Send the check of the commit as its builds now stand, whether or not somebody else is creating the
+ * check of `build` right now: that request does not know what was sent over its own.
+ */
+export async function resendCheckRun(
+  deps: CheckRunDeps,
+  installationId: number,
+  project: Project,
+  build: Build,
+): Promise<void> {
+  await updateCheckRun(deps, addressOf(installationId, project, build), build);
 }
 
 /**

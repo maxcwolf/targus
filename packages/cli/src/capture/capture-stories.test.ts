@@ -6,13 +6,9 @@ import {
 } from '@targus/core';
 import { describe, expect, it } from 'vitest';
 
-import {
-  captureStories,
-  selectStories,
-  type CaptureOptions,
-  type CaptureProgress,
-} from './capture-stories.ts';
+import { captureStories, type CaptureOptions, type CaptureProgress } from './capture-stories.ts';
 import type { CompareImages } from './compare-images.ts';
+import { selectStories } from './select-stories.ts';
 import { encodeSolidPng } from './solid-png.fake.ts';
 import { defaultStoryDiff } from './story-diff.ts';
 
@@ -101,7 +97,9 @@ describe('captureStories', () => {
     expect(sleeps).toEqual([300, 150]);
     expect(compared).toHaveLength(0);
     expect(progress).toEqual([{ index: 0, total: 1, result: report.stories[0], skipped: false }]);
-    expect(report.skipped).toEqual([]);
+    expect(report.skipped).toEqual(
+      index.slice(1).map(({ id }) => ({ storyId: id, reason: 'filter' })),
+    );
   });
 
   it('retries with a doubled settle and marks a story unstable when captures keep differing', async () => {

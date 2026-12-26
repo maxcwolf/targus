@@ -8,10 +8,14 @@ import {
 import { sha256Hex } from '../lib/sha256.ts';
 import type { BuildRecord } from '../ports/build-repository.ts';
 import type { Project } from '../ports/project-repository.ts';
+import { acceptIfAsked } from './auto-accept.ts';
 import { createCheckRun, reviewUrlOf } from './check-run.ts';
 import type { ServiceDeps } from './deps.ts';
 
-type ReplayDeps = Pick<ServiceDeps, 'builds' | 'clock' | 'config' | 'github' | 'log'>;
+type ReplayDeps = Pick<
+  ServiceDeps,
+  'approvals' | 'builds' | 'clock' | 'config' | 'github' | 'ids' | 'log' | 'quarantine'
+>;
 
 type CheckRunPart = Pick<SubmitResultsResponse, 'checkRun' | 'checkRunMissing'>;
 
@@ -61,15 +65,17 @@ export async function replayResults(
   deps: ReplayDeps,
   project: Project,
   build: BuildRecord,
-  digest: string,
+  { request, digest }: { readonly request: SubmitResultsRequest; readonly digest: string },
 ): Promise<SubmitResultsResponse> {
   if ((await deps.builds.findResultsDigest(build.id)) !== digest) {
     throw new TargusError('conflict', `build ${build.id} already has other results`);
   }
+  const stored = buildStatusFromTally(build.tally);
+  const summary = await acceptIfAsked(deps, project, build, request, stored);
   const checkRun = await replayCheckRun(deps, project, build);
   return {
     build: { id: build.id, number: build.number },
-    summary: buildStatusFromTally(build.tally),
+    summary,
     reviewUrl: reviewUrlOf(deps, build.id),
     ...checkRun,
   };

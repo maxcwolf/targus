@@ -93,6 +93,14 @@ export const CreateBuildResponse = z.object({
     number: z.number().int().positive(),
   }),
   baselineBuildId: z.string().min(1).nullable(),
+  /**
+   * That build again, by the number and commit people know it by. Null when there is none, and
+   * absent from the answers of a server that predates it.
+   */
+  baselineBuild: z
+    .object({ number: z.number().int().positive(), sha: GitSha })
+    .nullable()
+    .default(null),
   baselines: z.array(BaselineEntry),
   /** Absent from the answers of a server that predates it. */
   approvedImages: z.array(BaselineEntry).default([]),

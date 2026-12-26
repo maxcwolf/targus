@@ -32,8 +32,10 @@ export interface LoadedCapture {
   readonly appearance: Appearance | null;
   /** The platform the capture is for; `ios` for captures written before web capture. */
   readonly platform: CapturePlatform;
-  /** The browser of a web capture; null for a simulator capture (its name comes from simctl). */
+  /** The simulator or browser; null for a simulator capture that predates its name. */
   readonly deviceName: string | null;
+  /** The system the device or browser ran on; null for a capture that predates it. */
+  readonly runtime: string | null;
   readonly pixelRatio: number | null;
 }
 
@@ -52,5 +54,6 @@ export async function loadCapture(dir: string): Promise<LoadedCapture> {
     durationMs: manifest.summary.durationMs,
   };
   const { device, platform, pixelRatio } = manifest.summary;
-  return { report, appearance: device.appearance, platform, deviceName: device.name, pixelRatio };
+  const { appearance, name, runtime } = device;
+  return { report, appearance, platform, deviceName: name, runtime, pixelRatio };
 }

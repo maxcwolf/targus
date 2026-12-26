@@ -112,11 +112,14 @@ Every decision updates the check at once:
 | a pull request with nothing to compare with | pending: "No baseline yet: N new stories awaiting review" |
 | every change approved                    | success: "All visual changes approved"                      |
 | nothing changed                          | success: "No visual changes"                                |
+| none, because of [`targus skip`](../reference/cli.md#targus-skip) | success: "Skipped: nothing to review for this commit" |
 | at least one change denied               | failure: "N changes denied"                                 |
 | at least one story threw while rendering | failure: "N stories failed to render"                       |
 
 Stories that are gone, and quarantined ones that would otherwise hold the check back, do not decide
 it. They are counted at the end of its text: "No visual changes, 2 removed, 1 quarantined".
+A run with `--filter` or `--limit` looked at some of the stories only, so its check ends in "partial
+build".
 
 A commit has one check per platform and target. When it was captured more than once, on two devices
 for example, the check adds up the newest build of each device, and opens the one that needs somebody

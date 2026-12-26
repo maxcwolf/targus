@@ -7,12 +7,14 @@ import {
   type Clock,
   type CreateBuildResponse,
   type IdGenerator,
+  type SkippedStory,
   type StoryResult,
   type SubmitResultsResponse,
 } from '@targus/core';
 import { z } from 'zod';
 
 import type { CaptureReport } from '../capture/capture-stories.ts';
+import { emptyCaptureMessage } from '../capture/empty-capture.ts';
 import type { CapturePlatform } from '../capture/manifest.ts';
 import type { CiContext } from './ci-context.ts';
 import {
@@ -38,7 +40,11 @@ export interface RunGitInfo {
 export interface RunBuildInput extends Omit<StoryJudge, 'api' | 'maxDiffPixels'> {
   readonly report: CaptureReport;
   readonly git: RunGitInfo;
-  readonly ci: CiContext;
+  readonly ci: Pick<CiContext, 'branch' | 'prNumber' | 'trigger'>;
+  /** The CI job, the system and the CLI the capture came from, for the build page. */
+  readonly ciUrl?: string | null;
+  readonly runtime?: string | null;
+  readonly cliVersion?: string;
   readonly device: string;
   /** What the capture's manifest records; null for a capture that predates it (ADR 0035). */
   readonly appearance: Appearance | null;
@@ -52,23 +58,28 @@ export interface RunBuildInput extends Omit<StoryJudge, 'api' | 'maxDiffPixels'>
   readonly clock: Clock;
   /** Gives the run its idempotency key, so a retried `POST /api/builds` opens one build. */
   readonly ids: IdGenerator;
-  /** The `--filter` this run captured with, if any; only used to explain an empty capture. */
-  readonly filter?: string;
+  /** `--auto-accept-changes`: have the server approve what changed as it stores it (ADR 0058). */
+  readonly autoAccept?: boolean;
 }
 
 export type StateCounts = Record<SnapshotState, number>;
 
 export interface RunBuildOutput {
   readonly build: CreateBuildResponse['build'];
+  /** What the build was opened with: its commit, platform, target and place in history. */
+  readonly request: CreateBuildRequest;
+  readonly baselineBuildId: string | null;
+  /** The baseline by number and commit; null without one, and from an older server. */
+  readonly baselineBuild: CreateBuildResponse['baselineBuild'];
   readonly response: SubmitResultsResponse;
   readonly results: readonly StoryResult[];
   /**
    * Per-state counts. `removed` counts the baseline stories this capture did not have, and
-   * `skipped` the ones among them that `parameters.targus.skip` left out.
+   * `skipped` the ones among them that it left out on purpose.
    */
   readonly counts: StateCounts;
-  /** Stories left out by `parameters.targus.skip`: they keep their baseline (ADR 0056). */
-  readonly skipped: readonly string[];
+  /** Stories left out on purpose, and why: they keep their baseline (ADR 0056). */
+  readonly skipped: readonly SkippedStory[];
   /** Every hash uploaded: missing captures first, then diff images. */
   readonly uploaded: readonly string[];
 }
@@ -93,6 +104,9 @@ export function createBuildRequest(input: RunBuildInput): CreateBuildRequest {
     device: input.device,
     appearance: input.appearance,
     platform: input.platform ?? 'ios',
+    runtime: input.runtime ?? null,
+    ciUrl: input.ciUrl ?? null,
+    cliVersion: input.cliVersion ?? null,
     target: input.target ?? (input.appearance === 'dark' ? 'dark' : ''),
     pixelRatio: input.pixelRatio ?? null,
     snapshots: input.report.stories.filter(isCaptured).map((story) => ({
@@ -185,48 +199,20 @@ async function uploadImages(
 
 function absentCounts(input: RunBuildInput, baselines: readonly BaselineEntry[]): AbsentCounts {
   const keys = new Set(input.report.stories.map((story) => baselineKey(story.id, story.variant)));
-  const left = new Set(input.report.skipped);
+  const left = new Set(input.report.skipped.map(({ storyId }) => storyId));
   const absent = baselines.filter((entry) => !keys.has(baselineKey(entry.storyId, entry.variant)));
   const skipped = absent.filter((entry) => left.has(entry.storyId)).length;
   return { removed: absent.length - skipped, skipped };
 }
 
-const indexHint =
-  'check the `stories` glob in .rnstorybook/main and that the app was built with Storybook and ' +
-  'its regenerated storybook.requires';
-
-/** Why a capture with no stories and no skips is empty, as far as the CLI can tell. */
-function emptyCaptureMessage(filter: string | undefined): string {
-  if (filter !== undefined) {
-    return (
-      `no story matched --filter ${JSON.stringify(filter)}, or the story index had none, so ` +
-      `there is nothing to compare: loosen --filter, or ${indexHint}`
-    );
-  }
-  return (
-    `the capture had no stories, so there is nothing to compare: ${indexHint}, ` +
-    'or loosen --filter if the capture used one'
-  );
-}
-
 /**
- * Refuse a capture with no stories before a build is opened. Submitting one would mark every
- * baseline story `removed`, which needs no review, so the check would pass and, on the default
- * branch, the empty build would become the next baseline (ADR 0022). The server refuses it too.
- * The report does not record the index size, so an empty index and a `--filter` that matched
- * nothing read the same; the message names both when a filter was given.
+ * Refuse a capture with no stories before a build is opened. A build that opens no story on purpose
+ * is a mistake in a filter or a glob, and says nothing worth a check (ADR 0022). The server refuses
+ * a submission that names no story at all too.
  */
-function requireStories(report: CaptureReport, filter: string | undefined): void {
+function requireStories(report: CaptureReport): void {
   if (report.stories.length > 0) return;
-  const skipped = report.skipped.length;
-  if (skipped > 0) {
-    throw new TargusError(
-      'bad_request',
-      `${skipped === 1 ? 'the only story is' : `all ${skipped} stories are`} skipped by ` +
-        '`parameters.targus.skip`, so there is nothing to compare: capture at least one story',
-    );
-  }
-  throw new TargusError('bad_request', emptyCaptureMessage(filter));
+  throw new TargusError('bad_request', emptyCaptureMessage(report));
 }
 
 /**
@@ -237,9 +223,10 @@ function requireStories(report: CaptureReport, filter: string | undefined): void
  * through `api`, so this is tested against an in-memory fake.
  */
 export async function runBuild(input: RunBuildInput): Promise<RunBuildOutput> {
-  requireStories(input.report, input.filter);
+  requireStories(input.report);
   const started = input.clock.now();
-  const created = await input.api.createBuild(createBuildRequest(input));
+  const request = createBuildRequest(input);
+  const created = await input.api.createBuild(request);
   const { results, diffs } = await judgeAll(input, created);
   const captured = input.report.stories.filter(isCaptured);
   const uploaded = await uploadImages(input.api, captured, created.missingImageHashes, diffs);
@@ -247,12 +234,16 @@ export async function runBuild(input: RunBuildInput): Promise<RunBuildOutput> {
   const durationMs = Math.max(0, Math.round(input.report.durationMs + elapsedMs));
   const response = await input.api.submitResults(created.build.id, {
     results,
-    skipped: input.report.skipped.map((storyId) => ({ storyId, reason: 'parameter' })),
+    skipped: [...input.report.skipped],
     durationMs,
     maxDiffPixels: created.maxDiffPixels,
+    ...(input.autoAccept === true ? { autoAccept: true } : {}),
   });
   return {
     build: created.build,
+    request,
+    baselineBuildId: created.baselineBuildId,
+    baselineBuild: created.baselineBuild,
     response,
     results,
     counts: countStates(results, absentCounts(input, created.baselines)),

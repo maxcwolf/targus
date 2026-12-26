@@ -1,10 +1,14 @@
 import {
+  checkRunName,
   defaultMaxDiffPixels,
   SubmitResultsRequest,
   TargusError,
   type CreateBuildRequest,
   type CreateBuildResponse,
   type CurrentProjectResponse,
+  type SkipReviewRequest,
+  type SkipReviewResponse,
+  type Snapshot,
   type SubmitResultsResponse,
 } from '@targus/core';
 
@@ -16,6 +20,8 @@ export type FakeApiCall =
   | { readonly method: 'createBuild'; readonly request: CreateBuildRequest }
   | { readonly method: 'uploadImage'; readonly hash: string }
   | { readonly method: 'getImage'; readonly hash: string }
+  | { readonly method: 'listSnapshots'; readonly buildId: string }
+  | { readonly method: 'skipReview'; readonly request: SkipReviewRequest }
   | {
       readonly method: 'submitResults';
       readonly buildId: string;
@@ -43,6 +49,14 @@ export interface FakeTargusApiOptions {
   readonly checkRunId?: number | null;
   /** What `currentProject` rejects with, as the server would for a bad token; resolves if unset. */
   readonly currentProjectError?: Error;
+  /** The project's default branch; `main` if unset. */
+  readonly defaultBranch?: string;
+  /** The commit of the baseline build; one of `ancestors` or another. Default: the merge base. */
+  readonly baselineSha?: string;
+  /** What `listSnapshots` answers; nothing if unset. */
+  readonly snapshots?: readonly Snapshot[];
+  /** Why `skipReview` posts no check; it posts one if unset. */
+  readonly notPosted?: SkipReviewResponse['notPosted'];
   /** The limit the fake server returns with a new build. Default: core's default. */
   readonly maxDiffPixels?: number;
 }
@@ -62,7 +76,10 @@ function submitResponse(
   request: SubmitResultsRequest,
   checkRunId: number | null,
 ): SubmitResultsResponse {
-  const pendingCount = request.results.filter((r) => r.state === 'changed' || r.state === 'new');
+  const pendingCount =
+    request.autoAccept === true
+      ? []
+      : request.results.filter((r) => r.state === 'changed' || r.state === 'new');
   const errorCount = request.results.filter((r) => r.state === 'error').length;
   const pending = pendingCount.length;
   return {
@@ -80,9 +97,42 @@ function submitResponse(
   };
 }
 
-/** `currentProject`: `fakeProject`, or a rejection with `error` as for a bad token. */
-function currentProject(error: Error | undefined): Promise<CurrentProjectResponse> {
-  return error === undefined ? Promise.resolve({ project: fakeProject }) : Promise.reject(error);
+/** `currentProject`: `fakeProject`, or a rejection as for a bad token. */
+function currentProject({
+  currentProjectError,
+  defaultBranch = fakeProject.defaultBranch,
+}: FakeTargusApiOptions): Promise<CurrentProjectResponse> {
+  return currentProjectError === undefined
+    ? Promise.resolve({ project: { ...fakeProject, defaultBranch } })
+    : Promise.reject(currentProjectError);
+}
+
+/** The calls that only answer what the options say. */
+function answers(
+  options: FakeTargusApiOptions,
+  calls: FakeApiCall[],
+): Pick<TargusApi, 'currentProject' | 'listSnapshots' | 'skipReview'> {
+  return {
+    currentProject: () => {
+      calls.push({ method: 'currentProject' });
+      return currentProject(options);
+    },
+    listSnapshots: (buildId) => {
+      calls.push({ method: 'listSnapshots', buildId });
+      return Promise.resolve({ snapshots: [...(options.snapshots ?? [])] });
+    },
+    skipReview: (request) => {
+      calls.push({ method: 'skipReview', request });
+      const notPosted = options.notPosted ?? null;
+      return Promise.resolve({ check: checkRunName(request), notPosted });
+    },
+  };
+}
+
+/** The baseline build by number and commit, as the server names it. */
+function baselineBuild(options: FakeTargusApiOptions, request: CreateBuildRequest) {
+  const sha = options.baselineSha ?? request.mergeBaseSha;
+  return options.baselines === undefined || sha === null ? null : { number: 12, sha };
 }
 
 /** Entries for images keyed `id` or `id@mode`, which are stored. */
@@ -113,16 +163,14 @@ export function createFakeTargusApi(options: FakeTargusApiOptions = {}): FakeTar
     images,
     callsOf: <M extends FakeApiCall['method']>(method: M) =>
       calls.filter((call): call is Extract<FakeApiCall, { method: M }> => call.method === method),
-    currentProject: () => {
-      calls.push({ method: 'currentProject' });
-      return currentProject(options.currentProjectError);
-    },
+    ...answers(options, calls),
     createBuild: (request): Promise<CreateBuildResponse> => {
       calls.push({ method: 'createBuild', request });
       const hashes = new Set(request.snapshots.map((snapshot) => snapshot.imageHash));
       return Promise.resolve({
         build: { id: 'build-1', number: 1 },
         baselineBuildId: baselines.length > 0 ? 'build-0' : null,
+        baselineBuild: baselineBuild(options, request),
         baselines,
         approvedImages,
         missingImageHashes: [...hashes].filter((hash) => !images.has(hash)),

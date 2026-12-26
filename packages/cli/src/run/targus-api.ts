@@ -2,13 +2,16 @@ import type {
   CreateBuildRequest,
   CreateBuildResponse,
   CurrentProjectResponse,
+  ListSnapshotsResponse,
+  SkipReviewRequest,
+  SkipReviewResponse,
   SubmitResultsRequest,
   SubmitResultsResponse,
   UploadImageResponse,
 } from '@targus/core';
 
 /**
- * The targus API calls `targus run` makes (plan.md section 5.2), authenticated by the project
+ * The targus API calls `targus run` and `targus skip` make (plan.md section 5.2), authenticated by the project
  * token. `TargusApiClient` implements it over HTTP; `createFakeTargusApi` in memory.
  */
 export interface TargusApi {
@@ -18,4 +21,8 @@ export interface TargusApi {
   uploadImage(hash: string, png: Uint8Array): Promise<UploadImageResponse>;
   getImage(hash: string): Promise<Uint8Array>;
   submitResults(buildId: string, request: SubmitResultsRequest): Promise<SubmitResultsResponse>;
+  /** Every story of a build as the server stored it, with its review. Asked for the reports. */
+  listSnapshots(buildId: string): Promise<ListSnapshotsResponse>;
+  /** Let the check of a commit pass without a build. */
+  skipReview(request: SkipReviewRequest): Promise<SkipReviewResponse>;
 }

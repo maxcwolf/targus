@@ -54,7 +54,7 @@ describe('captureStories with parameters.targus.skip', () => {
 
     const report = await captureStories(input);
 
-    expect(report.skipped).toEqual(['spinner--loading']);
+    expect(report.skipped).toEqual([{ storyId: 'spinner--loading', reason: 'parameter' }]);
     expect(report.stories.map((story) => story.id)).toEqual(['toast--enter', 'button--primary']);
     expect(report.stories.every((story) => story.error === null)).toBe(true);
     expect(channel.selected).toEqual(['spinner--loading', 'toast--enter', 'button--primary']);
@@ -72,9 +72,9 @@ describe('captureStories with parameters.targus.skip', () => {
     const { driver, sleeps, input, set } = setup();
     set('spinner--loading', { delay: 5000, skip: true });
 
-    const report = await captureStories({ ...input, options: { ...input.options, limit: 1 } });
+    const report = await captureStories({ ...input, stories: index.slice(0, 1) });
 
-    expect(report.skipped).toEqual(['spinner--loading']);
+    expect(report.skipped).toEqual([{ storyId: 'spinner--loading', reason: 'parameter' }]);
     expect(report.stories).toEqual([]);
     expect(sleeps).toEqual([]);
     expect(driver.calls).toEqual([]);

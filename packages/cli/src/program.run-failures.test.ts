@@ -119,6 +119,7 @@ function deps(override: Override = () => null): RunCommandDeps {
         openChannel: ({ connectTimeoutMs }) =>
           WsStorybookChannel.listen({ port: 0, connectTimeoutMs }),
         createDriver: () => driver,
+        describeSimulator: () => Promise.resolve(null),
       }),
     makeTempDir: () => Promise.resolve(path.join(dir, 'tmp-capture')),
     createApi: (baseUrl, token, onRetry) =>
@@ -136,6 +137,7 @@ function deps(override: Override = () => null): RunCommandDeps {
     captureWeb: () => Promise.reject(new Error('no web capture in this test')),
     loadProjectConfig: () => Promise.resolve(null),
     simulatorName: () => Promise.resolve('iPhone 16'),
+    checkStorybook: () => Promise.resolve(),
     checkApp: (_app, bundleId) => Promise.resolve(bundleId ?? 'co.example'),
   };
 }

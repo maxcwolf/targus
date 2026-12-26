@@ -137,6 +137,28 @@ export function statusError(
   );
 }
 
+/** Where a redirect points, as a full address; null for any other answer. */
+export function redirectOf(response: Response, url: string): string | null {
+  const isRedirect = response.status >= 300 && response.status < 400;
+  if (!isRedirect) return null;
+  const location = response.headers.get('location');
+  return location !== null && URL.canParse(location, url) ? new URL(location, url).href : url;
+}
+
+/** The API never redirects, so the address is not quite the API's: most often http for https. */
+export function redirectError(
+  { method, route }: Described,
+  baseUrl: string,
+  location: string,
+): ApiRequestError {
+  const address = location.endsWith(route) ? location.slice(0, -route.length) : location;
+  return new ApiRequestError(
+    'bad_request',
+    `${method} ${route}: ${baseUrl} redirects to ${address}: set --api-url or TARGUS_API_URL to ` +
+      'the address it redirects to',
+  );
+}
+
 /** No answer at all: a timeout (`timeout` is its duration) or a network failure. */
 export function transportError(
   { method, route }: Described,

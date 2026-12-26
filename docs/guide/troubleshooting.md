@@ -7,6 +7,13 @@ again with `TARGUS_DEBUG=1`.
 Exit codes: `1` is any failure, `3` means the API rejected the project token. A run with changes
 waiting for review exits `0`: the `targus/ios` check gates the merge, not the CI step.
 
+```text
+exit code 1: 2 stories failed to render (--exit-zero ignores that)
+```
+
+The build is published, and the stories that failed are listed above with what they threw. Fix them,
+or [skip them](#a-story-is-unstable-error-or-skipped).
+
 ## The app never connects
 
 ```text
@@ -67,12 +74,13 @@ The app is still running, but its JavaScript is not. No later story could render
 ## There is nothing to compare
 
 ```text
-error: the capture had no stories, so there is nothing to compare: check the `stories` glob in .rnstorybook/main and that the app was built with Storybook and its regenerated storybook.requires, or loosen --filter if the capture used one
-error: no story matched --filter "Button", or the story index had none, so there is nothing to compare: loosen --filter, or check the `stories` glob in .rnstorybook/main and that the app was built with Storybook and its regenerated storybook.requires
+error: the story index is empty, so there is nothing to compare: check the `stories` glob in .rnstorybook/main and that the app was built with Storybook and its regenerated storybook.requires
+error: --filter or --limit left out every story, so there is nothing to compare: loosen them
 error: all 12 stories are skipped by `parameters.targus.skip`, so there is nothing to compare: capture at least one story
 ```
 
-`targus run` refuses a capture with no stories before it opens a build. When most stories are gone,
+`targus run` refuses a capture with no stories before it opens a build; `targus capture` writes it and
+warns. When most stories are gone,
 but not all, the build is published and its check waits until a reviewer confirms that they were
 meant to go ([rule 7](review.md#how-baselines-and-approvals-work)). Check the `stories` glob in
 `.rnstorybook/main.ts`, that `storybook.requires.ts` was regenerated before the bundle was built,
@@ -127,6 +135,7 @@ replaces the `decorators` of `preview.tsx`.
 ```text
 error: TARGUS_TOKEN is not set: export the project token
 error: TARGUS_TOKEN is empty: export the project token
+error: TARGUS_TOKEN has a space, a line break or another character no token has: copy it again
 error: the targus API at https://<targus host> rejected TARGUS_TOKEN: export the token printed when the project was created (a revoked token, or one whose project was deleted, is rejected)
 ```
 
@@ -165,6 +174,14 @@ itself`, `has a ?query or #fragment`, `contains a user name or password; the tok
 TARGUS_TOKEN`.
 
 ```text
+error: TARGUS_API_URL "http://targus.example.com" uses http://, which would send TARGUS_TOKEN unencrypted; use https://, or set TARGUS_ALLOW_HTTP=1 for a server on a private network
+error: GET /api/projects/current: http://targus.example.com redirects to https://targus.example.com: set --api-url or TARGUS_API_URL to the address it redirects to
+```
+
+Every request carries the project token, so targus does not send it in the clear, nor after a
+redirect. Set the address with `https://`.
+
+```text
 warning: POST /api/builds failed with 503: Service Unavailable; retrying in 1s (attempt 3 of 4)
 ```
 
@@ -184,14 +201,32 @@ On GitHub Actions, set `fetch-depth: 0` on `actions/checkout`. Elsewhere, run
 error: cannot find the base branch main: origin has no such branch and there is no local main; pass --base-branch
 ```
 
-Your default branch has another name: pass it, for example `--base-branch master`.
+The project's default branch is not the repository's. Correct it in the
+[project's settings](project-settings.md#general), or pass another with `--base-branch`.
 
 ```text
 error: cannot tell the branch (detached HEAD): pass --branch
 ```
 
-Your CI checks out a commit, not a branch, and is not GitHub Actions or CircleCI (whose variables
-targus reads). Pass `--branch` and, for pull requests, `--pr`.
+Your CI checks out a commit, not a branch, and is not [one targus knows](../reference/cli.md#branch-pull-request-and-baseline).
+Pass `--branch` and, for pull requests, `--pr`.
+
+```text
+error: this checkout does not contain <sha>, the commit of the pull request: check that commit out, or pass --sha with the commit that is checked out
+```
+
+The stories in this checkout are not the pull request's, so its check would say something false. On
+GitHub Actions this is a `pull_request_target` workflow, which checks out the base branch: use
+`pull_request`, or set `ref: ${{ github.event.pull_request.head.sha }}` on `actions/checkout`. That
+runs the pull request's code with your secrets, so never do it for pull requests from forks.
+
+```text
+error: cannot read git HEAD: run targus in a git checkout
+  git: fatal: detected dubious ownership in repository at '/work'
+```
+
+targus repeats what git said. In a container that runs as another user than the one that owns the
+checkout, run `git config --global --add safe.directory "$PWD"` first.
 
 ```text
 warning: could not fetch main from origin; using origin/main, which may be stale
@@ -200,18 +235,26 @@ warning: could not fetch main from origin; using origin/main, which may be stale
 The run continues against your local copy of the base branch. Fine on a laptop offline; on CI,
 check the runner's network and credentials.
 
-## The check run does not appear on the PR
+```text
+warning: 3f2a9c1, where this branch starts, has no finished build, so it is compared with build #41 (0b7de12), 2 commits before it. What changed in between shows up here too: run targus on every push to the default branch
+warning: there is no build to compare with, so every story is new: run targus on the default branch first
+```
 
-The last lines of `targus run` say what happened to the check run:
+The run goes on. Check that the workflow runs on every push to the default branch, and that nothing
+cancels those runs.
+
+## The check does not appear on the PR
+
+One of the last lines of `targus run` says what happened to the check:
 
 | Line                                                                          | Meaning                                                                                                     |
 | ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `check run: <id>`                                                             | Created. If it is not on the PR, it is on another commit: pass `--sha` with the PR's head commit (GitHub Actions `pull_request` runs). |
-| `check run: none (the project has no GitHub App installation)`                | Ask your targus admin to install the targus GitHub App on the repository's account or org and record the installation on the project ([how](quickstart.md#get-a-project-token)). Until then nobody can open its builds either. |
-| `check run: none (the server has no GitHub App configured)`                   | The targus service itself has no GitHub App set up. An admin issue.                                         |
-| `check run: still being created by an earlier attempt or a review`            | A retried submission or a review is creating it right now. Nothing to do: it appears on the PR shortly. |
-| `check run not created: GitHub failed; the next review of this build creates it` | GitHub was unavailable. Nothing to do: the first review decision on the build creates it.              |
-| `check run not created: GitHub failed; run targus run again to retry`         | GitHub was unavailable and the build has nothing to review, so no review will create it. Re-run the job. |
+| `check: targus/ios on 9b1c2de`                                                | Created, on that commit. If it is not on the PR, that is not the PR's newest commit: pass the right one with `--sha`. |
+| `check: none (the project has no GitHub App installation)`                | Ask your targus admin to install the targus GitHub App on the repository's account or org and record the installation on the project ([how](quickstart.md#get-a-project-token)). Until then nobody can open its builds either. |
+| `check: none (the server has no GitHub App configured)`                   | The targus service itself has no GitHub App set up. An admin issue.                                         |
+| `check: still being created by an earlier attempt or a review`            | A retried submission or a review is creating it right now. Nothing to do: it appears on the PR shortly. |
+| `check: not created, GitHub failed; the next review of this build creates it` | GitHub was unavailable. Nothing to do: the first review decision on the build creates it.              |
+| ``check: not created, GitHub failed; run `targus run` again to retry``         | GitHub was unavailable and the build has nothing to review, so no review will create it. Re-run the job. |
 
 ## The simulator and the app bundle
 
@@ -319,7 +362,7 @@ that the story is not rendering something unusually large.
 ## Captures on disk (`compare`, `--from-capture`)
 
 ```text
-error: file or directory not found: visual/current/manifest.json
+error: no manifest.json in visual/current: pass a directory `targus capture` wrote
 error: visual/current/manifest.json is not valid JSON: is it a targus capture?
 error: visual/current/button--primary.png does not match its manifest hash; the capture in visual/current was modified
 ```

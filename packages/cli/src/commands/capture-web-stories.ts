@@ -12,13 +12,13 @@ import type { BrowserSession, Viewport } from '../adapters/chromium.adapter.ts';
 import { WebStorybook } from '../adapters/web-storybook.adapter.ts';
 import {
   captureStories,
-  selectStories,
   type CaptureOptions,
   type CaptureReport,
 } from '../capture/capture-stories.ts';
 import { compareWithCore } from '../capture/compare-images.ts';
 import { inParallel } from '../capture/in-parallel.ts';
 import { sha256Hex } from '../capture/png.ts';
+import { notSelected, selectStories } from '../capture/select-stories.ts';
 import { progressLine } from './capture.ts';
 
 /**
@@ -95,7 +95,8 @@ class WebStoriesCapture {
   private async captureAll(): Promise<CaptureReport> {
     const { clock, options } = this.input;
     const startedAt = clock.now();
-    const stories = selectStories(await this.openStorybook().getIndex(), options);
+    const index = await this.openStorybook().getIndex();
+    const stories = selectStories(index, options);
     this.total = stories.length;
     const workers = Array.from({ length: Math.min(options.concurrency, stories.length) }, () =>
       this.openStorybook(),
@@ -107,7 +108,7 @@ class WebStoriesCapture {
     this.logUnsupported();
     return {
       stories: reports.flatMap((report) => report.stories),
-      skipped: reports.flatMap((report) => report.skipped),
+      skipped: [...notSelected(index, stories), ...reports.flatMap((report) => report.skipped)],
       startedAt: startedAt.toISOString(),
       durationMs: clock.now().getTime() - startedAt.getTime(),
     };

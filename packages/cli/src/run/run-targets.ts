@@ -83,12 +83,16 @@ function names(flags: TargetFlags, settings: Pick<IosConfig, 'deviceName' | 'tar
   };
 }
 
-function iosTarget(flags: TargetFlags, config: ProjectConfig | null): IosTarget {
+/** The other way to give `targus run` its stories, which `targus capture` does not have. */
+const orFromCapture = ', or --from-capture <dir>';
+
+function iosTarget(flags: TargetFlags, config: ProjectConfig | null, instead: string): IosTarget {
   const settings = config?.platforms.ios ?? {};
   const udid = flags.udid ?? settings.udid;
   const app = flags.app ?? settings.app;
   if (udid === undefined || app === undefined) {
-    throw new TargusError('bad_request', 'pass --udid and --app, or --from-capture <dir>');
+    const missing = [udid === undefined && '--udid', app === undefined && '--app'].filter(Boolean);
+    throw new TargusError('bad_request', `pass ${missing.join(' and ')}${instead}`);
   }
   return { kind: 'ios', udid, app, ...iosSettings(flags, settings) };
 }
@@ -151,7 +155,7 @@ export function resolveTargets(flags: TargetFlags, config: ProjectConfig | null)
     );
   }
   return platforms.map((platform) =>
-    platform === 'ios' ? iosTarget(flags, config) : webTarget(flags, config),
+    platform === 'ios' ? iosTarget(flags, config, orFromCapture) : webTarget(flags, config),
   );
 }
 
@@ -168,5 +172,23 @@ export function resolveCaptureTarget(
       '`targus capture` captures one platform: pass --platform ios or --platform web',
     );
   }
-  return platform === 'ios' ? iosTarget(flags, config) : webTarget(flags, config);
+  return platform === 'ios' ? iosTarget(flags, config, '') : webTarget(flags, config);
+}
+
+/** A check a run would report under: its platform, and the target that keeps it apart. */
+export interface CheckScope {
+  readonly platform: CapturePlatformName;
+  readonly target: string;
+}
+
+/** The checks a run with these flags and this config sets, for `targus skip` to pass. */
+export function resolveChecks(
+  flags: Pick<TargetFlags, 'platforms' | 'target'>,
+  config: ProjectConfig | null,
+): CheckScope[] {
+  return selectPlatforms(flags.platforms, config).map((platform) => {
+    const own = config?.platforms[platform]?.target;
+    const isDark = platform === 'ios' && config?.platforms.ios?.appearance === 'dark';
+    return { platform, target: flags.target ?? own ?? (isDark ? 'dark' : '') };
+  });
 }

@@ -122,14 +122,17 @@ response is the project token. See [apps/api/README.md](../../apps/api/README.md
 
 ### Publish
 
+Capture every story first, without `--limit`: a build made with it is partial.
+
 ```sh
+npx targus capture --udid <udid> --app build/MyApp.app --out visual/current
 export TARGUS_API_URL=https://<targus host>
 read -rs TARGUS_TOKEN && export TARGUS_TOKEN    # paste the token; it is not echoed
 npx targus run --from-capture visual/current --device-name "iPhone 16"
 ```
 
-It prints `project: my-app (my-org/my-app)`, a count per state and a review URL. Open the URL and
-sign in with GitHub to see the build.
+It prints `project: my-app (my-org/my-app)`, a count per state, a review URL and what to do next.
+Open the URL and sign in with GitHub to see the build.
 
 > [!WARNING]
 > The first build published from `main` becomes the baseline for later pull requests, without a

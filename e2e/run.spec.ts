@@ -51,7 +51,7 @@ test('targus run --from-capture publishes builds to the local Worker', async ({ 
   const common = ['--from-capture', captureDir, '--device-name', 'e2e', '--api-url', apiUrl];
 
   const main = await targusRun(token, [...common, '--branch', 'main', '--sha', sha]);
-  expect(main.stdout).toContain('check run: none');
+  expect(main.stdout).toContain('check: none');
   const hashes = await expectFirstBuild(request, token, main.buildId);
   expect((await getBuild(request, token, main.buildId)).build).toMatchObject({
     sha,

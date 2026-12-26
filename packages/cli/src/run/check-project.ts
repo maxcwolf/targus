@@ -12,13 +12,14 @@ function reworded(error: TargusError, message: string): TargusError {
 /**
  * Ask the API which project the token belongs to, before the git work and the minutes-long
  * capture: a wrong or revoked token, or a URL that is not the targus API, fails in seconds.
- * Any other failure (the API unreachable) is thrown as the client reports it.
+ * Answers the project, whose default branch the run needs. Any other failure (the API unreachable)
+ * is thrown as the client reports it.
  */
 export async function checkProject(
   api: TargusApi,
   apiUrl: string,
   log: (line: string) => void,
-): Promise<void> {
+): Promise<CurrentProjectResponse['project']> {
   let project: CurrentProjectResponse['project'];
   try {
     ({ project } = await api.currentProject());
@@ -41,4 +42,5 @@ export async function checkProject(
     throw error;
   }
   log(`project: ${project.name} (${project.repo})`);
+  return project;
 }

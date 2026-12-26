@@ -1,12 +1,18 @@
 import { describe, expect, it } from 'vitest';
 
-import { resolveCiContext, type CiContext, type CiEnv, type CiOverrides } from './ci-context.ts';
+import {
+  commitUnderTest,
+  resolveCiContext,
+  type CiContext,
+  type CiEnv,
+  type CiOverrides,
+} from './ci-context.ts';
 
 interface Case {
   readonly name: string;
   readonly env: CiEnv;
   readonly overrides?: Partial<CiOverrides>;
-  readonly expected: CiContext;
+  readonly expected: Partial<CiContext>;
 }
 
 const cases: readonly Case[] = [
@@ -96,6 +102,51 @@ const cases: readonly Case[] = [
 
 describe('resolveCiContext', () => {
   it.each(cases)('$name', ({ env, overrides, expected }) => {
-    expect(resolveCiContext(env, { baseBranch: 'main', ...overrides })).toEqual(expected);
+    expect(resolveCiContext(env, { baseBranch: 'main', ...overrides })).toEqual({
+      commit: null,
+      url: null,
+      ...expected,
+    });
+  });
+});
+
+describe('the job and commit resolveCiContext finds', () => {
+  const sha = 'a'.repeat(40);
+
+  it('has the commit of a pull request only, since elsewhere HEAD is what was asked for', () => {
+    const env = { CIRCLE_BRANCH: 'main', CIRCLE_SHA1: sha };
+
+    expect(resolveCiContext(env, { baseBranch: 'main' }).commit).toBeNull();
+    expect(resolveCiContext(env, { baseBranch: 'main', pr: 4 }).commit).toBe(sha);
+  });
+
+  it('has the link to the job, unless it is not one the build page may show', () => {
+    const at = (CIRCLE_BUILD_URL: string) =>
+      resolveCiContext({ CIRCLE_BUILD_URL }, { baseBranch: 'main' }).url;
+
+    expect(at('https://ci.example.com/1')).toBe('https://ci.example.com/1');
+    expect(at('javascript:alert(1)')).toBeNull();
+  });
+});
+
+describe('commitUnderTest', () => {
+  const [flag, head] = ['a'.repeat(40), 'b'.repeat(40)];
+  const env: CiEnv = { GITHUB_REF: 'refs/pull/7/merge', GITHUB_HEAD_REF: 'feat' };
+  const commitOf = (ci: CiEnv, sha?: string) =>
+    commitUnderTest(ci, resolveCiContext(ci, { baseBranch: 'main' }), sha);
+
+  it('is --sha, else the commit of the pull request, else HEAD', () => {
+    const known = { ...env, githubPullRequest: { number: 7, headSha: head } };
+
+    expect(commitOf(known, flag)).toBe(flag);
+    expect(commitOf(known)).toBe(head);
+    expect(commitOf({ GITHUB_REF: 'refs/heads/main' })).toBeUndefined();
+  });
+
+  it('stops on a merge GitHub made when the event does not name the commit', () => {
+    expect(() => commitOf(env)).toThrow(
+      /cannot tell the commit of the pull request.*--sha "\$\{\{ github\.event\.pull_request\.head\.sha \}\}"/,
+    );
+    expect(commitOf(env, flag)).toBe(flag);
   });
 });

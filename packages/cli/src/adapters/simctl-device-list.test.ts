@@ -27,15 +27,23 @@ describe('parseDeviceList', () => {
     });
 
     expect(parseDeviceList(output)).toEqual([
-      { udid: 'A', name: 'iPhone 16' },
-      { udid: 'B', name: 'iPhone SE' },
+      { udid: 'A', name: 'iPhone 16', runtime: 'iOS 18.0' },
+      { udid: 'B', name: 'iPhone SE', runtime: 'iOS 17.5' },
     ]);
+  });
+
+  it('leaves the system out when simctl names it in a way it does not know', () => {
+    const output = JSON.stringify({ devices: { 'iOS 12': [{ udid: 'A', name: 'iPhone 8' }] } });
+
+    expect(parseDeviceList(output)[0]?.runtime).toBeNull();
   });
 
   it('accepts an empty device map', () => {
     expect(parseDeviceList('{"devices":{}}\n')).toEqual([]);
   });
+});
 
+describe('parseDeviceList and an output it cannot read', () => {
   it.each([
     ['', '`xcrun simctl list devices --json` printed nothing'],
     [' \n', '`xcrun simctl list devices --json` printed nothing'],

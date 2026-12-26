@@ -26,7 +26,10 @@ async function parse(
     loadConfig: (overrides) => loadConfig(env, overrides),
     debug: false,
     runners: {
-      run: (options, runConfig) => Promise.resolve(runs.push({ options, config: runConfig })),
+      run: (options, runConfig) => {
+        runs.push({ options, config: runConfig });
+        return Promise.resolve({ builds: [], exitCode: 0 });
+      },
       fixtureCapture: (dir) => Promise.resolve(fixtures.push(dir)),
       ...runners,
     },
@@ -55,7 +58,6 @@ describe('targus run options', () => {
     expect(runs[0]?.options).toEqual({
       fromCapture: 'cap',
       apiUrl: 'https://targus.example',
-      baseBranch: 'main',
       port: 7007,
       settle: 300,
       stabilityGap: 150,

@@ -116,6 +116,8 @@ export type SkippedStory = z.infer<typeof SkippedStory>;
  * `POST /api/builds/:id/results` request body: every captured story's result, the stories left out
  * on purpose, the run duration, and the `maxDiffPixels` the CLI judged with, which is the one
  * `POST /api/builds` returned. The server rejects results judged with any other limit (ADR 0028).
+ * With `autoAccept` the server approves the changed and new stories as it stores them, and signs for
+ * it itself (ADR 0058). Removals that need confirming still wait for a reviewer.
  * A request that names no story at all is refused: every baseline story would be `removed`, so a
  * broken story glob would empty the baseline.
  */
@@ -126,6 +128,8 @@ export const SubmitResultsRequest = z
     skipped: z.array(SkippedStory).default([]),
     durationMs: z.number().int().nonnegative(),
     maxDiffPixels: MaxDiffPixels,
+    /** `--auto-accept-changes`. */
+    autoAccept: z.boolean().optional(),
   })
   .refine(({ results, skipped }) => results.length + skipped.length > 0, {
     path: ['results'],

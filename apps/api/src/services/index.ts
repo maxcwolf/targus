@@ -17,6 +17,8 @@ import type {
   ReviewSnapshotResponse,
   ReviewSnapshotsRequest,
   ReviewSnapshotsResponse,
+  SkipReviewRequest,
+  SkipReviewResponse,
   SubmitResultsRequest,
   SubmitResultsResponse,
   UploadImageResponse,
@@ -53,6 +55,7 @@ import { currentProject } from './project.service.ts';
 import { bindProjectAdmin, type ProjectAdminServices } from './project-admin.ts';
 import { submitResults } from './results.service.ts';
 import { approveAll, reviewSnapshot, reviewSnapshots } from './review.service.ts';
+import { skipReview } from './skip.service.ts';
 import { bindStorybookServices, type StorybookServices } from './storybook-services.ts';
 
 /** The use-cases with their dependencies bound: what routes and middleware call. */
@@ -98,6 +101,7 @@ export interface Services extends ProjectAdminServices, StorybookServices {
     buildId: string,
     request: SubmitResultsRequest,
   ): Promise<SubmitResultsResponse>;
+  skipReview(project: Project, request: SkipReviewRequest): Promise<SkipReviewResponse>;
   reviewSnapshot(
     reviewer: Reviewer,
     snapshotId: string,
@@ -142,6 +146,7 @@ export function bindServices(deps: ServiceDeps): Services {
     getBuild: (principal, buildId) => getBuild(deps, principal, buildId),
     listSnapshots: (principal, buildId) => listSnapshots(deps, principal, buildId),
     submitResults: (project, buildId, request) => submitResults(deps, project, buildId, request),
+    skipReview: (project, request) => skipReview(deps, project, request),
     reviewSnapshot: (reviewer, snapshotId, decision) =>
       reviewSnapshot(deps, reviewer, snapshotId, decision),
     reviewSnapshots: (reviewer, buildId, request) =>

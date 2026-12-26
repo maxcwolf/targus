@@ -1,3 +1,4 @@
+import { type as systemType } from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
@@ -10,6 +11,8 @@ import {
 } from '../adapters/chromium.adapter.ts';
 import { serveDirectory, type StaticServer } from '../adapters/static-server.adapter.ts';
 import { systemClock } from '../adapters/system-clock.adapter.ts';
+import { checkStorybook, isStorybookUrl } from '../capture/storybook-dir.ts';
+import { emptyCaptureMessage } from '../capture/empty-capture.ts';
 import { writeCaptureOutput, type CaptureManifest } from '../capture/manifest.ts';
 import { formatCaptureSummary } from './capture.ts';
 import {
@@ -43,12 +46,17 @@ export const defaultWebCaptureDeps: WebCaptureDeps = {
     process.stdout.write(`${line}\n`);
   },
   launch: (options) => launchChromium(options),
-  serve: (dir) => serveDirectory(dir),
+  serve: async (dir) => {
+    await checkStorybook(dir);
+    return serveDirectory(dir);
+  },
 };
 
-/** Whether `--storybook` names a running Storybook rather than a directory. */
-export function isStorybookUrl(storybook: string): boolean {
-  return /^https?:\/\//i.test(storybook);
+const systemNames: Readonly<Record<string, string>> = { Darwin: 'macOS', Windows_NT: 'Windows' };
+
+/** The operating system as people call it. Its fonts are why a capture differs from CI's. */
+export function systemName(type = systemType()): string {
+  return systemNames[type] ?? type;
 }
 
 /** The base URL to open: the URL as given, or a local server for the directory. */
@@ -89,6 +97,7 @@ export async function runWebCapture(
     const manifest = await writeCaptureOutput(outDir, report, {
       platform: 'web',
       browser: session.browser,
+      runtime: systemName(),
       storybook: options.storybook,
       viewport: options.viewport,
       pixelRatio: options.pixelRatio,
@@ -96,6 +105,7 @@ export async function runWebCapture(
       stabilityGapMs: options.stabilityGap,
     });
     for (const line of formatCaptureSummary(manifest)) deps.log(line);
+    if (manifest.stories.length === 0) deps.log(`warning: ${emptyCaptureMessage(report)}`);
     return manifest;
   } finally {
     await session?.close();

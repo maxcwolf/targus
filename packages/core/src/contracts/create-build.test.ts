@@ -105,6 +105,25 @@ describe('CreateBuildResponse', () => {
   });
 });
 
+describe('CreateBuildResponse.baselineBuild', () => {
+  const response = {
+    build: { id: 'build-2', number: 2 },
+    baselineBuildId: 'build-1',
+    baselines: [],
+    missingImageHashes: [],
+    maxDiffPixels: 20,
+  };
+
+  it('names the baseline by number and commit, and is null from a server that predates it', () => {
+    const baselineBuild = { number: 1, sha: 'a'.repeat(40) };
+
+    expect(CreateBuildResponse.parse(response).baselineBuild).toBeNull();
+    expect(CreateBuildResponse.parse({ ...response, baselineBuild }).baselineBuild).toEqual(
+      baselineBuild,
+    );
+  });
+});
+
 describe('CreateBuildRequest target and run details', () => {
   const request = {
     sha: 'a'.repeat(40),

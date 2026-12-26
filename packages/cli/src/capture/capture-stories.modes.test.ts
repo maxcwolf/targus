@@ -79,7 +79,7 @@ describe('captureStories with modes', () => {
 
     const report = await captureStories(input);
 
-    expect(report.skipped).toEqual(['button--primary']);
+    expect(report.skipped).toEqual([{ storyId: 'button--primary', reason: 'parameter' }]);
     expect(report.stories.map((story) => story.id)).toEqual(['card--plain']);
   });
 

@@ -28,7 +28,7 @@ function manifest(stories: StoryRecord[], skipped: string[] = []): CaptureManife
     version: 1,
     summary: {
       platform: 'ios',
-      device: { udid: 'SIM', appearance: 'light', name: null },
+      device: { udid: 'SIM', appearance: 'light', name: null, runtime: null },
       app: { bundleId: 'co.example', path: null },
       storybook: null,
       viewport: null,
@@ -40,7 +40,7 @@ function manifest(stories: StoryRecord[], skipped: string[] = []): CaptureManife
       failed: 0,
       unstable: [],
       blank: [],
-      skipped,
+      skipped: skipped.map((storyId) => ({ storyId, reason: 'filter' })),
       duplicateHashes: [],
       startedAt: '2026-11-04T10:00:00.000Z',
       durationMs: 1,

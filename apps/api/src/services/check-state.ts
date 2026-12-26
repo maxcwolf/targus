@@ -37,7 +37,8 @@ function headline(
 
 /**
  * The state of the check of `builds`: `in_progress` while a change waits for a reviewer, else
- * completed. Removed and quarantined stories do not decide it, so the text says how many there are.
+ * completed. Removed and quarantined stories do not decide it, so the text says how many there are, and
+ * whether a build left stories out on purpose, which its success says nothing about.
  */
 export function checkState(builds: readonly BuildRecord[]): CheckRunState {
   const tally = sumTallies(builds.map((build) => build.tally));
@@ -47,6 +48,7 @@ export function checkState(builds: readonly BuildRecord[]): CheckRunState {
     headline(builds, tally, result),
     ...(removed > 0 ? [`${removed} removed`] : []),
     ...(quarantined > 0 ? [`${quarantined} quarantined`] : []),
+    ...(builds.some((build) => build.partial) ? ['partial build'] : []),
   ].join(', ');
   const { conclusion } = result;
   return conclusion === null

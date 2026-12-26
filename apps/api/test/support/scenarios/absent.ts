@@ -115,6 +115,7 @@ export const leftOut: readonly Scenario[] = [
         skipped: { card: 'filter' },
         baseline: 'first',
         ...noChange,
+        check: `${noChange.check}, partial build`,
         states: { button: same, card: 'skipped approved' },
       },
       {
@@ -139,7 +140,7 @@ export const leftOut: readonly Scenario[] = [
         skipped: { card: 'filter' },
         baseline: null,
         status: 'pending',
-        check: 'No baseline yet: 1 new story awaiting review',
+        check: 'No baseline yet: 1 new story awaiting review, partial build',
         states: { button: 'new pending' },
       },
       { ...firstBuild(kit), name: 'all' },

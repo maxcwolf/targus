@@ -129,10 +129,11 @@ async function openBuild(
 }
 
 /**
- * `POST /api/builds`: open a build. Resolves the baseline (plan.md section 6, rule 1), returns
- * its accepted images, the approved images to compare a changed capture with, the hashes the CLI
- * still has to upload and the number of pixels an unchanged story may differ by, which the CLI must
- * judge with (ADR 0028), and stores the build as `in_progress` until results arrive.
+ * `POST /api/builds`: open a build. Resolves the baseline (plan.md section 6, rule 1), says which
+ * build and commit it is, returns its accepted images, the approved images to compare a changed
+ * capture with, the hashes the CLI still has to upload and the number of pixels an unchanged story
+ * may differ by, which the CLI must judge with (ADR 0028), and stores the build as `in_progress`
+ * until results arrive.
  * "Still has to upload" is per project: an image only another tenant sent is asked for again,
  * so the answer never says what other tenants hold. A replay under the same idempotency key answers
  * for the build it opened, with that build's baseline and the hashes still missing now (ADR 0027).
@@ -144,10 +145,13 @@ export async function createBuild(
 ): Promise<CreateBuildResponse> {
   const now = deps.clock.now();
   const build = await openBuild(deps, project, request, now);
+  const { baselineBuildId } = build;
+  const baseline =
+    baselineBuildId === null ? null : await deps.builds.findById(project.id, baselineBuildId);
   const baselines =
-    build.baselineBuildId === null
+    baselineBuildId === null
       ? []
-      : baselineEntries(await deps.builds.listSnapshots(build.baselineBuildId));
+      : baselineEntries(await deps.builds.listSnapshots(baselineBuildId));
   const approved = await approvedImages(deps, project.id, request.snapshots, baselines);
 
   const hashes = [...new Set(request.snapshots.map((snapshot) => snapshot.imageHash))];
@@ -157,7 +161,8 @@ export async function createBuild(
   await deps.images.touch([...present, ...compared], now);
   return {
     build: { id: build.id, number: build.number },
-    baselineBuildId: build.baselineBuildId,
+    baselineBuildId,
+    baselineBuild: baseline === null ? null : { number: baseline.number, sha: baseline.sha },
     baselines,
     approvedImages: approved,
     missingImageHashes: missing,

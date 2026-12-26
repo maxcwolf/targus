@@ -9,10 +9,12 @@ import {
   type Appearance,
   type Clock,
   type DeviceDriver,
+  type SkippedStory,
   type StorybookChannel,
 } from '@targus/core';
 
 import { execFileBuffer, type Exec } from '../adapters/exec.adapter.ts';
+import type { SimulatorInfo } from '../adapters/simctl-device-list.ts';
 import { SimctlDriver } from '../adapters/simctl.adapter.ts';
 import { systemClock } from '../adapters/system-clock.adapter.ts';
 import {
@@ -27,6 +29,7 @@ import {
   type CaptureReport,
 } from '../capture/capture-stories.ts';
 import { compareWithCore } from '../capture/compare-images.ts';
+import { emptyCaptureMessage } from '../capture/empty-capture.ts';
 import { writeCaptureOutput, type CaptureManifest } from '../capture/manifest.ts';
 import { sha256Hex } from '../capture/png.ts';
 import { variantLabel } from '../capture/variant.ts';
@@ -60,6 +63,8 @@ export interface CaptureCommandDeps {
   readonly log: (line: string) => void;
   readonly openChannel: (options: ChannelOptions) => Promise<StorybookChannel>;
   readonly createDriver: (udid: string, exec: Exec) => DeviceDriver;
+  /** The simulator's name and system for the manifest; null when simctl does not say. */
+  readonly describeSimulator: (udid: string, exec: Exec) => Promise<SimulatorInfo | null>;
   /** How often the app process is checked during a capture; `defaultAppPollMs` if unset. */
   readonly appPollMs?: number;
 }
@@ -73,6 +78,8 @@ export const defaultCaptureDeps: CaptureCommandDeps = {
   },
   openChannel: (options) => WsStorybookChannel.listen(options),
   createDriver: (udid, exec) => new SimctlDriver({ udid, exec }),
+  // Only a label: a list that cannot be read must not stop the capture.
+  describeSimulator: (udid, exec) => new SimctlDriver({ udid, exec }).describe().catch(() => null),
 };
 
 export function progressLine({ index, total, result, skipped }: CaptureProgress): string {
@@ -98,8 +105,7 @@ export function formatCaptureSummary(manifest: CaptureManifest): string[] {
     const groups = summary.duplicateHashes.map((ids) => ids.join(' = '));
     lines.push(`identical images (${groups.length}): ${groups.join('; ')}`);
   }
-  if (summary.skipped.length > 0)
-    lines.push(`skipped (${summary.skipped.length}): ${summary.skipped.join(', ')}`);
+  if (summary.skipped.length > 0) lines.push(...skippedLines(summary.skipped));
   if (summary.perStoryMs !== null) {
     const { mean, median, p90, max } = summary.perStoryMs;
     lines.push(`per story: mean ${mean}ms, median ${median}ms, p90 ${p90}ms, max ${max}ms`);
@@ -108,6 +114,18 @@ export function formatCaptureSummary(manifest: CaptureManifest): string[] {
     if (story.error !== null) lines.push(errorLine(story.id, story.variant, story.error));
   }
   return lines;
+}
+
+/** The stories their parameters skip, by name, and how many a flag left out. */
+export function skippedLines(skipped: readonly SkippedStory[]): string[] {
+  const own = skipped.filter(({ reason }) => reason === 'parameter');
+  const rest = skipped.length - own.length;
+  return [
+    ...(own.length === 0
+      ? []
+      : [`skipped (${own.length}): ${own.map(({ storyId }) => storyId).join(', ')}`]),
+    ...(rest === 0 ? [] : [`left out by --filter or --limit: ${rest}`]),
+  ];
 }
 
 function errorLine(id: string, variant: string, error: string): string {
@@ -221,6 +239,7 @@ export async function runCapture(
     const manifest = await writeCaptureOutput(outDir, report, {
       platform: 'ios',
       udid: options.udid,
+      ...(await deps.describeSimulator(options.udid, deps.exec)),
       appearance: options.appearance,
       bundleId,
       appPath,
@@ -228,6 +247,7 @@ export async function runCapture(
       stabilityGapMs: options.stabilityGap,
     });
     for (const line of formatCaptureSummary(manifest)) deps.log(line);
+    if (manifest.stories.length === 0) deps.log(`warning: ${emptyCaptureMessage(report)}`);
     if (lacksDecorator(channel, manifest)) deps.log(noDecoratorWarning);
     return manifest;
   } finally {

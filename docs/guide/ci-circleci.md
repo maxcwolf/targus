@@ -63,8 +63,9 @@ workflows:
           context: targus
 ```
 
-CircleCI checks out the pull request's head commit, so no `--sha` is needed. The CLI reads the
-branch and PR number from `CIRCLE_BRANCH`, `CIRCLE_PULL_REQUEST` and `CIRCLE_PR_NUMBER`.
+The CLI reads the branch, the pull request and its commit from CircleCI's own variables. To see the
+stories in the job's **Tests** tab, add `--junit-report test-results/targus.xml` to the run and a
+`store_test_results` step with `path: test-results`.
 
 The bundling step must see the same environment as the native build, or the app's config
 resolves differently and the bundle drifts from the binary.

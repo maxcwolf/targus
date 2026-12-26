@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-import { Appearance, Platform, TargusError } from '@targus/core';
+import { Appearance, BuildRuntime, Platform, SkippedStory, TargusError } from '@targus/core';
 import { z } from 'zod';
 
 import { summarizeIssues } from '../errors/zod-summary.ts';
@@ -33,6 +33,11 @@ const StoryRecord = z.object({
 });
 export type StoryRecord = z.infer<typeof StoryRecord>;
 
+/** A story its own parameters skipped, as manifests recorded it when that was the only reason. */
+const SkippedId = z
+  .string()
+  .transform((storyId): SkippedStory => ({ storyId, reason: 'parameter' }));
+
 const PerStoryMs = z.object({ mean: Ms, median: Ms, p90: Ms, max: Ms });
 export type PerStoryMs = z.infer<typeof PerStoryMs>;
 
@@ -49,12 +54,14 @@ const Summary = z.object({
   platform: CapturePlatform.default('ios'),
   /**
    * `udid` is the simulator's (null for web); `appearance` the light or dark mode it was pinned
-   * to (null in older manifests); `name` the browser and version of a web capture.
+   * to (null in older manifests); `name` the simulator's, or the browser and version of a web
+   * capture; `runtime` the system it ran on. The last two are null when the CLI did not record them.
    */
   device: z.object({
     udid: z.string().nullable(),
     appearance: Appearance.nullable().default(null),
     name: z.string().nullable().default(null),
+    runtime: BuildRuntime.nullable().default(null),
   }),
   /** The app captured on a simulator; null for web. */
   app: z.object({ bundleId: z.string(), path: z.string().nullable() }).nullable(),
@@ -71,8 +78,8 @@ const Summary = z.object({
   /** Stories as `id`, or `id@mode` for a mode's variant, like `duplicateHashes`. */
   unstable: z.array(z.string()),
   blank: z.array(z.string()),
-  /** Ids left out by `parameters.targus.skip`; absent in manifests written before it. */
-  skipped: z.array(z.string()).default([]),
+  /** Stories left out on purpose, and why. Absent, or the ids alone, in older manifests. */
+  skipped: z.array(z.union([SkippedStory, SkippedId])).default([]),
   /** Groups of story ids whose captures are byte-identical (plan.md 5.1 capture hygiene). */
   duplicateHashes: z.array(z.array(z.string())),
   startedAt: z.iso.datetime(),
@@ -94,6 +101,9 @@ export const manifestFileName = 'manifest.json';
 export interface NativeRunInfo {
   readonly platform: 'ios';
   readonly udid: string;
+  /** The simulator's name and system; null when simctl did not say. */
+  readonly name?: string | null;
+  readonly runtime?: string | null;
   readonly appearance: Appearance;
   readonly bundleId: string;
   readonly appPath: string | null;
@@ -103,6 +113,8 @@ export interface NativeRunInfo {
 export interface WebRunInfo {
   readonly platform: 'web';
   readonly browser: string;
+  /** The operating system the browser ran on. */
+  readonly runtime?: string | null;
   readonly storybook: string;
   readonly viewport: { readonly width: number; readonly height: number };
   readonly pixelRatio: number;
@@ -123,7 +135,7 @@ function targetOf(run: CaptureRunInfo): Target {
   if (run.platform === 'web') {
     return {
       platform: 'web',
-      device: { udid: null, appearance: null, name: run.browser },
+      device: { udid: null, appearance: null, name: run.browser, runtime: run.runtime ?? null },
       app: null,
       storybook: run.storybook,
       viewport: run.viewport,
@@ -132,7 +144,12 @@ function targetOf(run: CaptureRunInfo): Target {
   }
   return {
     platform: run.platform,
-    device: { udid: run.udid, appearance: run.appearance, name: null },
+    device: {
+      udid: run.udid,
+      appearance: run.appearance,
+      name: run.name ?? null,
+      runtime: run.runtime ?? null,
+    },
     app: { bundleId: run.bundleId, path: run.appPath },
     storybook: null,
     viewport: null,
@@ -230,7 +247,11 @@ function parseJson(text: string, file: string): unknown {
 /** Read and validate `dir/manifest.json`; a bad one is a `bad_request` naming the file. */
 export async function readCaptureManifest(dir: string): Promise<CaptureManifest> {
   const file = path.join(dir, manifestFileName);
-  const text = await readFile(file, 'utf8');
+  const text = await readFile(file, 'utf8').catch((error: unknown) => {
+    if ((error as { code?: unknown }).code !== 'ENOENT') throw error;
+    const message = `no ${manifestFileName} in ${dir}: pass a directory \`targus capture\` wrote`;
+    throw new TargusError('bad_request', message);
+  });
   const parsed = CaptureManifest.safeParse(parseJson(text, file));
   if (!parsed.success) {
     const issues = summarizeIssues(parsed.error.issues);

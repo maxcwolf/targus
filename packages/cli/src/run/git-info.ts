@@ -1,5 +1,6 @@
 import { TargusError } from '@targus/core';
 
+import { ExecError } from '../adapters/exec.adapter.ts';
 import type { GitMetadata } from '../adapters/git.adapter.ts';
 import { maxAncestors, type RunGitInfo } from './run-build.ts';
 
@@ -11,12 +12,43 @@ export const shallowCloneHelp = [
   '`git fetch --unshallow`.',
 ].join(' ');
 
-async function readHeadSha(git: GitMetadata): Promise<string> {
+/** How many of git's last lines an error repeats: its reason, and the command it suggests. */
+const gitLines = 5;
+
+/** What git printed when it failed, on lines of their own; it often says how to fix it. */
+function gitSays(error: unknown): string {
+  for (let cause = error; cause instanceof Error; cause = cause.cause) {
+    if (!(cause instanceof ExecError)) continue;
+    const said = cause.stderr.split('\n').filter((line) => line.trim() !== '');
+    return said
+      .slice(-gitLines)
+      .map((line) => `\n  git: ${line.trim()}`)
+      .join('');
+  }
+  return '';
+}
+
+/** The commit that is checked out. */
+export async function readHeadSha(git: Pick<GitMetadata, 'headSha'>): Promise<string> {
   return git.headSha().catch((error: unknown) => {
-    throw new TargusError('bad_request', 'cannot read git HEAD: run targus run in a git checkout', {
-      cause: error,
-    });
+    const message = `cannot read git HEAD: run targus in a git checkout${gitSays(error)}`;
+    throw new TargusError('bad_request', message, { cause: error });
   });
+}
+
+/**
+ * Refuse to publish a checkout as the build of a commit it does not contain. On a `pull_request_target`
+ * event, for one, GitHub Actions names the pull request's commit but checks out the base branch,
+ * whose stories would pass a check they say nothing about.
+ */
+export async function requireCheckedOut(git: GitMetadata, commit: string): Promise<void> {
+  const isKnown = (await git.resolveCommit(commit)) !== null;
+  if (isKnown && (await git.mergeBase(commit)) === commit) return;
+  throw new TargusError(
+    'bad_request',
+    `this checkout does not contain ${commit}, the commit of the pull request: check that commit ` +
+      'out, or pass --sha with the commit that is checked out',
+  );
 }
 
 /**
@@ -52,7 +84,7 @@ async function baseRef(
   const why = fetchError === null ? 'origin has no such branch' : 'fetching it from origin failed';
   throw new TargusError(
     'bad_request',
-    `cannot find the base branch ${baseBranch}: ${why} and there is no local ${baseBranch}; pass --base-branch`,
+    `cannot find the base branch ${baseBranch}: ${why} and there is no local ${baseBranch}; pass --base-branch${gitSays(fetchError)}`,
     { cause: fetchError ?? undefined },
   );
 }

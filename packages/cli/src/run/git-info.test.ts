@@ -1,8 +1,9 @@
 import { isTargusError, TargusError } from '@targus/core';
 import { describe, expect, it } from 'vitest';
 
+import { ExecError } from '../adapters/exec.adapter.ts';
 import type { GitMetadata } from '../adapters/git.adapter.ts';
-import { readGitInfo, shallowCloneHelp } from './git-info.ts';
+import { readGitInfo, requireCheckedOut, shallowCloneHelp } from './git-info.ts';
 
 const head = 'a'.repeat(40);
 const mergeBase = 'b'.repeat(40);
@@ -144,5 +145,50 @@ describe('readGitInfo failures', () => {
     ).toBe(`bad_request: ${broken.message}`);
     const ancestorsFail = fakeGit({ firstParentAncestors: () => Promise.reject(broken) });
     expect(await codeOf(readGitInfo(ancestorsFail, 'main'))).toBe(`bad_request: ${broken.message}`);
+  });
+});
+
+describe('what git said', () => {
+  const dubious = new TargusError('bad_request', 'git rev-parse HEAD failed', {
+    cause: new ExecError(
+      'git rev-parse HEAD failed',
+      "fatal: detected dubious ownership in repository at '/work'\n" +
+        'To add an exception for this directory, call:\n\n' +
+        '\tgit config --global --add safe.directory /work\n',
+    ),
+  });
+
+  it('is repeated when HEAD cannot be read, with the command git suggests', async () => {
+    const git = fakeGit({ headSha: () => Promise.reject(dubious) });
+
+    expect(await codeOf(readGitInfo(git, 'main'))).toBe(
+      'bad_request: cannot read git HEAD: run targus in a git checkout\n' +
+        "  git: fatal: detected dubious ownership in repository at '/work'\n" +
+        '  git: To add an exception for this directory, call:\n' +
+        '  git: git config --global --add safe.directory /work',
+    );
+  });
+
+  it('is repeated when the base branch cannot be fetched and is not here', async () => {
+    const git = fakeGit({ fetchBase: () => Promise.reject(dubious) }, []);
+
+    expect(await codeOf(readGitInfo(git, 'main'))).toMatch(
+      /pass --base-branch\n {2}git: fatal: detected dubious ownership/,
+    );
+  });
+});
+
+describe('requireCheckedOut', () => {
+  it('passes when HEAD contains the commit, as a merge of it does', async () => {
+    const git = fakeGit({ mergeBase: (ref) => Promise.resolve(ref) }, [head]);
+
+    await expect(requireCheckedOut(git, head)).resolves.toBeUndefined();
+  });
+
+  it('refuses a checkout of something else, or one without the commit', async () => {
+    const message = new RegExp(`^bad_request: this checkout does not contain ${head}, .*--sha`);
+
+    expect(await codeOf(requireCheckedOut(fakeGit({}, [head]), head))).toMatch(message);
+    expect(await codeOf(requireCheckedOut(fakeGit({}, []), head))).toMatch(message);
   });
 });

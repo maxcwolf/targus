@@ -77,9 +77,28 @@ function cliEnv(token: string, cwd: string): NodeJS.ProcessEnv {
   };
 }
 
+/** The line of `targus run` that names the build it published. */
+const buildLine = /^build: (\S+)$/m;
+
 export interface TargusRun {
   readonly buildId: string;
   readonly stdout: string;
+  /** 1 when a story failed to render, though the build is published (ADR 0058). */
+  readonly exitCode: number;
+}
+
+/** Run the CLI; a run that fails has its output and exit code too. */
+async function runCli(args: readonly string[], cwd: string, env: NodeJS.ProcessEnv) {
+  try {
+    const { stdout } = await execFileAsync(process.execPath, [cliBin, ...args], { cwd, env });
+    return { stdout, exitCode: 0 };
+  } catch (error) {
+    const { stdout, code } = error as { stdout?: unknown; code?: unknown };
+    // Without a build line the run published nothing: let the test fail with the whole error.
+    if (typeof stdout !== 'string' || typeof code !== 'number') throw error;
+    if (!buildLine.test(stdout)) throw error;
+    return { stdout, exitCode: code };
+  }
 }
 
 /**
@@ -91,11 +110,8 @@ export async function targusRun(
   args: readonly string[],
   cwd = repoRoot,
 ): Promise<TargusRun> {
-  const { stdout } = await execFileAsync(process.execPath, [cliBin, 'run', ...args], {
-    cwd,
-    env: cliEnv(token, cwd),
-  });
-  const buildId = /^build: (\S+)$/m.exec(stdout)?.[1];
+  const { stdout, exitCode } = await runCli(['run', ...args], cwd, cliEnv(token, cwd));
+  const buildId = buildLine.exec(stdout)?.[1];
   if (buildId === undefined) throw new Error(`targus run printed no build id:\n${stdout}`);
-  return { buildId, stdout };
+  return { buildId, stdout, exitCode };
 }

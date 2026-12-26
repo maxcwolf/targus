@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { ProjectConfig } from '../project-config.ts';
-import { resolveCaptureTarget, resolveTargets } from './run-targets.ts';
+import { resolveCaptureTarget, resolveChecks, resolveTargets } from './run-targets.ts';
 
 const both: ProjectConfig = {
   platforms: {
@@ -15,9 +15,11 @@ describe('resolveTargets', () => {
     expect(resolveTargets({ udid: 'SIM', app: 'A.app' }, null)).toEqual([
       { kind: 'ios', udid: 'SIM', app: 'A.app', appearance: 'light' },
     ]);
-    expect(() => resolveTargets({ udid: 'SIM' }, null)).toThrow(
+    expect(() => resolveTargets({}, null)).toThrow(
       'pass --udid and --app, or --from-capture <dir>',
     );
+    expect(() => resolveTargets({ udid: 'SIM' }, null)).toThrow(/^pass --app, or --from-capture/);
+    expect(() => resolveCaptureTarget({ udid: 'SIM' }, null)).toThrow(/^pass --app$/);
   });
 
   it('runs every configured platform, flags over the file', () => {
@@ -99,5 +101,23 @@ describe('resolveCaptureTarget', () => {
     expect(() => resolveCaptureTarget({}, both)).toThrow(
       '`targus capture` captures one platform: pass --platform ios or --platform web',
     );
+  });
+});
+
+describe('resolveChecks', () => {
+  it('is ios without flags or a config, and asks for no app or device', () => {
+    expect(resolveChecks({}, null)).toEqual([{ platform: 'ios', target: '' }]);
+    expect(resolveChecks({ platforms: ['web'], target: 'wide' }, null)).toEqual([
+      { platform: 'web', target: 'wide' },
+    ]);
+  });
+
+  it('is every platform of the config, with its target, or dark for a dark capture', () => {
+    expect(resolveChecks({}, both)).toEqual([
+      { platform: 'ios', target: 'dark' },
+      { platform: 'web', target: '' },
+    ]);
+    const named: ProjectConfig = { platforms: { ios: { appearance: 'dark', target: 'night' } } };
+    expect(resolveChecks({}, named)).toEqual([{ platform: 'ios', target: 'night' }]);
   });
 });

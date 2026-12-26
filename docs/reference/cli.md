@@ -27,6 +27,8 @@ Commands:
                      report.
   run [options]      Capture, diff against the baselines and publish a build
                      (what CI calls).
+  skip [options]     Let the checks of a commit pass without a capture, when no
+                     story can change.
   help [command]     display help for command
 ```
 <!-- /cli-help -->
@@ -52,7 +54,7 @@ Options:
   --udid <id>             ios: simulator UDID (xcrun simctl list devices)
   --app <path>            ios: path to the built simulator .app
   --out <dir>             output directory
-  --platform <list>       ios, web or both, e.g. ios,web (default: the config,
+  --platform <list>       ios, web, or ios,web for both (default: the config,
                           else ios)
   --config <path>         project config file (default: targus.config.ts or
                           .json, if present)
@@ -148,8 +150,7 @@ the way its capture recorded it ([story parameters](story-parameters.md#how-a-st
 
 What CI calls. Captures (or loads a previous capture), opens a build on the targus API, downloads
 only the baselines whose hash differs, diffs them locally, uploads the images the server is
-missing plus the diff images, and submits every story's result. It prints the build id on its own
-`build: <id>` line (for scripts), a count per state, the review URL and the GitHub check run id.
+missing plus the diff images, and submits every story's result.
 
 ```sh
 # Capture and publish
@@ -166,52 +167,69 @@ Usage: targus run [options]
 Capture, diff against the baselines and publish a build (what CI calls).
 
 Options:
-  --udid <id>             simulator UDID (not needed with --from-capture)
-  --app <path>            path to the built simulator .app (not needed with
-                          --from-capture)
-  --out <dir>             where to write the capture (default: a temp directory)
-  --from-capture <dir>    skip the simulator and use a `targus capture`
-                          directory
-  --api-url <url>         targus API base URL, http or https (default: env
-                          TARGUS_API_URL, else http://localhost:8787)
-  --device-name <name>    device the build is for (default: the simulator name)
-  --target <name>         keeps the baselines and the check of this capture
-                          apart, e.g. ipad (default: dark for a dark capture,
-                          else none)
-  --base-branch <branch>  default branch; a build on it without a PR is main
-                          (default: "main")
-  --branch <name>         branch (default: from CI env, then git)
-  --pr <n>                pull request number (default: from CI env)
-  --sha <sha>             commit of the build (default: git rev-parse HEAD)
-  --platform <list>       ios, web or both, e.g. ios,web (default: the config,
-                          else ios)
-  --config <path>         project config file (default: targus.config.ts or
-                          .json, if present)
-  --storybook <dir|url>   web: built Storybook directory, or the URL of one
-  --viewport <WxH>        web: browser viewport in CSS pixels (default:
-                          1200x900)
-  --pixel-ratio <n>       web: device pixels per CSS pixel (default: 1)
-  --concurrency <n>       web: stories captured at once (default: half the
-                          processors, 2 to 8)
-  --appearance <mode>     simulator light or dark mode, set before launch
-                          (default: light) (choices: "light", "dark")
-  --bundle-id <id>        bundle id (default: read from the app Info.plist)
-  --port <n>              Storybook channel port the app connects to (default:
-                          7007)
-  --host <address>        address the channel listens on (default: this machine
-                          only)
-  --settle <ms>           wait after storyRendered before the first screenshot
-                          (default: 300)
-  --stability-gap <ms>    gap between the two stability screenshots (default:
-                          150)
-  --render-timeout <ms>   how long to wait for storyRendered (default: 10000)
-  --connect-timeout <ms>  how long to wait for the app to connect (default:
-                          60000)
-  --attempts <n>          stability attempts, settle doubling each time
-                          (default: 3)
-  --filter <text>         only stories whose id or title contains this text
-  --limit <n>             capture at most this many stories
-  -h, --help              display help for command
+  --udid <id>                     simulator UDID (not needed with
+                                  --from-capture)
+  --app <path>                    path to the built simulator .app (not needed
+                                  with --from-capture)
+  --out <dir>                     where to write the capture (default: a temp
+                                  directory)
+  --from-capture <dir>            skip the simulator and use a `targus capture`
+                                  directory
+  --device-name <name>            device the build is for (default: the
+                                  simulator name)
+  --target <name>                 keeps the baselines and the check of this
+                                  capture apart, e.g. ipad (default: dark for a
+                                  dark capture, else none)
+  --base-branch <branch>          branch the baselines are on (default: the
+                                  project's default branch)
+  --branch <name>                 branch (default: from CI env, then git)
+  --pr <n>                        pull request number (default: from CI env)
+  --sha <sha>                     commit of the build (default: the pull
+                                  request, else HEAD)
+  --api-url <url>                 targus API base URL (default: env
+                                  TARGUS_API_URL, else http://localhost:8787)
+  --platform <list>               ios, web, or ios,web for both (default: the
+                                  config, else ios)
+  --config <path>                 project config file (default: targus.config.ts
+                                  or .json, if present)
+  --storybook <dir|url>           web: built Storybook directory, or the URL of
+                                  one
+  --viewport <WxH>                web: browser viewport in CSS pixels (default:
+                                  1200x900)
+  --pixel-ratio <n>               web: device pixels per CSS pixel (default: 1)
+  --concurrency <n>               web: stories captured at once (default: half
+                                  the processors, 2 to 8)
+  --appearance <mode>             simulator light or dark mode, set before
+                                  launch (default: light) (choices: "light",
+                                  "dark")
+  --bundle-id <id>                bundle id (default: read from the app
+                                  Info.plist)
+  --port <n>                      Storybook channel port the app connects to
+                                  (default: 7007)
+  --host <address>                address the channel listens on (default: this
+                                  machine only)
+  --settle <ms>                   wait after storyRendered before the first
+                                  screenshot (default: 300)
+  --stability-gap <ms>            gap between the two stability screenshots
+                                  (default: 150)
+  --render-timeout <ms>           how long to wait for storyRendered (default:
+                                  10000)
+  --connect-timeout <ms>          how long to wait for the app to connect
+                                  (default: 60000)
+  --attempts <n>                  stability attempts, settle doubling each time
+                                  (default: 3)
+  --filter <text>                 only stories whose id or title contains this
+                                  text
+  --limit <n>                     capture at most this many stories
+  --auto-accept-changes [branch]  accept what changed without a review, on every
+                                  branch or on one (* matches any text)
+  --exit-code-on-changes          exit 1 when a change is not approved (default:
+                                  0)
+  --exit-zero                     exit 0 once the build is published, even if a
+                                  story failed
+  --json <file>                   write what came of the run as JSON
+  --junit-report <file>           write a JUnit report with a test per story
+  -h, --help                      display help for command
 ```
 <!-- /cli-help -->
 
@@ -226,33 +244,105 @@ device, name it yourself: `--target ipad` reports as `targus/ios (ipad)`. Withou
 from another device is compared with the same baselines. Changing the target starts without
 baselines, and branch protection has to name the new check.
 
+With `--filter` or `--limit` the build is partial: the stories left out are `skipped` and keep their
+baseline. The run says how many there are, and the check says `partial build`.
+Use it to try targus, not for the baseline build.
+
 There is no `--max-diff-pixels`: the server owns the number of pixels an unchanged story may differ
 by, sends it when the build opens, and refuses results judged with any other one.
 
 The project token is read only from `TARGUS_TOKEN`. There is deliberately no flag, so it never
 lands in shell history or CI logs.
 
+### What it prints
+
+The last block says what came of the build, where to look and what to do next:
+
+```text
+build: 0193e5a0-7c1e-7b52-9d0e-3f6f0c6f5a11
+  unchanged    40
+  changed       2
+  ...
+baseline: build #41 (3f2a9c1)
+
+build #42 (targus/ios): 2 changes to review
+review: https://<targus host>/builds/0193e5a0-7c1e-7b52-9d0e-3f6f0c6f5a11
+check: targus/ios on 9b1c2de
+next: open the review and approve or deny each change; the check passes only then
+```
+
+The `baseline` line is a warning when the build was not compared with the commit your branch starts
+from, which happens when that commit has no finished build. The review then also shows what changed
+on the default branch in between. Run targus on every push to the default branch to avoid it.
+
+For scripts, `--json <file>` writes the same as data, and `--junit-report <file>` writes a report
+most CI services show as test results, with one test per story:
+
+| Story                                        | In the JUnit report |
+| -------------------------------------------- | ------------------- |
+| unchanged, or a change that is approved      | passed              |
+| a change that waits for a review, or denied  | failure             |
+| failed to render                             | error               |
+| skipped                                      | skipped             |
+
+The JSON has a `version` (now `1`), the `cliVersion`, the `exitCode`, the `error` that kept a
+platform from being published (else `null`) and a list of `builds`, one per platform. Each has its
+`id`, `number`, `platform`, `target`, `sha`, `branch`, `prNumber`, `status`,
+`pendingCount`, `deniedCount`, `errorCount`, `reviewUrl`, `check`, `baseline`, `counts` per state, and
+`stories` with the `storyId`, `variant`, `state`, `review`, `diffPixels` and `error` of each. A run
+that published nothing writes no report. One that cannot write a report prints a warning; its exit code
+stays that of the builds.
+
+### Accepting changes without a review
+
+`--auto-accept-changes` approves what the build changed as soon as it is published, signed `targus`.
+Give it a branch to do so only there, for example `--auto-accept-changes main` for a team that
+reviews its pull requests by other means, or `--auto-accept-changes "renovate/*"`, where `*` stands
+for any text. Stories that failed to render still fail the build, and a build that lost most of its
+stories still waits for a reviewer.
+
 ### Checks before anything slow
 
 Before the git work and before the simulator boots, `targus run` checks what it can in seconds:
 the flags and environment, the simulator's name, that `--app` is a directory with an `Info.plist`
-holding a `CFBundleIdentifier` (unless `--bundle-id` is given), and the token, by asking the API
-which project it belongs to. It then prints `project: <name> (<owner/repo>)`. A token the API
+holding a `CFBundleIdentifier` (unless `--bundle-id` is given), that `--storybook` is a built
+Storybook, and the token, by asking the API which project it belongs to. It then prints
+`project: <name> (<owner/repo>)`. A token the API
 rejects exits `3`; an address that is not a targus API exits `1`. `targus capture` makes no API
 call.
 
-After capturing, a capture with no stories exits `1` before a build is opened, since an empty
-build would mark every baseline story removed. When the story index was empty (a broken `stories` glob, an app built without
-Storybook, or a `--filter` that matched nothing) the error says so; when every story was left out
-by `parameters.targus.skip` it says that instead. The API refuses an empty results submission too.
+After capturing, a capture with no stories exits `1` before a build is opened, since there is nothing
+to compare. The error says why: the story index was empty (a broken `stories` glob, or an app built
+without Storybook), `--filter` matched nothing, or `parameters.targus.skip` left out every story.
 
 ### Branch, pull request and baseline
 
-Branch and PR number come from CircleCI (`CIRCLE_BRANCH`, `CIRCLE_PULL_REQUEST`,
-`CIRCLE_PR_NUMBER`) or GitHub Actions (`GITHUB_HEAD_REF`, `GITHUB_REF_NAME`, `GITHUB_REF`);
-`--branch` and `--pr` override them. A build on `--base-branch` without a PR is a `main` build;
-everything else is a `pr` build. `targus run` fetches `origin/<base-branch>` and sends the merge
-base with its first 100 first-parent ancestors, so the server can pick the baseline (see
+On a CI service that targus knows, the branch, the pull request, its commit and the job's address (the
+build page links to it) come from the service's own variables:
+
+| Service        | Branch | Pull request                        | Commit of the pull request |
+| -------------- | ------ | ----------------------------------- | -------------------------- |
+| GitHub Actions | yes    | yes                                 | yes                        |
+| CircleCI       | yes    | yes                                 | yes                        |
+| Bitrise        | yes    | yes                                 | yes                        |
+| Buildkite      | yes    | yes                                 | yes                        |
+| Codemagic      | yes    | yes                                 | yes                        |
+| GitLab CI      | yes    | only one of GitHub (a mirrored repo) | yes                        |
+| EAS            | no     | no                                  | only with `--pr`           |
+
+`--branch`, `--pr` and `--sha` override them, and say it on any other service. On EAS the branch and
+the pull request have to be passed: `--branch "${{ github.ref_name }}"` in a workflow file. Outside
+CI the branch and the commit are git's.
+
+The build and its check are for the pull request's own commit, also when the service checks out a
+merge of it, as GitHub Actions does. The checkout has to contain that commit, or the run stops:
+otherwise the check would say something about stories the pull request does not have. `--sha`
+overrides that too.
+
+The **default branch** is the one in the [project's settings](../guide/project-settings.md#general);
+`--base-branch` names another. A build on it without a pull request is a `main` build; everything
+else is a `pr` build. `targus run` fetches it from `origin` and sends the merge base with its first
+100 first-parent ancestors, so the server can pick the baseline (see
 [How baselines work](../guide/review.md#how-baselines-and-approvals-work)).
 
 This needs the full git history. A shallow clone stops before the merge base, so every story
@@ -262,21 +352,43 @@ would come out `new` with nothing compared; `targus run` refuses one up front in
 - CircleCI: the `checkout` step clones the full history already.
 - Elsewhere: run `git fetch --unshallow` before `targus run`.
 
-If the fetch of the base branch fails but `origin/<base-branch>` or a local `<base-branch>`
-exists (a laptop offline, or a checkout without `origin`), `targus run` prints a warning and uses
-it; if neither exists it stops.
+If the fetch of the default branch fails but `origin/<branch>` or a local `<branch>` exists (a laptop
+offline, or a checkout without `origin`), `targus run` prints a warning and uses it; if neither exists
+it stops.
 
-`--sha` replaces only the commit the build and its check run are for; the merge base is still
-computed from `HEAD`. GitHub Actions `pull_request` workflows must pass it, because there
-`actions/checkout` checks out a synthetic merge commit that is not on the PR:
+## `targus skip`
 
-```yaml
-- run: npx targus run --udid "$UDID" --app build/MyApp.app --sha ${{ github.event.pull_request.head.sha || github.sha }}
-  env:
-    TARGUS_TOKEN: ${{ secrets.TARGUS_TOKEN }}
+Lets the check of a commit pass without a capture, for a change that cannot affect any story. A
+repository that requires `targus/ios` would otherwise wait for it for ever.
+
+```sh
+TARGUS_TOKEN=... targus skip
 ```
 
-CircleCI checks out the PR head itself, so `HEAD` is already right there.
+<!-- cli-help: skip -->
+```text
+Usage: targus skip [options]
+
+Let the checks of a commit pass without a capture, when no story can change.
+
+Options:
+  --target <name>    the target whose check passes (default: as for `run`)
+  --sha <sha>        commit of the check (default: the pull request, else HEAD)
+  --api-url <url>    targus API base URL (default: env TARGUS_API_URL, else
+                     http://localhost:8787)
+  --platform <list>  ios, web, or ios,web for both (default: the config, else
+                     ios)
+  --config <path>    project config file (default: targus.config.ts or .json, if
+                     present)
+  -h, --help         display help for command
+```
+<!-- /cli-help -->
+
+It finds the commit as `targus run` does, and sets the checks the same flags and
+[config file](config-file.md) would make `targus run` set: one per platform. No build is made, so
+later builds keep the baselines they had. A commit that already has a build keeps its check, so
+skipping cannot turn a denied change green. How to use it in a workflow is in the
+[CI guide](../guide/ci-github-actions.md#skip-a-change-that-cannot-affect-a-story).
 
 ## Timeouts and retries
 
@@ -308,19 +420,22 @@ was stopped`.
 
 ## Environment
 
-| Variable         | Used by       | Meaning                                       |
-| ---------------- | ------------- | --------------------------------------------- |
-| `TARGUS_TOKEN`   | `targus run`  | project token (required)                      |
-| `TARGUS_API_URL` | `targus run`  | API base URL, default `http://localhost:8787` |
-| CI variables     | `targus run`  | branch and PR detection, see above            |
-| `TARGUS_DEBUG`   | every command | `1` or `true` adds stack traces to errors     |
+| Variable            | Used by         | Meaning                                                      |
+| ------------------- | --------------- | ------------------------------------------------------------ |
+| `TARGUS_TOKEN`      | `run` and `skip` | project token (required)                                    |
+| `TARGUS_API_URL`    | `run` and `skip` | API base URL, default `http://localhost:8787`               |
+| `TARGUS_ALLOW_HTTP` | `run` and `skip` | `1` or `true` allows an `http://` API that is on another machine |
+| CI variables        | `run` and `skip` | branch, pull request and commit, see above                  |
+| `TARGUS_DEBUG`      | every command   | `1` or `true` adds stack traces to errors                    |
 
-The environment is read only when `targus run` starts, so `--help` and `--version` work with
+The environment is read only when `targus run` or `targus skip` starts, so `--help` and `--version` work with
 nothing set. The variables and `--api-url` are checked before git, the simulator or the API is
 touched, so a typo costs a second, not a capture. An empty `TARGUS_TOKEN` counts as missing.
 
-The API URL (`--api-url`, else `TARGUS_API_URL`, else `http://localhost:8787`) must be an
-`http://` or `https://` URL with no user name or password and no `?query` or `#fragment`.
+The API URL (`--api-url`, else `TARGUS_API_URL`, else `http://localhost:8787`) must be an `https://`
+URL with no user name or password and no `?query` or `#fragment`. Every request carries the token,
+so `http://` is accepted only for this machine, unless `TARGUS_ALLOW_HTTP=1` says that the network in
+between is yours. A redirect is an error that names the address to use instead.
 Trailing slashes are dropped. A path prefix is kept for an API behind a proxy:
 `https://example.com/targus` sends `https://example.com/targus/api/builds`. A URL ending in `/api`
 is rejected, since targus adds `/api` itself. `--api-url` wins over `TARGUS_API_URL`.
@@ -342,11 +457,15 @@ targus. Set `TARGUS_DEBUG=1` to append the stack of the error and of every cause
 
 ## Exit codes
 
-| Code | Meaning                                                                                                                                                       |
-| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `0`  | the command completed. For `run` that includes builds with changes pending review: the `targus/ios` GitHub check is what gates the merge, not the CI step      |
-| `1`  | the command failed: invalid arguments or environment, capture failure, API or network error, bad response, missing file or command, unexpected error          |
-| `2`  | the command is not implemented                                                                                                                                |
-| `3`  | the API rejected the project token (`TARGUS_TOKEN` missing, wrong, or not allowed)                                                                            |
+| Code | Meaning                                                                                                                                             |
+| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `0`  | the command completed. For `run` that includes builds with changes to review: the `targus/ios` check is what gates the merge, not the CI step         |
+| `1`  | the command failed: invalid arguments or environment, capture failure, API or network error. For `run` also: a story failed to render, though the build is published |
+| `2`  | the command is not implemented                                                                                                                      |
+| `3`  | the API rejected the project token (`TARGUS_TOKEN` missing, wrong, or not allowed)                                                                  |
+
+Two flags of `targus run` change that once the build is published: `--exit-code-on-changes` exits `1`
+while a change is not approved, for a project without the GitHub App, and `--exit-zero` always exits
+`0`. The run prints why it exits `1`. A run that could not publish fails with either flag.
 
 `--help` and `--version` exit `0`.

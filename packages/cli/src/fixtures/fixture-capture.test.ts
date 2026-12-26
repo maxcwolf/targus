@@ -58,6 +58,7 @@ describe('fixture capture', () => {
       appearance: 'light',
       platform: 'ios',
       deviceName: null,
+      runtime: null,
       pixelRatio: null,
     });
   });

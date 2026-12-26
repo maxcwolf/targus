@@ -9,8 +9,9 @@ import { FakeBrowser, type ScriptedStory } from '../adapters/browser-page.fake.t
 import type { ChromiumOptions } from '../adapters/chromium.adapter.ts';
 import { readCaptureManifest } from '../capture/manifest.ts';
 import {
-  isStorybookUrl,
+  defaultWebCaptureDeps,
   runWebCapture,
+  systemName,
   type WebCaptureDeps,
   type WebCaptureOptions,
 } from './capture-web.ts';
@@ -127,7 +128,7 @@ describe('runWebCapture', () => {
       pixelRatio: 2,
       captured: 1,
       failed: 1,
-      skipped: ['a--skip'],
+      skipped: [{ storyId: 'a--skip', reason: 'parameter' }],
     });
     expect(manifest.stories.map((story) => [story.id, story.width, story.height])).toEqual([
       ['a--one', 320, 80],
@@ -278,20 +279,40 @@ describe('runWebCapture with a slow story', () => {
   });
 });
 
+describe('runWebCapture and what it records or refuses', () => {
+  it('warns that a capture without a story cannot be compared', async () => {
+    const manifest = await runWebCapture(options({ filter: 'nope' }), harness().deps);
+
+    expect(manifest.stories).toEqual([]);
+    expect(manifest.summary.device.runtime).toBe(systemName());
+    expect(lines.at(-1)).toMatch(/^warning: --filter or --limit left out every story/);
+  });
+
+  it('refuses a directory that is not a built Storybook before it opens a browser', async () => {
+    const { deps, events } = harness();
+    const run = runWebCapture(options({ storybook: out }), {
+      ...deps,
+      serve: defaultWebCaptureDeps.serve,
+    });
+
+    await expect(run).rejects.toThrow(out);
+    expect(events).toEqual([]);
+  });
+
+  it('names the operating system as people do', () => {
+    expect(['Darwin', 'Windows_NT', 'Linux'].map((type) => systemName(type))).toEqual([
+      'macOS',
+      'Windows',
+      'Linux',
+    ]);
+  });
+});
+
 describe('defaultConcurrency', () => {
   it('is half the processors, from 2 to 8', () => {
     expect([1, 4, 10, 64].map((processors) => defaultConcurrency(processors))).toEqual([
       2, 2, 5, 8,
     ]);
     expect(defaultConcurrency()).toBeGreaterThanOrEqual(2);
-  });
-});
-
-describe('isStorybookUrl', () => {
-  it('tells URLs from directories', () => {
-    expect(isStorybookUrl('http://localhost:6006')).toBe(true);
-    expect(isStorybookUrl('HTTPS://sb.example.com')).toBe(true);
-    expect(isStorybookUrl('storybook-static')).toBe(false);
-    expect(isStorybookUrl('./http/storybook')).toBe(false);
   });
 });

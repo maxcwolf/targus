@@ -62,6 +62,7 @@ function deps(plutilOutput = 'co.example.app\n'): CaptureCommandDeps {
     log: (line) => lines.push(line),
     openChannel: () => Promise.resolve(channel),
     createDriver: () => driver,
+    describeSimulator: () => Promise.resolve({ name: 'iPhone 17', runtime: 'iOS 26.0' }),
     appPollMs: 5,
   };
 }
@@ -116,7 +117,7 @@ describe('runCapture', () => {
     ]);
     expect(driver.calls.slice(0, preparedDevice.length)).toEqual(preparedDevice);
     expect(manifest.summary).toMatchObject({
-      device: { udid: 'SIM', appearance: 'light' },
+      device: { udid: 'SIM', appearance: 'light', name: 'iPhone 17', runtime: 'iOS 26.0' },
       app: { bundleId: 'co.example.app', path: path.join(dir, 'Example.app') },
       storyCount: 3,
       captured: 2,
@@ -149,6 +150,16 @@ describe('runCapture', () => {
   });
 });
 
+describe('runCapture with no story to capture', () => {
+  it('warns that a capture without a story cannot be compared', async () => {
+    const manifest = await runCapture(options({ filter: 'nope' }), deps());
+
+    expect(manifest.stories).toEqual([]);
+    expect(lines).toContain('left out by --filter or --limit: 3');
+    expect(lines.at(-1)).toMatch(/^warning: --filter or --limit left out every story/);
+  });
+});
+
 describe('runCapture with parameters.targus', () => {
   it('lists a skipped story without capturing it or counting it as failed', async () => {
     channel.setOutcome('a--one', { kind: 'rendered', parameters: { delay: null, skip: true } });
@@ -161,7 +172,7 @@ describe('runCapture with parameters.targus', () => {
       storyCount: 2,
       captured: 2,
       failed: 0,
-      skipped: ['a--one'],
+      skipped: [{ storyId: 'a--one', reason: 'parameter' }],
     });
     expect(manifest.stories.map((story) => story.id)).toEqual(['b--two', 'c--three']);
     expect(lines).toContain('1/3 a--one SKIPPED (by its parameters)');
@@ -220,8 +231,8 @@ describe('runCapture when the app crashes', () => {
   });
 
   it('polls once a second unless told otherwise', async () => {
-    const { exec, clock, sleep, log, openChannel, createDriver } = deps();
-    const unset: CaptureCommandDeps = { exec, clock, sleep, log, openChannel, createDriver };
+    const { appPollMs, ...unset } = deps();
+    expect(appPollMs).toBe(5);
     driver.queueScreenshots(white);
 
     const manifest = await runCapture(options({ limit: 1 }), unset);

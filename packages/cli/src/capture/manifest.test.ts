@@ -45,7 +45,7 @@ function result(id: string, overrides: Partial<CaptureResult> = {}): CaptureResu
 }
 
 const report: CaptureReport = {
-  skipped: ['e'],
+  skipped: [{ storyId: 'e', reason: 'parameter' }],
   startedAt: '2026-11-04T10:00:00.000Z',
   durationMs: 4200,
   stories: [
@@ -77,7 +77,7 @@ describe('buildManifest', () => {
 
     expect(manifest.summary).toEqual({
       platform: 'ios',
-      device: { udid: 'SIM', appearance: 'dark', name: null },
+      device: { udid: 'SIM', appearance: 'dark', name: null, runtime: null },
       app: { bundleId: 'co.example', path: '/apps/Example.app' },
       storybook: null,
       viewport: null,
@@ -89,7 +89,7 @@ describe('buildManifest', () => {
       failed: 1,
       unstable: ['b'],
       blank: ['d'],
-      skipped: ['e'],
+      skipped: [{ storyId: 'e', reason: 'parameter' }],
       duplicateHashes: [['a', 'd']],
       startedAt: '2026-11-04T10:00:00.000Z',
       durationMs: 4200,
@@ -147,7 +147,7 @@ describe('writeCaptureOutput', () => {
       JSON.stringify({ ...written, summary: older }),
     );
 
-    expect(skipped).toEqual(['e']);
+    expect(skipped).toEqual([{ storyId: 'e', reason: 'parameter' }]);
     expect((await readCaptureManifest(path.join(dir, 'out'))).summary.skipped).toEqual([]);
   });
 
@@ -157,7 +157,12 @@ describe('writeCaptureOutput', () => {
     await writeFile(path.join(dir, 'out', 'manifest.json'), JSON.stringify(older));
 
     const read = await readCaptureManifest(path.join(dir, 'out'));
-    expect(read.summary.device).toEqual({ udid: 'SIM', appearance: null, name: null });
+    expect(read.summary.device).toEqual({
+      udid: 'SIM',
+      appearance: null,
+      name: null,
+      runtime: null,
+    });
   });
 
   it('reads a manifest written before web capture as an iOS capture', async () => {
@@ -172,7 +177,9 @@ describe('writeCaptureOutput', () => {
     const read = await readCaptureManifest(path.join(dir, 'out'));
     expect(read.summary).toMatchObject({ platform: 'ios', storybook: null, pixelRatio: null });
   });
+});
 
+describe('readCaptureManifest', () => {
   it('rejects a manifest that does not match the schema', async () => {
     await writeFile(path.join(dir, 'manifest.json'), JSON.stringify({ version: 2 }));
 

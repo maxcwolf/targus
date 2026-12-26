@@ -272,8 +272,8 @@ describe('loadConfig', () => {
     expect(loadConfig({ TARGUS_API_URL: 'https://targus.example.com/' }).apiUrl).toBe(
       'https://targus.example.com',
     );
-    const overridden = loadConfig({ TARGUS_API_URL: 'not a url' }, { apiUrl: 'http://h:1/' });
-    expect(overridden.apiUrl).toBe('http://h:1');
+    const overridden = loadConfig({ TARGUS_API_URL: 'not a url' }, { apiUrl: 'https://h:1/' });
+    expect(overridden.apiUrl).toBe('https://h:1');
     expect(() => loadConfig({}, { apiUrl: 'h' })).toThrow(/^--api-url "h" has no http/);
   });
 

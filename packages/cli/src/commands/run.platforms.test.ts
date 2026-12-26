@@ -64,6 +64,7 @@ function deps(projectConfig: ProjectConfig | null, overrides: Partial<RunCommand
     createApi: () => api,
     createGit: () => git,
     simulatorName: () => Promise.resolve('iPhone 16'),
+    checkStorybook: () => Promise.resolve(),
     checkApp: () => Promise.resolve('co.example'),
     loadProjectConfig: () => Promise.resolve(projectConfig),
     ...overrides,
@@ -117,7 +118,7 @@ afterEach(async () => {
 
 describe('runRun --platform web', () => {
   it('captures the Storybook and opens a web build named after the browser', async () => {
-    const outputs = await runRun(
+    const { builds: outputs } = await runRun(
       options({ platforms: ['web'], storybook: 'sb', limit: 1, filter: 'red' }),
       config,
       deps(null),
@@ -167,7 +168,11 @@ describe('runRun --platform web', () => {
 
 describe('runRun with both platforms', () => {
   it('captures and publishes each configured platform as its own build', async () => {
-    const outputs = await runRun(options({ out: path.join(dir, 'out') }), config, deps(both));
+    const { builds: outputs } = await runRun(
+      options({ out: path.join(dir, 'out') }),
+      config,
+      deps(both),
+    );
     expect(outputs).toHaveLength(2);
     expect(iosCaptures).toEqual([path.join(dir, 'out', 'ios')]);
     expect(webCaptures.map((capture) => capture.out)).toEqual([path.join(dir, 'out', 'web')]);

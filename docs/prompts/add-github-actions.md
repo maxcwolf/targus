@@ -45,11 +45,11 @@ Then write .github/workflows/targus.yml with exactly these parts:
      notices out of the screenshots.
   7. Capture and publish, with env TARGUS_TOKEN: ${{ secrets.TARGUS_TOKEN }}:
      npx targus run --udid <udid> --device-name "$DEVICE_TYPE" --app "$APP" --out visual/current
-       --connect-timeout 120000 --sha "${{ github.event.pull_request.head.sha || github.sha }}"
-     (use the package manager's script runner if package.json has a "targus" script).
+       --connect-timeout 120000
+     (targus reads the commit, the branch and the pull request from GitHub Actions itself; use the
+     package manager's script runner if package.json has a "targus" script).
   8. actions/upload-artifact@v4 of visual/current with if: always(), retention-days: 7.
-Add a one-line comment on fetch-depth, --sha, the unbooted simulator and the pinned runner saying
-why.
+Add a one-line comment on fetch-depth, the unbooted simulator and the pinned runner saying why.
 
 Adapt it to the repository:
 - If the app folder is not the repository root: set defaults.run.working-directory to it, run the
@@ -72,8 +72,9 @@ repository's own check command if it has one, since its linters may cover workfl
 
 Finish with the file, and tell me to:
 1. add the repository secret TARGUS_TOKEN (Settings > Secrets and variables > Actions);
-2. merge the workflow to the default branch first: its first build is the baseline, no review needed;
-3. open a test PR that changes one component and look for the targus/ios check.
+2. check that the project's settings in targus name this repository's default branch;
+3. merge the workflow to the default branch first: its first build is the baseline, no review needed;
+4. open a test PR that changes one component and look for the targus/ios check.
 ```
 
 </details>

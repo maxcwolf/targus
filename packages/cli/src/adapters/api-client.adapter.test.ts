@@ -51,6 +51,7 @@ const buildRequest: CreateBuildRequest = {
 const buildResponse = {
   build: { id: 'b1', number: 1 },
   baselineBuildId: null,
+  baselineBuild: null,
   baselines: [],
   approvedImages: [],
   missingImageHashes: [hash],
@@ -160,6 +161,57 @@ describe('TargusApiClient.currentProject', () => {
   });
 });
 
+describe('TargusApiClient on an address that redirects', () => {
+  it('names the address it redirects to, and never blames the token', async () => {
+    const location = 'https://targus.test/api/projects/current';
+    const stub = stubFetch(() => new Response(null, { status: 301, headers: { location } }));
+    const http = new TargusApiClient({ baseUrl: 'http://targus.test', token: 't', ...stub });
+
+    expect(await rejection(http.currentProject())).toEqual({
+      code: 'bad_request',
+      message:
+        'GET /api/projects/current: http://targus.test redirects to https://targus.test: set ' +
+        '--api-url or TARGUS_API_URL to the address it redirects to',
+    });
+    expect(stub.calls).toHaveLength(1);
+  });
+
+  it('gives the whole address when it is another page, such as a sign-in', async () => {
+    const headers = { location: '/login?next=1' };
+    const stub = stubFetch(() => new Response(null, { status: 302, headers }));
+
+    expect((await rejection(client(stub.fetch).getImage(hash))).message).toContain(
+      'redirects to https://targus.test/login?next=1:',
+    );
+  });
+});
+
+describe('TargusApiClient reading a build back and skipping one', () => {
+  it('GETs the stories of a build and POSTs the commit to skip', async () => {
+    const stub = stubFetch((url) =>
+      Response.json(
+        url.endsWith('/skip') ? { check: 'targus/ios', notPosted: null } : { snapshots: [] },
+      ),
+    );
+    const api = client(stub.fetch);
+
+    expect(await api.listSnapshots('b/1')).toEqual({ snapshots: [] });
+    expect(await api.skipReview({ sha, platform: 'ios', target: '' })).toEqual({
+      check: 'targus/ios',
+      notPosted: null,
+    });
+
+    expect(stub.calls.map(({ url, init }) => [init.method, url, init.body])).toEqual([
+      ['GET', 'https://targus.test/api/builds/b%2F1/snapshots', undefined],
+      [
+        'POST',
+        'https://targus.test/api/builds/skip',
+        JSON.stringify({ sha, platform: 'ios', target: '' }),
+      ],
+    ]);
+  });
+});
+
 describe('TargusApiClient images', () => {
   it('PUTs a PNG with content type image/png', async () => {
     const png = new Uint8Array([1, 2, 3]);
@@ -184,6 +236,7 @@ describe('TargusApiClient images', () => {
       method: 'GET',
       headers: { authorization: 'Bearer tok' },
       signal: expect.any(AbortSignal) as unknown,
+      redirect: 'manual',
     });
   });
 

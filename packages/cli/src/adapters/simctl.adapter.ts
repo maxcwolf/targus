@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { ExecError, execFileBuffer, type Exec } from './exec.adapter.ts';
-import { parseDeviceList, type ListedDevice } from './simctl-device-list.ts';
+import { parseDeviceList, type ListedDevice, type SimulatorInfo } from './simctl-device-list.ts';
 
 const alreadyBooted = 'Unable to boot device in current state: Booted';
 const alreadyShutDown = 'Unable to shutdown device in current state: Shutdown';
@@ -265,6 +265,12 @@ export class SimctlDriver implements DeviceDriver {
    */
   async deviceName(): Promise<string | null> {
     return (await this.listed())?.name ?? null;
+  }
+
+  /** The simulator's name and system, or null when simctl does not list the UDID. */
+  async describe(): Promise<SimulatorInfo | null> {
+    const device = await this.listed();
+    return device === undefined ? null : { name: device.name, runtime: device.runtime };
   }
 
   async shutdown(): Promise<void> {

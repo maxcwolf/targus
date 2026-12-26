@@ -4,9 +4,12 @@ import {
   CreateBuildResponse,
   CurrentProjectResponse,
   isTargusError,
+  ListSnapshotsResponse,
+  SkipReviewResponse,
   SubmitResultsResponse,
   UploadImageResponse,
   type CreateBuildRequest,
+  type SkipReviewRequest,
   type SubmitResultsRequest,
 } from '@targus/core';
 import { z } from 'zod';
@@ -19,6 +22,8 @@ import {
   errorDetail,
   gaveUp,
   isRetryable,
+  redirectError,
+  redirectOf,
   statusError,
   transportError,
 } from './api-errors.ts';
@@ -128,6 +133,18 @@ export class TargusApiClient implements TargusApi {
     return this.json({ method: 'POST', route, idempotent: true }, request, SubmitResultsResponse);
   }
 
+  async listSnapshots(buildId: string): Promise<ListSnapshotsResponse> {
+    const route = `/api/builds/${encodeURIComponent(buildId)}/snapshots`;
+    const request = { method: 'GET', route, idempotent: true };
+    return this.send(request, (response) => parse(request, response, ListSnapshotsResponse));
+  }
+
+  /** Retried: a second status with the same words replaces the first. */
+  async skipReview(request: SkipReviewRequest): Promise<SkipReviewResponse> {
+    const send = { method: 'POST', route: '/api/builds/skip', idempotent: true };
+    return this.json(send, request, SkipReviewResponse);
+  }
+
   private async json<T>(
     request: Omit<ApiRequest, 'body' | 'contentType'>,
     body: unknown,
@@ -162,8 +179,19 @@ export class TargusApiClient implements TargusApi {
     if (contentType !== undefined) headers['content-type'] = contentType;
     const signal = this.timeoutSignal(this.timeoutMs);
     try {
-      const init = { method, headers, signal, ...(body == null ? {} : { body }) };
-      const response = await this.fetch(`${this.baseUrl}${route}`, init);
+      // `fetch` would follow a redirect without the token, and the 401 would blame the token.
+      const redirect = 'manual';
+      const init = {
+        method,
+        headers,
+        signal,
+        redirect,
+        ...(body == null ? {} : { body }),
+      } as const;
+      const url = `${this.baseUrl}${route}`;
+      const response = await this.fetch(url, init);
+      const location = redirectOf(response, url);
+      if (location !== null) throw redirectError(request, this.baseUrl, location);
       if (!response.ok) {
         throw statusError(request, response.status, await errorDetail(response), attempt);
       }

@@ -94,6 +94,11 @@ function stackTrace(error: unknown): string {
     .join('\n');
 }
 
+/** The exit code a command that throws `error` ends with. */
+export function exitCodeOf(error: unknown): number {
+  return describe(error).exitCode;
+}
+
 /**
  * Turn anything a command threw into a few plain lines for stderr and an exit code. No stack
  * trace unless `debug` is on.

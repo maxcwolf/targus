@@ -130,12 +130,11 @@ jobs:
           npx targus run \
             --platform web \
             --storybook storybook-static \
-            --out visual/web \
-            --sha "${{ github.event.pull_request.head.sha || github.sha }}"
+            --out visual/web
 ```
 
-`TARGUS_API_URL`, the secret, `fetch-depth: 0` and `--sha` are there for the same reasons as in
-the iOS job. The web build reports the `targus/web` check; make it required like `targus/ios`.
+`TARGUS_API_URL`, the secret and `fetch-depth: 0` are there for the same reasons as in the iOS job.
+The web build reports the `targus/web` check; make it required like `targus/ios`.
 
 ## Native, web or both
 

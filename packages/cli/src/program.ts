@@ -1,17 +1,24 @@
-import { Appearance, BuildTarget, defaultMaxDiffPixels, GitSha, TargusError } from '@targus/core';
-import { Command, InvalidArgumentError, Option } from 'commander';
+import { defaultMaxDiffPixels, TargusError } from '@targus/core';
+import { Command, Option } from 'commander';
 
 import { runCapture, type CaptureCommandOptions } from './commands/capture.ts';
 import { runWebCapture, type WebCaptureOptions } from './commands/capture-web.ts';
 import { runCompare, type CompareCommandOptions } from './commands/compare.ts';
-import { runRun, type RunCommandOptions } from './commands/run.ts';
+import { runRun, type RunCommandOptions, type RunResult } from './commands/run.ts';
+import { runSkip, type SkipCommandOptions } from './commands/skip.ts';
 import { debugEnabled, loadConfig, type CliConfig, type ConfigOverrides } from './config.ts';
 import { describeError } from './errors/describe-error.ts';
 import { writeFixtureCapture } from './fixtures/fixture-capture.ts';
 import {
+  addCaptureFlags,
+  addConfigFlags,
+  buildTarget,
+  gitSha,
+  integer,
+  positiveInteger,
+} from './program-flags.ts';
+import {
   loadProjectConfig,
-  parsePlatformList,
-  ViewportText,
   type CapturePlatformName,
   type ProjectConfig,
 } from './project-config.ts';
@@ -23,7 +30,8 @@ export interface CommandRunners {
   readonly capture: (options: CaptureCommandOptions) => Promise<unknown>;
   readonly captureWeb: (options: WebCaptureOptions) => Promise<unknown>;
   readonly compare: (options: CompareCommandOptions) => Promise<unknown>;
-  readonly run: (options: RunCommandOptions, config: CliConfig) => Promise<unknown>;
+  readonly run: (options: RunCommandOptions, config: CliConfig) => Promise<RunResult>;
+  readonly skip: (options: SkipCommandOptions, config: CliConfig) => Promise<unknown>;
   readonly fixtureCapture: (dir: string) => Promise<unknown>;
 }
 
@@ -32,16 +40,19 @@ const defaultRunners: CommandRunners = {
   captureWeb: (options) => runWebCapture(options),
   compare: (options) => runCompare(options),
   run: (options, config) => runRun(options, config),
+  skip: (options, config) => runSkip(options, config),
   fixtureCapture: (dir) => writeFixtureCapture(dir),
 };
 
 export interface ProgramOptions {
   /**
    * Reads and validates the environment, with the flags that override it (`--api-url`). Called
-   * only when `run` (the one command that needs it) runs, before any device work, so `--help` and
+   * only when `run` or `skip` (the commands that need it) runs, before any device work, so `--help` and
    * `--version` work with no environment at all. Default: `loadConfig()`.
    */
   readonly loadConfig?: (overrides: ConfigOverrides) => CliConfig;
+  /** Ends a run that published its builds with 1 or 0 (ADR 0058). Default: `process.exitCode`. */
+  readonly setExitCode?: (code: number) => void;
   /** Print stack traces with errors. Default: `TARGUS_DEBUG=1`. */
   readonly debug?: boolean;
   readonly runners?: Partial<CommandRunners>;
@@ -74,103 +85,6 @@ function reportErrors<T>(
       program.error(message, { exitCode, code });
     }
   };
-}
-
-function integer(value: string): number {
-  const parsed = Number(value);
-  if (!Number.isInteger(parsed) || parsed < 0) {
-    throw new InvalidArgumentError('expected a non-negative integer');
-  }
-  return parsed;
-}
-
-function positiveInteger(value: string): number {
-  const parsed = integer(value);
-  if (parsed === 0) throw new InvalidArgumentError('expected a positive integer');
-  return parsed;
-}
-
-function gitSha(value: string): string {
-  const parsed = GitSha.safeParse(value);
-  if (!parsed.success) throw new InvalidArgumentError('expected a full 40-character git sha');
-  return parsed.data;
-}
-
-function positiveNumber(value: string): number {
-  const parsed = Number(value);
-  if (!Number.isFinite(parsed) || parsed <= 0 || parsed > 4) {
-    throw new InvalidArgumentError('expected a number above 0, at most 4');
-  }
-  return parsed;
-}
-
-function viewport(value: string): { width: number; height: number } {
-  const parsed = ViewportText.safeParse(value);
-  if (!parsed.success) throw new InvalidArgumentError('expected WIDTHxHEIGHT, e.g. 1200x900');
-  return parsed.data;
-}
-
-function buildTarget(value: string): string {
-  const parsed = BuildTarget.min(1).safeParse(value);
-  if (!parsed.success) throw new InvalidArgumentError('expected a name of 1 to 64 characters');
-  return parsed.data;
-}
-
-function platformList(value: string): CapturePlatformName[] {
-  try {
-    return parsePlatformList(value);
-  } catch (error) {
-    throw new InvalidArgumentError(error instanceof Error ? error.message : String(error));
-  }
-}
-
-/**
- * `--appearance`, a new Option for each command, since Commander keeps state on each one. Its
- * default (light) is applied after the targus config, which may set another.
- */
-function appearanceOption(): Option {
-  return new Option(
-    '--appearance <mode>',
-    'simulator light or dark mode, set before launch (default: light)',
-  ).choices(Appearance.options);
-}
-
-/** The flags that choose platforms and say where each one's app or Storybook is (ADR 0038). */
-function addTargetFlags(command: Command): Command {
-  return command
-    .option(
-      '--platform <list>',
-      'ios, web or both, e.g. ios,web (default: the config, else ios)',
-      platformList,
-    )
-    .option(
-      '--config <path>',
-      'project config file (default: targus.config.ts or .json, if present)',
-    )
-    .option('--storybook <dir|url>', 'web: built Storybook directory, or the URL of one')
-    .option('--viewport <WxH>', 'web: browser viewport in CSS pixels (default: 1200x900)', viewport)
-    .option('--pixel-ratio <n>', 'web: device pixels per CSS pixel (default: 1)', positiveNumber)
-    .option(
-      '--concurrency <n>',
-      'web: stories captured at once (default: half the processors, 2 to 8)',
-      positiveInteger,
-    );
-}
-
-/** The capture tuning flags `capture` and `run` share. */
-function addCaptureFlags(command: Command): Command {
-  return addTargetFlags(command)
-    .addOption(appearanceOption())
-    .option('--bundle-id <id>', 'bundle id (default: read from the app Info.plist)')
-    .option('--port <n>', 'Storybook channel port the app connects to', integer, 7007)
-    .option('--host <address>', 'address the channel listens on (default: this machine only)')
-    .option('--settle <ms>', 'wait after storyRendered before the first screenshot', integer, 300)
-    .option('--stability-gap <ms>', 'gap between the two stability screenshots', integer, 150)
-    .option('--render-timeout <ms>', 'how long to wait for storyRendered', integer, 10000)
-    .option('--connect-timeout <ms>', 'how long to wait for the app to connect', integer, 60000)
-    .option('--attempts <n>', 'stability attempts, settle doubling each time', integer, 3)
-    .option('--filter <text>', 'only stories whose id or title contains this text')
-    .option('--limit <n>', 'capture at most this many stories', integer);
 }
 
 type Report = <T>(action: (options: T) => Promise<unknown>) => (options: T) => Promise<void>;
@@ -231,11 +145,14 @@ function addCaptureCommand(
   addCaptureFlags(command).action(report(run));
 }
 
+type LoadEnvironment = (overrides: ConfigOverrides) => CliConfig;
+
 function runWithConfig(
-  load: (overrides: ConfigOverrides) => CliConfig,
+  load: LoadEnvironment,
   run: CommandRunners['run'],
+  setExitCode: (code: number) => void,
 ) {
-  return (flags: RunFlags): Promise<unknown> => {
+  return async (flags: RunFlags): Promise<void> => {
     const { maxDiffPixels, platform, ...options } = flags;
     if (maxDiffPixels !== undefined) {
       throw new TargusError(
@@ -246,8 +163,54 @@ function runWithConfig(
     }
     const config = load({ apiUrl: options.apiUrl });
     const platforms = platform === undefined ? {} : { platforms: platform };
-    return run({ ...options, ...platforms, apiUrl: config.apiUrl }, config);
+    setExitCode((await run({ ...options, ...platforms, apiUrl: config.apiUrl }, config)).exitCode);
   };
+}
+
+/** `skip` options as Commander parses them. */
+type SkipFlags = Omit<SkipCommandOptions, 'apiUrl' | 'platforms'> &
+  Pick<RunFlags, 'apiUrl' | 'platform'>;
+
+function skipWithConfig(load: LoadEnvironment, skip: CommandRunners['skip']) {
+  return ({ platform, ...options }: SkipFlags): Promise<unknown> => {
+    const config = load({ apiUrl: options.apiUrl });
+    const platforms = platform === undefined ? {} : { platforms: platform };
+    return skip({ ...options, ...platforms, apiUrl: config.apiUrl }, config);
+  };
+}
+
+/** Which API the commands that talk to it use. */
+function addApiFlag(command: Command): Command {
+  return command.option(
+    '--api-url <url>',
+    'targus API base URL (default: env TARGUS_API_URL, else http://localhost:8787)',
+  );
+}
+
+/** How a run ends, and what it leaves for the CI (ADR 0058). */
+function addOutcomeFlags(command: Command): Command {
+  return command
+    .option(
+      '--auto-accept-changes [branch]',
+      'accept what changed without a review, on every branch or on one (* matches any text)',
+    )
+    .option('--exit-code-on-changes', 'exit 1 when a change is not approved (default: 0)')
+    .option('--exit-zero', 'exit 0 once the build is published, even if a story failed')
+    .option('--json <file>', 'write what came of the run as JSON')
+    .option('--junit-report <file>', 'write a JUnit report with a test per story');
+}
+
+function addSkipCommand(
+  program: Command,
+  report: Report,
+  skip: (options: SkipFlags) => Promise<unknown>,
+): void {
+  const command = program
+    .command('skip')
+    .description('Let the checks of a commit pass without a capture, when no story can change.')
+    .option('--target <name>', 'the target whose check passes (default: as for `run`)', buildTarget)
+    .option('--sha <sha>', 'commit of the check (default: the pull request, else HEAD)', gitSha);
+  addConfigFlags(addApiFlag(command)).action(report(skip));
 }
 
 function addRunCommand(
@@ -262,10 +225,6 @@ function addRunCommand(
     .option('--app <path>', 'path to the built simulator .app (not needed with --from-capture)')
     .option('--out <dir>', 'where to write the capture (default: a temp directory)')
     .option('--from-capture <dir>', 'skip the simulator and use a `targus capture` directory')
-    .option(
-      '--api-url <url>',
-      'targus API base URL, http or https (default: env TARGUS_API_URL, else http://localhost:8787)',
-    )
     .option('--device-name <name>', 'device the build is for (default: the simulator name)')
     .option(
       '--target <name>',
@@ -273,13 +232,16 @@ function addRunCommand(
         'dark capture, else none)',
       buildTarget,
     )
-    .option('--base-branch <branch>', 'default branch; a build on it without a PR is main', 'main')
+    .option(
+      '--base-branch <branch>',
+      "branch the baselines are on (default: the project's default branch)",
+    )
     .option('--branch <name>', 'branch (default: from CI env, then git)')
     .option('--pr <n>', 'pull request number (default: from CI env)', positiveInteger)
-    .option('--sha <sha>', 'commit of the build (default: git rev-parse HEAD)', gitSha)
+    .option('--sha <sha>', 'commit of the build (default: the pull request, else HEAD)', gitSha)
     // Refused with a plain message rather than "unknown option": the server owns it (ADR 0028).
     .addOption(new Option('--max-diff-pixels <n>').hideHelp());
-  addCaptureFlags(command).action(report(run));
+  addOutcomeFlags(addCaptureFlags(addApiFlag(command))).action(report(run));
 }
 
 function addFixtureCommand(
@@ -317,18 +279,21 @@ export function createProgram(options: ProgramOptions = {}): Command {
     .description('Visual review for React Native on-device Storybook.')
     .version(cliVersion, '-v, --version');
   const report: Report = (action) => reportErrors(program, debug, action);
-  const run = runWithConfig(
-    options.loadConfig ?? ((overrides) => loadConfig(undefined, overrides)),
-    runners.run ?? defaultRunners.run,
-  );
-
+  const environment =
+    options.loadConfig ?? ((overrides: ConfigOverrides) => loadConfig(undefined, overrides));
+  const setExitCode =
+    options.setExitCode ??
+    ((code: number) => {
+      process.exitCode = code;
+    });
   const allRunners: CommandRunners = { ...defaultRunners, ...runners };
   const loadProject: LoadProject =
     options.loadProjectConfig ??
     ((file) => loadProjectConfig({ cwd: process.cwd(), ...(file === undefined ? {} : { file }) }));
   addCaptureCommand(program, report, captureAction(loadProject, allRunners));
-  addCompareCommand(program, report, runners.compare ?? defaultRunners.compare);
-  addRunCommand(program, report, run);
-  addFixtureCommand(program, report, runners.fixtureCapture ?? defaultRunners.fixtureCapture);
+  addCompareCommand(program, report, allRunners.compare);
+  addRunCommand(program, report, runWithConfig(environment, allRunners.run, setExitCode));
+  addSkipCommand(program, report, skipWithConfig(environment, allRunners.skip));
+  addFixtureCommand(program, report, allRunners.fixtureCapture);
   return program;
 }

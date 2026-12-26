@@ -265,4 +265,13 @@ describe('SimctlDriver deviceName', () => {
 
     expect(await new SimctlDriver({ udid: 'NOPE', exec: fake.exec }).deviceName()).toBeNull();
   });
+
+  it('describes the simulator with the system it runs', async () => {
+    const fake = fakeExec({}, Buffer.from(JSON.stringify(list)));
+    const describeDevice = (id: string) =>
+      new SimctlDriver({ udid: id, exec: fake.exec }).describe();
+
+    expect(await describeDevice(udid)).toEqual({ name: 'iPhone 16', runtime: 'iOS 18.0' });
+    expect(await describeDevice('NOPE')).toBeNull();
+  });
 });

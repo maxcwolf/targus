@@ -30,6 +30,12 @@ const texts: readonly [string, string | null, BuildRecord][] = [
   ['No visual changes, 2 removed', 'success', build(tallyOf({ unchanged: 9, removed: 2 }))],
   ['1 change awaiting review, 2 removed', null, build(pending({ changed: 1, removed: 2 }, 1))],
   ['8 changes awaiting review, 8 removed', null, build(pending({ removed: 8 }, 8))],
+  // B5: a build of some stories, made with --filter or --limit.
+  [
+    'No visual changes, partial build',
+    'success',
+    build(tallyOf({ unchanged: 1, skipped: 9 }), { partial: true }),
+  ],
   // Quarantined stories do not decide the check either.
   ['No visual changes, 1 quarantined', 'success', build(tallyOf({ quarantined: 1 }))],
   [
@@ -74,7 +80,7 @@ describe('checkState', () => {
     const counts = { new: many, removed: many, quarantined: many };
 
     for (const record of [
-      build(pending(counts, many), noBaseline),
+      build(pending(counts, many), { ...noBaseline, partial: true }),
       build(tallyOf(counts), first),
       build(tallyOf({ ...counts, error: many })),
     ]) {

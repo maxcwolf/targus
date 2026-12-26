@@ -1,10 +1,16 @@
 import { TargusError } from '@targus/core';
 import { z } from 'zod';
 
-/** One simulator from `xcrun simctl list devices --json`, with the fields targus reads. */
-export interface ListedDevice {
-  readonly udid: string;
+/** What a build says of the simulator it was captured on. */
+export interface SimulatorInfo {
   readonly name: string;
+  /** The system it runs, such as `iOS 26.0`; null when simctl names it in another way. */
+  readonly runtime: string | null;
+}
+
+/** One simulator from `xcrun simctl list devices --json`, with the fields targus reads. */
+export interface ListedDevice extends SimulatorInfo {
+  readonly udid: string;
   /** When the simulator last booted; absent (or null) for one that never has. */
   readonly lastBootedAt?: string | undefined;
 }
@@ -56,10 +62,17 @@ function parseJson(output: string): unknown {
   }
 }
 
+/** `iOS 26.0` for `com.apple.CoreSimulator.SimRuntime.iOS-26-0`. */
+function runtimeName(identifier: string): string | null {
+  const [, system, version] = /\.SimRuntime\.([A-Za-z]+)-([\d-]+)$/.exec(identifier) ?? [];
+  if (system === undefined || version === undefined) return null;
+  return `${system} ${version.replaceAll('-', '.')}`;
+}
+
 function devicesOf(runtime: string, entries: readonly unknown[], output: string): ListedDevice[] {
   return entries.map((entry) => {
     const parsed = Device.safeParse(entry);
-    if (parsed.success) return parsed.data;
+    if (parsed.success) return { ...parsed.data, runtime: runtimeName(runtime) };
     const reason = `a device under "${runtime}" has no string "udid" and "name"`;
     throw unreadable(reason, output, z.prettifyError(parsed.error));
   });

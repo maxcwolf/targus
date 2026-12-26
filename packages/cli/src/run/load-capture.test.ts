@@ -52,7 +52,7 @@ describe('loadCapture', () => {
     const errored = { ...base, id: 'b--broken', png: null, hash: null, error: 'boom' };
     const report = {
       stories: [base, errored],
-      skipped: ['c--skipped'],
+      skipped: [{ storyId: 'c--skipped', reason: 'parameter' as const }],
       startedAt: '2026-11-04T10:00:00.000Z',
       durationMs: 9,
     };
@@ -63,6 +63,7 @@ describe('loadCapture', () => {
       appearance: 'dark',
       platform: 'ios',
       deviceName: null,
+      runtime: null,
       pixelRatio: null,
     });
   });

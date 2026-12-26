@@ -67,7 +67,7 @@ This is the output of a failed targus run (visual capture of on-device Storybook
 simulator; `targus capture` captures offline, `targus run` also publishes to the targus service).
 targus errors start with "error:" and usually have an indented second line saying what to do.
 Exit code 3 means the service rejected TARGUS_TOKEN; 1 is any other failure; a run with changes
-awaiting review exits 0.
+awaiting review exits 0; one in which a story failed to render exits 1.
 
 Explain in two or three sentences what failed and why. Then look at this repository (the CI
 workflow, scripts/build-ios-sim.sh, scripts/bundle-js.sh, .rnstorybook/index.tsx,

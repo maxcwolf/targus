@@ -12,6 +12,7 @@ import {
 import type { BuildRecord, SnapshotRecord } from '../ports/build-repository.ts';
 import type { Project } from '../ports/project-repository.ts';
 import { loadApprovals } from './accepted-images.ts';
+import { acceptIfAsked, serverApprover } from './auto-accept.ts';
 import { maxDiffPixelsOf, requireBuild } from './build.service.ts';
 import { createCheckRun, reviewUrlOf } from './check-run.ts';
 import { classifyResults, loadComparison } from './classify-results.ts';
@@ -24,9 +25,6 @@ type ResultsDeps = Pick<
   ServiceDeps,
   'approvals' | 'builds' | 'clock' | 'config' | 'github' | 'ids' | 'images' | 'log' | 'quarantine'
 >;
-
-/** Who approved the stories of a project's first build: nobody did, so the server signs for it. */
-const firstBuildApprover = 'targus';
 
 /**
  * Every image a result names must be one this project uploaded. Images are shared between tenants,
@@ -87,7 +85,7 @@ async function isFirstBuild(
 function approveNew(records: readonly SnapshotRecord[], now: Date): SnapshotRecord[] {
   const approved = {
     review: 'approved',
-    reviewedBy: firstBuildApprover,
+    reviewedBy: serverApprover,
     reviewedAt: now.toISOString(),
   } as const;
   return records.map((record) =>
@@ -152,11 +150,12 @@ async function approveMeanwhile(
 
 /**
  * `POST /api/builds/:id/results`: classify every story against the baseline and the project's
- * approvals, store the snapshots and the folded build status in one write, then create the check
- * run (once; when that fails the response says so and the next review creates it). The write applies
- * only while the build is `in_progress`, so a racing second submission never half-stores a build. A
- * submission for a build that already has results is a replay when it is the same request, answered
- * as the first was, and otherwise a `conflict` (ADR 0031).
+ * approvals, store the snapshots and the folded build status in one write, accept the changes when
+ * the run asked for that (ADR 0058), then create the check run (once; when that fails the response
+ * says so and the next review creates it). The write applies only while the build is `in_progress`,
+ * so a racing second submission never half-stores a build. A submission for a build that already has
+ * results is a replay when it is the same request, answered as the first was, and otherwise a
+ * `conflict` (ADR 0031).
  */
 export async function submitResults(
   deps: ResultsDeps,
@@ -166,14 +165,16 @@ export async function submitResults(
 ): Promise<SubmitResultsResponse> {
   const build = await requireBuild(deps, project, buildId);
   const digest = await resultsDigest(request);
-  if (build.status !== 'in_progress') return replayResults(deps, project, build, digest);
+  if (build.status !== 'in_progress')
+    return replayResults(deps, project, build, { request, digest });
   requireSameLimit(deps, project, request);
   await requireUploaded(deps, project, request.results);
   const isStored = await storeResults(deps, project, build, request, digest);
   const stored = await requireBuild(deps, project, buildId);
-  if (!isStored) return replayResults(deps, project, stored, digest);
+  if (!isStored) return replayResults(deps, project, stored, { request, digest });
 
-  const summary = await approveMeanwhile(deps, stored);
+  const meanwhile = await approveMeanwhile(deps, stored);
+  const summary = await acceptIfAsked(deps, project, stored, request, meanwhile);
   const outcome = await createCheckRun(deps, project, stored);
   return {
     build: { id: build.id, number: build.number },

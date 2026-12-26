@@ -53,6 +53,7 @@ function deps(overrides: Partial<RunCommandDeps> = {}): RunCommandDeps {
     captureWeb: () => Promise.reject(new Error('no web capture in this test')),
     loadProjectConfig: () => Promise.resolve(null),
     simulatorName: () => Promise.resolve('iPhone 16'),
+    checkStorybook: () => Promise.resolve(),
     checkApp: (_app, bundleId) => Promise.resolve(bundleId ?? 'co.example'),
     ...overrides,
   };
@@ -61,7 +62,6 @@ function deps(overrides: Partial<RunCommandDeps> = {}): RunCommandDeps {
 function options(overrides: Partial<RunCommandOptions> = {}): RunCommandOptions {
   return {
     apiUrl: 'http://localhost:8787',
-    baseBranch: 'main',
     appearance: 'light',
     port: 7007,
     settle: 300,
@@ -123,9 +123,9 @@ describe('runRun --from-capture', () => {
       idempotencyKey: 'run-1',
     });
     expect(api.callsOf('uploadImage')).toHaveLength(3);
-    expect(output[0]?.counts.new).toBe(3);
+    expect(output.builds[0]?.counts.new).toBe(3);
     expect(lines).toContain('review: https://targus.test/builds/build-1');
-    expect(lines).toContain('check run: 1');
+    expect(lines).toContain(`check: targus/ios on ${head.slice(0, 7)}`);
     expect(lines.some((line) => /^ {2}new +3$/.test(line))).toBe(true);
   });
 });
@@ -165,12 +165,12 @@ describe('runRun --from-capture against baselines', () => {
       deps(),
     );
 
-    expect(output[0]?.results.map((result) => [result.storyId, result.state])).toEqual([
+    expect(output.builds[0]?.results.map((result) => [result.storyId, result.state])).toEqual([
       ['fixture-solid--red', 'unchanged'],
       ['fixture-solid--blue', 'changed'],
       ['fixture-gradient--default', 'new'],
     ]);
-    expect(lines).toContain('check run: none (the project has no GitHub App installation)');
+    expect(lines).toContain('check: none (the project has no GitHub App installation)');
   });
 });
 
@@ -233,6 +233,10 @@ describe('runRun failures', () => {
     expect(await codeOf(runRun(options({ deviceName: 'X' }), config, deps()))).toMatch(
       /^bad_request: pass --udid and --app/,
     );
+    expect(await codeOf(runRun(options({ fromCapture: dir }), config, deps()))).toMatch(
+      /^bad_request: no manifest.json in .*pass a directory `targus capture` wrote/,
+    );
+    await writeFixtureCapture(dir);
     expect(await codeOf(runRun(options({ fromCapture: dir }), config, deps()))).toMatch(
       /--device-name/,
     );
@@ -300,14 +304,8 @@ describe('runRun with an empty capture', () => {
 
     expect(
       await codeOf(runRun(options({ udid: 'SIM', app: 'A.app' }), config, emptyIndex)),
-    ).toMatch(/^bad_request: the capture had no stories/);
+    ).toMatch(/^bad_request: the story index is empty/);
     expect(captures).toHaveLength(1);
     expect(api.calls).toEqual([{ method: 'currentProject' }]);
-
-    expect(
-      await codeOf(
-        runRun(options({ udid: 'SIM', app: 'A.app', filter: 'Button' }), config, emptyIndex),
-      ),
-    ).toMatch(/^bad_request: no story matched --filter "Button"/);
   });
 });

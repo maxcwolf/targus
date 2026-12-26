@@ -59,6 +59,7 @@ describe('createBuild', () => {
     expect(CreateBuildResponse.parse(response)).toEqual({
       build: { id: 'id-1', number: 1 },
       baselineBuildId: null,
+      baselineBuild: null,
       baselines: [],
       approvedImages: [],
       missingImageHashes: [imageHash('2')],
@@ -156,6 +157,22 @@ describe('createBuild with a baseline', () => {
       ['ios', null],
       ['web', 2],
     ]);
+  });
+});
+
+describe('createBuild on a commit that was built before', () => {
+  it('names the baseline by its number and commit', async () => {
+    const { deps, project } = await setup();
+    const first = await createBuild(deps, project, createBuildRequest(sha('b')));
+    const passed = completion('passed', deps.clock.now());
+    await deps.builds.completeWithResults(first.build.id, [], passed);
+
+    const next = createBuildRequest(sha('c'), { mergeBaseSha: sha('b') });
+
+    expect((await createBuild(deps, project, next)).baselineBuild).toEqual({
+      number: 1,
+      sha: sha('b'),
+    });
   });
 });
 

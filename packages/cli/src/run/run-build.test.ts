@@ -53,7 +53,12 @@ function errored(id: string, error: string): CaptureResult {
 }
 
 function report(stories: CaptureResult[], skipped: string[] = []): CaptureReport {
-  return { stories, skipped, startedAt: '2026-11-04T10:00:00.000Z', durationMs: 1000 };
+  return {
+    stories,
+    skipped: skipped.map((storyId) => ({ storyId, reason: 'parameter' })),
+    startedAt: '2026-11-04T10:00:00.000Z',
+    durationMs: 1000,
+  };
 }
 
 function input(
@@ -259,7 +264,7 @@ describe('runBuild uploads and submit', () => {
     expect(submit?.request.skipped).toEqual([{ storyId: 'spinner', reason: 'parameter' }]);
     expect(api.callsOf('createBuild')[0]?.request.snapshots).toHaveLength(1);
     expect(output.counts).toMatchObject({ removed: 0, skipped: 1 });
-    expect(output.skipped).toEqual(['spinner']);
+    expect(output.skipped).toEqual([{ storyId: 'spinner', reason: 'parameter' }]);
   });
 });
 
@@ -287,19 +292,18 @@ describe('runBuild with no stories', () => {
     const run = runBuild(input(api, []));
 
     await expect(run).rejects.toMatchObject({ code: 'bad_request' });
-    await expect(run).rejects.toThrow(
-      /^the capture had no stories, .*`stories` glob.*or loosen --filter if the capture used one$/,
-    );
+    await expect(run).rejects.toThrow(/^the story index is empty, .*`stories` glob/);
     expect(api.calls).toEqual([]);
   });
 
-  it('names the filter, without claiming the index was empty, when a filter was given', async () => {
+  it('blames the filter, and not the index, when a filter left every story out', async () => {
     const api = createFakeTargusApi();
 
-    const run = runBuild(input(api, [], { filter: 'Button' }));
+    const skipped = [{ storyId: 'a', reason: 'filter' as const }];
+    const run = runBuild(input(api, [], { report: { ...report([]), skipped } }));
 
     await expect(run).rejects.toThrow(
-      /^no story matched --filter "Button", or the story index had none, .*: loosen --filter, or check the `stories` glob/,
+      /^--filter or --limit left out every story, .*: loosen them$/,
     );
     expect(api.calls).toEqual([]);
   });

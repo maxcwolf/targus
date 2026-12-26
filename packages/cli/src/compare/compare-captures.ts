@@ -65,8 +65,8 @@ interface Buckets {
 export async function compareCaptures(input: CompareCapturesInput): Promise<CaptureComparison> {
   const baselineByLabel = new Map(input.baseline.stories.map((story) => [labelOf(story), story]));
   const currentLabels = new Set(input.current.stories.map(labelOf));
-  // A story the current capture skipped (parameters.targus.skip) is absent on purpose.
-  const skipped = new Set(input.current.summary.skipped);
+  // A story the current capture skipped is absent on purpose.
+  const skipped = new Set(input.current.summary.skipped.map(({ storyId }) => storyId));
   const buckets: Buckets = { changed: [], new: [], unchanged: [], unstable: [], errored: [] };
   for (const story of input.current.stories) {
     await classify(input, buckets, story, baselineByLabel.get(labelOf(story)));

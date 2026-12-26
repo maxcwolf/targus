@@ -35,7 +35,10 @@ async function parse(args: string[], project: ProjectConfig | null = null): Prom
     runners: {
       capture: (options) => Promise.resolve(parsed.native.push(options)),
       captureWeb: (options) => Promise.resolve(parsed.web.push(options)),
-      run: (options) => Promise.resolve(parsed.runs.push(options)),
+      run: (options) => {
+        parsed.runs.push(options);
+        return Promise.resolve({ builds: [], exitCode: 0 });
+      },
     },
   });
   const sink = { writeOut: (t: string) => (output += t), writeErr: (t: string) => (output += t) };

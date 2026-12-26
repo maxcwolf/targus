@@ -72,3 +72,4 @@ the same change.
 | [0055](0055-a-few-pixels-not-a-share-of-the-image.md) | An unchanged story may differ by a few pixels, not by a share of the image | accepted |
 | [0056](0056-baselines-are-decided-story-by-story.md) | Baselines are decided story by story | accepted |
 | [0057](0057-an-image-is-saved-only-under-the-story-on-screen.md) | An image is saved only under the story that is on screen | accepted |
+| [0058](0058-how-a-run-ends.md) | How a run ends, and which commit it is for | accepted |

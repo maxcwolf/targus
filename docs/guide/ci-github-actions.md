@@ -114,8 +114,7 @@ jobs:
             --device-name "$DEVICE_TYPE" \
             --app "$APP" \
             --out visual/current \
-            --connect-timeout 120000 \
-            --sha "${{ github.event.pull_request.head.sha || github.sha }}"
+            --connect-timeout 120000
 
       - name: Upload the capture
         if: always()
@@ -131,8 +130,6 @@ Why the less obvious lines are there:
 
 - **`fetch-depth: 0`.** `targus run` finds the commit your branch started from to pick the
   baseline, and refuses a shallow clone, which would make every story `new`.
-- **`--sha`.** On `pull_request` events `actions/checkout` checks out a synthetic merge commit.
-  The check run has to land on the PR's head commit, or it does not show on the PR.
 - **`--device-name`.** It is recorded on the build. Baselines are not kept per device, so
   capture every build on the same device type and iOS runtime, or each switch shows every story
   as changed. To review a second device next to the first, give it its own baselines with `--target`.
@@ -147,7 +144,13 @@ Why the less obvious lines are there:
   on the job, or accept the failure.
 - **The job passes even when stories changed.** `targus run` exits `0` with changes pending; the
   `targus/ios` check is what gates the merge, not the job. The job fails only when the capture or
-  the upload fails, or a story throws while rendering.
+  the upload fails, or a story throws while rendering. Two flags
+  [change that](../reference/cli.md#exit-codes).
+
+There is no flag for the commit, the branch or the pull request: targus reads them from GitHub
+Actions, and puts the check on the pull request's own commit, not on the merge that
+`actions/checkout` makes of it. The default branch is the one in the
+[project's settings](project-settings.md#general).
 
 ### In a monorepo
 
@@ -182,6 +185,45 @@ the CLI with the app's own script runner, for example `yarn workspace <app packa
 Once the team trusts the results (a week of informational runs is a good start), add `targus/ios`
 to the branch protection rule or ruleset for `main` as a required status check. From then on a
 pull request with unreviewed or denied visual changes cannot merge.
+
+### Skip a change that cannot affect a story
+
+A required check has to be set on every pull request. Leaving targus out for a change to the docs,
+with a `paths` filter for example, would leave it waiting for ever. Set it with `targus skip`
+instead, which needs no simulator and no Mac:
+
+```yaml
+name: targus skip
+
+on:
+  pull_request:
+    paths: [docs/**]
+
+jobs:
+  skip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: corepack enable && yarn install --immutable
+      # A pull request that changes anything else gets a real run.
+      - id: changes
+        run: |
+          other=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD" -- . ':!docs')
+          echo "only-docs=$([ -z "$other" ] && echo true)" >> "$GITHUB_OUTPUT"
+      - if: steps.changes.outputs.only-docs == 'true'
+        run: npx targus skip
+        env:
+          TARGUS_API_URL: https://<targus host>
+          TARGUS_TOKEN: ${{ secrets.TARGUS_TOKEN }}
+```
+
+and add `paths-ignore: [docs/**]` under `pull_request` in `targus.yml`. A commit that has a build
+keeps the check of the build.
 
 ## Self-hosted Mac runners
 
@@ -236,5 +278,6 @@ Run the CLI as `yarn targus run ...` instead of `npx targus run ...`.
 
 [CircleCI](ci-circleci.md) has its own recipe. Anywhere else, the job is the same five steps:
 full git history, build or restore the simulator app, re-bundle the JavaScript, create a simulator
-(left shut down: targus boots it), and `targus run` with `TARGUS_TOKEN` set and the branch and PR number passed as `--branch` and
-`--pr` (the CLI reads them from the environment only on GitHub Actions and CircleCI).
+(left shut down: targus boots it), and `targus run` with `TARGUS_TOKEN` set. On Bitrise, Buildkite,
+Codemagic and GitLab CI targus reads the branch and the pull request itself. On EAS and any other
+service pass `--branch` and `--pr` ([what is read where](../reference/cli.md#branch-pull-request-and-baseline)).

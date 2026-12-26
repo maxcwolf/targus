@@ -79,6 +79,7 @@ function deps(app: AppScript): RunCommandDeps {
           return channel;
         },
         createDriver: () => driver,
+        describeSimulator: () => Promise.resolve(null),
         appPollMs: 10,
       }),
     makeTempDir: () => Promise.resolve(path.join(dir, 'tmp-capture')),
@@ -87,6 +88,7 @@ function deps(app: AppScript): RunCommandDeps {
     captureWeb: () => Promise.reject(new Error('no web capture in this test')),
     loadProjectConfig: () => Promise.resolve(null),
     simulatorName: () => Promise.resolve('iPhone 16'),
+    checkStorybook: () => Promise.resolve(),
     checkApp: (_app, bundleId) => Promise.resolve(bundleId ?? 'co.example'),
   };
 }

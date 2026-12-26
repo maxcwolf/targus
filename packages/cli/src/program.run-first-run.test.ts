@@ -71,6 +71,7 @@ function deps(listing = '{"devices":{}}'): RunCommandDeps {
     captureWeb: () => Promise.reject(new Error('no web capture in this test')),
     loadProjectConfig: () => Promise.resolve(null),
     simulatorName: (udid, run) => new SimctlDriver({ udid, exec: run }).deviceName(),
+    checkStorybook: () => Promise.resolve(),
     checkApp: () => Promise.resolve('co.example'),
   };
 }

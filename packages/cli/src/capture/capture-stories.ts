@@ -1,5 +1,6 @@
 import {
   defaultContentSize,
+  type SkippedStory,
   type CaptureMode,
   type Clock,
   type DeviceDriver,
@@ -11,21 +12,18 @@ import {
 import { AppHungError } from './app-hung-error.ts';
 import type { CompareImages } from './compare-images.ts';
 import { readPngSize } from './png.ts';
+import { notSelected, selectStories, type StorySelection } from './select-stories.ts';
 import { settle, type SettleInput } from './settle.ts';
 import type { StoryDiff } from './story-diff.ts';
 import { defaultVariant } from './variant.ts';
 
-export interface CaptureOptions {
+export interface CaptureOptions extends StorySelection {
   /** Wait after `storyRendered` before the first screenshot; doubled on each retry. */
   readonly settleMs: number;
   /** Gap between the two screenshots of the stability check. */
   readonly stabilityGapMs: number;
   readonly renderTimeoutMs: number;
   readonly maxAttempts: number;
-  /** Keep only stories whose id or title contains this text. */
-  readonly filter?: string;
-  /** Capture at most this many stories (after `filter`). */
-  readonly limit?: number;
 }
 
 export interface CaptureResult {
@@ -55,8 +53,8 @@ export interface CaptureResult {
 
 export interface CaptureReport {
   readonly stories: readonly CaptureResult[];
-  /** Ids of stories left out by `parameters.targus.skip`: not captured and not errors. */
-  readonly skipped: readonly string[];
+  /** Stories left out on purpose, by their own parameters or by `filter` and `limit`. */
+  readonly skipped: readonly SkippedStory[];
   readonly startedAt: string;
   readonly durationMs: number;
 }
@@ -104,18 +102,6 @@ export function storyErrorMessage(message: string): string {
   return message.trim() === '' ? noErrorMessage : message;
 }
 
-/** Keep the stories matching `filter`, then the first `limit` of them. */
-export function selectStories(
-  stories: readonly StoryIndexEntry[],
-  { filter, limit }: Pick<CaptureOptions, 'filter' | 'limit'>,
-): readonly StoryIndexEntry[] {
-  const matching =
-    filter === undefined
-      ? stories
-      : stories.filter((story) => story.id.includes(filter) || story.title.includes(filter));
-  return limit === undefined ? matching : matching.slice(0, limit);
-}
-
 /**
  * The capture loop proven by the capture spike (docs/capture-spike.md): select each story, wait for
  * the app to commit it, settle, take two screenshots `stabilityGapMs` apart and keep the first
@@ -126,16 +112,17 @@ export function selectStories(
 export async function captureStories(input: CaptureStoriesInput): Promise<CaptureReport> {
   const { channel, clock, options } = input;
   const startedAt = clock.now();
-  const stories = selectStories(input.stories ?? (await channel.getIndex()), options);
+  const index = input.stories ?? (await channel.getIndex());
+  const stories = selectStories(index, options);
   const results: CaptureResult[] = [];
-  const skipped: string[] = [];
-  for (const [index, story] of stories.entries()) {
+  const skipped = notSelected(index, stories);
+  for (const [position, story] of stories.entries()) {
     const outcome = await captureStory(input, story);
     input.signal?.throwIfAborted();
     if (outcome === 'skipped') {
-      skipped.push(story.id);
+      skipped.push({ storyId: story.id, reason: 'parameter' });
       input.onProgress?.({
-        index,
+        index: position,
         total: stories.length,
         result: emptyResult(story),
         skipped: true,
@@ -144,7 +131,7 @@ export async function captureStories(input: CaptureStoriesInput): Promise<Captur
     }
     results.push(...outcome);
     for (const result of outcome) {
-      input.onProgress?.({ index, total: stories.length, result, skipped: false });
+      input.onProgress?.({ index: position, total: stories.length, result, skipped: false });
     }
   }
   return {

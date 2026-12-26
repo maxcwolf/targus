@@ -52,6 +52,7 @@ src/cloudflare/    the Worker edge: bindings, env -> deps (D1, R2 or S3), and th
 | `GET /api/projects/:id/library?platform=`      | session                  | Every accepted story of the default branch, or what a branch or build captured            |
 | `GET /api/projects/current`                    | project token            | The token's project; the CLI checks its token with it                                     |
 | `POST /api/builds`                             | project token            | Open a build: baseline and approved hashes, missing image hashes                          |
+| `POST /api/builds/skip`                        | project token            | Let the check of a commit without a build pass, uncaptured (ADR 0058)                     |
 | `PUT /api/images/:hash`                        | project token            | Upload a PNG (`Content-Type: image/png`, at most 10 MB)                                   |
 | `GET /api/images/:hash`                        | session or project token | Read a PNG                                                                                |
 | `POST /api/builds/:id/results`                 | project token            | Submit story results; stores snapshots, creates check run                                 |
