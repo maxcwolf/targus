@@ -1,6 +1,7 @@
 import {
   checkRunName,
   defaultMaxDiffPixels,
+  PublishStorybookRequest,
   SubmitResultsRequest,
   TargusError,
   type CreateBuildRequest,
@@ -22,6 +23,9 @@ export type FakeApiCall =
   | { readonly method: 'getImage'; readonly hash: string }
   | { readonly method: 'listSnapshots'; readonly buildId: string }
   | { readonly method: 'skipReview'; readonly request: SkipReviewRequest }
+  | { readonly method: 'publishStorybook'; readonly request: PublishStorybookRequest }
+  | { readonly method: 'uploadFile'; readonly hash: string }
+  | { readonly method: 'completeStorybook'; readonly storybookId: string }
   | {
       readonly method: 'submitResults';
       readonly buildId: string;
@@ -57,6 +61,12 @@ export interface FakeTargusApiOptions {
   readonly snapshots?: readonly Snapshot[];
   /** Why `skipReview` posts no check; it posts one if unset. */
   readonly notPosted?: SkipReviewResponse['notPosted'];
+  /** Hashes of the files the project sent before. */
+  readonly sentFiles?: readonly string[];
+  /** What `publishStorybook` rejects with, as a server without the feature would. */
+  readonly publishStorybookError?: Error;
+  /** What each `uploadFile` rejects with. */
+  readonly uploadFileError?: Error;
   /** The limit the fake server returns with a new build. Default: core's default. */
   readonly maxDiffPixels?: number;
 }
@@ -129,6 +139,44 @@ function answers(
   };
 }
 
+/** Publishing a Storybook: only a complete one has a page, as on the real server. */
+function storybookCalls(
+  { sentFiles = [], publishStorybookError, uploadFileError }: FakeTargusApiOptions,
+  calls: FakeApiCall[],
+): Pick<TargusApi, 'publishStorybook' | 'uploadFile' | 'completeStorybook'> {
+  const sent = new Set(sentFiles);
+  let expected: string[] = [];
+  return {
+    publishStorybook: (request) => {
+      calls.push({ method: 'publishStorybook', request });
+      if (publishStorybookError !== undefined) return Promise.reject(publishStorybookError);
+      const { files } = PublishStorybookRequest.parse(request);
+      expected = [...new Set(files.map((file) => file.hash))];
+      return Promise.resolve({
+        storybook: { id: 'storybook-1', status: 'uploading' },
+        missingFileHashes: expected.filter((hash) => !sent.has(hash)),
+      });
+    },
+    uploadFile: (hash, bytes) => {
+      calls.push({ method: 'uploadFile', hash });
+      if (uploadFileError !== undefined) return Promise.reject(uploadFileError);
+      if (sha256Hex(bytes) !== hash) {
+        return Promise.reject(new TargusError('bad_request', 'body does not match the hash'));
+      }
+      sent.add(hash);
+      return Promise.resolve({ hash, stored: true });
+    },
+    completeStorybook: (storybookId) => {
+      calls.push({ method: 'completeStorybook', storybookId });
+      if (expected.some((hash) => !sent.has(hash))) {
+        return Promise.reject(new TargusError('bad_request', 'files have not been uploaded'));
+      }
+      const url = 'https://targus.test/projects/project-1/library?view=interactive';
+      return Promise.resolve({ storybook: { id: storybookId, status: 'ready' }, url });
+    },
+  };
+}
+
 /** The baseline build by number and commit, as the server names it. */
 function baselineBuild(options: FakeTargusApiOptions, request: CreateBuildRequest) {
   const sha = options.baselineSha ?? request.mergeBaseSha;
@@ -164,6 +212,7 @@ export function createFakeTargusApi(options: FakeTargusApiOptions = {}): FakeTar
     callsOf: <M extends FakeApiCall['method']>(method: M) =>
       calls.filter((call): call is Extract<FakeApiCall, { method: M }> => call.method === method),
     ...answers(options, calls),
+    ...storybookCalls(options, calls),
     createBuild: (request): Promise<CreateBuildResponse> => {
       calls.push({ method: 'createBuild', request });
       const hashes = new Set(request.snapshots.map((snapshot) => snapshot.imageHash));

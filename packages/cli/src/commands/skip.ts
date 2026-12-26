@@ -54,7 +54,7 @@ async function commitToSkip(
 ): Promise<string> {
   // The branch is not sent, so which one is the default makes no difference here.
   const ci = resolveCiContext(config.ci, { baseBranch: '' });
-  return commitUnderTest(config.ci, ci, options.sha) ?? (await readHeadSha(git));
+  return commitUnderTest(config.ci, ci, options.sha) ?? (await readHeadSha(git, ', or pass --sha'));
 }
 
 /**

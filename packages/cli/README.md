@@ -7,6 +7,7 @@ the accepted baselines on the CI runner, and publishes the build to the targus s
 targus capture --udid <simulator-udid> --app build/MyApp.app --out visual/current   # offline
 TARGUS_TOKEN=... targus run --udid <simulator-udid> --app build/MyApp.app           # CI
 TARGUS_TOKEN=... targus skip   # let the check pass when no story can have changed
+TARGUS_TOKEN=... targus publish --storybook storybook-static   # the web Storybook, live in the review UI
 ```
 
 - [CLI reference](../../docs/reference/cli.md): every command and flag (generated from

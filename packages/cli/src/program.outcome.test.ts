@@ -1,6 +1,7 @@
 import { CommanderError } from 'commander';
 import { describe, expect, it } from 'vitest';
 
+import type { PublishCommandOptions } from './commands/publish.ts';
 import type { RunCommandOptions } from './commands/run.ts';
 import type { SkipCommandOptions } from './commands/skip.ts';
 import { loadConfig } from './config.ts';
@@ -11,6 +12,7 @@ async function parse(args: string[], exitCode = 0) {
   let output = '';
   const runs: RunCommandOptions[] = [];
   const skips: SkipCommandOptions[] = [];
+  const publishes: PublishCommandOptions[] = [];
   const exits: number[] = [];
   const program = createProgram({
     loadConfig: (overrides) => loadConfig({ TARGUS_TOKEN: 't' }, overrides),
@@ -22,6 +24,7 @@ async function parse(args: string[], exitCode = 0) {
         return Promise.resolve({ builds: [], exitCode });
       },
       skip: (options) => Promise.resolve(skips.push(options)),
+      publish: (options) => Promise.resolve(publishes.push(options)),
     },
   });
   const sink = { writeOut: (t: string) => (output += t), writeErr: (t: string) => (output += t) };
@@ -35,7 +38,7 @@ async function parse(args: string[], exitCode = 0) {
       throw caught;
     },
   );
-  return { output, error, runs, skips, exits };
+  return { output, error, runs, skips, publishes, exits };
 }
 
 describe('targus run and its outcome', () => {
@@ -100,5 +103,29 @@ describe('targus skip', () => {
       },
     ]);
     expect((await parse(['skip'])).skips).toEqual([{ apiUrl: 'http://localhost:8787' }]);
+  });
+});
+
+describe('targus publish', () => {
+  it('takes the Storybook and what it is of', async () => {
+    const sha = 'f'.repeat(40);
+    const { publishes } = await parse([
+      ...['publish', '--storybook', 'storybook-static', '--branch', 'x', '--pr', '7'],
+      ...['--sha', sha, '--api-url', 'https://targus.example', '--config', 'c.json'],
+    ]);
+
+    expect(publishes).toEqual([
+      {
+        ...{ storybook: 'storybook-static', branch: 'x', pr: 7, sha, config: 'c.json' },
+        apiUrl: 'https://targus.example',
+      },
+    ]);
+    expect((await parse(['publish'])).publishes).toEqual([{ apiUrl: 'http://localhost:8787' }]);
+  });
+
+  it('is also something a run can do', async () => {
+    const { runs } = await parse(['run', '--publish-storybook', 'storybook-static']);
+
+    expect(runs[0]?.publishStorybook).toBe('storybook-static');
   });
 });

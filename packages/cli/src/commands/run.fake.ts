@@ -18,6 +18,7 @@ export function fakeGit(base = 'main', merged?: string): GitMetadata {
     headSha: () => Promise.resolve(headSha),
     currentBranch: () => Promise.resolve('feature/x'),
     isShallow: () => Promise.resolve(false),
+    headParents: () => Promise.resolve([]),
     fetchBase: () => Promise.resolve(),
     resolveCommit: (ref) => Promise.resolve(refs.includes(ref) ? mergeBaseSha : null),
     mergeBase: (ref) => Promise.resolve(ref === merged ? merged : mergeBaseSha),

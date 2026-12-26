@@ -87,7 +87,7 @@ function names(flags: TargetFlags, settings: Pick<IosConfig, 'deviceName' | 'tar
 const orFromCapture = ', or --from-capture <dir>';
 
 function iosTarget(flags: TargetFlags, config: ProjectConfig | null, instead: string): IosTarget {
-  const settings = config?.platforms.ios ?? {};
+  const settings = config?.platforms?.ios ?? {};
   const udid = flags.udid ?? settings.udid;
   const app = flags.app ?? settings.app;
   if (udid === undefined || app === undefined) {
@@ -107,7 +107,7 @@ function iosSettings(flags: TargetFlags, settings: IosConfig) {
 }
 
 function webTarget(flags: TargetFlags, config: ProjectConfig | null): WebTarget {
-  const settings = config?.platforms.web ?? {};
+  const settings = config?.platforms?.web ?? {};
   const storybook = flags.storybook ?? settings.storybook;
   if (storybook === undefined) {
     throw new TargusError(
@@ -186,9 +186,10 @@ export function resolveChecks(
   flags: Pick<TargetFlags, 'platforms' | 'target'>,
   config: ProjectConfig | null,
 ): CheckScope[] {
+  const settings = config?.platforms ?? {};
   return selectPlatforms(flags.platforms, config).map((platform) => {
-    const own = config?.platforms[platform]?.target;
-    const isDark = platform === 'ios' && config?.platforms.ios?.appearance === 'dark';
+    const own = settings[platform]?.target;
+    const isDark = platform === 'ios' && settings.ios?.appearance === 'dark';
     return { platform, target: flags.target ?? own ?? (isDark ? 'dark' : '') };
   });
 }

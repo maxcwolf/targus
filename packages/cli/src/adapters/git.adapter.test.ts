@@ -227,6 +227,35 @@ describe('GitCli against a real repository', () => {
   });
 });
 
+describe('GitCli and the parents of HEAD', () => {
+  it('names the parents of HEAD, of a merge and in a shallow clone too', async () => {
+    const at = path.join(root, 'merged');
+    await run(root, 'clone', '--quiet', origin, at);
+    await run(
+      at,
+      'merge',
+      '--quiet',
+      '--no-ff',
+      '-m',
+      'merge\n\nparent of nothing',
+      'origin/unrelated',
+      '--allow-unrelated-histories',
+    );
+    const full = new GitCli({ exec: sandboxExec, cwd: at });
+    const parents = await full.headParents();
+    const shallow = path.join(root, 'merged-shallow');
+    await run(root, 'clone', '--quiet', '--depth', '1', `file://${at}`, shallow);
+
+    expect(parents).toEqual([featureTip, await full.resolveCommit('origin/unrelated')]);
+    const git = new GitCli({ exec: sandboxExec, cwd: shallow });
+    expect(await git.isShallow()).toBe(true);
+    expect(await git.headParents()).toEqual(parents);
+    expect(await git.resolveCommit(featureTip)).toBeNull();
+    await run(at, 'checkout', '--quiet', '--detach', rootCommit);
+    expect(await full.headParents()).toEqual([]);
+  });
+});
+
 describe('GitCli against a real repository: failures and clones', () => {
   it('fails every method outside a repository', async () => {
     const empty = path.join(root, 'not-a-repo');

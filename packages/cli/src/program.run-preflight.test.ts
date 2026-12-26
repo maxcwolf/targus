@@ -42,6 +42,7 @@ function countingGit(): GitMetadata {
     headSha: () => answer(sha),
     currentBranch: () => answer('feature/button'),
     isShallow: () => answer(false),
+    headParents: () => answer([]),
     resolveCommit: () => answer(sha),
     mergeBase: () => answer(sha),
     firstParentAncestors: () => answer([]),

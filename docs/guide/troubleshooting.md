@@ -206,6 +206,7 @@ The project's default branch is not the repository's. Correct it in the
 
 ```text
 error: cannot tell the branch (detached HEAD): pass --branch
+error: cannot tell the branch: run targus in a git checkout, or pass --branch
 ```
 
 Your CI checks out a commit, not a branch, and is not [one targus knows](../reference/cli.md#branch-pull-request-and-baseline).
@@ -358,6 +359,26 @@ error: PUT /api/images/<hash> failed with 413: image larger than 10 MB
 
 A screenshot is over the 10 MB upload limit, which a normal phone screen never reaches. Check
 that the story is not rendering something unusually large.
+
+## The Storybook is not published
+
+```text
+error: the targus server at https://<targus host> takes no Storybooks: its publishedStorybook feature is off, or it is older than this CLI
+```
+
+Whoever runs the server turns the feature on, with
+[`FEATURES`](../../apps/api/README.md#feature-flags). Until then leave `targus publish` out.
+
+```text
+error: --storybook storybook-static has no iframe.html: publishing needs the directory `storybook build` wrote
+error: cannot publish the Storybook in storybook-static: intro.mp4 is 31.0 MB, and a file may have 25.0 MB
+```
+
+Pass what `storybook build` wrote, of Storybook 7 or later, and keep large media out of it.
+
+`targus run` reports the same problems as `warning: the Storybook is not published: ...` and keeps
+its exit code. `storybook: not published by this run, since there is no <dir>` is no problem when
+another job of the workflow publishes it.
 
 ## Captures on disk (`compare`, `--from-capture`)
 

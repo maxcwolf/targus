@@ -1,14 +1,18 @@
 import { setTimeout as delay } from 'node:timers/promises';
 
 import {
+  CompleteStorybookResponse,
   CreateBuildResponse,
   CurrentProjectResponse,
   isTargusError,
   ListSnapshotsResponse,
+  PublishStorybookResponse,
   SkipReviewResponse,
   SubmitResultsResponse,
+  UploadFileResponse,
   UploadImageResponse,
   type CreateBuildRequest,
+  type PublishStorybookRequest,
   type SkipReviewRequest,
   type SubmitResultsRequest,
 } from '@targus/core';
@@ -143,6 +147,29 @@ export class TargusApiClient implements TargusApi {
   async skipReview(request: SkipReviewRequest): Promise<SkipReviewResponse> {
     const send = { method: 'POST', route: '/api/builds/skip', idempotent: true };
     return this.json(send, request, SkipReviewResponse);
+  }
+
+  /** Retried: the same files for the same commit and branch are the same Storybook (ADR 0052). */
+  async publishStorybook(request: PublishStorybookRequest): Promise<PublishStorybookResponse> {
+    const send = { method: 'POST', route: '/api/storybooks', idempotent: true };
+    return this.json(send, request, PublishStorybookResponse);
+  }
+
+  async uploadFile(hash: string, bytes: Uint8Array): Promise<UploadFileResponse> {
+    const request = {
+      method: 'PUT',
+      route: `/api/files/${hash}`,
+      body: new Uint8Array(bytes),
+      contentType: 'application/octet-stream',
+      idempotent: true,
+    };
+    return this.send(request, (response) => parse(request, response, UploadFileResponse));
+  }
+
+  async completeStorybook(storybookId: string): Promise<CompleteStorybookResponse> {
+    const route = `/api/storybooks/${encodeURIComponent(storybookId)}/complete`;
+    const request = { method: 'POST', route, idempotent: true };
+    return this.send(request, (response) => parse(request, response, CompleteStorybookResponse));
   }
 
   private async json<T>(

@@ -29,6 +29,8 @@ Commands:
                      (what CI calls).
   skip [options]     Let the checks of a commit pass without a capture, when no
                      story can change.
+  publish [options]  Publish the built web Storybook of a commit, to open it
+                     beside the captures.
   help [command]     display help for command
 ```
 <!-- /cli-help -->
@@ -186,6 +188,9 @@ Options:
   --pr <n>                        pull request number (default: from CI env)
   --sha <sha>                     commit of the build (default: the pull
                                   request, else HEAD)
+  --publish-storybook <dir>       also publish this built Storybook, as `targus
+                                  publish` does (default: publish.storybook in
+                                  the config)
   --api-url <url>                 targus API base URL (default: env
                                   TARGUS_API_URL, else http://localhost:8787)
   --platform <list>               ios, web, or ios,web for both (default: the
@@ -301,6 +306,18 @@ reviews its pull requests by other means, or `--auto-accept-changes "renovate/*"
 for any text. Stories that failed to render still fail the build, and a build that lost most of its
 stories still waits for a reviewer.
 
+### Publishing the web Storybook too
+
+With `--publish-storybook <dir>`, or `publish.storybook` in the [config file](config-file.md), a run
+also publishes a built web Storybook once its builds are published, as
+[`targus publish`](#targus-publish) does, for the same commit and branch. This is for a job that has
+the build at hand. The checks are about the captures, so a Storybook that cannot be published is a
+`warning:` line and does not change the exit code.
+
+The directory of `--publish-storybook` has to be there, or the run stops before it captures. The one
+in the config may be missing: in a macOS job that only captures, the run says so and goes on. A run
+publishes only what one of these two names, never a `storybook-static` it happens to find.
+
 ### Checks before anything slow
 
 Before the git work and before the simulator boots, `targus run` checks what it can in seconds:
@@ -390,6 +407,64 @@ later builds keep the baselines they had. A commit that already has a build keep
 skipping cannot turn a denied change green. How to use it in a workflow is in the
 [CI guide](../guide/ci-github-actions.md#skip-a-change-that-cannot-affect-a-story).
 
+## `targus publish`
+
+Publishes the static web Storybook of a commit. The review UI then opens its stories live, with
+their controls, beside the captures of the device. It needs a server with the `publishedStorybook`
+[feature](../../apps/api/README.md#feature-flags) on.
+
+```sh
+yarn storybook build
+TARGUS_TOKEN=... targus publish
+```
+
+<!-- cli-help: publish -->
+```text
+Usage: targus publish [options]
+
+Publish the built web Storybook of a commit, to open it beside the captures.
+
+Options:
+  --storybook <dir>  what `storybook build` wrote (default: the one in the
+                     config, else ./storybook-static)
+  --branch <name>    branch (default: from CI env, then git)
+  --pr <n>           pull request number (default: from CI env)
+  --sha <sha>        commit of the Storybook (default: the pull request, else
+                     HEAD)
+  --api-url <url>    targus API base URL (default: env TARGUS_API_URL, else
+                     http://localhost:8787)
+  --config <path>    project config file (default: targus.config.ts or .json, if
+                     present)
+  -h, --help         display help for command
+```
+<!-- /cli-help -->
+
+An app's stories need a web build for this, for example with `@storybook/react-native-web-vite`. The
+command captures nothing and sets no check, so it can run in a Linux job of its own, beside the
+macOS job that captures. The two find each other by the commit.
+
+The last line it prints is the address of the Storybook, a page that only members of the project's
+org can open:
+
+```text
+publishing the Storybook in storybook-static: 84 files, 12 new
+storybook: https://<targus host>/projects/<id>/library?view=interactive&branch=main&sha=9b1c2de…
+```
+
+- **The directory** is what `storybook build` wrote, with its `index.json` and `iframe.html`: the one
+  `--storybook` names, else `publish.storybook` in the [config file](config-file.md), else the
+  directory in `platforms.web.storybook`, else `storybook-static`, where `storybook build` writes by
+  default. The URL of a running Storybook cannot be published.
+- **Every file in it is published**, except source maps (`*.map`), files and directories whose name
+  starts with a dot, and links to one of those or out of the directory. Only files the project has
+  not sent before are uploaded, so publishing again is quick, and safe to repeat.
+- **Limits:** at most 2,000 files, 25 MB each, 150 MB together.
+- **The branch, the pull request and the commit** are found
+  [as `targus run` finds them](#branch-pull-request-and-baseline). It needs no history, so a shallow
+  clone of the pull request's commit, or of a merge of it, will do; with anything else checked out it
+  stops, since the Storybook would be another commit's. With `--sha` and `--branch` it needs no
+  checkout at all, for a job that only downloads the built Storybook.
+
 ## Timeouts and retries
 
 Nothing waits forever, so a hung simulator or a stalled network fails the job with a message
@@ -412,8 +487,8 @@ was stopped`.
   image that does not arrive, within `--render-timeout` is an error, and the run goes on. A story
   that takes long is named every 15 seconds. The run stops when the browser crashes, or when the
   Storybook's preview does not start for the first three stories.
-- Opening the build, image uploads, image downloads and the results submission are retried up to
-  four times, 0.5 s, 1 s and 2 s apart, on network errors, timeouts, 429 and 5xx, never on other
+- Opening the build, uploads, image downloads, the results submission and publishing a Storybook are
+  retried up to four times, 0.5 s, 1 s and 2 s apart, on network errors, timeouts, 429 and 5xx, never on other
   4xx. Each retry prints a `warning:` line. Retries are safe: uploads are content-addressed, the
   server stores a build's results only once, and a retry of opening a build gets the build the
   first attempt opened.
@@ -422,13 +497,13 @@ was stopped`.
 
 | Variable            | Used by         | Meaning                                                      |
 | ------------------- | --------------- | ------------------------------------------------------------ |
-| `TARGUS_TOKEN`      | `run` and `skip` | project token (required)                                    |
-| `TARGUS_API_URL`    | `run` and `skip` | API base URL, default `http://localhost:8787`               |
-| `TARGUS_ALLOW_HTTP` | `run` and `skip` | `1` or `true` allows an `http://` API that is on another machine |
-| CI variables        | `run` and `skip` | branch, pull request and commit, see above                  |
+| `TARGUS_TOKEN`      | `run`, `skip` and `publish` | project token (required)                         |
+| `TARGUS_API_URL`    | `run`, `skip` and `publish` | API base URL, default `http://localhost:8787`               |
+| `TARGUS_ALLOW_HTTP` | `run`, `skip` and `publish` | `1` or `true` allows an `http://` API that is on another machine |
+| CI variables        | `run`, `skip` and `publish` | branch, pull request and commit, see above                  |
 | `TARGUS_DEBUG`      | every command   | `1` or `true` adds stack traces to errors                    |
 
-The environment is read only when `targus run` or `targus skip` starts, so `--help` and `--version` work with
+The environment is read only when one of these three starts, so `--help` and `--version` work with
 nothing set. The variables and `--api-url` are checked before git, the simulator or the API is
 touched, so a typo costs a second, not a capture. An empty `TARGUS_TOKEN` counts as missing.
 

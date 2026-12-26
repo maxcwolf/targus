@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { Appearance, BuildTarget, TargusError } from '@targus/core';
 import { z } from 'zod';
 
+import { isStorybookUrl } from './capture/storybook-dir.ts';
 import { summarizeIssues } from './errors/zod-summary.ts';
 
 /** The platforms the CLI captures, in the order a multi-platform run takes them (ADR 0038). */
@@ -37,13 +38,35 @@ const WebConfig = z.strictObject({
   target: BuildTarget.min(1).optional(),
 });
 
-/** `targus.config.ts` or `.json`: the platforms a project captures and the settings of each. */
-export const ProjectConfig = z.strictObject({
-  $schema: z.string().optional(),
-  platforms: z
-    .strictObject({ ios: IosConfig.optional(), web: WebConfig.optional() })
-    .refine((platforms) => Object.keys(platforms).length > 0, 'name at least one platform'),
+/** What `targus publish`, and `targus run` after its builds, publish for the commit. */
+const PublishConfig = z.strictObject({
+  storybook: z
+    .string()
+    .min(1)
+    .refine(
+      (value) => !isStorybookUrl(value),
+      'expected the directory `storybook build` wrote, not a URL',
+    ),
 });
+
+const PlatformsConfig = z
+  .strictObject({ ios: IosConfig.optional(), web: WebConfig.optional() })
+  .refine((platforms) => Object.keys(platforms).length > 0, 'name at least one platform');
+
+/**
+ * `targus.config.ts` or `.json`: the platforms a project captures and the settings of each, and
+ * what it publishes besides. A project that only publishes a Storybook names no platforms.
+ */
+export const ProjectConfig = z
+  .strictObject({
+    $schema: z.string().optional(),
+    platforms: PlatformsConfig.optional(),
+    publish: PublishConfig.optional(),
+  })
+  .refine(({ platforms, publish }) => platforms !== undefined || publish !== undefined, {
+    path: ['platforms'],
+    message: 'name at least one platform',
+  });
 export type ProjectConfig = z.infer<typeof ProjectConfig>;
 /**
  * What a `targus.config.ts` exports: the config as written, before validation, so a viewport is
@@ -57,6 +80,7 @@ export function defineConfig(config: TargusConfig): TargusConfig {
 }
 export type IosConfig = z.infer<typeof IosConfig>;
 export type WebConfig = z.infer<typeof WebConfig>;
+type PlatformsConfig = z.infer<typeof PlatformsConfig>;
 
 /** The files looked for when `--config` is not given; a project keeps only one of them. */
 export const projectConfigFileNames = ['targus.config.ts', 'targus.config.json'] as const;
@@ -64,25 +88,30 @@ export const projectConfigFileNames = ['targus.config.ts', 'targus.config.json']
 /** Extensions loaded with `import()`; any other file is read as JSON. */
 const moduleExtensions = new Set(['.ts', '.mts', '.js', '.mjs']);
 
-function isUrl(value: string): boolean {
-  return /^https?:\/\//i.test(value);
-}
-
-/** Paths in the file are relative to the file, so a run from another directory finds them. */
-function resolvePaths(config: ProjectConfig, dir: string): ProjectConfig {
-  const { ios, web } = config.platforms;
-  const platforms: ProjectConfig['platforms'] = {};
+function resolvePlatforms({ ios, web }: PlatformsConfig, dir: string): PlatformsConfig {
+  const platforms: PlatformsConfig = {};
   if (ios !== undefined) {
     platforms.ios = ios.app === undefined ? ios : { ...ios, app: path.resolve(dir, ios.app) };
   }
   if (web !== undefined) {
     const { storybook } = web;
     platforms.web =
-      storybook === undefined || isUrl(storybook)
+      storybook === undefined || isStorybookUrl(storybook)
         ? web
         : { ...web, storybook: path.resolve(dir, storybook) };
   }
-  return { ...config, platforms };
+  return platforms;
+}
+
+/** Paths in the file are relative to the file, so a run from another directory finds them. */
+function resolvePaths({ platforms, publish, ...config }: ProjectConfig, dir: string) {
+  return {
+    ...config,
+    ...(platforms === undefined ? {} : { platforms: resolvePlatforms(platforms, dir) }),
+    ...(publish === undefined
+      ? {}
+      : { publish: { storybook: path.resolve(dir, publish.storybook) } }),
+  };
 }
 
 function parseJson(text: string, file: string): unknown {
@@ -234,6 +263,7 @@ export function selectPlatforms(
   config: ProjectConfig | null,
 ): CapturePlatformName[] {
   if (flag !== undefined) return [...flag];
-  if (config === null) return ['ios'];
-  return capturePlatforms.filter((platform) => config.platforms[platform] !== undefined);
+  const configured = config?.platforms;
+  if (configured === undefined) return ['ios'];
+  return capturePlatforms.filter((platform) => configured[platform] !== undefined);
 }

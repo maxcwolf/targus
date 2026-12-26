@@ -71,18 +71,31 @@ function appearanceOption(): Option {
   ).choices(Appearance.options);
 }
 
-/** The flags that choose platforms, which every command but `compare` takes (ADR 0038). */
-export function addConfigFlags(command: Command): Command {
+/** `--config`, for the commands that read the project config. */
+export function addConfigFileFlag(command: Command): Command {
+  return command.option(
+    '--config <path>',
+    'project config file (default: targus.config.ts or .json, if present)',
+  );
+}
+
+/** Where and for which commit something is published, when CI and git do not say it. */
+export function addCommitFlags(command: Command, what: string): Command {
   return command
-    .option(
+    .option('--branch <name>', 'branch (default: from CI env, then git)')
+    .option('--pr <n>', 'pull request number (default: from CI env)', positiveInteger)
+    .option('--sha <sha>', `commit of the ${what} (default: the pull request, else HEAD)`, gitSha);
+}
+
+/** The flags that choose platforms, for the commands that capture or are about captures (ADR 0038). */
+export function addConfigFlags(command: Command): Command {
+  return addConfigFileFlag(
+    command.option(
       '--platform <list>',
       'ios, web, or ios,web for both (default: the config, else ios)',
       platformList,
-    )
-    .option(
-      '--config <path>',
-      'project config file (default: targus.config.ts or .json, if present)',
-    );
+    ),
+  );
 }
 
 /** The flags that choose platforms and say where each one's app or Storybook is (ADR 0038). */

@@ -8,7 +8,8 @@ export function isStorybookUrl(storybook: string): boolean {
   return /^https?:\/\//i.test(storybook);
 }
 
-const exists = (file: string): Promise<boolean> =>
+/** Whether there is a file or a directory at `file`. */
+export const exists = (file: string): Promise<boolean> =>
   stat(file).then(
     () => true,
     () => false,

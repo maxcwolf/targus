@@ -60,6 +60,11 @@ size), which is stored with the Storybook. A requested path is only compared wit
 the object is found by the hash the list has for it. The type comes from the path's extension and a
 fixed table, else `application/octet-stream`; the type a file was uploaded with is not kept.
 
+**Publishing never decides a check.** `targus publish` is a command of its own, since the web build
+is often made in another job than the captures; the two meet at the commit. `targus run` can publish
+as well, after its builds, and then a Storybook that cannot be published is a warning: the check is
+about the captures.
+
 **Files belong to a project.** They are stored under `files/<project id>/<hash>` and recorded in
 `project_files`. Unlike images (ADR 0014) they are not shared: one more copy of Storybook's own
 files per project is cheap, and no project can learn what another has, or publish a file it has not

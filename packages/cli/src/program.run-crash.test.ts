@@ -35,6 +35,7 @@ const git: GitMetadata = {
   headSha: () => Promise.resolve('a'.repeat(40)),
   currentBranch: () => Promise.resolve('feature/button'),
   isShallow: () => Promise.resolve(false),
+  headParents: () => Promise.resolve([]),
   resolveCommit: () => Promise.resolve('b'.repeat(40)),
   mergeBase: () => Promise.resolve('b'.repeat(40)),
   firstParentAncestors: () => Promise.resolve([]),

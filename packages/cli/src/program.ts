@@ -4,6 +4,7 @@ import { Command, Option } from 'commander';
 import { runCapture, type CaptureCommandOptions } from './commands/capture.ts';
 import { runWebCapture, type WebCaptureOptions } from './commands/capture-web.ts';
 import { runCompare, type CompareCommandOptions } from './commands/compare.ts';
+import { runPublish, type PublishCommandOptions } from './commands/publish.ts';
 import { runRun, type RunCommandOptions, type RunResult } from './commands/run.ts';
 import { runSkip, type SkipCommandOptions } from './commands/skip.ts';
 import { debugEnabled, loadConfig, type CliConfig, type ConfigOverrides } from './config.ts';
@@ -11,11 +12,12 @@ import { describeError } from './errors/describe-error.ts';
 import { writeFixtureCapture } from './fixtures/fixture-capture.ts';
 import {
   addCaptureFlags,
+  addCommitFlags,
+  addConfigFileFlag,
   addConfigFlags,
   buildTarget,
   gitSha,
   integer,
-  positiveInteger,
 } from './program-flags.ts';
 import {
   loadProjectConfig,
@@ -32,6 +34,7 @@ export interface CommandRunners {
   readonly compare: (options: CompareCommandOptions) => Promise<unknown>;
   readonly run: (options: RunCommandOptions, config: CliConfig) => Promise<RunResult>;
   readonly skip: (options: SkipCommandOptions, config: CliConfig) => Promise<unknown>;
+  readonly publish: (options: PublishCommandOptions, config: CliConfig) => Promise<unknown>;
   readonly fixtureCapture: (dir: string) => Promise<unknown>;
 }
 
@@ -41,13 +44,14 @@ const defaultRunners: CommandRunners = {
   compare: (options) => runCompare(options),
   run: (options, config) => runRun(options, config),
   skip: (options, config) => runSkip(options, config),
+  publish: (options, config) => runPublish(options, config),
   fixtureCapture: (dir) => writeFixtureCapture(dir),
 };
 
 export interface ProgramOptions {
   /**
    * Reads and validates the environment, with the flags that override it (`--api-url`). Called
-   * only when `run` or `skip` (the commands that need it) runs, before any device work, so `--help` and
+   * only when `run`, `skip` or `publish` (the commands that need it) runs, before any device work, so `--help` and
    * `--version` work with no environment at all. Default: `loadConfig()`.
    */
   readonly loadConfig?: (overrides: ConfigOverrides) => CliConfig;
@@ -179,6 +183,16 @@ function skipWithConfig(load: LoadEnvironment, skip: CommandRunners['skip']) {
   };
 }
 
+/** `publish` options as Commander parses them. */
+type PublishFlags = Omit<PublishCommandOptions, 'apiUrl'> & Pick<RunFlags, 'apiUrl'>;
+
+function publishWithConfig(load: LoadEnvironment, publish: CommandRunners['publish']) {
+  return (options: PublishFlags): Promise<unknown> => {
+    const config = load({ apiUrl: options.apiUrl });
+    return publish({ ...options, apiUrl: config.apiUrl }, config);
+  };
+}
+
 /** Which API the commands that talk to it use. */
 function addApiFlag(command: Command): Command {
   return command.option(
@@ -235,13 +249,31 @@ function addRunCommand(
     .option(
       '--base-branch <branch>',
       "branch the baselines are on (default: the project's default branch)",
+    );
+  addCommitFlags(command, 'build')
+    .option(
+      '--publish-storybook <dir>',
+      'also publish this built Storybook, as `targus publish` does (default: publish.storybook ' +
+        'in the config)',
     )
-    .option('--branch <name>', 'branch (default: from CI env, then git)')
-    .option('--pr <n>', 'pull request number (default: from CI env)', positiveInteger)
-    .option('--sha <sha>', 'commit of the build (default: the pull request, else HEAD)', gitSha)
     // Refused with a plain message rather than "unknown option": the server owns it (ADR 0028).
     .addOption(new Option('--max-diff-pixels <n>').hideHelp());
   addOutcomeFlags(addCaptureFlags(addApiFlag(command))).action(report(run));
+}
+
+function addPublishCommand(
+  program: Command,
+  report: Report,
+  publish: (options: PublishFlags) => Promise<unknown>,
+): void {
+  const command = program
+    .command('publish')
+    .description('Publish the built web Storybook of a commit, to open it beside the captures.')
+    .option(
+      '--storybook <dir>',
+      'what `storybook build` wrote (default: the one in the config, else ./storybook-static)',
+    );
+  addConfigFileFlag(addApiFlag(addCommitFlags(command, 'Storybook'))).action(report(publish));
 }
 
 function addFixtureCommand(
@@ -294,6 +326,7 @@ export function createProgram(options: ProgramOptions = {}): Command {
   addCompareCommand(program, report, allRunners.compare);
   addRunCommand(program, report, runWithConfig(environment, allRunners.run, setExitCode));
   addSkipCommand(program, report, skipWithConfig(environment, allRunners.skip));
+  addPublishCommand(program, report, publishWithConfig(environment, allRunners.publish));
   addFixtureCommand(program, report, allRunners.fixtureCapture);
   return program;
 }

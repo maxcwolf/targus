@@ -76,6 +76,39 @@ describe('loadProjectConfig paths', () => {
   });
 });
 
+describe('loadProjectConfig and publish.storybook', () => {
+  const load = (storybook: string) =>
+    loadProjectConfig({
+      cwd,
+      file: 'ci/targus.json',
+      read: reader({
+        '/repo/ci/targus.json': JSON.stringify({ platforms: { ios: {} }, publish: { storybook } }),
+      }),
+    });
+
+  it('is a directory, relative to the file', async () => {
+    expect((await load('../storybook-static'))?.publish).toEqual({
+      storybook: path.resolve('/repo/storybook-static'),
+    });
+  });
+
+  it('needs no platforms beside it, and then a run captures ios as without a config', async () => {
+    const config = await loadProjectConfig({
+      cwd,
+      read: reader({ '/repo/targus.config.json': '{"publish":{"storybook":"sb"}}' }),
+    });
+
+    expect(config).toEqual({ publish: { storybook: path.resolve('/repo/sb') } });
+    expect(selectPlatforms(undefined, config)).toEqual(['ios']);
+  });
+
+  it('is not the URL of a running Storybook', async () => {
+    await expect(load('https://sb.example.com')).rejects.toThrow(
+      'publish.storybook: expected the directory `storybook build` wrote, not a URL',
+    );
+  });
+});
+
 describe('loadProjectConfig errors', () => {
   it('requires a --config file to exist, and reports other read errors', async () => {
     await expect(loadProjectConfig({ cwd, file: 'nope.json', read: reader({}) })).rejects.toThrow(
@@ -91,7 +124,9 @@ describe('loadProjectConfig errors', () => {
       `${path.resolve(file)} is not valid JSON`,
     );
     for (const [text, issue] of [
+      ['{}', 'platforms: name at least one platform'],
       ['{"platforms":{}}', 'platforms: name at least one platform'],
+      ['{"platforms":{},"publish":{"storybook":"sb"}}', 'platforms: name at least one platform'],
       ['{"platforms":{"android":{}}}', 'platforms: Unrecognized key: "android"'],
       ['{"platforms":{"web":{"viewport":"big"}}}', 'platforms.web.viewport: expected WIDTHxHEIGHT'],
       ['{"platforms":{"ios":{"appearance":"blue"}}}', 'platforms.ios.appearance'],

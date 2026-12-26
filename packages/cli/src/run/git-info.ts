@@ -2,6 +2,12 @@ import { TargusError } from '@targus/core';
 
 import { ExecError } from '../adapters/exec.adapter.ts';
 import type { GitMetadata } from '../adapters/git.adapter.ts';
+import {
+  resolveCiContext,
+  type BranchContext,
+  type CiEnv,
+  type CiOverrides,
+} from './ci-context.ts';
 import { maxAncestors, type RunGitInfo } from './run-build.ts';
 
 /** Shown when the checkout is shallow; exported so tests and docs can match it. */
@@ -28,22 +34,56 @@ function gitSays(error: unknown): string {
   return '';
 }
 
-/** The commit that is checked out. */
-export async function readHeadSha(git: Pick<GitMetadata, 'headSha'>): Promise<string> {
+/** The commit that is checked out. `instead` is how a command that can do without git is told. */
+export async function readHeadSha(
+  git: Pick<GitMetadata, 'headSha'>,
+  instead = '',
+): Promise<string> {
   return git.headSha().catch((error: unknown) => {
-    const message = `cannot read git HEAD: run targus in a git checkout${gitSays(error)}`;
+    const message = `cannot read git HEAD: run targus in a git checkout${instead}${gitSays(error)}`;
+    throw new TargusError('bad_request', message, { cause: error });
+  });
+}
+
+/** The branch that is checked out, or `null` on a detached HEAD. */
+async function readBranch(git: Pick<GitMetadata, 'currentBranch'>): Promise<string | null> {
+  return git.currentBranch().catch((error: unknown) => {
+    const message =
+      'cannot tell the branch: run targus in a git checkout, or pass --branch' + gitSays(error);
     throw new TargusError('bad_request', message, { cause: error });
   });
 }
 
 /**
+ * `resolveCiContext`, asking git for the branch when neither a flag nor CI names it, or an error
+ * when git does not either.
+ */
+export async function readCiContext(
+  env: CiEnv,
+  overrides: Omit<CiOverrides, 'gitBranch'>,
+  git: Pick<GitMetadata, 'currentBranch'>,
+): Promise<BranchContext> {
+  const named = resolveCiContext(env, overrides);
+  const { branch, ...context } =
+    named.branch === null
+      ? resolveCiContext(env, { ...overrides, gitBranch: await readBranch(git) })
+      : named;
+  if (branch === null) {
+    throw new TargusError('bad_request', 'cannot tell the branch (detached HEAD): pass --branch');
+  }
+  return { ...context, branch };
+}
+
+/**
  * Refuse to publish a checkout as the build of a commit it does not contain. On a `pull_request_target`
  * event, for one, GitHub Actions names the pull request's commit but checks out the base branch,
- * whose stories would pass a check they say nothing about.
+ * whose stories would pass a check they say nothing about. A shallow clone may hold no more than a
+ * merge of the commit, so the parents of HEAD count too.
  */
 export async function requireCheckedOut(git: GitMetadata, commit: string): Promise<void> {
   const isKnown = (await git.resolveCommit(commit)) !== null;
   if (isKnown && (await git.mergeBase(commit)) === commit) return;
+  if ((await git.headParents()).includes(commit)) return;
   throw new TargusError(
     'bad_request',
     `this checkout does not contain ${commit}, the commit of the pull request: check that commit ` +

@@ -24,6 +24,7 @@ function fakeGit(overrides: Partial<GitMetadata> = {}): GitMetadata {
     headSha: () => Promise.resolve(head),
     currentBranch: () => Promise.resolve('feature/button'),
     isShallow: () => Promise.resolve(false),
+    headParents: () => Promise.resolve([]),
     resolveCommit: (ref) => Promise.resolve(ref === 'origin/main' ? mergeBase : null),
     mergeBase: (ref) => Promise.resolve(ref === 'origin/main' ? mergeBase : null),
     firstParentAncestors: () => Promise.resolve([ancestor]),

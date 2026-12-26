@@ -226,10 +226,11 @@ GitHub Enterprise server, add the host of its avatars to `img-src` there.
 
 ## Published Storybooks
 
-The routes of the `publishedStorybook` feature (ADR 0052); they answer 404 while it is off. The CLI
-sends the list of files of a built Storybook (path, SHA-256, size; at most 2,000 files, 25 MB each,
-150 MB together), uploads the ones the project has not sent before, and completes it. Publishing
-the same files for the same commit and branch again answers with the same Storybook.
+The routes of the `publishedStorybook` feature (ADR 0052); they answer 404 while it is off.
+[`targus publish`](../../docs/reference/cli.md#targus-publish) sends the list of files of a built
+Storybook (path, SHA-256, size; at most 2,000 files, 25 MB each, 150 MB together), uploads the ones
+the project has not sent before, and completes it. Publishing the same files for the same commit and
+branch again answers with the same Storybook.
 
 The files run script that is not ours, on our own host. So every response of
 `/api/storybook-files/` puts the page in a sandbox with an origin of its own, and the type of a file
@@ -361,7 +362,7 @@ that flag.
 | -------------------- | ------- | ------------------------------------------------------------------------------------------------ |
 | `library`            | on      | Browse a project's accepted stories on the web, outside any build                                |
 | `selfServeProjects`  | off     | Org members create projects from the review UI, through the GitHub App (ADR 0049)                |
-| `publishedStorybook` | off     | Publish a commit's static Storybook and open it beside the captures (API only so far, ADR 0052)  |
+| `publishedStorybook` | off     | Publish a commit's static Storybook and open it beside the captures (`targus publish`, ADR 0052) |
 | `comments`           | off     | Reviewers comment on snapshots and give a reason when they deny one (the API only; no pages yet) |
 
 ### GitHub App setup

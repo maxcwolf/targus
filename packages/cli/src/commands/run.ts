@@ -16,10 +16,11 @@ import { compareWithCore } from '../capture/compare-images.ts';
 import { sha256Hex } from '../capture/png.ts';
 import { requireToken, type CliConfig } from '../config.ts';
 import { exitCodeOf } from '../errors/describe-error.ts';
+import { publishAfterRun, storybookOfRun } from '../publish/run-storybook.ts';
 import { checkProject } from '../run/check-project.ts';
 import { acceptsChanges, type AutoAccept } from '../run/auto-accept.ts';
-import { commitUnderTest, resolveCiContext, type CiContext } from '../run/ci-context.ts';
-import { readGitInfo, requireCheckedOut } from '../run/git-info.ts';
+import { commitUnderTest, type BranchContext } from '../run/ci-context.ts';
+import { readCiContext, readGitInfo, requireCheckedOut } from '../run/git-info.ts';
 import { loadCapture } from '../run/load-capture.ts';
 import { runBuild, type RunBuildOutput, type RunGitInfo } from '../run/run-build.ts';
 import {
@@ -62,6 +63,8 @@ export interface RunCommandOptions extends CaptureFlags, TargetFlags, ExitFlags 
   /** `--json` and `--junit-report`: files to write what came of the run to. */
   readonly json?: string;
   readonly junitReport?: string;
+  /** `--publish-storybook`: a built Storybook to publish for the commit once the builds are. */
+  readonly publishStorybook?: string;
 }
 
 export interface RunCommandDeps extends PrepareDeps {
@@ -135,30 +138,12 @@ async function captureDir(
   return path.resolve(dir);
 }
 
-async function resolveContext(
-  options: RunCommandOptions,
-  config: CliConfig,
-  git: GitMetadata,
-  baseBranch: string,
-): Promise<CiContext> {
-  const context = resolveCiContext(config.ci, {
-    branch: options.branch,
-    pr: options.pr,
-    baseBranch,
-    gitBranch: await git.currentBranch(),
-  });
-  if (context.branch === null) {
-    throw new TargusError('bad_request', 'cannot tell the branch (detached HEAD): pass --branch');
-  }
-  return context;
-}
-
 interface RunShared {
   readonly options: RunCommandOptions;
   readonly deps: RunCommandDeps;
   readonly api: TargusApi;
   readonly git: RunGitInfo;
-  readonly ci: CiContext;
+  readonly ci: BranchContext;
   /** The build accepts its own changes. */
   readonly autoAccept: boolean;
   /** More than one platform: each capture goes to its own subdirectory of `--out`. */
@@ -258,7 +243,8 @@ async function readCheckout(
 ): Promise<Pick<RunShared, 'git' | 'ci' | 'autoAccept'>> {
   const git = deps.createGit(deps.exec);
   const baseBranch = options.baseBranch ?? defaultBranch;
-  const ci = await resolveContext(options, config, git, baseBranch);
+  const { branch, pr } = options;
+  const ci = await readCiContext(config.ci, { branch, pr, baseBranch }, git);
   const sha = commitUnderTest(config.ci, ci, options.sha);
   const info = await readGitInfo(git, baseBranch, sha, deps.log);
   if (sha !== undefined && options.sha === undefined) await requireCheckedOut(git, sha);
@@ -283,7 +269,9 @@ export async function runRun(
   deps: RunCommandDeps = defaultRunDeps,
 ): Promise<RunResult> {
   const token = requireToken(config);
-  const targets = resolveTargets(options, await deps.loadProjectConfig(options.config));
+  const projectConfig = await deps.loadProjectConfig(options.config);
+  const targets = resolveTargets(options, projectConfig);
+  const storybook = await storybookOfRun(options.publishStorybook, projectConfig, deps.log);
   const prepared: PreparedTarget[] = [];
   for (const target of targets) prepared.push(await prepareTarget(target, deps));
   const api = deps.createApi(options.apiUrl, token, deps.log);
@@ -307,6 +295,17 @@ export async function runRun(
       deps.log(`warning: could not write the reports: ${why}`);
     },
   );
+  if (storybook !== null) {
+    const { git, ci } = checkout;
+    const commit = { sha: git.sha, branch: ci.branch, prNumber: ci.prNumber };
+    await publishAfterRun({
+      dir: storybook,
+      ...commit,
+      api,
+      apiUrl: options.apiUrl,
+      log: deps.log,
+    });
+  }
   if (error !== null) throw error;
   if (exit.reason !== null) deps.log(`exit code ${exit.code}: ${exit.reason}`);
   return { builds, exitCode };

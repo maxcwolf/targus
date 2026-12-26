@@ -52,6 +52,9 @@ export function resolveCiContext(env: CiEnv, overrides: CiOverrides): CiContext 
   };
 }
 
+/** A context that names its branch, as everything that is published has to. */
+export type BranchContext = CiContext & { readonly branch: string };
+
 /**
  * The commit a build is for when it is not HEAD: `--sha`, or the pull request's own commit. On a
  * pull request GitHub Actions checks out a merge that is on no branch, so a check on HEAD would

@@ -5,7 +5,7 @@ settings of each ([ADR 0038](../adr/0038-a-config-file-chooses-the-platforms.md)
 [ADR 0039](../adr/0039-a-typed-typescript-config-file.md)). It is optional: without it the CLI
 captures iOS from its flags, as it always has.
 
-`targus capture` and `targus run` look for `targus.config.ts`, then `targus.config.json`, in the
+The commands that read it look for `targus.config.ts`, then `targus.config.json`, in the
 directory they run in, and stop if both are there. `--config <path>` names another file, which
 must exist. Relative paths in the config are relative to its file, so a run from another
 directory finds them.
@@ -56,8 +56,8 @@ The same config as JSON, for older Node or a project without TypeScript:
 
 `$schema` is allowed for editors and is not read.
 
-Either way, name at least one platform. An unknown key is an error, so a typo is never silently
-ignored. Keep secrets (`TARGUS_TOKEN`) and machine-specific settings (a simulator UDID) out of the
+Either way, name at least one platform, or leave `platforms` out of a file that only has
+[`publish`](#publish). An unknown key is an error, so a typo is never silently ignored. Keep secrets (`TARGUS_TOKEN`) and machine-specific settings (a simulator UDID) out of the
 file: they belong in the environment and in flags.
 
 ## Which platforms a run captures
@@ -97,3 +97,20 @@ refuses it: set `deviceName` for each platform in the file instead.
 | `target`     | `--target`      | Keeps the baselines and the check of this capture apart from the platform's others; default: none. |
 
 See [Capture a web Storybook](../guide/web.md) for what a web capture does with them.
+
+## `publish`
+
+| Key         | Flag                                                         | Meaning                                                  |
+| ----------- | ------------------------------------------------------------ | -------------------------------------------------------- |
+| `storybook` | `--storybook` of `publish`, `--publish-storybook` of `run`   | The built web Storybook directory to publish. Not a URL. |
+
+```ts
+export default defineConfig({
+  publish: { storybook: 'storybook-static' },
+});
+```
+
+[`targus publish`](cli.md#targus-publish) publishes it for the commit, and `targus run`
+[does so too](cli.md#publishing-the-web-storybook-too) after its builds, where the directory exists.
+It is separate from `platforms.web.storybook`, which is captured; `targus publish` takes that one
+when this key is not there.

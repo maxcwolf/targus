@@ -26,7 +26,8 @@ accepted one, and holds a GitHub check until each change is approved.
 
 ## Reference
 
-- [CLI](reference/cli.md): `targus capture`, `compare` and `run`, environment, exit codes.
+- [CLI](reference/cli.md): `targus capture`, `compare`, `run`, `skip` and `publish`, environment,
+  exit codes.
 - [Story parameters](reference/story-parameters.md): `parameters.targus.skip`, `delay` and
   `modes`.
 - [Config file](reference/config-file.md): `targus.config.ts` or `.json`, the platforms a project
