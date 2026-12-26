@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { DiffThreshold } from './create-build.ts';
-import { ImageHash, SnapshotState } from './snapshot.ts';
+import { diffMeasurement, ImageHash, SnapshotState } from './snapshot.ts';
 
 const StoryResultFields = z.object({
   storyId: z.string().min(1),
@@ -17,11 +17,25 @@ const StoryResultFields = z.object({
   baselineHash: ImageHash.nullable(),
   diffHash: ImageHash.nullable(),
   diffRatio: z.number().min(0).max(1).nullable(),
+  ...diffMeasurement,
   error: z.string().min(1).nullable(),
   /** Every pixel is the same colour, usually a capture taken before the story rendered. */
   blank: z.boolean(),
 });
 type StoryResultFields = z.infer<typeof StoryResultFields>;
+
+/**
+ * No server classifies a `skipped` result yet. It must not be taken for a capture that is missing:
+ * the story would be stored as `removed` and lose its baseline.
+ */
+function refuseSkipped(result: StoryResultFields, ctx: z.RefinementCtx): void {
+  if (result.state !== 'skipped') return;
+  ctx.addIssue({
+    code: 'custom',
+    path: ['state'],
+    message: 'a skipped result is not accepted yet',
+  });
+}
 
 /** A result's `error` matches its state: required for `error`, null for every other state. */
 function checkError(result: StoryResultFields, ctx: z.RefinementCtx): void {
@@ -52,7 +66,7 @@ function checkError(result: StoryResultFields, ctx: z.RefinementCtx): void {
 /** A diff is measured against a baseline, so a result without one has no diff (ADR 0032). */
 function checkDiffHasBaseline(result: StoryResultFields, ctx: z.RefinementCtx): void {
   if (result.baselineHash !== null) return;
-  for (const field of ['diffRatio', 'diffHash'] as const) {
+  for (const field of ['diffRatio', 'diffHash', 'diffPixels'] as const) {
     if (result[field] !== null) {
       ctx.addIssue({
         code: 'custom',
@@ -71,6 +85,7 @@ function checkDiffHasBaseline(result: StoryResultFields, ctx: z.RefinementCtx): 
  * The server keeps the diff only when that is still the story's baseline at submit (ADR 0032).
  */
 export const StoryResult = StoryResultFields.superRefine((result, ctx) => {
+  refuseSkipped(result, ctx);
   checkError(result, ctx);
   checkDiffHasBaseline(result, ctx);
 });

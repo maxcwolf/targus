@@ -27,6 +27,8 @@ export const SnapshotCounts = z.object({
   removed: count,
   unstable: count,
   error: count,
+  /** Absent from the answers of a server that predates the state. */
+  skipped: count.default(0),
 });
 export type SnapshotCounts = z.infer<typeof SnapshotCounts>;
 

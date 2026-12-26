@@ -26,7 +26,7 @@ type Harness = () => BuildHarness;
 
 function describeOrder(name: string, harness: Harness): void {
   describe(`${name} listStoryHistory order`, () => {
-    it('lists the builds where the story was not unchanged, newest first, with each build', async () => {
+    it('lists the builds where something happened to the story, newest first, with each build', async () => {
       const h = harness();
       const projectId = await h.seedProject('history');
       await completedBuild(h, projectId, 'history-1', [{ state: 'new' }]);
@@ -36,6 +36,7 @@ function describeOrder(name: string, harness: Harness): void {
         prNumber: 7,
       });
       await completedBuild(h, projectId, 'history-4', [{ state: 'removed', imageHash: null }]);
+      await completedBuild(h, projectId, 'history-5', [{ state: 'skipped', imageHash: null }]);
 
       const history = await h.repository.listStoryHistory(projectId, button, 10);
 

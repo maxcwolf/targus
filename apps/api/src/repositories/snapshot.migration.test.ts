@@ -10,9 +10,12 @@ async function snapshotIndexes(): Promise<string[]> {
   return results.map((row) => row.name);
 }
 
+/** What is left: the build's stories, and a story's history (migration 0012). */
+const indexes = ['snapshots_build_story_variant_unique', 'snapshots_story_history_idx'];
+
 describe('migration 0008', () => {
-  it('leaves the snapshots table with only its build, story and variant index', async () => {
-    expect(await snapshotIndexes()).toEqual(['snapshots_build_story_variant_unique']);
+  it('leaves the snapshots table with none of them', async () => {
+    expect(await snapshotIndexes()).toEqual(indexes);
   });
 
   it('can be applied again without failing', async () => {
@@ -20,6 +23,6 @@ describe('migration 0008', () => {
     const queries = found?.queries ?? [];
     expect(queries).toHaveLength(3);
     for (const query of queries) await env.DB.prepare(query).run();
-    expect(await snapshotIndexes()).toEqual(['snapshots_build_story_variant_unique']);
+    expect(await snapshotIndexes()).toEqual(indexes);
   });
 });

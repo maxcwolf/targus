@@ -20,9 +20,16 @@ function snapshot(fields: Partial<Snapshot> & Pick<Snapshot, 'storyId' | 'state'
     baselineHash: baseline,
     diffHash: null,
     diffRatio: null,
+    diffPixels: null,
+    diffThreshold: null,
+    diffIncludeAntiAliasing: null,
+    ignoredRegions: [],
     review: 'approved',
     reviewedBy: null,
     reviewedAt: null,
+    blank: false,
+    error: null,
+    skipReason: null,
     ...fields,
   };
 }

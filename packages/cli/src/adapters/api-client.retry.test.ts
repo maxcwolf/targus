@@ -28,6 +28,10 @@ const buildRequest: CreateBuildRequest = {
   device: 'iPhone 16',
   appearance: 'light',
   platform: 'ios',
+  target: '',
+  runtime: null,
+  ciUrl: null,
+  cliVersion: null,
   pixelRatio: null,
   snapshots: [],
 };

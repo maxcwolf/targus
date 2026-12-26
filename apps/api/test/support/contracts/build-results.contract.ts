@@ -23,6 +23,28 @@ const errored = {
   error: 'TypeError: boom',
 } as const;
 
+/** A `changed` snapshot with everything its diff can record. */
+const measured = {
+  state: 'changed',
+  diffRatio: 0.02,
+  diffPixels: 42,
+  diffThreshold: 0.2,
+  diffIncludeAntiAliasing: false,
+  ignoredRegions: [
+    { x: 0, y: 0, width: 1179, height: 162 },
+    { x: 0, y: 2454, width: 1179, height: 102 },
+  ],
+} as const;
+
+/** A `skipped` snapshot: its baseline, no image and why. */
+const skipped = {
+  state: 'skipped',
+  imageHash: null,
+  width: null,
+  height: null,
+  skipReason: 'filter',
+} as const;
+
 async function roundTripsInStoryOrder(harness: BuildHarness): Promise<void> {
   const { buildId } = await openBuild(harness, 'br-fields');
   const stored = Array.from({ length: 20 }, (_, index) =>
@@ -33,6 +55,8 @@ async function roundTripsInStoryOrder(harness: BuildHarness): Promise<void> {
       title: index === 2 ? null : 'Stories/Button',
       name: index === 2 ? null : `Button ${index}`,
       ...(index === 3 ? errored : {}),
+      ...(index === 4 ? { ...measured, ignoredRegions: [...measured.ignoredRegions] } : {}),
+      ...(index === 5 ? skipped : {}),
     }),
   );
 

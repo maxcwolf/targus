@@ -11,7 +11,7 @@ import { completedAt, openBuild, type BuildHarness } from './build-harness.ts';
 type Harness = () => BuildHarness;
 
 const tally = {
-  counts: { unchanged: 1, changed: 2, new: 3, removed: 4, unstable: 5, error: 6 },
+  counts: { unchanged: 1, changed: 2, new: 3, removed: 4, unstable: 5, error: 6, skipped: 9 },
   pendingCount: 7,
   deniedCount: 8,
 };
@@ -30,7 +30,12 @@ async function numbersPerProject({ repository, seedProject }: BuildHarness): Pro
   );
 
   expect([first.number, second.number, other.number]).toEqual([1, 2, 1]);
-  expect(first).toEqual({ ...newBuild('bc-a1', projectA), number: 1, tally: emptyTally });
+  expect(first).toEqual({
+    ...newBuild('bc-a1', projectA),
+    number: 1,
+    tally: emptyTally,
+    storiesHash: null,
+  });
   expect(second.tally).toEqual(tally);
   expect([first.appearance, second.appearance, other.appearance]).toEqual(['light', 'dark', null]);
   expect([first.platform, first.pixelRatio, other.platform, other.pixelRatio]).toEqual([
@@ -43,6 +48,24 @@ async function numbersPerProject({ repository, seedProject }: BuildHarness): Pro
   expect(await repository.findById(projectB, 'bc-a2')).toBeNull();
   expect(await repository.findAnyById('bc-a2')).toEqual(second);
   expect(await repository.findAnyById('bc-none')).toBeNull();
+}
+
+async function storesRunDetails({ repository, seedProject }: BuildHarness): Promise<void> {
+  const projectId = await seedProject('bc-details');
+  const details = {
+    target: 'dark',
+    runtime: 'iOS 26.0',
+    ciUrl: 'https://ci.example.com/jobs/12',
+    cliVersion: '0.4.0',
+    partial: true,
+    firstBuild: true,
+    abandonedAt: '2026-01-01T02:00:00.000Z',
+  };
+
+  const created = await repository.create(newBuild('bc-details', projectId, details));
+
+  expect(created).toMatchObject(details);
+  expect(await repository.findById(projectId, 'bc-details')).toEqual(created);
 }
 
 async function rejectsTakenId(harness: BuildHarness): Promise<void> {
@@ -263,6 +286,8 @@ export function describeBuildContract(name: string, harness: Harness): void {
   describe(`${name} builds`, () => {
     it('numbers builds per project and reads them back scoped by project', () =>
       numbersPerProject(harness()));
+    it('stores what the build was captured on and by, and how it ended', () =>
+      storesRunDetails(harness()));
     it('rejects a build whose id is taken, keeping the first and its number', () =>
       rejectsTakenId(harness()));
     it('rejects a build of a project that does not exist, storing nothing', () =>

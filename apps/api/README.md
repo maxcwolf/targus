@@ -92,7 +92,8 @@ snapshot recorded before `project_images` existed.
 `POST /api/builds` is safe to retry when the body carries an `idempotencyKey` (ADR 0027), as
 `targus run`'s always does: a key the project already used answers 201 with the build it opened,
 that build's baseline and the hashes still missing now, and opens nothing; the same key with
-another sha, branch, PR, merge base, trigger or device answers 409 `conflict`. The key is stored
+another sha, branch, PR, merge base, trigger, device, appearance, platform, target, runtime or pixel
+ratio answers 409 `conflict`. The key is stored
 in `builds.idempotency_key`, unique per project (migration 0007). Without a key every request
 opens a new build.
 
@@ -224,7 +225,8 @@ builds the web app and deploys to <https://targus.targus-api.workers.dev>, passi
 `PUBLIC_URL` (the D1 database and R2 bucket in `wrangler.jsonc` were created 2026-11-05; apply
 new migrations with `wrangler d1 migrations apply targus --remote` before deploying). Migration
 `0005_hashed_session_ids` drops and recreates `sessions`, so applying it signs every reviewer out
-once.
+once. Migration `0012_foundation_data` has a check to run before it and a statement to repeat after
+the deploy; ADR 0050 lists the steps.
 
 ### Feature flags
 
@@ -241,10 +243,12 @@ than `on` or `off`, stops the server at start with a message, so a typo never le
 a state nobody chose. Take a name out of `FEATURES` before deploying a version that no longer has
 that flag.
 
-| Feature             | Default | What it is                                                                        |
-| ------------------- | ------- | --------------------------------------------------------------------------------- |
-| `library`           | on      | Browse a project's accepted stories on the web, outside any build                 |
-| `selfServeProjects` | off     | Org members create projects from the review UI, through the GitHub App (ADR 0049) |
+| Feature              | Default | What it is                                                                          |
+| -------------------- | ------- | ----------------------------------------------------------------------------------- |
+| `library`            | on      | Browse a project's accepted stories on the web, outside any build                   |
+| `selfServeProjects`  | off     | Org members create projects from the review UI, through the GitHub App (ADR 0049)   |
+| `publishedStorybook` | off     | Publish a commit's static Storybook and open it beside the captures (not built yet) |
+| `comments`           | off     | Reviewers comment on snapshots and give a reason when they deny one (not built yet) |
 
 ### GitHub App setup
 
@@ -350,8 +354,10 @@ fixture capture twice with `targus run --from-capture` (a `main` build and a PR 
 
 ## Database
 
-`src/db/schema.ts` is the source of truth. After changing it, run
-`yarn workspace @targus/api db:generate` and commit the new file in `migrations/`. The drift
+`src/db/schema.ts` is the source of truth for D1, and `src/postgres/schema.ts` for Postgres; each
+exports the tables in the `schema/` folder beside it. A change is made in both. Then run
+`yarn workspace @targus/api db:generate` and `db:generate:postgres`, and commit the new files in
+`migrations/` and `migrations-postgres/`. The drift
 test (`test/node/migration-drift.test.ts`, part of `yarn test`) fails when the schema and the
 committed migrations disagree.
 

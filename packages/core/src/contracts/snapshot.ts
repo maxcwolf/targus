@@ -8,7 +8,9 @@ export type ImageHash = z.infer<typeof ImageHash>;
 
 /**
  * Result of comparing a story's capture with its baseline (plan.md section 6, rule 2).
- * `error` means the story's render errored, so there is no image (ADR 0004, rule 6).
+ * `error` means the story's render errored, so there is no image (ADR 0004, rule 6). `skipped`
+ * means the build left the story out on purpose: it has no image, needs no review and keeps its
+ * baseline, where a `removed` story is gone (ADR 0050).
  */
 export const SnapshotState = z.enum([
   'unchanged',
@@ -17,6 +19,7 @@ export const SnapshotState = z.enum([
   'removed',
   'unstable',
   'error',
+  'skipped',
 ]);
 export type SnapshotState = z.infer<typeof SnapshotState>;
 
@@ -28,7 +31,38 @@ export type SnapshotState = z.infer<typeof SnapshotState>;
 export const ReviewState = z.enum(['pending', 'approved', 'denied']);
 export type ReviewState = z.infer<typeof ReviewState>;
 
-/** One story in one build, as stored in the `snapshots` table. */
+/**
+ * Why a story was `skipped`: its own `skip` parameter, the run's filter or limit, or because the
+ * change cannot have affected it.
+ */
+export const SkipReason = z.enum(['parameter', 'filter', 'unaffected']);
+export type SkipReason = z.infer<typeof SkipReason>;
+
+/** The most rectangles one snapshot may ignore. */
+const maxIgnoredRegions = 100;
+
+const pixels = z.number().int().nonnegative();
+
+/** A rectangle the diff left out, in pixels of the capture from its top left corner. */
+export const IgnoredRegion = z.object({ x: pixels, y: pixels, width: pixels, height: pixels });
+export type IgnoredRegion = z.infer<typeof IgnoredRegion>;
+
+/**
+ * What a diff counted, and how the story is diffed: the differing pixels, the colour tolerance (0
+ * to 1), whether anti-aliased pixels count, and the rectangles left out. Null, or empty, when there
+ * was no diff or the CLI did not say. A snapshot and a story result carry the same fields.
+ */
+export const diffMeasurement = {
+  diffPixels: pixels.nullable().default(null),
+  diffThreshold: z.number().min(0).max(1).nullable().default(null),
+  diffIncludeAntiAliasing: z.boolean().nullable().default(null),
+  ignoredRegions: z.array(IgnoredRegion).max(maxIgnoredRegions).default([]),
+};
+
+/**
+ * One story in one build, as stored in the `snapshots` table. The fields with a default are absent
+ * from the answers of a server that predates them.
+ */
 export const Snapshot = z.object({
   id: z.string().min(1),
   buildId: z.string().min(1),
@@ -43,9 +77,16 @@ export const Snapshot = z.object({
   baselineHash: ImageHash.nullable(),
   diffHash: ImageHash.nullable(),
   diffRatio: z.number().min(0).max(1).nullable(),
+  ...diffMeasurement,
   state: SnapshotState,
   review: ReviewState,
   reviewedBy: z.string().nullable(),
   reviewedAt: z.iso.datetime().nullable(),
+  /** Every pixel is the same colour, usually a capture taken before the story rendered. */
+  blank: z.boolean().default(false),
+  /** The render error of an `error` snapshot, else null. */
+  error: z.string().nullable().default(null),
+  /** Why a `skipped` snapshot was not captured, else null. */
+  skipReason: SkipReason.nullable().default(null),
 });
 export type Snapshot = z.infer<typeof Snapshot>;

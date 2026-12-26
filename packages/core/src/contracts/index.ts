@@ -72,7 +72,14 @@ export {
   parseCaptureParameters,
   type RawCaptureParameters,
 } from './capture-parameters.ts';
-export { ImageHash, ReviewState, Snapshot, SnapshotState } from './snapshot.ts';
+export {
+  IgnoredRegion,
+  ImageHash,
+  ReviewState,
+  SkipReason,
+  Snapshot,
+  SnapshotState,
+} from './snapshot.ts';
 export {
   maxStoryDelayMs,
   parseStoryParameters,

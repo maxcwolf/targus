@@ -260,18 +260,25 @@ Built. Pure functions with fixture-based and property-based tests:
 
 ## 6. Data model (D1)
 
-The schema is `apps/api/src/db/schema.ts`, and its migrations are in `apps/api/migrations/`. The
+The schema is `apps/api/src/db/schema.ts`, which exports the tables in `apps/api/src/db/schema/`,
+and its migrations are in `apps/api/migrations/`. The
 main columns are listed here; the schema file is authoritative.
 
 ```
-orgs             id, github_org (an org or a personal account), installation_id, created_at
-projects         id, org_id, repo (owner/name), name, default_branch, token_hash, created_at
+orgs             id, github_org (login of an org or a personal account), installation_id,
+                 github_account_id (unique; ADR 0050), created_at
+projects         id, org_id, repo (owner/name), name, default_branch, max_diff_pixels,
+                 pr_comments, created_at, deleted_at
+project_tokens   id, project_id, name, token_hash, hint, created_by, created_at, last_used_at,
+                 revoked_at
 builds           id, project_id, number, sha, branch, pr_number, merge_base_sha,
-                 baseline_build_id, trigger (pr|main), device, status, check_run_id,
-                 review_version, per-state counts, created_at, completed_at
-snapshots        id, build_id, story_id, variant, title, name, image_hash, width, height,
-                 baseline_hash, diff_hash, diff_ratio, state
-                 (unchanged|changed|new|removed|unstable|error), review (pending|approved|denied),
+                 baseline_build_id, trigger (pr|main), platform, target, device, runtime, ci_url,
+                 cli_version, status, check_run_id, review_version, per-state counts, partial,
+                 first_build, stories_hash, created_at, completed_at, abandoned_at
+snapshots        id, build_id, project_id, story_id, variant, title, name, image_hash, width, height,
+                 baseline_hash, diff_hash, diff_ratio, diff_pixels, diff_threshold,
+                 diff_include_anti_aliasing, ignored_regions, skip_reason, state
+                 (unchanged|changed|new|removed|unstable|error|skipped), review (pending|approved|denied),
                  reviewed_by, reviewed_at, blank, error
 approvals        id, project_id, story_id, variant, from_hash, to_hash, approved_by, approved_at
                  (unique per project, story, variant and hash pair; ADR 0013)
@@ -280,6 +287,13 @@ project_images   project_id, hash, created_at        (who uploaded what; ADR 001
 users            id, github_id, login, avatar_url, created_at, last_login_at
 sessions         id_hash, user_id, created_at, expires_at   (SHA-256 of the session id; ADR 0015)
 org_memberships  user_id, org_id, member, checked_at  (one-hour membership cache; ADR 0011)
+
+Made for features that are not built yet (ADR 0050):
+comments             on a snapshot, in threads
+project_webhooks     where a project's events are sent
+quarantined_stories  project_id, platform, story_id, variant, reason
+project_files        project_id, hash, size_bytes  (who uploaded which Storybook file)
+storybooks           a published Storybook of one commit
 ```
 
 Every project-owned table hangs off `org_id` through `projects`, and every query on one is

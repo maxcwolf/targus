@@ -158,6 +158,24 @@ describe('createBuild with a baseline', () => {
   });
 });
 
+describe('createBuild run details', () => {
+  it('stores what the CLI says of the run and shows it on the build', async () => {
+    const { deps, project } = await setup();
+    const details = {
+      target: 'dark',
+      runtime: 'iOS 26.0',
+      ciUrl: 'https://ci.example.com/jobs/12',
+      cliVersion: '0.4.0',
+    };
+
+    const { build } = await createBuild(deps, project, createBuildRequest(sha('a'), details));
+
+    const response = await getBuild(deps, asProject(project), build.id);
+    expect(response.build).toMatchObject({ ...details, partial: false, abandonedAt: null });
+    expect(response.build).not.toHaveProperty('storiesHash');
+  });
+});
+
 describe('getBuild and listSnapshots', () => {
   it('report an in_progress build as in_progress with no conclusion', async () => {
     const { deps, project } = await setup();
@@ -176,7 +194,7 @@ describe('getBuild and listSnapshots', () => {
     });
   });
 
-  it('fold the snapshots of a completed build and list them without storage-only fields', async () => {
+  it('fold the snapshots of a completed build and list them with what the capture found', async () => {
     const { deps, project } = await setup();
     const { build } = await createBuild(deps, project, createBuildRequest(sha('a')));
     const record = snapshotRecord('s1', build.id, { blank: true });
@@ -191,8 +209,7 @@ describe('getBuild and listSnapshots', () => {
     });
     const listed = await listSnapshots(deps, asProject(project), build.id);
     expect(ListSnapshotsResponse.parse(listed)).toEqual(listed);
-    expect(listed.snapshots[0]).not.toHaveProperty('blank');
-    expect(listed.snapshots[0]).not.toHaveProperty('error');
+    expect(listed.snapshots[0]).toMatchObject({ blank: true, error: null });
   });
 
   it('answer not_found for a build of another project', async () => {

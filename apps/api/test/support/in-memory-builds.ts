@@ -111,7 +111,8 @@ function storyHistory(
           (snapshot) =>
             snapshot.storyId === story.storyId &&
             snapshot.variant === story.variant &&
-            snapshot.state !== 'unchanged',
+            snapshot.state !== 'unchanged' &&
+            snapshot.state !== 'skipped',
         )
         .map((snapshot) => ({ build, snapshot })),
     );
@@ -220,7 +221,7 @@ function createBuild(
     if (replayed !== undefined) return replayed;
     if (builds.some((other) => other.id === build.id)) return uniqueViolation('builds.id');
     const number = builds.filter((other) => other.projectId === build.projectId).length + 1;
-    const created = { ...build, number, tally };
+    const created = { ...build, number, tally, storiesHash: null };
     builds.push(created);
     if (key !== null) keys.set(key, build.id);
     return created;

@@ -2,7 +2,11 @@
 
 ## Status
 
-accepted
+accepted, amended by [0050](0050-one-data-model-for-the-first-release.md)
+
+## Amended by
+
+- [0050](0050-one-data-model-for-the-first-release.md): `github_account_id` is unique, so an id that another org row has is not stored a second time.
 
 ## Date
 

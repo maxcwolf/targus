@@ -18,7 +18,7 @@ const approved: BuildStatusSummary = {
 };
 const reviewed = { version: 0, summary: approved };
 const threePending = {
-  counts: { unchanged: 0, changed: 3, new: 0, removed: 0, unstable: 0, error: 0 },
+  counts: { unchanged: 0, changed: 3, new: 0, removed: 0, unstable: 0, error: 0, skipped: 0 },
   pendingCount: 3,
   deniedCount: 0,
 };

@@ -53,6 +53,17 @@ describe('listInstallationRepos', () => {
     });
   });
 
+  it('finds the project of a repository whatever its case, as GitHub does', async () => {
+    const { deps, member } = await setup();
+    const existing = await deps.projects.create(
+      newProject('web', { githubOrg: 'acme', installationId: 7, repo: 'Acme/Web' }),
+    );
+
+    const { repos } = await listInstallationRepos(deps, member, 7);
+
+    expect(repos.map((repo) => repo.projectId)).toEqual([null, existing.id]);
+  });
+
   it('is for members of the account, its owner when it is a personal one', async () => {
     const { deps, member, outsider, mona } = await setup();
 

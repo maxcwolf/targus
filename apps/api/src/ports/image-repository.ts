@@ -38,7 +38,7 @@ export interface ImageRepository {
    */
   notUploadedBy(projectId: string, hashes: readonly string[]): Promise<string[]>;
   /**
-   * Every org with a project that uploaded `hash`, each with `userId`'s cached membership, in
+   * Every org with a project, not deleted, that uploaded `hash`, each with `userId`'s cached membership, in
    * one query: what authorizes a reviewer's read of an image.
    */
   uploaderOrgs(hash: string, userId: string): Promise<UploaderOrg[]>;

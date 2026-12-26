@@ -38,7 +38,7 @@ describe('PostgresBuildRepository.completeWithResults (Postgres)', () => {
 
   it('stores more snapshots than one statement can bind parameters for', async () => {
     const { buildId } = await openBuild(harness(), 'many');
-    const columns = 18;
+    const columns = 24;
     const many = records(buildId, 'many', Math.floor(postgresMaxBoundParameters / columns) + 5);
     const { repository } = harness();
 

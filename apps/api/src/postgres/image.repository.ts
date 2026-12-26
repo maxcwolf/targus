@@ -1,4 +1,4 @@
-import { and, eq, exists, sql } from 'drizzle-orm';
+import { and, eq, exists, isNull, sql } from 'drizzle-orm';
 
 import type { ImageRepository, UploaderOrg } from '../ports/image-repository.ts';
 import { inJson, type PostgresDatabase } from './database.ts';
@@ -17,7 +17,9 @@ async function selectUploaderOrgs(
     .select({ one: sql`1` })
     .from(projects)
     .innerJoin(projectImages, eq(projectImages.projectId, projects.id))
-    .where(and(eq(projects.orgId, orgs.id), eq(projectImages.hash, hash)));
+    .where(
+      and(eq(projects.orgId, orgs.id), isNull(projects.deletedAt), eq(projectImages.hash, hash)),
+    );
   const rows = await db
     .select({
       orgId: orgs.id,

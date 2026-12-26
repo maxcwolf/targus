@@ -41,6 +41,13 @@ describe('acceptedImageHash', () => {
     expect(acceptedImageHash(snapshot('error', 'pending', null))).toBe(baseline);
   });
 
+  it('keeps the baseline image of a story that was skipped, if it has one', () => {
+    const skipped = snapshot('skipped', 'approved', null);
+
+    expect(acceptedImageHash(skipped)).toBe(baseline);
+    expect(acceptedImageHash({ ...skipped, baselineHash: null })).toBeNull();
+  });
+
   it('has no accepted image for an unapproved new story or a removed one', () => {
     expect(acceptedImageHash(snapshot('new', 'pending'))).toBeNull();
     expect(acceptedImageHash(snapshot('removed', 'approved', null))).toBeNull();

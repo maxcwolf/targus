@@ -149,3 +149,29 @@ describe('a baseline denied while the run is open', () => {
     ]);
   });
 });
+
+describe('the diff measurement of a result', () => {
+  const measurement = {
+    diffPixels: 42,
+    diffThreshold: 0.2,
+    diffIncludeAntiAliasing: true,
+    ignoredRegions: [{ x: 0, y: 2454, width: 1179, height: 102 }],
+  };
+
+  it('is stored with the snapshot', async () => {
+    const { deps, project, buildId, stored } = await setup();
+
+    await submit(deps, project, buildId, { ...cli(other, approved, 0.02, diff), ...measurement });
+
+    expect(stored()?.[0]).toMatchObject({ state: 'changed', ...measurement });
+  });
+
+  it('loses its pixel count, not how the story is diffed, when the baseline moved', async () => {
+    const { deps, project, baselineBuildId, buildId, stored } = await setup();
+    await decide(deps, baselineBuildId, 'denied');
+
+    await submit(deps, project, buildId, { ...cli(other, approved, 0.02, diff), ...measurement });
+
+    expect(stored()?.[0]).toMatchObject({ ...measurement, diffPixels: null, diffRatio: null });
+  });
+});

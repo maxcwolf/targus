@@ -1,0 +1,97 @@
+import { env } from 'cloudflare:workers';
+import { describe, expect, it } from 'vitest';
+
+import { D1BuildRepository } from './build.repository.ts';
+import { createProjectRepository } from './project.repository.ts';
+
+// D1 bills every row a query reads, so the lookups that would otherwise walk all of a project's
+// builds, or every tenant's rows, must stay on their index (ADR 0050).
+
+/** How D1 would run `query`, one line per step; what its parameters are bound to is no matter. */
+async function explain(query: string): Promise<string> {
+  const parameters = Array<null>(query.split('?').length - 1).fill(null);
+  const { results } = await env.DB.prepare(`EXPLAIN QUERY PLAN ${query}`)
+    .bind(...parameters)
+    .all<{ detail: string }>();
+  return results.map((step) => step.detail).join('\n');
+}
+
+/** The plan of the last statement `run` sends to D1. */
+async function planOf(run: (database: D1Database) => Promise<unknown>): Promise<string> {
+  let last = '';
+  const recording = new Proxy(env.DB, {
+    get(target, key) {
+      if (key !== 'prepare') return Reflect.get(target, key) as unknown;
+      return (query: string) => {
+        last = query;
+        return target.prepare(query);
+      };
+    },
+  });
+  await run(recording);
+  return explain(last);
+}
+
+describe('query plans on D1', () => {
+  it('reads the history of a story from its own snapshots, not from every build', async () => {
+    const story = { storyId: 'card', variant: 'default', platform: 'ios' } as const;
+
+    const plan = await planOf((db) => new D1BuildRepository(db).listStoryHistory('p', story, 20));
+
+    expect(plan).toMatch(/^SEARCH snapshots USING INDEX snapshots_story_history_idx/);
+    expect(plan).not.toContain('SCAN');
+  });
+
+  it('reads the platforms of the library from the builds of the branch', async () => {
+    const plan = await planOf((db) =>
+      new D1BuildRepository(db).listBaselinePlatformsOnBranch('p', 'main'),
+    );
+
+    expect(plan).toContain('builds_branch_platform_target_idx');
+  });
+
+  it('finds a project by its repository or a token without a scan', async () => {
+    const byRepo = await planOf((db) => createProjectRepository(db).findByRepo('example-org/app'));
+    const byToken = await planOf((db) => createProjectRepository(db).findByTokenHash('hash'));
+
+    expect(byRepo).toContain('projects_repo_lower_unique');
+    expect(byToken).toContain('project_tokens_token_hash_unique');
+    expect(`${byRepo}\n${byToken}`).not.toContain('SCAN');
+  });
+});
+
+// Lookups the features built on the new tables need; no repository sends them yet.
+describe('query plans the schema was made for', () => {
+  it('finds the newest build of a branch, platform and target in order', async () => {
+    const plan = await explain(
+      `SELECT * FROM builds WHERE project_id = ? AND branch = ? AND platform = ? AND target = ?
+       AND status <> 'in_progress' ORDER BY number DESC LIMIT 1`,
+    );
+
+    expect(plan).toContain('builds_branch_platform_target_idx');
+    expect(plan).not.toContain('TEMP B-TREE');
+  });
+
+  it('finds builds that never got their results among those in progress', async () => {
+    const plan = await explain(
+      "SELECT * FROM builds WHERE status = 'in_progress' AND created_at < ? ORDER BY created_at",
+    );
+
+    expect(plan).toBe('SEARCH builds USING INDEX builds_in_progress_created_at_idx (created_at<?)');
+  });
+
+  it("finds a snapshot's thread, and the open threads of a pull request", async () => {
+    const thread = await explain(
+      'SELECT * FROM comments WHERE snapshot_id = ? ORDER BY created_at',
+    );
+    const open = await explain(
+      `SELECT comments.* FROM builds JOIN comments
+       ON comments.project_id = builds.project_id AND comments.build_id = builds.id
+       WHERE builds.project_id = ? AND builds.branch = ?
+       AND comments.resolved_at IS NULL AND comments.parent_id IS NULL`,
+    );
+
+    expect(thread).toBe('SEARCH comments USING INDEX comments_snapshot_id_idx (snapshot_id=?)');
+    expect(open).not.toContain('SCAN');
+  });
+});

@@ -31,6 +31,14 @@ export interface StoryOutcome {
   readonly diff: DiffImage | null;
 }
 
+/** The diff measurements this CLI does not make yet; the server takes them as "not said". */
+const notMeasured = {
+  diffPixels: null,
+  diffThreshold: null,
+  diffIncludeAntiAliasing: null,
+  ignoredRegions: [],
+};
+
 /** A capture that produced an image; anything else is an `error` result. */
 export interface CapturedStory extends CaptureResult {
   readonly png: Uint8Array;
@@ -62,6 +70,7 @@ export function errorResult(
     baselineHash: baseline?.imageHash ?? null,
     diffHash: null,
     diffRatio: null,
+    ...notMeasured,
     error: story.error === null ? 'the story produced no capture' : storyErrorMessage(story.error),
     blank: false,
   };
@@ -120,6 +129,7 @@ export async function judgeStory(
       baselineHash: baseline?.imageHash ?? null,
       diffHash: diff?.hash ?? null,
       diffRatio: ratio,
+      ...notMeasured,
       error: null,
       blank: story.blank ?? judge.isBlank(story.png),
     },

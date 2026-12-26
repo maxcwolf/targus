@@ -38,10 +38,10 @@ the same change.
 | [0021](0021-stop-the-capture-when-the-app-dies.md) | Stop the capture as soon as the app dies | accepted |
 | [0022](0022-story-parameters-reported-by-the-decorator.md) | The decorator reports `parameters.targus` over the channel | accepted, amended 2026-11-06 and 2026-11-07 |
 | [0023](0023-api-built-from-plain-dependencies.md) | The API is built from plain dependencies behind a thin Worker entry | accepted |
-| [0024](0024-personal-account-owner-by-github-account-id.md) | The owner of a personal account is recognised by GitHub account id | accepted |
+| [0024](0024-personal-account-owner-by-github-account-id.md) | The owner of a personal account is recognised by GitHub account id | accepted, amended by [0050](0050-one-data-model-for-the-first-release.md) |
 | [0025](0025-browser-entry-for-core.md) | A browser entry for core, so the web dev server loads no Node-only code | accepted |
 | [0026](0026-review-approvals-and-check-runs-follow-the-review-version.md) | Approvals commit with the review, and check runs follow the review version | accepted |
-| [0027](0027-idempotency-key-for-opening-a-build.md) | An idempotency key makes opening a build safe to retry | accepted |
+| [0027](0027-idempotency-key-for-opening-a-build.md) | An idempotency key makes opening a build safe to retry | accepted, amended by [0050](0050-one-data-model-for-the-first-release.md) |
 | [0028](0028-server-owns-the-diff-threshold.md) | The server owns the diff threshold | accepted |
 | [0029](0029-user-docs-in-the-repo-with-generated-cli-help.md) | User documentation lives in the repo, and the CLI help in it is generated | accepted, amended 2026-11-07 |
 | [0030](0030-an-unstable-capture-never-becomes-the-baseline.md) | An unstable capture never becomes the baseline | accepted |
@@ -64,3 +64,4 @@ the same change.
 | [0047](0047-play-functions-on-a-device.md) | Play functions on a device go through the story's own handlers | accepted |
 | [0048](0048-feature-flags.md) | Unfinished features ship behind a flag | accepted |
 | [0049](0049-members-create-projects-through-the-installation.md) | Members create projects through the App installation | accepted |
+| [0050](0050-one-data-model-for-the-first-release.md) | One data model for the first release's features | accepted |

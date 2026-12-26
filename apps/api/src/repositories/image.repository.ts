@@ -1,4 +1,4 @@
-import { and, eq, exists, sql } from 'drizzle-orm';
+import { and, eq, exists, isNull, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/d1';
 
 import { images, orgMemberships, orgs, projectImages, projects } from '../db/schema.ts';
@@ -23,7 +23,9 @@ async function selectUploaderOrgs(
     .select({ one: sql`1` })
     .from(projects)
     .innerJoin(projectImages, eq(projectImages.projectId, projects.id))
-    .where(and(eq(projects.orgId, orgs.id), eq(projectImages.hash, hash)));
+    .where(
+      and(eq(projects.orgId, orgs.id), isNull(projects.deletedAt), eq(projectImages.hash, hash)),
+    );
   const rows = await db
     .select({
       orgId: orgs.id,

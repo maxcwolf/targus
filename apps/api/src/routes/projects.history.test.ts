@@ -16,7 +16,7 @@ describe('GET /api/projects/:id/history', () => {
     const response = await getAsReviewer(history, member.cookie);
 
     expect(response.status).toBe(200);
-    const { entries } = GetStoryHistoryResponse.parse(await response.json());
+    const { entries } = await response.json<GetStoryHistoryResponse>();
     expect(entries).toMatchObject([
       {
         build: { id: buildId, number: 1, platform: 'ios' },
@@ -24,7 +24,7 @@ describe('GET /api/projects/:id/history', () => {
       },
     ]);
     expect(entries[0]?.build).not.toHaveProperty('tally');
-    expect(entries[0]?.snapshot).not.toHaveProperty('blank');
+    expect(entries[0]?.snapshot).not.toHaveProperty('projectId');
 
     const other = await getAsReviewer(`${history}&variant=ax5`, member.cookie);
     expect(GetStoryHistoryResponse.parse(await other.json()).entries).toEqual([]);

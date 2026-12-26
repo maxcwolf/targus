@@ -18,13 +18,21 @@ describe('the feature catalog', () => {
   });
 
   it('keeps a feature that is not released off until a server asks for it', () => {
-    expect(defaultFeatureFlags()).toEqual({ library: true, selfServeProjects: false });
+    expect(defaultFeatureFlags()).toEqual({
+      library: true,
+      selfServeProjects: false,
+      publishedStorybook: false,
+      comments: false,
+    });
   });
 
-  it('has a contract that wants every feature and nothing else', () => {
+  it('has a contract that reads the flags of an older or newer server', () => {
     expect(FeatureFlags.parse(defaultFeatureFlags())).toEqual(defaultFeatureFlags());
-    expect(FeatureFlags.safeParse({}).success).toBe(false);
-    expect(FeatureFlags.safeParse({ ...defaultFeatureFlags(), other: true }).success).toBe(false);
+    expect(FeatureFlags.parse({ selfServeProjects: true })).toEqual({
+      ...defaultFeatureFlags(),
+      selfServeProjects: true,
+    });
+    expect(FeatureFlags.parse({ other: true, another: 'on' })).toEqual(defaultFeatureFlags());
     expect(FeatureFlags.safeParse({ library: 'on' }).success).toBe(false);
   });
 });
@@ -51,7 +59,7 @@ describe('resolveFeatureFlags', () => {
     });
     expect(resolveFeatureFlags('selfServeProjects=on, library=off')).toEqual({
       ok: true,
-      flags: { library: false, selfServeProjects: true },
+      flags: { ...defaultFeatureFlags(), library: false, selfServeProjects: true },
     });
     // A fresh object each time: one result never changes the defaults.
     expect(defaultFeatureFlags().library).toBe(true);
@@ -60,7 +68,8 @@ describe('resolveFeatureFlags', () => {
   it('refuses an unknown feature and a setting that is not on or off', () => {
     expect(resolveFeatureFlags('libary=off')).toEqual({
       ok: false,
-      problem: '"libary" is not a feature (known: library, selfServeProjects)',
+      problem:
+        '"libary" is not a feature (known: library, selfServeProjects, publishedStorybook, comments)',
     });
     for (const entry of ['library', 'library=true', 'library=', 'library=on=off', '=on=']) {
       expect(resolveFeatureFlags(entry)).toEqual({

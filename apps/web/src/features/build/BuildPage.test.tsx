@@ -226,7 +226,15 @@ describe('BuildPage states', () => {
             deniedCount: 0,
             errorCount: 0,
           },
-          counts: { unchanged: 0, changed: 0, new: 0, removed: 0, unstable: 0, error: 0 },
+          counts: {
+            unchanged: 0,
+            changed: 0,
+            new: 0,
+            removed: 0,
+            unstable: 0,
+            error: 0,
+            skipped: 0,
+          },
         }),
       ),
     );

@@ -77,7 +77,7 @@ function recordFor(
 ): SnapshotRecord {
   const key = storyKey(result.storyId, result.variant);
   const baselineHash = comparison.baselines.get(key) ?? null;
-  const { diffRatio, diffHash } = pinnedDiff(result, baselineHash);
+  const { diffRatio, diffPixels, diffHash } = pinnedDiff(result, baselineHash);
   const outcome = compareSnapshot({
     current: currentOf(result),
     baseline: baselineHash === null ? null : { imageHash: baselineHash },
@@ -98,12 +98,17 @@ function recordFor(
     baselineHash,
     diffHash,
     diffRatio,
+    diffPixels,
+    diffThreshold: result.diffThreshold,
+    diffIncludeAntiAliasing: result.diffIncludeAntiAliasing,
+    ignoredRegions: result.ignoredRegions,
     state: outcome.state,
     review: outcome.review,
     reviewedBy: null,
     reviewedAt: null,
     blank: result.blank,
     error: result.error,
+    skipReason: null,
   };
 }
 
@@ -135,10 +140,15 @@ function removedRecord(
     baselineHash,
     diffHash: null,
     diffRatio: null,
+    diffPixels: null,
+    diffThreshold: null,
+    diffIncludeAntiAliasing: null,
+    ignoredRegions: [],
     reviewedBy: null,
     reviewedAt: null,
     blank: false,
     error: null,
+    skipReason: null,
   };
 }
 

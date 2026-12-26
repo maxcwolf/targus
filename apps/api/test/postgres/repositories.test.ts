@@ -95,6 +95,27 @@ describe('createPostgresOrgRepository (Postgres)', () => {
   });
 });
 
+describe('createPostgresProjectRepository rows (Postgres)', () => {
+  it('finds no project by a revoked token, and no deleted project', async () => {
+    const revoked = await repositories.projects.create(newProject('revoked'));
+    const gone = await repositories.projects.create(newProject('gone'));
+    const hash = 'e'.repeat(64);
+    await repositories.images.recordUpload(gone.id, hash, gone.createdAt);
+    expect(await repositories.images.uploaderOrgs(hash, 'user')).toHaveLength(1);
+
+    await postgres.rows("UPDATE project_tokens SET revoked_at = now() WHERE id = 'token-revoked'");
+    await postgres.rows("UPDATE projects SET deleted_at = now() WHERE id = 'project-gone'");
+
+    expect(await repositories.projects.findByTokenHash('token-hash-revoked')).toBeNull();
+    expect(await repositories.projects.findByTokenHash('token-hash-gone')).toBeNull();
+    expect(await repositories.projects.findByRepo(gone.repo)).toBeNull();
+    expect(await repositories.projects.listAll()).toEqual([revoked]);
+    expect(await repositories.images.uploaderOrgs(hash, 'user')).toEqual([]);
+    const again = await repositories.projects.create(newProject('again', { repo: gone.repo }));
+    expect(await repositories.projects.findByRepo(gone.repo)).toEqual(again);
+  });
+});
+
 // What the interfaces never return, so only the rows can show it.
 describe('Postgres rows the interfaces do not return (Postgres)', () => {
   it('stores the time of the latest sign-in', async () => {

@@ -1,3 +1,4 @@
+import { defaultFeatureFlags } from '@targus/core';
 import { describe, expect, it } from 'vitest';
 
 import { loadConfig } from './config.ts';
@@ -36,7 +37,7 @@ describe('loadConfig', () => {
       githubOAuthOrigin: 'https://github.com',
       githubApiOrigin: 'https://api.github.com',
       s3: null,
-      features: { library: true, selfServeProjects: false },
+      features: defaultFeatureFlags(),
     });
   });
 

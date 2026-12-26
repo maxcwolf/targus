@@ -74,14 +74,16 @@ export async function listInstallationRepos(
 ): Promise<ListInstallationReposResponse> {
   const account = await requireInstallation(deps, reviewer, installationId);
   const repos = await deps.github.listInstallationRepos(installationId);
-  const projects = new Map((await deps.projects.listAll()).map((p) => [p.repo, p.id]));
+  const projects = new Map(
+    (await deps.projects.listAll()).map((p) => [p.repo.toLowerCase(), p.id]),
+  );
   return {
     account: account.login,
     repos: repos
       .map(({ repo, defaultBranch }) => ({
         repo,
         defaultBranch,
-        projectId: projects.get(repo) ?? null,
+        projectId: projects.get(repo.toLowerCase()) ?? null,
       }))
       .sort((a, b) => a.repo.localeCompare(b.repo, 'en')),
   };

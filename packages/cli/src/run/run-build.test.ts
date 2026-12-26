@@ -3,6 +3,7 @@ import {
   createFakeClock,
   createFakeIdGenerator,
   diffImages,
+  emptyTally,
   isBlankPng,
   isTargusError,
 } from '@targus/core';
@@ -17,6 +18,8 @@ import { createFakeTargusApi, type FakeTargusApi } from './targus-api.fake.ts';
 
 const sha = 'a'.repeat(40);
 const base = 'b'.repeat(40);
+/** What the CLI does not say of a run yet. */
+const noDetails = { target: '', runtime: null, ciUrl: null, cliVersion: null };
 const white: Rgba = [255, 255, 255, 255];
 const red: Rgba = [255, 0, 0, 255];
 const whitePng = encodeSolidPng(10, 10, white);
@@ -98,6 +101,7 @@ describe('runBuild', () => {
       appearance: 'light',
       platform: 'ios',
       pixelRatio: null,
+      ...noDetails,
       snapshots: [
         { storyId: 'a', variant: 'default', imageHash: sha256Hex(whitePng), width: 10, height: 10 },
       ],
@@ -209,6 +213,10 @@ describe('runBuild with an errored story', () => {
       height: null,
       baselineHash: sha256Hex(whitePng),
       diffHash: null,
+      diffPixels: null,
+      diffThreshold: null,
+      diffIncludeAntiAliasing: null,
+      ignoredRegions: [],
       diffRatio: null,
       error: 'render threw',
       blank: false,
@@ -250,14 +258,7 @@ describe('runBuild uploads and submit', () => {
     expect(submit?.buildId).toBe('build-1');
     expect(submit?.request.durationMs).toBe(1250);
     expect(submit?.request.results.map((result) => result.storyId)).toEqual(['a']);
-    expect(output.counts).toEqual({
-      unchanged: 0,
-      changed: 0,
-      new: 1,
-      removed: 1,
-      unstable: 0,
-      error: 0,
-    });
+    expect(output.counts).toEqual({ ...emptyTally.counts, new: 1, removed: 1 });
     expect(output.response.reviewUrl).toBe('https://targus.test/builds/build-1');
   });
 

@@ -8,6 +8,7 @@ const stateLabels: Record<SnapshotState, string> = {
   removed: 'Removed',
   unstable: 'Unstable',
   error: 'Error',
+  skipped: 'Skipped',
 };
 
 const reviewLabels: Record<ReviewState, string> = {

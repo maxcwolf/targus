@@ -5,7 +5,12 @@ import { z } from 'zod';
  * listed here from the pull request that starts it until it is either part of every release or
  * removed; the code that serves it asks for it by name, so the compiler finds every use.
  */
-export const featureNames = ['library', 'selfServeProjects'] as const;
+export const featureNames = [
+  'library',
+  'selfServeProjects',
+  'publishedStorybook',
+  'comments',
+] as const;
 
 export type FeatureName = (typeof featureNames)[number];
 
@@ -29,16 +34,32 @@ export const featureCatalog: Readonly<Record<FeatureName, FeatureDefinition>> = 
     summary: 'Org members create projects from the review UI, through the GitHub App (ADR 0049)',
     enabledByDefault: false,
   },
+  publishedStorybook: {
+    summary: "Publish a commit's static Storybook and open it beside the captures",
+    enabledByDefault: false,
+  },
+  comments: {
+    summary: 'Reviewers comment on snapshots, and give a reason when they deny one',
+    enabledByDefault: false,
+  },
 };
 
-/** Whether each feature is on, as the API tells the review UI. Every feature has an entry. */
-export const FeatureFlags = z.record(z.enum(featureNames), z.boolean());
+/** One optional flag per feature, which reads as the feature's default when absent. */
+const flagFields = Object.fromEntries(
+  featureNames.map((name) => [name, z.boolean().default(featureCatalog[name].enabledByDefault)]),
+) as Record<FeatureName, z.ZodDefault<z.ZodBoolean>>;
+
+/**
+ * Whether each feature is on, as the API tells the review UI. A page loaded before a deploy reads
+ * the flags of the server after it, so a flag it does not know is dropped and one the server no
+ * longer sends reads as the feature's default (ADR 0050).
+ */
+export const FeatureFlags = z.object(flagFields);
 export type FeatureFlags = z.infer<typeof FeatureFlags>;
 
 /** The flags of a server that overrides nothing. */
 export function defaultFeatureFlags(): FeatureFlags {
-  const entries = featureNames.map((name) => [name, featureCatalog[name].enabledByDefault]);
-  return FeatureFlags.parse(Object.fromEntries(entries));
+  return FeatureFlags.parse({});
 }
 
 export type FeatureFlagsResult =

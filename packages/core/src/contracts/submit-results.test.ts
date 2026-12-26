@@ -37,9 +37,46 @@ describe('StoryResult baselineHash', () => {
     expect(issues({ ...fresh, diffHash: null, diffRatio: null })).toEqual([]);
     expect(issues(fresh)).toEqual(['diffRatio', 'diffHash']);
     expect(issues({ ...fresh, diffHash: null })).toEqual(['diffRatio']);
+    expect(issues({ ...fresh, diffHash: null, diffRatio: null, diffPixels: 3 })).toEqual([
+      'diffPixels',
+    ]);
   });
 
   it('must be a sha256 digest', () => {
     expect(issues({ ...result, baselineHash: 'nope' })).toEqual(['baselineHash']);
+  });
+});
+
+describe('StoryResult diff measurement', () => {
+  it('reads a result from a CLI that predates the fields as not measured', () => {
+    expect(StoryResult.parse(result)).toMatchObject({
+      diffPixels: null,
+      diffThreshold: null,
+      diffIncludeAntiAliasing: null,
+      ignoredRegions: [],
+    });
+  });
+
+  it('carries the pixels counted, how they were counted and what was left out', () => {
+    const measured = {
+      diffPixels: 42,
+      diffThreshold: 0.2,
+      diffIncludeAntiAliasing: true,
+      ignoredRegions: [{ x: 0, y: 2454, width: 1179, height: 102 }],
+    };
+
+    expect(StoryResult.parse({ ...result, ...measured })).toMatchObject(measured);
+    expect(issues({ ...result, diffPixels: 1.5 })).toEqual(['diffPixels']);
+    expect(issues({ ...result, diffThreshold: 2 })).toEqual(['diffThreshold']);
+    const outside = { x: -1, y: 0, width: 1, height: 1 };
+    expect(issues({ ...result, ignoredRegions: [outside] })).toEqual(['ignoredRegions.0.x']);
+  });
+});
+
+describe('StoryResult state', () => {
+  it('refuses a skipped story, which would be stored as removed', () => {
+    const none = { imageHash: null, width: null, height: null, diffHash: null, diffRatio: null };
+
+    expect(issues({ ...result, ...none, state: 'skipped' })).toEqual(['state']);
   });
 });

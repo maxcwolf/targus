@@ -7,7 +7,7 @@ import {
 } from '@targus/core';
 
 import { requireProjectAccess } from './access.service.ts';
-import { toSnapshot, withSummary } from './build.service.ts';
+import { withSummary } from './build.service.ts';
 import type { ServiceDeps } from './deps.ts';
 import type { Reviewer } from './principal.ts';
 
@@ -45,6 +45,6 @@ export async function getLibrary(
     platform,
     platforms,
     build: withSummary(build).build,
-    stories: libraryStories(snapshots.map(toSnapshot)),
+    stories: libraryStories(snapshots),
   };
 }

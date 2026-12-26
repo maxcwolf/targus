@@ -36,15 +36,15 @@ export interface SnapshotTally {
 }
 
 export const emptyTally: SnapshotTally = {
-  counts: { unchanged: 0, changed: 0, new: 0, removed: 0, unstable: 0, error: 0 },
+  counts: { unchanged: 0, changed: 0, new: 0, removed: 0, unstable: 0, error: 0, skipped: 0 },
   pendingCount: 0,
   deniedCount: 0,
 };
 
 /**
  * Only `changed` and `new` snapshots wait on a reviewer. `unchanged` needs nothing, `removed`
- * is informational, `unstable` never blocks the check (plan.md section 5.1), and `error` fails
- * the build without review.
+ * is informational, `unstable` never blocks the check (plan.md section 5.1), `error` fails the
+ * build without review, and `skipped` was not captured.
  */
 export function needsReview(state: SnapshotState): boolean {
   return state === 'changed' || state === 'new';

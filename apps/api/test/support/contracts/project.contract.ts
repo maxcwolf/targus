@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { ProjectRepository } from '../../../src/ports/project-repository.ts';
-import { newProject } from '../fixtures.ts';
+import { newProject, newToken } from '../fixtures.ts';
 
 /** A projects repository, D1's or the double's, called once per test. */
 type Harness = () => ProjectRepository;
@@ -48,12 +48,51 @@ async function sharesTheOrg(repository: ProjectRepository): Promise<void> {
   expect((await repository.findByRepo(first.repo))?.org.installationId).toBe(9);
 }
 
+async function ignoresCase(repository: ProjectRepository): Promise<void> {
+  const first = await repository.create(
+    newProject('pc-case-1', { githubOrg: 'Pc-Case', repo: 'Pc-Case/App' }),
+  );
+  const second = await repository.create(
+    newProject('pc-case-2', { githubOrg: 'pc-case', installationId: 12, repo: 'pc-case/web' }),
+  );
+
+  // One org, spelled as it was first; the repository found in any case, spelled as it was stored.
+  expect(second.orgId).toBe(first.orgId);
+  expect(second.org).toEqual({ githubOrg: 'Pc-Case', installationId: 12, githubAccountId: null });
+  expect((await repository.findByRepo('pc-case/APP'))?.repo).toBe('Pc-Case/App');
+}
+
+async function makesOneOrgAtOnce(repository: ProjectRepository): Promise<void> {
+  const keys = ['a', 'b', 'c', 'd'].map((key) => `pc-once-${key}`);
+
+  const created = await Promise.all(
+    keys.map((key) => repository.create(newProject(key, { githubOrg: 'pc-once' }))),
+  );
+
+  expect(new Set(created.map((project) => project.orgId)).size).toBe(1);
+}
+
+/** An account renamed on GitHub: its login differs, its installation and account id do not. */
+async function keepsAnAccountIdOnOneOrg(repository: ProjectRepository): Promise<void> {
+  const before = newProject('pc-named-1', { githubOrg: 'pc-before', installationId: 41 });
+  const after = newProject('pc-named-2', { githubOrg: 'pc-after', installationId: 41 });
+  const first = await repository.create(before);
+  const second = await repository.create(after);
+  await repository.setOrgAccountId(first.orgId, 41, 5041);
+
+  await repository.setOrgAccountId(second.orgId, 41, 5041);
+
+  expect((await repository.findById(first.id))?.org.githubAccountId).toBe(5041);
+  expect((await repository.findById(second.id))?.org.githubAccountId).toBeNull();
+}
+
 async function rejectsClashes(repository: ProjectRepository): Promise<void> {
   const first = await repository.create(newProject('pc-dup'));
   const clashes = [
     newProject('pc-dup-id', { id: first.id }),
     newProject('pc-dup-repo', { repo: first.repo }),
-    newProject('pc-dup-token', { tokenHash: 'token-hash-pc-dup' }),
+    newProject('pc-dup-repo-case', { repo: first.repo.toUpperCase() }),
+    newProject('pc-dup-token', { token: newToken('pc-dup-token', 'token-hash-pc-dup') }),
   ];
 
   for (const clash of clashes) await expect(repository.create(clash)).rejects.toThrow();
@@ -69,7 +108,7 @@ async function listsByName(repository: ProjectRepository): Promise<void> {
   const named = [
     ['pc-l-b', 'pc-list b'],
     ['pc-l-t2', 'pc-list tie'],
-    ['pc-l-B', 'pc-list B'],
+    ['pc-l-upper', 'pc-list B'],
     ['pc-l-t1', 'pc-list tie'],
     ['pc-l-a', 'pc-list a'],
   ] as const;
@@ -79,7 +118,7 @@ async function listsByName(repository: ProjectRepository): Promise<void> {
 
   // Text compares by code unit, as SQLite does: upper case sorts before lower case.
   expect(listed.map((project) => project.id)).toEqual(
-    ['pc-l-B', 'pc-l-a', 'pc-l-b', 'pc-l-t1', 'pc-l-t2'].map((key) => `project-${key}`),
+    ['pc-l-upper', 'pc-l-a', 'pc-l-b', 'pc-l-t1', 'pc-l-t2'].map((key) => `project-${key}`),
   );
 }
 
@@ -134,6 +173,11 @@ export function describeProjectContract(name: string, harness: Harness): void {
       findsByEveryKey(harness()));
     it('reuses an existing org, and every project of it sees an installation id filled in', () =>
       sharesTheOrg(harness()));
+    it('matches an org and a repository in any case, keeping the first spelling', () =>
+      ignoresCase(harness()));
+    it('makes one org for its first projects created at once', () => makesOneOrgAtOnce(harness()));
+    it('leaves the account id with the org that has it when a second one asks', () =>
+      keepsAnAccountIdOnOneOrg(harness()));
     it("stores the org's account id for every project, only for its current installation", () =>
       storesTheAccountId(harness()));
     it('clears the account id when the org moves to another installation', () =>

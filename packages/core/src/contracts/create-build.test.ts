@@ -102,3 +102,39 @@ describe('CreateBuildResponse', () => {
     expect(CreateBuildResponse.safeParse({ ...response, threshold: 1.5 }).success).toBe(false);
   });
 });
+
+describe('CreateBuildRequest target and run details', () => {
+  const request = {
+    sha: 'a'.repeat(40),
+    branch: 'main',
+    prNumber: null,
+    mergeBaseSha: null,
+    ancestors: [],
+    trigger: 'main',
+    device: 'iPhone 16',
+    snapshots: [],
+  };
+
+  it('reads a request from a CLI that predates them as the only target, saying nothing', () => {
+    expect(CreateBuildRequest.parse(request)).toMatchObject({
+      target: '',
+      runtime: null,
+      ciUrl: null,
+      cliVersion: null,
+    });
+  });
+
+  it('carries them, and refuses a target too long to show', () => {
+    const details = {
+      target: 'dark',
+      runtime: 'iOS 26.0',
+      ciUrl: 'https://ci.example.com/jobs/12',
+      cliVersion: '0.4.0',
+    };
+
+    expect(CreateBuildRequest.parse({ ...request, ...details })).toMatchObject(details);
+    expect(CreateBuildRequest.safeParse({ ...request, target: 'x'.repeat(65) }).success).toBe(
+      false,
+    );
+  });
+});

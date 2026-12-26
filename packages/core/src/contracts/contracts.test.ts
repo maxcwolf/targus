@@ -93,6 +93,13 @@ describe('Build and Snapshot', () => {
     });
 
     expect(snapshot.buildId).toBe(build.id);
+    // What a server that predates these fields leaves out.
+    expect(snapshot).toMatchObject({
+      blank: false,
+      error: null,
+      skipReason: null,
+      diffPixels: null,
+    });
   });
 });
 

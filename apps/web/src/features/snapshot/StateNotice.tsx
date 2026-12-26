@@ -6,6 +6,7 @@ const notices: Partial<Record<SnapshotState, string>> = {
     'This story failed to render in this build, so there is nothing to approve. A later build ' +
     'that captures it will clear the error.',
   removed: 'The baseline has this story and this build does not. Nothing to review.',
+  skipped: 'This build left the story out on purpose. It keeps its baseline. Nothing to review.',
   unstable:
     'Captures of this story differed between attempts. Unstable stories never block, and an ' +
     'unstable capture never becomes the baseline: the story keeps its accepted image.',

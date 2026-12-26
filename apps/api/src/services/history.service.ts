@@ -1,7 +1,7 @@
 import { TargusError, type GetStoryHistoryQuery, type GetStoryHistoryResponse } from '@targus/core';
 
 import { requireProjectAccess } from './access.service.ts';
-import { toSnapshot, withSummary } from './build.service.ts';
+import { withSummary } from './build.service.ts';
 import type { ServiceDeps } from './deps.ts';
 import type { Reviewer } from './principal.ts';
 
@@ -29,7 +29,7 @@ export async function getStoryHistory(
   return {
     entries: records.map(({ build, snapshot }) => ({
       build: withSummary(build).build,
-      snapshot: toSnapshot(snapshot),
+      snapshot,
     })),
   };
 }

@@ -9,7 +9,8 @@ const capture = 'c'.repeat(64);
 const diff = 'd'.repeat(64);
 
 function result(baselineHash: string | null, diffRatio: number | null, diffHash: string | null) {
-  return { imageHash: capture, baselineHash, diffRatio, diffHash };
+  const diffPixels = diffRatio === null ? null : 40;
+  return { imageHash: capture, baselineHash, diffRatio, diffPixels, diffHash };
 }
 
 /** Classify the way the results service does: the pinned diff, against the server's baseline. */
@@ -29,11 +30,13 @@ describe('pinnedDiff', () => {
   it('keeps the diff measured against the baseline the server compares with', () => {
     expect(pinnedDiff(result(older, 0.02, diff), older)).toEqual({
       diffRatio: 0.02,
+      diffPixels: 40,
       diffHash: diff,
       baselineMoved: false,
     });
     expect(pinnedDiff(result(null, null, null), null)).toEqual({
       diffRatio: null,
+      diffPixels: null,
       diffHash: null,
       baselineMoved: false,
     });
@@ -42,6 +45,7 @@ describe('pinnedDiff', () => {
   it('drops a diff measured against another baseline', () => {
     expect(pinnedDiff(result(denied, 0.02, diff), older)).toEqual({
       diffRatio: null,
+      diffPixels: null,
       diffHash: null,
       baselineMoved: true,
     });
@@ -51,6 +55,7 @@ describe('pinnedDiff', () => {
     expect(pinnedDiff(result(null, null, null), older).baselineMoved).toBe(true);
     expect(pinnedDiff(result(older, 0.5, diff), null)).toEqual({
       diffRatio: null,
+      diffPixels: null,
       diffHash: null,
       baselineMoved: true,
     });
@@ -59,6 +64,7 @@ describe('pinnedDiff', () => {
   it('measures 0 when the capture is the new baseline itself', () => {
     expect(pinnedDiff(result(denied, 0.3, diff), capture)).toEqual({
       diffRatio: 0,
+      diffPixels: 0,
       diffHash: null,
       baselineMoved: true,
     });
@@ -69,10 +75,17 @@ describe('pinnedDiff with compareSnapshot: the baseline is denied while the run 
   it('stores a capture of the denied image as changed, not unchanged', () => {
     // The CLI was offered `denied`, saw the same hash and measured 0. A reviewer then denied it
     // on the baseline build, so the server compares with the image before it.
-    const cli = { imageHash: denied, baselineHash: denied, diffRatio: 0, diffHash: null };
+    const cli = {
+      imageHash: denied,
+      baselineHash: denied,
+      diffRatio: 0,
+      diffPixels: 0,
+      diffHash: null,
+    };
 
     expect(classify(cli, older)).toEqual({
       diffRatio: null,
+      diffPixels: null,
       diffHash: null,
       baselineMoved: true,
       state: 'changed',

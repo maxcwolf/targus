@@ -18,6 +18,9 @@ import {
 import type { ServiceDeps } from './deps.ts';
 import type { Reviewer } from './principal.ts';
 
+/** What the token a project is created with is called, in the migration of older projects too. */
+const firstTokenName = 'Default';
+
 /**
  * Create a project (and its org when new) and return its token. The token is shown exactly once;
  * only its hash is stored (plan.md section 12).
@@ -38,7 +41,12 @@ export async function createProject(
     repo: request.repo,
     name: request.name,
     defaultBranch: request.defaultBranch,
-    tokenHash: await deps.tokens.hash(token),
+    token: {
+      id: deps.ids.next(),
+      name: firstTokenName,
+      tokenHash: await deps.tokens.hash(token),
+      hint: token.slice(-4),
+    },
     createdAt: deps.clock.now(),
   });
   return {

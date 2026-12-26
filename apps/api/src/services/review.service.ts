@@ -16,7 +16,7 @@ import type { ApprovalIdentity } from '../ports/approval-repository.ts';
 import type { ApprovalChanges, BuildRecord, SnapshotRecord } from '../ports/build-repository.ts';
 import type { Project } from '../ports/project-repository.ts';
 import { requireBuildAccess } from './access.service.ts';
-import { toSnapshot, withSummary } from './build.service.ts';
+import { withSummary } from './build.service.ts';
 import { syncCheckRun } from './check-run.ts';
 import type { ServiceDeps } from './deps.ts';
 import type { Reviewer } from './principal.ts';
@@ -156,7 +156,7 @@ export async function reviewSnapshot(
     throw new TargusError('conflict', 'only changed and new snapshots are reviewable');
   }
   const review: ReviewState = decision === 'approve' ? 'approved' : 'denied';
-  if (snapshot.review === review) return { snapshot: toSnapshot(snapshot), ...withSummary(build) };
+  if (snapshot.review === review) return { snapshot, ...withSummary(build) };
   pairOf(project, snapshot);
 
   const made = { review, reviewedBy: reviewer.user.login, reviewedAt: deps.clock.now() };
@@ -169,7 +169,7 @@ export async function reviewSnapshot(
   );
   await syncCheckRun(deps, project, committed.build, committed);
   const [reviewed = snapshot] = committed.decided;
-  return { snapshot: toSnapshot(reviewed), ...withSummary(committed.build) };
+  return { snapshot: reviewed, ...withSummary(committed.build) };
 }
 
 /**

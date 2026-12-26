@@ -29,8 +29,10 @@ function checkRunLine({ checkRun, checkRunMissing, summary }: SubmitResultsRespo
  * a count per state, any skipped stories, the build status and the links.
  */
 export function formatRunSummary({ build, response, counts, skipped }: RunBuildOutput): string[] {
-  const width = Math.max(...SnapshotState.options.map((state) => state.length));
-  const rows = SnapshotState.options.map(
+  // Skipped stories have a line of their own below, which names them.
+  const states = SnapshotState.options.filter((state) => state !== 'skipped');
+  const width = Math.max(...states.map((state) => state.length));
+  const rows = states.map(
     (state) => `  ${state.padEnd(width)}  ${String(counts[state]).padStart(4)}`,
   );
   const { status, pendingCount, deniedCount, errorCount } = response.summary;

@@ -25,6 +25,7 @@ import {
   storyHistoryFilter,
   tallyColumns,
   toBuildRecord,
+  toBuildRow,
   toSnapshotRecord,
   toSnapshotRow,
 } from './build-rows.ts';
@@ -49,11 +50,9 @@ export class D1BuildRepository implements ApiBuildRepository {
     const row = await this.db
       .insert(builds)
       .values({
-        ...build,
-        ...tallyColumns(tally),
+        ...toBuildRow(build, tally),
+        idempotencyKey: build.idempotencyKey,
         number: nextNumber,
-        createdAt: new Date(build.createdAt),
-        completedAt: build.completedAt === null ? null : new Date(build.completedAt),
       })
       .onConflictDoUpdate({
         target: [builds.projectId, builds.idempotencyKey],
@@ -204,7 +203,7 @@ export class D1BuildRepository implements ApiBuildRepository {
     const clear = this.db
       .delete(snapshots)
       .where(and(eq(snapshots.buildId, buildId), buildInProgress(buildId)));
-    const inserts = guardedSnapshotInserts(rows, buildInProgress(buildId), 2);
+    const inserts = guardedSnapshotInserts(buildId, rows);
     const complete = this.db
       .update(builds)
       .set({ status, completedAt, resultsDigest, ...tallyColumns(tally) })
@@ -258,8 +257,9 @@ export class D1BuildRepository implements ApiBuildRepository {
   }
 
   /**
-   * Walks the project's builds newest first (`builds_project_number_unique`) and looks the story
-   * up in each (`snapshots_build_story_variant_unique`), so it needs no index of its own.
+   * Reads the story's snapshots through `snapshots_story_history_idx`, then each one's build. The
+   * cross join is SQLite's way to fix that order: left to itself it walks every build of the
+   * project to save the sort.
    */
   async listStoryHistory(
     projectId: string,
@@ -268,8 +268,8 @@ export class D1BuildRepository implements ApiBuildRepository {
   ): Promise<StoryHistoryRecord[]> {
     const rows = await this.db
       .select({ build: builds, snapshot: snapshots })
-      .from(builds)
-      .innerJoin(snapshots, eq(snapshots.buildId, builds.id))
+      .from(snapshots)
+      .crossJoin(builds)
       .where(storyHistoryFilter(projectId, story))
       .orderBy(desc(builds.number))
       .limit(limit);

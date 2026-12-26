@@ -34,9 +34,16 @@ const buildBase = {
   device: 'iPhone 16 / iOS 18.2',
   appearance: 'light',
   platform: 'ios',
+  target: '',
+  runtime: null,
+  ciUrl: null,
+  cliVersion: null,
   pixelRatio: 3,
   completedAt: '2026-11-01T10:05:00Z',
   checkRunId: null,
+  partial: false,
+  firstBuild: false,
+  abandonedAt: null,
 } as const;
 
 /** Build #12: a PR build with changes to review (pending). */
@@ -80,9 +87,16 @@ function snapshot(
     baselineHash: null,
     diffHash: null,
     diffRatio: null,
+    diffPixels: null,
+    diffThreshold: null,
+    diffIncludeAntiAliasing: null,
+    ignoredRegions: [],
     review: 'pending',
     reviewedBy: null,
     reviewedAt: null,
+    blank: false,
+    error: null,
+    skipReason: null,
     ...fields,
   };
 }

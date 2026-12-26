@@ -17,6 +17,7 @@ const newApproved: SnapshotOutcome = { state: 'new', review: 'approved' };
 const removed: SnapshotOutcome = { state: 'removed', review: 'pending' };
 const unstable: SnapshotOutcome = { state: 'unstable', review: 'pending' };
 const errored: SnapshotOutcome = { state: 'error', review: 'pending' };
+const skipped: SnapshotOutcome = { state: 'skipped', review: 'approved' };
 
 describe('buildStatus', () => {
   it('passes an empty build', () => {
@@ -108,10 +109,11 @@ describe('tallySnapshots', () => {
       removed,
       unstable,
       errored,
+      skipped,
     ]);
 
     expect(tally).toEqual({
-      counts: { unchanged: 1, changed: 3, new: 2, removed: 1, unstable: 1, error: 1 },
+      counts: { unchanged: 1, changed: 3, new: 2, removed: 1, unstable: 1, error: 1, skipped: 1 },
       pendingCount: 2,
       deniedCount: 1,
     });
@@ -132,6 +134,7 @@ describe('tallySnapshots', () => {
       removed,
       unstable,
       errored,
+      skipped,
     ];
     for (let mask = 0; mask < 2 ** all.length; mask += 1) {
       const mix = all.filter((_, index) => (mask & (1 << index)) !== 0);

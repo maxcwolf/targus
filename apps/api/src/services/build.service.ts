@@ -18,7 +18,7 @@ import {
   type Snapshot,
 } from '@targus/core';
 
-import type { BuildRecord, SnapshotRecord } from '../ports/build-repository.ts';
+import type { BuildRecord } from '../ports/build-repository.ts';
 import type { Project } from '../ports/project-repository.ts';
 import { requireBuildAccess, requireProjectAccess } from './access.service.ts';
 import type { ServiceDeps } from './deps.ts';
@@ -55,8 +55,21 @@ const replayedFields = [
   'device',
   'appearance',
   'platform',
+  'target',
+  'runtime',
   'pixelRatio',
 ] as const;
+
+/** `build` was opened under the idempotency key of `request`, which must ask for the same build. */
+function refuseAnotherBuild(build: BuildRecord, request: CreateBuildRequest): void {
+  const differs = replayedFields.filter((field) => build[field] !== request[field]);
+  if (differs.length === 0) return;
+  throw new TargusError(
+    'conflict',
+    `this idempotency key already opened build ${build.id} with another ` +
+      `${differs.join(', ')}: send a new key for a new build`,
+  );
+}
 
 /**
  * The build `request` opens: a new `in_progress` one, or the build the project already opened
@@ -88,23 +101,23 @@ async function openBuild(
       device: request.device,
       appearance: request.appearance,
       platform: request.platform,
+      target: request.target,
+      runtime: request.runtime,
+      ciUrl: request.ciUrl,
+      cliVersion: request.cliVersion,
       pixelRatio: request.pixelRatio,
       status: 'in_progress',
       createdAt: now.toISOString(),
       completedAt: null,
       checkRunId: null,
+      partial: false,
+      firstBuild: false,
+      abandonedAt: null,
       idempotencyKey: request.idempotencyKey ?? null,
     },
     emptyTally,
   );
-  const differs = replayedFields.filter((field) => build[field] !== request[field]);
-  if (build.id !== id && differs.length > 0) {
-    throw new TargusError(
-      'conflict',
-      `this idempotency key already opened build ${build.id} with another ` +
-        `${differs.join(', ')}: send a new key for a new build`,
-    );
-  }
+  if (build.id !== id) refuseAnotherBuild(build, request);
   return build;
 }
 
@@ -113,8 +126,8 @@ async function openBuild(
  * its accepted images, the hashes the CLI still has to upload and the diff threshold the CLI
  * must diff with (ADR 0028), and stores the build as `in_progress` until results arrive.
  * "Still has to upload" is per project: an image only another tenant sent is asked for again,
- * so the answer never says what other tenants hold. A replay under the same idempotency key answers for the build it opened, with that build's
- * baseline and the hashes still missing now (ADR 0027).
+ * so the answer never says what other tenants hold. A replay under the same idempotency key answers
+ * for the build it opened, with that build's baseline and the hashes still missing now (ADR 0027).
  */
 export async function createBuild(
   deps: Pick<ServiceDeps, 'builds' | 'clock' | 'config' | 'ids' | 'images'>,
@@ -158,7 +171,7 @@ function summarize(build: BuildRecord): BuildStatusSummary {
   return buildStatusFromTally(build.tally);
 }
 
-/** The wire `Build`, without the storage-only tally. */
+/** The wire `Build`, without the storage-only tally and stories hash. */
 function toWireBuild(record: BuildRecord): Build {
   return {
     id: record.id,
@@ -173,39 +186,24 @@ function toWireBuild(record: BuildRecord): Build {
     device: record.device,
     appearance: record.appearance,
     platform: record.platform,
+    target: record.target,
+    runtime: record.runtime,
+    ciUrl: record.ciUrl,
+    cliVersion: record.cliVersion,
     pixelRatio: record.pixelRatio,
     status: record.status,
     createdAt: record.createdAt,
     completedAt: record.completedAt,
     checkRunId: record.checkRunId,
+    partial: record.partial,
+    firstBuild: record.firstBuild,
+    abandonedAt: record.abandonedAt,
   };
 }
 
 /** A build as the API returns it: the build, its status summary and its snapshot counts. */
 export function withSummary(build: BuildRecord): BuildWithSummary {
   return { build: toWireBuild(build), summary: summarize(build), counts: build.tally.counts };
-}
-
-/** The wire form of a stored snapshot, without the storage-only `blank` and `error`. */
-export function toSnapshot(record: SnapshotRecord): Snapshot {
-  return {
-    id: record.id,
-    buildId: record.buildId,
-    storyId: record.storyId,
-    variant: record.variant,
-    title: record.title,
-    name: record.name,
-    imageHash: record.imageHash,
-    width: record.width,
-    height: record.height,
-    baselineHash: record.baselineHash,
-    diffHash: record.diffHash,
-    diffRatio: record.diffRatio,
-    state: record.state,
-    review: record.review,
-    reviewedBy: record.reviewedBy,
-    reviewedAt: record.reviewedAt,
-  };
 }
 
 type ReadDeps = Pick<
@@ -230,8 +228,7 @@ export async function listSnapshots(
   buildId: string,
 ): Promise<ListSnapshotsResponse> {
   const { build } = await requireBuildAccess(deps, principal, buildId);
-  const records = await deps.builds.listSnapshots(build.id);
-  return { snapshots: records.map(toSnapshot) };
+  return { snapshots: await deps.builds.listSnapshots(build.id) };
 }
 
 /**

@@ -33,10 +33,9 @@ export function completeWithResults(
   completion: BuildCompletion,
 ): Promise<boolean> {
   const { status, tally, completedAt, resultsDigest } = completion;
-  const rows = records.map((record) => toSnapshotRow(buildId, record));
   return db.transaction(async (tx) => {
     const [build] = await tx
-      .select({ status: builds.status })
+      .select({ id: builds.id, projectId: builds.projectId, status: builds.status })
       .from(builds)
       .where(eq(builds.id, buildId))
       .for('update');
@@ -44,6 +43,7 @@ export function completeWithResults(
     // An `in_progress` build has no snapshots, unless its rows came from a D1 database that
     // still had a build wedged by the non-atomic write ADR 0013 replaced.
     await tx.delete(snapshots).where(eq(snapshots.buildId, buildId));
+    const rows = records.map((record) => toSnapshotRow(build, record));
     for (const chunk of chunkForPostgres(rows, snapshotColumnCount)) {
       await tx.insert(snapshots).values(chunk);
     }

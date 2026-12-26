@@ -502,6 +502,7 @@ p {
 }
 .dot.state-unchanged,
 .dot.state-removed,
+.dot.state-skipped,
 .dot.state-unstable {
   background: #d8d8d8;
 }

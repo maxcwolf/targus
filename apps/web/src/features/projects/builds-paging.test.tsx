@@ -7,7 +7,7 @@ import { mainBuild, project } from '../../test/fixtures.ts';
 import { apiError, server } from '../../test/msw.ts';
 import { renderApp } from '../../test/render.tsx';
 
-const zero = { unchanged: 0, changed: 0, new: 0, removed: 0, unstable: 0, error: 0 };
+const zero = { unchanged: 0, changed: 0, new: 0, removed: 0, unstable: 0, error: 0, skipped: 0 };
 
 function passed(number: number): BuildWithSummary {
   const build: Build = { ...mainBuild, id: `build-${String(number)}`, number, status: 'passed' };

@@ -47,10 +47,32 @@ export type Platform = z.infer<typeof Platform>;
  */
 export const PixelRatio = z.number().positive().max(4);
 
+/** The longest `target` or `runtime`: both are names people read in a list. */
+const maxNameLength = 64;
+
+/**
+ * Which of a platform's captures a build is, such as `dark` or `ipad`, for a project that captures
+ * one platform more than once; '' for the only one (ADR 0050). Not the device: that may change
+ * from build to build of the same target.
+ */
+export const BuildTarget = z.string().max(maxNameLength);
+
+/** The system a build was captured on, such as `iOS 26.0`. */
+export const BuildRuntime = z.string().min(1).max(maxNameLength);
+
+/** The version of the CLI that opened a build. */
+export const CliVersion = z.string().min(1).max(maxNameLength);
+
+/** The CI job a build came from. The review UI links to it, so nothing but http and https. */
+export const CiUrl = z.url({ protocol: /^https?$/ }).max(2048);
+
 /** A full 40-character git commit sha, lowercase hex. */
 export const GitSha = z.string().regex(/^[0-9a-f]{40}$/, 'expected a full 40-character git sha');
 
-/** One CI run of one project, as stored in the `builds` table. */
+/**
+ * One CI run of one project, as stored in the `builds` table. The fields with a default are absent
+ * from the answers of a server that predates them.
+ */
 export const Build = z.object({
   id: z.string().min(1),
   projectId: z.string().min(1),
@@ -65,6 +87,11 @@ export const Build = z.object({
   /** Null for a build opened by a CLI that did not pin the appearance. */
   appearance: Appearance.nullable(),
   platform: Platform,
+  target: BuildTarget.default(''),
+  /** This, `ciUrl` and `cliVersion` are null when the CLI did not say. */
+  runtime: BuildRuntime.nullable().default(null),
+  ciUrl: CiUrl.nullable().default(null),
+  cliVersion: CliVersion.nullable().default(null),
   /** Null when the CLI did not report it; `displayPixelRatio` then assumes the platform's. */
   pixelRatio: PixelRatio.nullable(),
   status: BuildStatus,
@@ -72,5 +99,11 @@ export const Build = z.object({
   completedAt: z.iso.datetime().nullable(),
   /** The build's `targus/<platform>` GitHub check run, or null when none was created. */
   checkRunId: z.number().int().positive().nullable(),
+  /** The build left stories out on purpose; those are `skipped`, not `removed`. */
+  partial: z.boolean().default(false),
+  /** The first build of its platform and target, whose stories became the baseline unreviewed. */
+  firstBuild: z.boolean().default(false),
+  /** When the server gave up waiting for the build's results; null for every other build. */
+  abandonedAt: z.iso.datetime().nullable().default(null),
 });
 export type Build = z.infer<typeof Build>;

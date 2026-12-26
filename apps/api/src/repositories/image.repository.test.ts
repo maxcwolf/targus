@@ -100,4 +100,16 @@ describe('createImageRepository uploads (local D1)', () => {
       .all<{ created_at: number }>();
     expect(rows.results).toEqual([{ created_at: at.getTime() }]);
   });
+
+  it('names no org for an image that only a deleted project uploaded', async () => {
+    const repository = createImageRepository(env.DB);
+    await createProjectRepository(env.DB).create(newProject('up-gone'));
+    const hash = tagged('up-gone');
+    await repository.recordUpload('project-up-gone', hash, at);
+    expect(await repository.uploaderOrgs(hash, 'user')).toHaveLength(1);
+
+    await env.DB.prepare("UPDATE projects SET deleted_at = 1 WHERE id = 'project-up-gone'").run();
+
+    expect(await repository.uploaderOrgs(hash, 'user')).toEqual([]);
+  });
 });

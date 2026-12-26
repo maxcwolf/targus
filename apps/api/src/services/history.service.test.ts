@@ -41,7 +41,7 @@ describe('getStoryHistory', () => {
       [1, 'new'],
     ]);
     expect(response.entries[0]?.build).not.toHaveProperty('tally');
-    expect(response.entries[0]?.snapshot).not.toHaveProperty('error');
+    expect(response.entries[0]?.build).not.toHaveProperty('storiesHash');
   });
 
   it('honours the limit, and is empty for a story never captured', async () => {

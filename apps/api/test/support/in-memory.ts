@@ -11,7 +11,12 @@ import { NoopGitHubClient } from '../../src/adapters/github-client.adapter.ts';
 import { webCryptoTokens } from '../../src/adapters/token.adapter.ts';
 import type { ApiConfig } from '../../src/config.ts';
 import type { BuildCompletion } from '../../src/ports/build-repository.ts';
-import type { NewProject, Project, ProjectRepository } from '../../src/ports/project-repository.ts';
+import type {
+  NewProject,
+  Project,
+  ProjectOrg,
+  ProjectRepository,
+} from '../../src/ports/project-repository.ts';
 import type { ServiceDeps } from '../../src/services/deps.ts';
 import type { Principal } from '../../src/services/principal.ts';
 import {
@@ -33,20 +38,24 @@ export { createInMemoryBuilds, type InMemoryBuilds } from './in-memory-builds.ts
 // In-memory doubles of the API's repositories, for service unit tests. Each double and its D1
 // adapter run the same contract suite (test/support/contracts/), so the two cannot drift.
 
-/** An org row, keyed by its GitHub org (`orgs.github_org` is unique). */
-interface OrgRow {
+/** An org row, with the fields every project of the org carries. */
+interface OrgRow extends ProjectOrg {
   readonly orgId: string;
-  readonly installationId: number | null;
-  readonly githubAccountId: number | null;
 }
 
-/** Projects read the org through a join, so every stored project of the org sees `row`. */
-function syncOrg(all: Project[], githubOrg: string, row: OrgRow): void {
-  const { installationId, githubAccountId } = row;
-  all.forEach((project, index) => {
-    if (project.orgId === row.orgId)
-      all[index] = { ...project, org: { githubOrg, installationId, githubAccountId } };
+/** GitHub ignores case in logins and repository names, and so do the lookups by them. */
+const sameName = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
+
+/** Store `row`. Projects read the org through a join, so every stored project of it sees `row`. */
+function putOrg(orgs: OrgRow[], all: Project[], row: OrgRow): OrgRow {
+  const index = orgs.findIndex((org) => org.orgId === row.orgId);
+  if (index === -1) orgs.push(row);
+  else orgs[index] = row;
+  const { orgId, ...org } = row;
+  all.forEach((project, at) => {
+    if (project.orgId === orgId) all[at] = { ...project, org };
   });
+  return row;
 }
 
 /**
@@ -54,32 +63,16 @@ function syncOrg(all: Project[], githubOrg: string, row: OrgRow): void {
  * clearing the account id when the installation changes. It runs before the project insert
  * and stays when that insert fails, as in D1.
  */
-function upsertOrg(orgs: Map<string, OrgRow>, all: Project[], input: NewProject): OrgRow {
-  const existing = orgs.get(input.githubOrg);
-  const installationId = input.installationId ?? existing?.installationId ?? null;
-  const sameInstallation = existing?.installationId === installationId;
-  const org = {
-    orgId: existing?.orgId ?? input.newOrgId,
-    installationId,
-    githubAccountId: sameInstallation ? existing.githubAccountId : null,
-  };
-  orgs.set(input.githubOrg, org);
-  syncOrg(all, input.githubOrg, org);
-  return org;
-}
-
-/** As the D1 update: only while the org is still on `installationId`. */
-function setAccountId(
-  orgs: Map<string, OrgRow>,
-  all: Project[],
-  [orgId, installationId, githubAccountId]: [string, number, number],
-): void {
-  for (const [githubOrg, row] of orgs) {
-    if (row.orgId !== orgId || row.installationId !== installationId) continue;
-    const updated = { ...row, githubAccountId };
-    orgs.set(githubOrg, updated);
-    syncOrg(all, githubOrg, updated);
+function upsertOrg(orgs: OrgRow[], all: Project[], input: NewProject): OrgRow {
+  const { newOrgId: orgId, githubOrg, installationId } = input;
+  const existing = orgs.find((org) => sameName(org.githubOrg, githubOrg));
+  if (existing === undefined) {
+    return putOrg(orgs, all, { orgId, githubOrg, installationId, githubAccountId: null });
   }
+  if (installationId === null) return existing;
+  const same = existing.installationId === installationId;
+  const githubAccountId = same ? existing.githubAccountId : null;
+  return putOrg(orgs, all, { ...existing, installationId, githubAccountId });
 }
 
 /** The projects double, which also keeps the orgs its projects create. */
@@ -91,45 +84,35 @@ export interface InMemoryProjects extends ProjectRepository {
 
 export function createInMemoryProjects(): InMemoryProjects {
   const all: Project[] = [];
-  const orgs = new Map<string, OrgRow>();
-  const tokenHashes = new Map<string, string>();
+  const orgs: OrgRow[] = [];
+  /** Each token's project, by the token's hash. */
+  const tokens = new Map<string, string>();
   const find = (match: (project: Project) => boolean) => Promise.resolve(all.find(match) ?? null);
-  // The primary key and the unique indexes on repo and token hash.
-  const clashes = (input: NewProject) =>
-    all.some(
-      (p) =>
-        p.id === input.id || p.repo === input.repo || p.id === tokenHashes.get(input.tokenHash),
-    );
+  // The primary key and the unique indexes on the repository and the token hash.
+  const clashes = ({ id, repo, token }: NewProject) =>
+    all.some((project) => project.id === id || sameName(project.repo, repo)) ||
+    tokens.has(token.tokenHash);
   return {
     all,
     create(input) {
-      const org = upsertOrg(orgs, all, input);
+      const { orgId, ...org } = upsertOrg(orgs, all, input);
       if (clashes(input)) return uniqueViolation('projects');
-      const project: Project = {
-        id: input.id,
-        orgId: org.orgId,
-        repo: input.repo,
-        name: input.name,
-        defaultBranch: input.defaultBranch,
-        createdAt: input.createdAt,
-        org: {
-          githubOrg: input.githubOrg,
-          installationId: org.installationId,
-          githubAccountId: org.githubAccountId,
-        },
-      };
+      const { id, repo, name, defaultBranch, createdAt } = input;
+      const project: Project = { id, orgId, repo, name, defaultBranch, createdAt, org };
       all.push(project);
-      tokenHashes.set(input.tokenHash, project.id);
+      tokens.set(input.token.tokenHash, id);
       return Promise.resolve(project);
     },
-    orgExists: (orgId) => [...orgs.values()].some((org) => org.orgId === orgId),
-    setOrgAccountId(...update) {
-      setAccountId(orgs, all, update);
+    orgExists: (orgId) => orgs.some((org) => org.orgId === orgId),
+    setOrgAccountId(orgId, installationId, githubAccountId) {
+      const org = orgs.find((row) => row.orgId === orgId && row.installationId === installationId);
+      const taken = orgs.some((row) => row.githubAccountId === githubAccountId);
+      if (org !== undefined && !taken) putOrg(orgs, all, { ...org, githubAccountId });
       return Promise.resolve();
     },
     findById: (id) => find((project) => project.id === id),
-    findByRepo: (repo) => find((project) => project.repo === repo),
-    findByTokenHash: (hash) => find((project) => project.id === tokenHashes.get(hash)),
+    findByRepo: (repo) => find((project) => sameName(project.repo, repo)),
+    findByTokenHash: (hash) => find((project) => project.id === tokens.get(hash)),
     listAll: () =>
       Promise.resolve(
         [...all].sort((a, b) => compareText(a.name, b.name) || compareText(a.id, b.id)),

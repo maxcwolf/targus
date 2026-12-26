@@ -15,7 +15,7 @@ import type {
   StoryHistoryRecord,
   StoryRef,
 } from '../ports/build-repository.ts';
-import { checkRunClaim, tallyColumns, toBuildRecord, toSnapshotRecord } from './build-rows.ts';
+import { checkRunClaim, toBuildRecord, toBuildRow, toSnapshotRecord } from './build-rows.ts';
 import { commitReview, completeWithResults } from './build-writes.ts';
 import { byteOrder, inJson, returned, type PostgresDatabase } from './database.ts';
 import { builds, projects, snapshots } from './schema.ts';
@@ -54,11 +54,9 @@ export class PostgresBuildRepository implements ApiBuildRepository {
       const rows = await tx
         .insert(builds)
         .values({
-          ...build,
-          ...tallyColumns(tally),
+          ...toBuildRow(build, tally),
+          idempotencyKey: build.idempotencyKey,
           number: nextNumber,
-          createdAt: new Date(build.createdAt),
-          completedAt: build.completedAt === null ? null : new Date(build.completedAt),
         })
         .onConflictDoUpdate({
           target: [builds.projectId, builds.idempotencyKey],
@@ -234,7 +232,7 @@ export class PostgresBuildRepository implements ApiBuildRepository {
     return (await snapshotsOf(this.db, buildId)).map(toSnapshotRecord);
   }
 
-  /** As the D1 adapter: the project's builds newest first, the story looked up in each. */
+  /** Reads the story's snapshots through `snapshots_story_history_idx`, then each one's build. */
   async listStoryHistory(
     projectId: string,
     story: StoryRef,
@@ -242,15 +240,16 @@ export class PostgresBuildRepository implements ApiBuildRepository {
   ): Promise<StoryHistoryRecord[]> {
     const rows = await this.db
       .select({ build: builds, snapshot: snapshots })
-      .from(builds)
-      .innerJoin(snapshots, eq(snapshots.buildId, builds.id))
+      .from(snapshots)
+      .innerJoin(builds, eq(builds.id, snapshots.buildId))
       .where(
         and(
-          eq(builds.projectId, projectId),
-          eq(builds.platform, story.platform),
+          eq(snapshots.projectId, projectId),
           eq(snapshots.storyId, story.storyId),
           eq(snapshots.variant, story.variant),
-          ne(snapshots.state, 'unchanged'),
+          // The index's own condition, in the same words, so that Postgres uses it.
+          sql`${snapshots.state} NOT IN ('unchanged', 'skipped')`,
+          eq(builds.platform, story.platform),
         ),
       )
       .orderBy(desc(builds.number))

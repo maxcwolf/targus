@@ -15,16 +15,14 @@ import type { ApprovalIdentity } from './approval-repository.ts';
 // The builds port of the API: the records it stores and the reads and writes its use-cases need.
 // Every storage implementation (D1 today) and the in-memory double implement it and run the same
 // contract suites (test/support/contracts/build*.contract.ts).
-/** A stored snapshot: the wire `Snapshot` plus the capture-hygiene fields only the database keeps. */
-export interface SnapshotRecord extends Snapshot {
-  readonly blank: boolean;
-  /** The render error of an `error` snapshot, else null. */
-  readonly error: string | null;
-}
+/** A stored snapshot, which is the wire `Snapshot` as it is. */
+export type SnapshotRecord = Snapshot;
 
 /** A stored build: the wire `Build` plus its persisted snapshot tally. */
 export interface BuildRecord extends Build {
   readonly tally: SnapshotTally;
+  /** SHA-256 of its story-details document; null when it has none. */
+  readonly storiesHash: string | null;
 }
 
 /** What a decision changes in `approvals`, in the same transaction as the decision itself. */
@@ -160,7 +158,7 @@ export interface ApiBuildRepository extends BuildRepository {
   listSnapshots(buildId: string): Promise<SnapshotRecord[]>;
   /**
    * The story's snapshots across a project's builds of its platform, every state but
-   * `unchanged`, newest build first, at most `limit`.
+   * `unchanged` and `skipped`, newest build first, at most `limit`.
    */
   listStoryHistory(
     projectId: string,

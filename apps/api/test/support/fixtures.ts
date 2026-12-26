@@ -2,18 +2,22 @@ import {
   fakeClockEpoch,
   type CreateBuildRequest,
   type NewBuild,
-  type Snapshot,
   type StoryResult,
 } from '@targus/core';
 
 import type { SnapshotRecord } from '../../src/ports/build-repository.ts';
-import type { NewProject } from '../../src/ports/project-repository.ts';
+import type { NewProject, NewProjectToken } from '../../src/ports/project-repository.ts';
 
 /** A full 40-character sha made of one repeated hex digit. */
 export const sha = (digit: string): string => digit.repeat(40);
 
 /** A sha256 hex digest made of one repeated hex digit. */
 export const imageHash = (digit: string): string => digit.repeat(64);
+
+/** A project token whose hash is `token-hash-<key>`. */
+export function newToken(key: string, tokenHash = `token-hash-${key}`): NewProjectToken {
+  return { id: `token-${key}`, name: 'Default', tokenHash, hint: 'abcd' };
+}
 
 export function newProject(key: string, overrides: Partial<NewProject> = {}): NewProject {
   return {
@@ -24,7 +28,7 @@ export function newProject(key: string, overrides: Partial<NewProject> = {}): Ne
     repo: `org-${key}/app`,
     name: `App ${key}`,
     defaultBranch: 'main',
-    tokenHash: `token-hash-${key}`,
+    token: newToken(key),
     createdAt: new Date(fakeClockEpoch),
     ...overrides,
   };
@@ -47,21 +51,36 @@ export function newBuild(
     device: 'iPhone 17',
     appearance: 'light',
     platform: 'ios',
+    target: '',
+    runtime: null,
+    ciUrl: null,
+    cliVersion: null,
     pixelRatio: null,
     status: 'in_progress',
     createdAt: fakeClockEpoch,
     completedAt: null,
     checkRunId: null,
+    partial: false,
+    firstBuild: false,
+    abandonedAt: null,
     ...overrides,
   };
 }
+
+/** The diff measurement of a story that was not diffed. */
+const notMeasured = {
+  diffPixels: null,
+  diffThreshold: null,
+  diffIncludeAntiAliasing: null,
+  ignoredRegions: [],
+};
 
 export function snapshotRecord(
   id: string,
   buildId: string,
   overrides: Partial<SnapshotRecord> = {},
 ): SnapshotRecord {
-  const snapshot: Snapshot = {
+  return {
     id,
     buildId,
     storyId: `story-${id}`,
@@ -74,12 +93,16 @@ export function snapshotRecord(
     baselineHash: null,
     diffHash: null,
     diffRatio: null,
+    ...notMeasured,
     state: 'new',
     review: 'pending',
     reviewedBy: null,
     reviewedAt: null,
+    blank: false,
+    error: null,
+    skipReason: null,
+    ...overrides,
   };
-  return { ...snapshot, blank: false, error: null, ...overrides };
 }
 
 /** A CLI result for one story, `new` with an image unless overridden. */
@@ -96,6 +119,7 @@ export function storyResult(storyId: string, overrides: Partial<StoryResult> = {
     baselineHash: null,
     diffHash: null,
     diffRatio: null,
+    ...notMeasured,
     error: null,
     blank: false,
     ...overrides,
@@ -122,6 +146,10 @@ export function createBuildRequest(
     device: 'iPhone 17',
     appearance: 'light',
     platform: 'ios',
+    target: '',
+    runtime: null,
+    ciUrl: null,
+    cliVersion: null,
     pixelRatio: null,
     snapshots: [],
     ...overrides,

@@ -31,6 +31,12 @@ declare module 'vitest' {
 }
 
 const tables = [
+  'comments',
+  'project_webhooks',
+  'quarantined_stories',
+  'project_files',
+  'storybooks',
+  'project_tokens',
   'approvals',
   'snapshots',
   'builds',
