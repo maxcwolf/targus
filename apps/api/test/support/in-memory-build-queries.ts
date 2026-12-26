@@ -2,6 +2,7 @@ import { canBeBaseline, resolveBaseline, type BuildScope } from '@targus/core';
 
 import type {
   ApiBuildRepository,
+  BranchLibraryOptions,
   BuildFilter,
   BuildLine,
   BuildRecord,
@@ -59,8 +60,24 @@ function listQueries(
   newestFirst: NewestFirst,
 ): Pick<
   ApiBuildRepository,
-  'listForProject' | 'listNewestCompletedOnBranch' | 'listRecentBranches' | 'findNewerOnLine'
+  | 'listForProject'
+  | 'listNewestCompletedOnBranch'
+  | 'listCompletedOnBranch'
+  | 'listRecentBranches'
+  | 'findNewerOnLine'
 > {
+  const completedOnBranch = (
+    projectId: string,
+    branch: string,
+    { pullRequests }: BranchLibraryOptions,
+  ): BuildRecord[] =>
+    newestFirst(projectId).filter(
+      (b) =>
+        b.branch === branch &&
+        (pullRequests || b.prNumber === null) &&
+        b.status !== 'in_progress' &&
+        b.abandonedAt === null,
+    );
   return {
     findNewerOnLine: (build) =>
       Promise.resolve(newerOnLine(newestFirst(build.projectId), build) ?? null),
@@ -73,15 +90,11 @@ function listQueries(
         const older = newestFirst(projectId).filter((b) => b.number < before && matches(b, filter));
         return toBuildPage(older.slice(0, checked + 1), checked);
       }),
-    listNewestCompletedOnBranch(projectId, branch, { pullRequests }) {
-      const completed = newestFirst(projectId).filter(
-        (b) =>
-          b.branch === branch &&
-          (pullRequests || b.prNumber === null) &&
-          b.status !== 'in_progress' &&
-          b.abandonedAt === null,
-      );
-      return Promise.resolve(firstOfEachScope(completed));
+    listNewestCompletedOnBranch: (projectId, branch, options) =>
+      Promise.resolve(firstOfEachScope(completedOnBranch(projectId, branch, options))),
+    listCompletedOnBranch(projectId, { branch, ...scope }, options) {
+      const completed = completedOnBranch(projectId, branch, options);
+      return Promise.resolve(completed.filter((b) => inScope(b, scope)).slice(0, options.limit));
     },
     listRecentBranches(projectId) {
       const recent = newestFirst(projectId).slice(0, branchesFromBuilds);

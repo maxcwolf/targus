@@ -1,9 +1,9 @@
-/* The library's frame: the overview's header, and the main column both pages are in. */
+/* The library's main column, which both pages are in, and the overview's header. */
 .library-main {
   min-width: 0;
 }
-/* The answer for the platform just picked is on its way. */
-.library-main.stale {
+/* What was just picked in the bar is on its way. */
+.library-main.stale > :not(.library-bar) {
   opacity: 0.6;
 }
 .library-main > .banner {

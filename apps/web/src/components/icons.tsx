@@ -30,6 +30,15 @@ export function GridIcon(): ReactElement {
   );
 }
 
+export function LinkIcon(): ReactElement {
+  return (
+    <Icon>
+      <path d="M6.5 9.5a2.8 2.8 0 0 0 4 0l2.3-2.3a2.8 2.8 0 0 0-4-4L8 4" />
+      <path d="M9.5 6.5a2.8 2.8 0 0 0-4 0L3.2 8.8a2.8 2.8 0 0 0 4 4L8 12" />
+    </Icon>
+  );
+}
+
 export function ListIcon(): ReactElement {
   return (
     <Icon size={18}>

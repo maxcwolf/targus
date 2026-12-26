@@ -7,7 +7,7 @@ import {
 import type { ReactElement } from 'react';
 
 import { Banner } from '../../components/Banner.tsx';
-import { CopyButton } from '../../components/CopyButton.tsx';
+import { RenderError } from '../../components/RenderError.tsx';
 
 const notices: Partial<Record<SnapshotState, string>> = {
   error:
@@ -30,18 +30,6 @@ const skipReasons: Record<SkipReason, string> = {
   filter: 'The run was limited to other stories.',
   unaffected: 'The change cannot have affected it.',
 };
-
-/** What the story threw, in full: a stack trace can be long, so it scrolls and can be copied. */
-function RenderError({ text }: { readonly text: string }): ReactElement {
-  return (
-    <div className="render-error">
-      <pre tabIndex={0} aria-label="Render error">
-        {text}
-      </pre>
-      <CopyButton text={text} label="Copy the error" />
-    </div>
-  );
-}
 
 /** Why a snapshot has no Approve/Deny, and what is odd about its capture. */
 export function StateNotice({ snapshot }: { readonly snapshot: Snapshot }): ReactElement {

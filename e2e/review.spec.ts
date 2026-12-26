@@ -10,6 +10,7 @@ import { publishMainBuild, publishNewStories, publishPrBuild } from './support/b
 import { mergeBaseSha, repoCheckout } from './support/cli.ts';
 import { blockedByCsp } from './support/csp.ts';
 import { checkRunsFor, signInNextAs } from './support/github.ts';
+import { expectLibraryOfBranch, expectLibraryOfThreeStories } from './support/library.ts';
 import {
   expectWholeCaptureAboveDecision,
   expectZoomToChange,
@@ -35,29 +36,6 @@ async function signInOn(page: Page, buildPath: string): Promise<void> {
   await page.goto(buildPath);
   await page.getByRole('link', { name: 'Sign in with GitHub' }).click();
   await expect(page).toHaveURL(new RegExp(`${buildPath.replaceAll('/', '\\/')}(\\?filter=\\w+)?$`));
-}
-
-/** The first main build is what the library shows: its three stories, images included. */
-async function expectLibraryOfThreeStories(page: Page): Promise<void> {
-  const rail = page.getByRole('navigation', { name: 'App' });
-  await rail.getByRole('link', { name: 'Library' }).click();
-  await expect(page.locator('.story-card')).toHaveCount(3);
-  await page.getByRole('link', { name: 'Fixture/Solid : Red' }).click();
-  const capture = page.getByRole('img', { name: 'Fixture/Solid : Red' });
-  await expect
-    .poll(() => capture.evaluate((image: HTMLImageElement) => image.naturalWidth))
-    .toBeGreaterThan(0);
-
-  // On a phone the story fits, and the tree is a drawer, open on the story.
-  const wide = page.viewportSize();
-  await page.setViewportSize({ width: 390, height: 844 });
-  await expect(capture).toBeInViewport();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
-  await page.getByRole('button', { name: 'Stories' }).click();
-  const drawer = page.getByRole('dialog', { name: 'Stories' });
-  await expect(drawer.getByRole('link', { name: 'Red' })).toBeInViewport({ ratio: 1 });
-  await page.keyboard.press('Escape');
-  if (wide) await page.setViewportSize(wide);
 }
 
 let dir: string;
@@ -134,6 +112,7 @@ test('a first build is the baseline, and a reviewer denies, undoes and approves 
     expect((await checkRunsFor(request, repo)).at(-1)).toMatchObject({ body: { state } });
   }
   expect((await getBuild(request, token, prBuildId)).summary.status).toBe('accepted');
+  await expectLibraryOfBranch(page);
   expect(blocked).toEqual([]);
 });
 

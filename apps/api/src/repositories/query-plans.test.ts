@@ -112,6 +112,17 @@ describe('query plans of the lists of builds', () => {
     expect(newest).not.toContain('SCAN');
   });
 
+  it('reads the builds to pick from off the branch, and stops at the last of them', async () => {
+    const dev = { branch: 'dev', platform: 'ios', target: '' } as const;
+    const plan = await planOf((db) =>
+      new D1BuildRepository(db).listCompletedOnBranch('p', dev, { pullRequests: true, limit: 20 }),
+    );
+
+    expect(plan).toBe(
+      'SEARCH builds USING INDEX builds_branch_platform_target_idx (project_id=? AND branch=? AND platform=? AND target=?)',
+    );
+  });
+
   it('reads the builds list and the branches from the newest builds of the project', async () => {
     const page = await planOf((db) =>
       new D1BuildRepository(db).listForProject('p', { limit: 50, branch: 'dev' }),

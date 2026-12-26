@@ -254,6 +254,7 @@ export const emptyLibrary: GetLibraryResponse = {
   targets: [],
   build: null,
   stories: [],
+  builds: [],
   branches: [],
 };
 
@@ -269,11 +270,31 @@ export function initialLibrary(): GetLibraryResponse {
     target: '',
     targets: [''],
     build: libraryBuild,
+    builds: [mainBuild, libraryBuild],
     stories: [
       story('button--primary', 'Button', 'Primary', '1'),
       story('button--secondary', 'Button', 'Secondary', '2'),
       story('card--default', 'Forms/Card', 'Default', '3'),
       libraryStory({ storyId: 'legacy--old', variant: 'dark' }),
+    ],
+  };
+}
+
+/** What build 12 captured on the pull request's branch: two stories, with what is wrong on top. */
+export function capturedLibrary(
+  stories: readonly Partial<LibraryStory>[] = [],
+): GetLibraryResponse {
+  const primary = { storyId: 'button--primary', title: 'Button', name: 'Primary' };
+  const card = { storyId: 'card--default', title: 'Forms/Card', name: 'Default' };
+  return {
+    ...initialLibrary(),
+    basis: 'captured',
+    build: prBuild,
+    builds: [],
+    stories: [
+      libraryStory({ ...primary, state: 'changed', review: 'pending', imageHash: hash('8') }),
+      libraryStory(card),
+      ...stories.map((fields, index) => libraryStory({ storyId: `more--${index}`, ...fields })),
     ],
   };
 }

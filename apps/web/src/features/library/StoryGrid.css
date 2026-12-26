@@ -57,6 +57,11 @@
   font-weight: 700;
   overflow-wrap: anywhere;
 }
+.story-card-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
 @media (width < 640px) {
   .story-grid,
   .story-grid.wide {

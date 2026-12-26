@@ -38,7 +38,7 @@ export const projectsRoute = new Hono<AppEnv>()
   .get('/:id/library', feature('library'), sessionAuth, async (c) => {
     const query = GetLibraryQuery.safeParse(c.req.query());
     if (!query.success) {
-      const message = `platform must be one of ${platforms}, target at most 64 characters, and branch and build not empty`;
+      const message = `platform must be one of ${platforms}, target at most 64 characters, branch and build not empty, and basis accepted or captured`;
       throw new TargusError('bad_request', message);
     }
     const { services, reviewer } = c.var;

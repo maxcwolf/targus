@@ -1,4 +1,4 @@
-import { GitSha, Platform, type LibraryStory } from '@targus/core/browser';
+import { GetLibraryQuery, GitSha, type LibraryStory, type Platform } from '@targus/core/browser';
 
 import { variantLabel } from '../../components/variant-label.ts';
 import { componentTitle, matchesQuery, storyName } from '../build/index.ts';
@@ -13,8 +13,17 @@ export interface LibrarySearch {
   readonly story?: string;
   /** The platform to show; without it, the first that has a library (ADR 0036). */
   readonly platform?: Platform;
-  /** The branch whose published Storybook is live; without it, the one of the captures. */
+  /** The platform's target to show; without it, the first (ADR 0056). */
+  readonly target?: string;
+  /**
+   * The branch to show, as its newest build captured it, with its published Storybook. The default
+   * branch, which is also what is shown without one, is shown as it was accepted.
+   */
   readonly branch?: string;
+  /** The id of the one build to show. It has a platform, a target and a branch of its own. */
+  readonly build?: string;
+  /** Shows what is accepted as of `build`, instead of what it captured. */
+  readonly basis?: 'accepted';
   /** The commit whose published Storybook it is; without it, the newest of `branch`. */
   readonly sha?: string;
   /** What the story page shows; without it, the captures. */
@@ -23,22 +32,21 @@ export interface LibrarySearch {
   readonly full?: true;
 }
 
+type SearchValues = { readonly [Key in keyof LibrarySearch]: LibrarySearch[Key] | undefined };
+
 /**
- * The search params with the undefined ones left out, so that they stay out of the address. The
- * overview has no `view` and no `full`: those are of a story.
+ * The search params without those that say nothing, so that they stay out of the address: the
+ * undefined ones, the platform and target of a build, which has one of each, `basis` without a build,
+ * and on the overview `view` and `full`, which are of a story.
  */
-export function librarySearch(search: {
-  readonly [Key in keyof LibrarySearch]: LibrarySearch[Key] | undefined;
-}): LibrarySearch {
-  const { story, platform, branch, sha, view, full } = search;
-  return {
-    ...(story === undefined ? {} : { story }),
-    ...(platform === undefined ? {} : { platform }),
-    ...(branch === undefined ? {} : { branch }),
-    ...(sha === undefined ? {} : { sha }),
-    ...(story === undefined || view === undefined ? {} : { view }),
-    ...(story === undefined || full === undefined ? {} : { full }),
-  };
+export function librarySearch(search: SearchValues): LibrarySearch {
+  const { story, platform, target, branch, build, basis, sha, view, full } = search;
+  const scope =
+    build === undefined ? { platform, target: target === '' ? undefined : target } : { basis };
+  const canvas = story === undefined ? {} : { view, full };
+  const params = { story, ...scope, branch, build, sha, ...canvas };
+  const given = Object.entries(params).filter(([, value]) => value !== undefined);
+  return Object.fromEntries(given);
 }
 
 function textParam(value: unknown): string | undefined {
@@ -51,14 +59,18 @@ function textParam(value: unknown): string | undefined {
  * first one.
  */
 export function validateLibrarySearch(search: Record<string, unknown>): LibrarySearch {
-  const platform = Platform.safeParse(search.platform);
+  const { platform, target, build, basis } = GetLibraryQuery.shape;
   const sha = GitSha.safeParse(search.sha);
   const view = storyViewIds.find((id) => id === search.view);
   return {
     ...librarySearch({
       story: textParam(search.story),
-      platform: platform.success ? platform.data : undefined,
+      platform: platform.safeParse(search.platform).data,
+      target: target.safeParse(search.target).data,
       branch: textParam(search.branch),
+      build: build.safeParse(search.build).data,
+      // What the build captured is what an address without it shows.
+      basis: basis.safeParse(search.basis).data === 'accepted' ? 'accepted' : undefined,
       sha: sha.success ? sha.data : undefined,
       view,
       // Text in an address, and a boolean from a link of the app itself.
@@ -104,6 +116,14 @@ export function storyEntries(stories: readonly LibraryStory[]): StoryEntry[] {
 /** What `?story=` holds: the story id, plus the variant when it is not the default one. */
 export function storyKey(story: Pick<LibraryStory, 'storyId' | 'variant'>): string {
   return story.variant === 'default' ? story.storyId : `${story.storyId}~${story.variant}`;
+}
+
+/** The `?story=` of a story on screen, which has no variant when it was not captured. */
+export function keyOnScreen(story: {
+  readonly entry: StoryListing;
+  readonly variant: LibraryStory | undefined;
+}): string {
+  return story.variant ? storyKey(story.variant) : story.entry.storyId;
 }
 
 /** Whether a `?story=` is of this story, in whatever variant. */

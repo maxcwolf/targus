@@ -1,17 +1,21 @@
 import { useRouterState } from '@tanstack/react-router';
+import type { LibraryBasis } from '@targus/core/browser';
 import type { ReactElement } from 'react';
 
+import { StateBadge } from '../../components/Badges.tsx';
 import { EmptyState } from '../../components/EmptyState.tsx';
-import { plural } from '../../components/format.ts';
+import { plural, stateLabel } from '../../components/format.ts';
 import { PathText } from '../../components/PathText.tsx';
 import { useReturnTo } from '../../components/useReturnTo.ts';
 import { LibraryLink, type LibraryPlace } from './LibraryLink.tsx';
 import { entryTitle, type StoryEntry } from './stories.ts';
+import { badgeOf } from './story-state.ts';
 import { StoryImage } from './StoryImage.tsx';
 import type { TreeNode } from './tree.ts';
 import './StoryGrid.css';
 
 export interface StoryGridProps {
+  readonly basis: LibraryBasis;
   readonly place: LibraryPlace;
   /** The components with a story that matches the search, in the sidebar's order. */
   readonly components: readonly TreeNode<StoryEntry>[];
@@ -20,26 +24,28 @@ export interface StoryGridProps {
 }
 
 function StoryCard(props: {
+  readonly basis: LibraryBasis;
   readonly place: LibraryPlace;
   readonly entry: StoryEntry;
 }): ReactElement {
-  const { place, entry } = props;
+  const { basis, place, entry } = props;
   const others = entry.variants.length - 1;
   const more = others > 0 ? `+${plural(others, 'variant')}` : null;
-  const title = entryTitle(entry);
+  const state = badgeOf(basis, entry);
+  const said = [entryTitle(entry), more, state && stateLabel(state)].filter(Boolean).join(', ');
   return (
     <li id={entry.storyId}>
-      <LibraryLink
-        place={place}
-        story={entry.storyId}
-        className="story-card"
-        aria-label={more === null ? title : `${title}, ${more}`}
-      >
+      <LibraryLink place={place} story={entry.storyId} className="story-card" aria-label={said}>
         <span className="story-thumb">
           <StoryImage story={entry.main} alt="" />
         </span>
         <span className="story-card-name">{entry.name}</span>
-        {more === null ? null : <span className="pill">{more}</span>}
+        {more === null && state === undefined ? null : (
+          <span className="story-card-badges">
+            {state === undefined ? null : <StateBadge state={state} />}
+            {more === null ? null : <span className="pill">{more}</span>}
+          </span>
+        )}
       </LibraryLink>
     </li>
   );
@@ -49,7 +55,8 @@ function StoryCard(props: {
  * Every story as a thumbnail, under its component: the library's overview. Coming back from a story,
  * the address ends in `#<its id>`, and it opens at that card.
  */
-export function StoryGrid({ place, components, wide }: StoryGridProps): ReactElement {
+export function StoryGrid(props: StoryGridProps): ReactElement {
+  const { basis, place, components, wide } = props;
   useReturnTo(useRouterState({ select: (state) => state.location.hash }));
   if (components.length === 0) return <EmptyState title="No stories match your search" />;
   return (
@@ -62,7 +69,7 @@ export function StoryGrid({ place, components, wide }: StoryGridProps): ReactEle
           </h2>
           <ul className={wide ? 'story-grid wide' : 'story-grid'}>
             {stories.map((entry) => (
-              <StoryCard key={entry.storyId} place={place} entry={entry} />
+              <StoryCard key={entry.storyId} basis={basis} place={place} entry={entry} />
             ))}
           </ul>
         </section>

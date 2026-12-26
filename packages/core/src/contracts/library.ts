@@ -43,13 +43,15 @@ export type LibraryStory = z.infer<typeof LibraryStory>;
  * the default branch. `branch` shows what the newest build of that branch captured, and `build` what
  * that build did. `platform` picks which platform's library to read (ADR 0036), and `target` which of
  * its targets' (ADR 0056); without them, the first of the response's `platforms` and `targets`. A
- * build has one of each, so with `build` the other three are ignored.
+ * build has one of each, so with `build` the other three are ignored. `basis` goes with `build`:
+ * `accepted` shows what is accepted as of that build, where it is otherwise what the build captured.
  */
 export const GetLibraryQuery = z.object({
   platform: Platform.optional(),
   target: BuildTarget.optional(),
   branch: z.string().min(1).max(255).optional(),
   build: z.string().min(1).max(128).optional(),
+  basis: LibraryBasis.optional(),
 });
 export type GetLibraryQuery = z.infer<typeof GetLibraryQuery>;
 
@@ -62,10 +64,12 @@ export type GetLibraryQuery = z.infer<typeof GetLibraryQuery>;
  * `platforms` lists every platform the branch has such a build of, in `Platform` order (ios, android,
  * web), and `platform` is the one shown: the query's, else the first of `platforms`, else null.
  * `targets` and `target` say the same of the targets of that platform, '' first. `build` is null, and
- * `stories` empty, while there is no such build. `branches` is what `ListBranchesResponse` has.
+ * `stories` empty, while there is no such build. `builds` are the newest of the same branch,
+ * platform and target that have results, newest first, to pick one from; `build` itself may be older.
+ * `branches` is what `ListBranchesResponse` has.
  */
 export const GetLibraryResponse = z.object({
-  /** Absent, as `branches` is, from the answers of a server that knows no other basis. */
+  /** Absent, as `builds` and `branches` are, from the answers of a server that knows no other basis. */
   basis: LibraryBasis.default('accepted'),
   platform: Platform.nullable(),
   platforms: z.array(Platform),
@@ -74,6 +78,7 @@ export const GetLibraryResponse = z.object({
   targets: z.array(BuildTarget).default([]),
   build: Build.nullable(),
   stories: z.array(LibraryStory),
+  builds: z.array(Build).default([]),
   branches: ListBranchesResponse.shape.branches.default([]),
 });
 export type GetLibraryResponse = z.infer<typeof GetLibraryResponse>;

@@ -110,6 +110,11 @@ export interface BuildPage {
   readonly nextCursor: string | null;
 }
 
+/** One platform and target of a branch. */
+export interface BranchScope extends BuildScope {
+  readonly branch: string;
+}
+
 export interface BranchLibraryOptions {
   /**
    * Whether builds of pull requests from the branch count too. A fork may name its branch as the
@@ -188,6 +193,12 @@ export interface ApiBuildRepository extends BuildRepository {
     projectId: string,
     branch: string,
     options: BranchLibraryOptions,
+  ): Promise<BuildRecord[]>;
+  /** The newest `limit` builds with results of a branch, on one platform and target, newest first. */
+  listCompletedOnBranch(
+    projectId: string,
+    scope: BranchScope,
+    options: BranchLibraryOptions & { readonly limit: number },
   ): Promise<BuildRecord[]>;
   /**
    * The branches of the project's newest `branchesFromBuilds` builds, the one built last first, at

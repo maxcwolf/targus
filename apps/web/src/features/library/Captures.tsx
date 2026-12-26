@@ -1,10 +1,13 @@
-import type { Platform } from '@targus/core/browser';
+import { Link } from '@tanstack/react-router';
+import type { LibraryStory } from '@targus/core/browser';
 import { type CSSProperties, type ReactElement, useEffect, useRef, useState } from 'react';
 
+import { StateBadge } from '../../components/Badges.tsx';
 import { platformLabel } from '../../components/format.ts';
 import { bounds, isDevice, isTall, pointSize, type Size } from './capture-sizes.ts';
 import { LibraryLink, type LibraryPlace } from './LibraryLink.tsx';
 import { storyKey, storyTitle } from './stories.ts';
+import { badgeOf } from './story-state.ts';
 import { StoryImage } from './StoryImage.tsx';
 import type { CanvasSettings } from './useCanvasSettings.ts';
 import type { Capture } from './useOtherPlatforms.ts';
@@ -22,8 +25,32 @@ export interface CapturesProps {
   readonly settings: CanvasSettings;
 }
 
-/** One capture, in its device, at the scale of the strip it is in. */
-export function CaptureFigure(props: {
+/** The variant's name, which leads to its snapshot in the build, or to the library it is from. */
+function CaptureLabel({ capture, elsewhere }: Pick<CaptureFigureProps, 'capture' | 'elsewhere'>) {
+  const { story, build } = capture;
+  const label = variantLabel(story.variant);
+  if (elsewhere) {
+    // Its own target: the one in the address is of the platform on screen.
+    const { platform, target } = build;
+    return (
+      <LibraryLink place={{ ...elsewhere, platform, target }} story={storyKey(story)}>
+        {platformLabel(platform)} · {label}
+      </LibraryLink>
+    );
+  }
+  if (story.snapshotId === null) return label;
+  return (
+    <Link
+      to="/builds/$buildId/snapshots/$snapshotId"
+      params={{ buildId: build.id, snapshotId: story.snapshotId }}
+      search={{ filter: 'all' }}
+    >
+      {label}
+    </Link>
+  );
+}
+
+export interface CaptureFigureProps {
   readonly capture: Capture;
   readonly points: Size;
   readonly framed: boolean;
@@ -31,9 +58,12 @@ export function CaptureFigure(props: {
   readonly onSize: (hash: string, size: Size) => void;
   /** Set for a capture of another platform, whose label links there. */
   readonly elsewhere?: LibraryPlace;
-}): ReactElement {
+}
+
+/** One capture, in its device, at the scale of the strip it is in. */
+export function CaptureFigure(props: CaptureFigureProps): ReactElement {
   const { points, current, elsewhere } = props;
-  const { story, build } = props.capture;
+  const { story, build, basis } = props.capture;
   const row = useRef<HTMLLIElement>(null);
   useEffect(() => {
     // On a phone the captures are a strip to swipe. Only the strip may move here, not the page.
@@ -42,8 +72,7 @@ export function CaptureFigure(props: {
     strip.scrollLeft = item.offsetLeft - (strip.clientWidth - item.offsetWidth) / 2;
   }, [current]);
   const device = isTall(points) ? 'device tall' : 'device';
-  const where: Platform = build.platform;
-  const label = variantLabel(story.variant);
+  const badge = badgeOf(basis, { variants: [story] });
   return (
     <li
       ref={row}
@@ -54,22 +83,26 @@ export function CaptureFigure(props: {
         <div className="capture-screen">
           <StoryImage
             story={story}
-            alt={elsewhere ? `${storyTitle(story)} on ${platformLabel(where)}` : storyTitle(story)}
+            alt={
+              elsewhere
+                ? `${storyTitle(story)} on ${platformLabel(build.platform)}`
+                : storyTitle(story)
+            }
             onSize={props.onSize}
           />
         </div>
       </div>
       <p className="capture-label">
-        {elsewhere ? (
-          <LibraryLink place={{ ...elsewhere, platform: where }} story={storyKey(story)}>
-            {platformLabel(where)} · {label}
-          </LibraryLink>
-        ) : (
-          label
-        )}
+        <CaptureLabel {...props} />
+        {badge ? <StateBadge state={badge} /> : null}
       </p>
     </li>
   );
+}
+
+/** The size the API gave, so that nothing moves when the picture arrives. */
+function knownSize({ width, height }: LibraryStory): Size | undefined {
+  return width === null || height === null ? undefined : { width, height };
 }
 
 /**
@@ -82,7 +115,7 @@ export function Captures(props: CapturesProps): ReactElement {
   const { place, captures, elsewhere, currentKey, settings } = props;
   const [loaded, setLoaded] = useState<ReadonlyMap<string | null, Size>>(new Map());
   const pointsOf = ({ story, build }: Capture): Size =>
-    pointSize(loaded.get(story.imageHash), build);
+    pointSize(loaded.get(story.imageHash) ?? knownSize(story), build);
   const shared = {
     framed: settings.framed,
     onSize: (hash: string, size: Size): void => {

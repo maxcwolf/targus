@@ -32,7 +32,7 @@ describe('LibraryPage overview', () => {
 
     expect(await screen.findByRole('heading', { name: 'Library' })).toBeInTheDocument();
     const header = document.querySelector('.library-header');
-    expect(header).toHaveTextContent('4 stories·Build 10onmain·1234567');
+    expect(header).toHaveTextContent('4 stories·Accepted pictures·as ofBuild 10onmain·1234567');
     expect(screen.getByRole('link', { name: 'Build 10' })).toHaveAttribute(
       'href',
       '/builds/build-10?filter=all',

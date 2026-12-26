@@ -40,6 +40,7 @@ describe('getLibrary', () => {
       targets: [],
       build: null,
       stories: [],
+      builds: [],
     });
   });
 });
@@ -148,6 +149,8 @@ describe('getLibrary platforms', () => {
       targets: [],
       build: null,
       stories: [],
+      // Nothing of it can be a baseline yet, but what it captured can be looked at.
+      builds: [expect.objectContaining({ id: 'ios-pending' })],
     });
   });
 });

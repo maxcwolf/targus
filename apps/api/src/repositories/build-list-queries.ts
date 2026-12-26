@@ -2,7 +2,7 @@ import { and, desc, eq, inArray, isNull, lt, max, ne } from 'drizzle-orm';
 import type { DrizzleD1Database } from 'drizzle-orm/d1';
 
 import { builds } from '../db/schema.ts';
-import type { BranchLibraryOptions, BuildFilter } from '../ports/build-repository.ts';
+import type { BranchLibraryOptions, BranchScope, BuildFilter } from '../ports/build-repository.ts';
 import { branchesFromBuilds, maxBranches } from '../ports/recent-branches.ts';
 
 // The lists the review UI browses builds by. The Postgres adapter has the same queries; the build
@@ -31,30 +31,51 @@ export function buildsMatching(
     .orderBy(desc(builds.number));
 }
 
+/** The builds of a branch that have results, whatever their outcome. */
+const completedOnBranch = (
+  projectId: string,
+  branch: string,
+  { pullRequests }: BranchLibraryOptions,
+) =>
+  and(
+    eq(builds.projectId, projectId),
+    eq(builds.branch, branch),
+    pullRequests ? undefined : isNull(builds.prNumber),
+    ne(builds.status, 'in_progress'),
+    isNull(builds.abandonedAt),
+  );
+
 /** The newest build with results of each platform and target of a branch, newest first. */
 export function newestCompletedOnBranch(
   db: DrizzleD1Database,
   projectId: string,
   branch: string,
-  { pullRequests }: BranchLibraryOptions,
+  options: BranchLibraryOptions,
 ) {
   const newest = db
     .select({ number: max(builds.number) })
     .from(builds)
-    .where(
-      and(
-        eq(builds.projectId, projectId),
-        eq(builds.branch, branch),
-        pullRequests ? undefined : isNull(builds.prNumber),
-        ne(builds.status, 'in_progress'),
-        isNull(builds.abandonedAt),
-      ),
-    )
+    .where(completedOnBranch(projectId, branch, options))
     .groupBy(builds.platform, builds.target);
   return db
     .select()
     .from(builds)
     .where(and(eq(builds.projectId, projectId), inArray(builds.number, newest)))
+    .orderBy(desc(builds.number));
+}
+
+/** The builds with results of one platform and target of a branch, newest first. */
+export function completedBuildsOnBranch(
+  db: DrizzleD1Database,
+  projectId: string,
+  { branch, platform, target }: BranchScope,
+  options: BranchLibraryOptions,
+) {
+  const inScope = and(eq(builds.platform, platform), eq(builds.target, target));
+  return db
+    .select()
+    .from(builds)
+    .where(and(completedOnBranch(projectId, branch, options), inScope))
     .orderBy(desc(builds.number));
 }
 

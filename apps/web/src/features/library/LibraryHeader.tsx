@@ -1,58 +1,27 @@
-import { Link, useNavigate } from '@tanstack/react-router';
-import type { Build, Platform, ProjectSummary } from '@targus/core/browser';
+import { Link } from '@tanstack/react-router';
+import type { Build, LibraryBasis, ProjectSummary } from '@targus/core/browser';
 import type { ReactElement } from 'react';
 
-import {
-  commitUrl,
-  deviceLabel,
-  formatDateTime,
-  platformLabel,
-  shortSha,
-} from '../../components/format.ts';
-import { Tabs } from '../../components/Tabs.tsx';
-import type { LibraryPlace } from './LibraryLink.tsx';
-import { librarySearch } from './stories.ts';
+import { commitUrl, deviceLabel, formatDateTime, shortSha } from '../../components/format.ts';
 
-export interface PlatformSwitchProps {
-  readonly place: LibraryPlace;
-  /** Every platform with a library, in the order the API lists them. */
-  readonly platforms: readonly Platform[];
-  readonly current: Platform | null;
-  /** The story open now, which stays open on the other platform; undefined for the overview. */
-  readonly story: string | undefined;
-}
-
-/**
- * Switches the library between the platforms that have one (ADR 0036), through `?platform=`.
- * Nothing to switch with a single platform, so it renders nothing then.
- */
-export function PlatformSwitch(props: PlatformSwitchProps): ReactElement | null {
-  const { place, platforms, current, story } = props;
-  const navigate = useNavigate();
-  if (platforms.length < 2 || current === null) return null;
-  return (
-    <Tabs
-      label="Platform"
-      segmented
-      items={platforms.map((platform) => ({ id: platform, label: platformLabel(platform) }))}
-      active={current}
-      onSelect={(platform) => {
-        const { projectId } = place;
-        const search = librarySearch({ ...place, story, platform });
-        void navigate({ to: '/projects/$projectId/library', params: { projectId }, search });
-      }}
-    />
-  );
-}
+/** Whether these are the pictures somebody accepted, or simply what the build captured. */
+const basisLabels: Record<LibraryBasis, string> = {
+  accepted: 'Accepted pictures',
+  captured: 'As captured',
+};
 
 /** Where the captures come from: the build, its commit, and the device. */
 export function LibraryBuild(props: {
   readonly project: ProjectSummary;
+  readonly basis: LibraryBasis;
   readonly build: Build;
 }): ReactElement {
-  const { project, build } = props;
+  const { project, basis, build } = props;
   return (
     <>
+      <strong>{basisLabels[basis]}</strong>
+      <span className="dot-sep">·</span>
+      {basis === 'accepted' ? <span>as of</span> : null}
       <Link to="/builds/$buildId" params={{ buildId: build.id }} search={{ filter: 'all' }}>
         Build {build.number}
       </Link>

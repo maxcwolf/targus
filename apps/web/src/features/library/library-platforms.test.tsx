@@ -136,7 +136,7 @@ describe('LibraryPage switching platform', () => {
     renderApp(`${library}?platform=android`);
 
     expect(await screen.findByText('No accepted Android build yet')).toBeInTheDocument();
-    expect(screen.getByLabelText('Platform')).toHaveTextContent('iOSWeb');
+    expect(screen.getByLabelText('Platform')).toHaveTextContent('iOSAndroidWeb');
     // A mistyped default branch looks just like this.
     expect(screen.getByRole('link', { name: "project's settings" })).toHaveAttribute(
       'href',

@@ -84,12 +84,6 @@
   font-size: var(--fs-md);
   resize: vertical;
 }
-.field.compact {
-  width: auto;
-  max-width: 100%;
-  min-height: 28px;
-  padding-block: 2px;
-}
 .field-options {
   display: flex;
   flex-wrap: wrap;

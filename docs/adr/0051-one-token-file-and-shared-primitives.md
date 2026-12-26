@@ -43,7 +43,7 @@ were written out by hand on each page.
   state that only a class says is not seen.
 - **The web font waits, not the page.** `index.html` only preloads its stylesheet, and
   `app/webfont.ts` applies it, so a network that blocks the font's host still shows the page at once.
-- **Primitives.** Buttons, icon buttons, dialogs, drawers, menus, search boxes, empty states,
+- **Primitives.** Buttons, icon buttons, dialogs, drawers, menus, selects, search boxes, empty states,
   banners, copy buttons, keys and tooltips come from `components/`. A page does not write its own.
   An icon button cannot be made without a label. What explains a control is its `tooltip`, which the
   keyboard shows too, not a `title`; that is for text that is cut off. A busy button keeps focus: it is

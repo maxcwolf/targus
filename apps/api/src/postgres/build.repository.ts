@@ -5,6 +5,7 @@ import { checkBuildPageLimit, decodeBuildCursor, toBuildPage } from '../ports/bu
 import type {
   ApiBuildRepository,
   BranchLibraryOptions,
+  BranchScope,
   BuildCompletion,
   BuildLine,
   BuildPage,
@@ -25,7 +26,12 @@ import {
   completedBuildsOfSha,
   latestBaselineOnLine,
 } from './baseline-queries.ts';
-import { buildsMatching, newestCompletedOnBranch, recentBranches } from './build-list-queries.ts';
+import {
+  buildsMatching,
+  completedBuildsOnBranch,
+  newestCompletedOnBranch,
+  recentBranches,
+} from './build-list-queries.ts';
 import {
   checkRunClaim,
   toBuildRecord,
@@ -132,6 +138,15 @@ export class PostgresBuildRepository implements ApiBuildRepository {
   ): Promise<BuildRecord[]> {
     const rows = await newestCompletedOnBranch(this.db, projectId, branch, options);
     return rows.map(toBuildRecord);
+  }
+
+  async listCompletedOnBranch(
+    projectId: string,
+    scope: BranchScope,
+    options: BranchLibraryOptions & { readonly limit: number },
+  ): Promise<BuildRecord[]> {
+    const completed = completedBuildsOnBranch(this.db, projectId, scope, options);
+    return (await completed.limit(options.limit)).map(toBuildRecord);
   }
 
   async listRecentBranches(projectId: string): Promise<string[]> {

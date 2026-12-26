@@ -2,12 +2,14 @@ import {
   capturedStories,
   libraryStories,
   Platform,
+  type Build,
   type BuildScope,
   type GetLibraryQuery,
   type GetLibraryResponse,
+  type LibraryBasis,
 } from '@targus/core';
 
-import type { BuildRecord } from '../ports/build-repository.ts';
+import type { BranchLibraryOptions, BuildRecord } from '../ports/build-repository.ts';
 import type { Project } from '../ports/project-repository.ts';
 import { requireBuild, withSummary } from './build.service.ts';
 import type { ServiceDeps } from './deps.ts';
@@ -60,16 +62,20 @@ async function acceptedLibrary(
 }
 
 /**
- * The newest build with results of each platform and target of `branch`. A pull request from a fork's
- * `main` is not the default branch; one from any other branch is what that branch looks like.
+ * Which builds are of `branch`. A pull request from a fork's `main` is not the default branch; one
+ * from any other branch is what that branch looks like.
  */
+const buildsOf = (project: Project, branch: string): BranchLibraryOptions => ({
+  pullRequests: branch !== project.defaultBranch,
+});
+
+/** The newest build with results of each platform and target of `branch`. */
 function newestBuilds(
   deps: LibraryDeps,
   project: Project,
   branch: string,
 ): Promise<readonly BuildRecord[]> {
-  const pullRequests = branch !== project.defaultBranch;
-  return deps.builds.listNewestCompletedOnBranch(project.id, branch, { pullRequests });
+  return deps.builds.listNewestCompletedOnBranch(project.id, branch, buildsOf(project, branch));
 }
 
 /** What the newest build of a branch captured. */
@@ -85,15 +91,19 @@ async function branchLibrary(
   return { basis: 'captured', ...shown, build: builds.find(isShown) ?? null };
 }
 
-/** What one build captured, and the platforms and targets of its branch to go on to. */
+/**
+ * What one build captured, or what is accepted as of it, and the platforms and targets of its branch
+ * to go on to.
+ */
 async function buildLibrary(
   deps: LibraryDeps,
   project: Project,
   buildId: string,
+  basis: LibraryBasis = 'captured',
 ): Promise<LibrarySource> {
   const build = await requireBuild(deps, project, buildId);
   const builds = await newestBuilds(deps, project, build.branch);
-  return { basis: 'captured', ...pickScope([build, ...builds], build), build };
+  return { basis, ...pickScope([build, ...builds], build), build };
 }
 
 function readSource(
@@ -101,9 +111,26 @@ function readSource(
   project: Project,
   query: GetLibraryQuery,
 ): Promise<LibrarySource> {
-  if (query.build !== undefined) return buildLibrary(deps, project, query.build);
+  if (query.build !== undefined) return buildLibrary(deps, project, query.build, query.basis);
   if (query.branch !== undefined) return branchLibrary(deps, project, query.branch, query);
   return acceptedLibrary(deps, project, query);
+}
+
+/** How many of a branch's builds there are to pick from; older ones are in the builds list. */
+const pickableBuilds = 20;
+
+/** The newest builds of the platform and target on screen. */
+async function buildsToPick(
+  deps: LibraryDeps,
+  project: Project,
+  branch: string,
+  { platform, target }: ShownScope,
+): Promise<Build[]> {
+  if (platform === null) return [];
+  const options = { ...buildsOf(project, branch), limit: pickableBuilds };
+  const scope = { branch, platform, target };
+  const builds = await deps.builds.listCompletedOnBranch(project.id, scope, options);
+  return builds.map((build) => withSummary(build).build);
 }
 
 /**
@@ -123,8 +150,12 @@ export async function getLibrary(
     readSource(deps, project, query),
     deps.builds.listRecentBranches(project.id),
   ]);
-  if (build === null) return { ...source, build: null, stories: [], branches };
-  const snapshots = await deps.builds.listSnapshots(build.id);
+  const branch = build?.branch ?? query.branch ?? project.defaultBranch;
+  const [builds, snapshots] = await Promise.all([
+    buildsToPick(deps, project, branch, source),
+    build === null ? [] : deps.builds.listSnapshots(build.id),
+  ]);
   const storiesOf = source.basis === 'accepted' ? libraryStories : capturedStories;
-  return { ...source, build: withSummary(build).build, stories: storiesOf(snapshots), branches };
+  const shown = build === null ? null : withSummary(build).build;
+  return { ...source, build: shown, stories: storiesOf(snapshots), builds, branches };
 }

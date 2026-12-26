@@ -64,6 +64,23 @@ describe('the whole Storybook', () => {
   });
 });
 
+describe('the way back from the whole Storybook', () => {
+  it('is to the captures it was opened from, though it was published for another branch', async () => {
+    apiState.storybook = { ...publishedStorybook, branch: 'next' };
+    const { router } = renderApp(`/projects/${project.id}/library?story=button--secondary`);
+    fireEvent.click(await screen.findByRole('button', { name: 'Interactive' }));
+    fireEvent.click(await screen.findByRole('link', { name: 'Open full Storybook' }));
+    fireEvent.click(await screen.findByRole('link', { name: 'Back to library' }));
+
+    await liveFrame();
+    expect(router.state.location.search).toEqual({
+      story: 'button--secondary',
+      sha,
+      view: 'interactive',
+    });
+  });
+});
+
 describe('the whole Storybook that cannot be shown', () => {
   it('is no page while the feature is off', async () => {
     apiState.features.publishedStorybook = false;

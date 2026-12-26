@@ -42,7 +42,8 @@ type Running = LiveStoryViewProps & { readonly live: LiveStory };
 function LiveNote({ place, live, entry, build }: Running): ReactElement {
   const { projectId } = place;
   const { branch, sha } = live.storybook;
-  const search = librarySearch({ ...place, story: entry.id, branch, sha, full: undefined });
+  // Its branch may be another one than that of the captures, to which the way back leads.
+  const search = librarySearch({ ...place, story: entry.id, sha, full: undefined });
   return (
     <p className="live-note">
       {build === null || isDevice(build) ? (

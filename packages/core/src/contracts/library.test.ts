@@ -7,6 +7,8 @@ describe('GetLibraryQuery', () => {
     const query = { platform: 'ios', target: '', branch: 'feature/x', build: 'build-1' };
 
     expect(GetLibraryQuery.parse(query)).toEqual(query);
+    expect(GetLibraryQuery.parse({ build: 'b', basis: 'accepted' }).basis).toBe('accepted');
+    expect(GetLibraryQuery.safeParse({ build: 'b', basis: 'any' }).success).toBe(false);
     expect(GetLibraryQuery.safeParse({ branch: '' }).success).toBe(false);
     expect(GetLibraryQuery.safeParse({ build: '' }).success).toBe(false);
   });
@@ -23,6 +25,7 @@ describe('GetLibraryResponse', () => {
       basis: 'accepted',
       target: '',
       targets: [],
+      builds: [],
       branches: [],
       stories: [
         {

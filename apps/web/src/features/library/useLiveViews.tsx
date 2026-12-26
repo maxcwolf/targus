@@ -1,9 +1,10 @@
-import type { Build, LibraryStory } from '@targus/core/browser';
+import type { GetLibraryResponse, LibraryStory } from '@targus/core/browser';
 import type { ReactElement } from 'react';
 
 import { EmptyState } from '../../components/EmptyState.tsx';
 import { IconButton } from '../../components/IconButton.tsx';
 import { CloseIcon, FitIcon, ReloadIcon } from '../../components/icons.tsx';
+import { Select } from '../../components/Select.tsx';
 import { Skeleton } from '../../components/Skeleton.tsx';
 import { ErrorView } from '../errors/index.ts';
 import {
@@ -30,12 +31,10 @@ export interface LiveViewsOptions {
   readonly published: StorybookLookup;
   /** The branch asked for, to say that it has no Storybook. */
   readonly branch: string;
-  readonly build: Build | null;
+  readonly library: GetLibraryResponse;
   readonly entry: StoryListing;
   /** The variant picked; undefined for a story that was not captured. */
   readonly variant: LibraryStory | undefined;
-  /** Any capture of the build: they are all of the same screen. */
-  readonly anyCapture: LibraryStory | undefined;
   readonly settings: CanvasSettings;
   readonly fullScreen: FullScreen;
 }
@@ -47,21 +46,13 @@ function ViewportPicker(props: {
 }): ReactElement {
   const { viewports, current, settings } = props;
   return (
-    <select
-      className="field compact viewport-picker"
-      aria-label="Viewport"
+    <Select
+      className="viewport-picker"
+      label="Viewport"
+      options={viewports}
       value={current.id}
-      onChange={(event) => {
-        const picked = viewports.find(({ id }) => id === event.target.value);
-        if (picked) settings.setViewport(picked.id);
-      }}
-    >
-      {viewports.map(({ id, label }) => (
-        <option key={id} value={id}>
-          {label}
-        </option>
-      ))}
-    </select>
+      onSelect={settings.setViewport}
+    />
   );
 }
 
@@ -122,7 +113,8 @@ interface RunningStory {
 }
 
 function interactiveView(options: LiveViewsOptions, running: RunningStory): StoryView {
-  const { place, build, settings, fullScreen } = options;
+  const { place, settings, fullScreen } = options;
+  const { build } = options.library;
   const { storybook, live, pixels } = running;
   const device = build && isDevice(build) ? pointSize(pixels, build) : null;
   const viewports = viewportsFor(device);
@@ -171,10 +163,12 @@ function compareView(options: LiveViewsOptions, beside: Capture, running: Runnin
  * its capture. None while the feature is off.
  */
 export function useLiveViews(options: LiveViewsOptions): StoryView[] {
-  const { published, build, entry, variant, anyCapture } = options;
+  const { published, library, entry, variant } = options;
+  const { basis, build, stories } = library;
   const entries = published.status === 'ready' ? published.entries : [];
   const live = entries.find(({ id }) => id === entry.storyId);
-  const pixels = useImageSize(live && (variant ?? anyCapture)?.imageHash);
+  // Without a capture of its own any other will do: they are all of the same screen.
+  const pixels = useImageSize(live && (variant ?? stories[0])?.imageHash);
   if (published.status === 'off') return [];
   if (published.status !== 'ready' || !live) {
     return [{ id: 'interactive', label: 'Interactive', content: waiting(options) }];
@@ -182,5 +176,5 @@ export function useLiveViews(options: LiveViewsOptions): StoryView[] {
   const running = { storybook: published.storybook, live, pixels };
   const interactive = interactiveView(options, running);
   if (!build || !variant) return [interactive];
-  return [interactive, compareView(options, { story: variant, build }, running)];
+  return [interactive, compareView(options, { story: variant, build, basis }, running)];
 }

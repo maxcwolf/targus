@@ -1,71 +1,54 @@
 import { Link } from '@tanstack/react-router';
 import type { GetLibraryResponse, ProjectSummary } from '@targus/core/browser';
-import type { ReactElement, ReactNode } from 'react';
+import { Fragment, type ReactElement } from 'react';
 
 import { Banner } from '../../components/Banner.tsx';
 import { buttonClass } from '../../components/button-class.ts';
-import { EmptyState } from '../../components/EmptyState.tsx';
 import { platformLabel, storyLabel } from '../../components/format.ts';
 import { isDevice } from './capture-sizes.ts';
-import { LibraryBuild, PlatformSwitch } from './LibraryHeader.tsx';
+import { LibraryBuild } from './LibraryHeader.tsx';
 import { LibraryLink, type LibraryPlace } from './LibraryLink.tsx';
+import { NoCaptures } from './NoCaptures.tsx';
 import type { StoryEntry } from './stories.ts';
 import { StoryGrid } from './StoryGrid.tsx';
 import { componentsOf, type TreeNode } from './tree.ts';
 
-/** The page title, with the platform switch beside it when there is more than one platform. */
-export function LibraryTitle(props: {
-  readonly place: LibraryPlace;
-  readonly library: GetLibraryResponse;
-  readonly story: string | undefined;
-  readonly children?: ReactNode;
-}): ReactElement {
-  const { place, library } = props;
-  return (
-    <div className="library-title">
-      <h1 className="page-title">Library</h1>
-      <PlatformSwitch
-        place={place}
-        platforms={library.platforms}
-        current={place.platform ?? library.platform}
-        story={props.story}
-      />
-      {props.children}
-    </div>
-  );
-}
-
 /** Says that the story in the address is not there, above the ones that are. */
-function MissingStory({ library }: { readonly library: GetLibraryResponse }): ReactElement {
-  const { platform, platforms } = library;
+function MissingStory({ place, library }: LibraryOverviewProps): ReactElement {
+  const { basis, platform, platforms, build } = library;
+  const accepted = place.basis === 'accepted' ? 'what is accepted as of ' : '';
   const which = platform !== null && platforms.length > 1 ? `${platformLabel(platform)} ` : '';
-  return <Banner role="status">This story is not in the {which}library.</Banner>;
+  const where =
+    place.build !== undefined && build
+      ? `${accepted}build ${String(build.number)}`
+      : `the ${which}library${basis === 'captured' && build ? ` of ${build.branch}` : ''}`;
+  return <Banner role="status">This story is not in {where}.</Banner>;
 }
 
-/** What the library shows of a project, or of a platform, before its first accepted build. */
-export function NoCaptures(props: {
-  readonly project: ProjectSummary;
-  readonly library: GetLibraryResponse;
-}): ReactElement {
-  const { project, library } = props;
-  const which = library.platform === null ? '' : ` ${platformLabel(library.platform)}`;
+const countedStates = [
+  { state: 'changed', one: 'changed', many: 'changed' },
+  { state: 'new', one: 'new', many: 'new' },
+  { state: 'error', one: 'error', many: 'errors' },
+  { state: 'unstable', one: 'unstable', many: 'unstable' },
+] as const;
+
+/** What is different in a build, as it captured it, and the way to those stories. */
+function Differences({ basis, build, stories }: GetLibraryResponse): ReactElement | null {
+  if (basis !== 'captured' || build === null) return null;
   return (
-    <EmptyState title={`No accepted${which} build yet`}>
-      <p>
-        Once targus has run on <span className="mono">{project.defaultBranch}</span>, its stories
-        show up here.
-      </p>
-      <Link to="/projects/$projectId" params={{ projectId: project.id }}>
-        Go to builds
-      </Link>
-      <p>
-        Is that not your default branch? Change it in the{' '}
-        <Link to="/projects/$projectId/settings" params={{ projectId: project.id }}>
-          project&apos;s settings
-        </Link>
-        .
-      </p>
-    </EmptyState>
+    <>
+      {countedStates.map(({ state, one, many }) => {
+        const count = stories.filter((story) => story.state === state).length;
+        return count === 0 ? null : (
+          <Fragment key={state}>
+            <Link to="/builds/$buildId" params={{ buildId: build.id }} search={{ filter: state }}>
+              {count} {count === 1 ? one : many}
+            </Link>
+            <span className="dot-sep">·</span>
+          </Fragment>
+        );
+      })}
+    </>
   );
 }
 
@@ -86,11 +69,12 @@ export interface LibraryOverviewProps {
 }
 
 function Header(props: LibraryOverviewProps): ReactElement {
-  const { place, project, library, missing, count, firstLive } = props;
-  const { build } = library;
+  const { place, project, library, count, firstLive } = props;
+  const { basis, build } = library;
   return (
     <header className="library-header">
-      <LibraryTitle place={place} library={library} story={missing}>
+      <div className="library-title">
+        <h1 className="page-title">Library</h1>
         {props.storiesButton}
         {firstLive === undefined ? null : (
           <LibraryLink
@@ -101,12 +85,13 @@ function Header(props: LibraryOverviewProps): ReactElement {
             Open Storybook
           </LibraryLink>
         )}
-      </LibraryTitle>
+      </div>
       {build ? (
         <p className="subline">
           <span>{storyLabel(count)}</span>
           <span className="dot-sep">·</span>
-          <LibraryBuild project={project} build={build} />
+          <Differences {...library} />
+          <LibraryBuild {...{ project, basis, build }} />
         </p>
       ) : null}
     </header>
@@ -115,16 +100,16 @@ function Header(props: LibraryOverviewProps): ReactElement {
 
 /** Every story of the library, as thumbnails. */
 export function LibraryOverview(props: LibraryOverviewProps): ReactElement {
-  const { place, project, library, missing, tree } = props;
-  const { build } = library;
+  const { place, project, library, missing, count, tree } = props;
+  const { basis, build } = library;
   return (
     <div className="library-overview">
       <Header {...props} />
-      {build && missing !== undefined ? <MissingStory library={library} /> : null}
-      {build ? (
-        <StoryGrid place={place} components={componentsOf(tree)} wide={!isDevice(build)} />
+      {build && missing !== undefined ? <MissingStory {...props} /> : null}
+      {build && count > 0 ? (
+        <StoryGrid {...{ basis, place }} components={componentsOf(tree)} wide={!isDevice(build)} />
       ) : (
-        <NoCaptures project={project} library={library} />
+        <NoCaptures {...{ place, project, library }} story={missing} />
       )}
     </div>
   );

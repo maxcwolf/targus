@@ -91,7 +91,9 @@ hours.
 
 **The address names the Storybook.** `?branch=` and `?sha=` in the address of a page are what is asked
 for: the commit, else the newest of the branch. Only an address with neither gets the Storybook that
-belongs to the captures, that of their build's commit.
+belongs to the captures, that of their build's commit. In the library `?branch=` names the captures as
+well: what the newest build of that branch captured, or, for the default branch, what is accepted
+there. `?build=` names the captures of one build, or with `?basis=accepted` what is accepted as of it, and leaves `?branch=` and `?sha=` to the Storybook.
 
 The details of a build's stories (`PUT` and `GET /api/builds/:id/stories`) are kept as files of the
 project too, with the hash on the build. They are plain JSON behind the usual authorization, not

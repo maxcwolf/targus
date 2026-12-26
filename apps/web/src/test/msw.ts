@@ -36,6 +36,10 @@ interface ApiState {
   library: GetLibraryResponse;
   /** What `?platform=` answers, by platform; a platform not listed gets `library`. */
   libraryByPlatform: Partial<Record<string, GetLibraryResponse>>;
+  /** What the library answers to one exact query, such as `branch=next`, before the two above. */
+  libraryByQuery: Partial<Record<string, GetLibraryResponse>>;
+  /** The query of every request for the library. */
+  libraryQueries: string[];
   /** The published Storybook, while `publishedStorybook` is on; null when there is none. */
   storybook: GetStorybookResponse['storybook'];
   /** The query of every request for it. */
@@ -79,6 +83,8 @@ export const apiState: ApiState = {
   snapshots: [],
   library: initialLibrary(),
   libraryByPlatform: {},
+  libraryByQuery: {},
+  libraryQueries: [],
   storybook: null,
   storybookQueries: [],
   installations: initialInstallations(),
@@ -95,6 +101,8 @@ export function resetApiState(): void {
   apiState.snapshots = initialSnapshots();
   apiState.library = initialLibrary();
   apiState.libraryByPlatform = {};
+  apiState.libraryByQuery = {};
+  apiState.libraryQueries = [];
   apiState.storybook = null;
   apiState.storybookQueries = [];
   apiState.installations = initialInstallations();
@@ -186,9 +194,13 @@ export const handlers = [
   }),
   http.get('*/api/projects/:projectId/library', ({ params, request }) => {
     if (params.projectId !== project.id) return apiError(404, 'not_found', 'No project');
-    const platform = new URL(request.url).searchParams.get('platform');
+    const query = new URL(request.url).searchParams;
+    apiState.libraryQueries.push(query.toString());
+    const platform = query.get('platform');
     return HttpResponse.json(
-      (platform === null ? undefined : apiState.libraryByPlatform[platform]) ?? apiState.library,
+      apiState.libraryByQuery[query.toString()] ??
+        (platform === null ? undefined : apiState.libraryByPlatform[platform]) ??
+        apiState.library,
     );
   }),
   http.get('*/api/projects/:projectId/storybook', ({ request }) => {

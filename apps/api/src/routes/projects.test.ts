@@ -116,6 +116,7 @@ describe('GET /api/projects/:id/library', () => {
       targets: [],
       build: null,
       stories: [],
+      builds: [],
     });
   });
 
@@ -157,6 +158,7 @@ describe('GET /api/projects/:id/library of a platform', () => {
       targets: [],
       build: null,
       stories: [],
+      builds: [],
     });
     expect(GetLibraryResponse.parse(await ios.json()).build).toMatchObject({ id: buildId });
     expect(unknown.status).toBe(400);
@@ -164,7 +166,7 @@ describe('GET /api/projects/:id/library of a platform', () => {
       error: {
         code: 'bad_request',
         message:
-          'platform must be one of ios, android, web, target at most 64 characters, and branch and build not empty',
+          'platform must be one of ios, android, web, target at most 64 characters, branch and build not empty, and basis accepted or captured',
       },
     });
   });

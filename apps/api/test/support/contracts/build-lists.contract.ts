@@ -1,7 +1,7 @@
 import type { NewBuild } from '@targus/core';
 import { describe, expect, it } from 'vitest';
 
-import type { BuildFilter, BuildRecord } from '../../../src/ports/build-repository.ts';
+import type { BranchScope, BuildFilter, BuildRecord } from '../../../src/ports/build-repository.ts';
 import { newBuild } from '../fixtures.ts';
 import type { BuildHarness } from './build-harness.ts';
 
@@ -79,6 +79,29 @@ async function newestOfTheBranch(harness: BuildHarness): Promise<void> {
   expect(await newest('none', true)).toEqual([]);
 }
 
+async function buildsOfTheBranch(harness: BuildHarness): Promise<void> {
+  const { repository } = harness;
+  const projectId = await seed(harness, 'bl-completed', [
+    { branch: 'dev', status: 'passed' },
+    { branch: 'dev', status: 'denied', prNumber: 7 },
+    { branch: 'dev', status: 'in_progress' },
+    { branch: 'dev', status: 'failed', abandonedAt: '2026-01-01T00:00:00.000Z' },
+    { branch: 'dev', status: 'passed', platform: 'web' },
+    { branch: 'dev', status: 'pending', target: 'dark' },
+    { branch: 'dev', status: 'failed' },
+    { branch: 'main', status: 'passed' },
+  ]);
+  await seed(harness, 'bl-completed-other', [{ branch: 'dev', status: 'passed' }]);
+  const dev = { branch: 'dev', platform: 'ios', target: '' } as const;
+  const list = async (scope: BranchScope, options: { pullRequests: boolean; limit: number }) =>
+    numbers(await repository.listCompletedOnBranch(projectId, scope, options));
+
+  expect(await list(dev, { pullRequests: true, limit: 9 })).toEqual([7, 2, 1]);
+  expect(await list(dev, { pullRequests: false, limit: 9 })).toEqual([7, 1]);
+  expect(await list(dev, { pullRequests: true, limit: 2 })).toEqual([7, 2]);
+  expect(await list({ ...dev, target: 'dark' }, { pullRequests: true, limit: 9 })).toEqual([6]);
+}
+
 async function branchesInOrder(harness: BuildHarness): Promise<void> {
   const { repository } = harness;
   const branches = ['main', 'dev', 'fix', 'main', 'Dev'];
@@ -137,6 +160,8 @@ export function describeBuildLists(name: string, harness: Harness): void {
     it('pages through the builds that match, and no others', () => filteredPages(harness()));
     it('lists the newest build with results of each platform and target of a branch', () =>
       newestOfTheBranch(harness()));
+    it('lists the newest builds with results of one platform and target of a branch', () =>
+      buildsOfTheBranch(harness()));
   });
 
   describe(`${name} listRecentBranches`, () => {

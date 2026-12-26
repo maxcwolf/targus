@@ -99,11 +99,13 @@ unknown platform answers 400.
 
 `?branch=` shows instead what the newest build with results of that branch captured, whatever its
 outcome, and `?build=` what that build captured; a build has its own platform and target, so the other
-parameters are then ignored. `basis` says which it is: `accepted` or `captured`. Pull requests from a
+parameters are then ignored, except `?basis=accepted`, which shows what is accepted as of that build.
+`basis` says which it is: `accepted` or `captured`. Pull requests from a
 branch count as that branch, except for the default branch, whose name a fork may use too. Each story
 names its snapshot in the `build` shown, with its `state`, `review` and `error`. `width` and `height`
 are null when the image is not the one that build captured: a denied change, say, is shown with its
-baseline. `imageHash` is null only for a captured story that errored and has no baseline. `branches` is
+baseline. `imageHash` is null only for a captured story that errored and has no baseline. `builds` are the newest
+20 with results of the branch, platform and target shown, to pick one from, and `branches` is
 what `GET /api/projects/:id/branches` answers: the branches of the newest 500 builds, 50 at most.
 
 `GET /api/projects/:id/builds` takes the filters `branch`, `platform`, `status` and `pr` (a pull

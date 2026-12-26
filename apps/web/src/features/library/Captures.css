@@ -2,7 +2,7 @@
    in points, `--max-w` and `--max-h` the largest among those that have to fit. */
 .captures-pane {
   /* On a short window (a phone on its side) the page scrolls instead of the captures vanishing. */
-  --fit-h: max(320px, 100vh - 270px);
+  --fit-h: max(320px, 100vh - 315px);
   /* What is beside the widest screen: the padding, and the bezel's share of the rest. */
   --beside: 48px;
   container-type: inline-size;
@@ -81,6 +81,9 @@
   color: var(--muted);
   font-size: var(--fs-md);
   text-align: center;
+}
+.capture-label .pill {
+  margin-left: var(--space-2);
 }
 /* A story's only capture needs no name. */
 .captures:not(.several) .capture-label {

@@ -1,4 +1,4 @@
-import type { Platform } from '@targus/core/browser';
+import type { GetLibraryQuery, Platform } from '@targus/core/browser';
 
 /** Every TanStack Query key in the app, so invalidation and `setQueryData` agree on them. */
 export const queryKeys = {
@@ -9,12 +9,12 @@ export const queryKeys = {
   projectSettings: (projectId: string) => ['projects', projectId, 'settings'],
   projectTokens: (projectId: string) => ['projects', projectId, 'tokens'],
   builds: (projectId: string) => ['projects', projectId, 'builds'],
-  /** Per platform asked for; `null` is the server's pick (ADR 0036). */
-  library: (projectId: string, platform: Platform | null = null) => [
+  /** Per question asked; what is left out of it is the server's pick (ADR 0036). */
+  library: (projectId: string, query: GetLibraryQuery = {}) => [
     'projects',
     projectId,
     'library',
-    platform,
+    query,
   ],
   /** The published Storybook of a commit, else of a branch; `null` for what was not said. */
   storybook: (projectId: string, sha: string | null, branch: string | null) => [

@@ -159,10 +159,11 @@ shows the same list under a story's accepted captures.
 
 ## The library
 
-**Library** is your Storybook as pictures: every story as it was last accepted on the default
-branch, without opening a build. The list on the left has the folders and components of your story
+**Library** is your Storybook as pictures. It opens on every story as it was last accepted on the
+default branch, without opening a build. The list on the left has the folders and components of your story
 titles, with one row per story and the number of its variants; the search box also finds a variant,
-such as `dark`. With more than one platform, the switch at the top picks whose stories are listed.
+such as `dark`. With more than one platform, the switch at the top picks whose stories are listed, and
+a second one picks the target when a platform is captured more than once, on an iPad for example.
 
 A story's page shows all of its captures side by side: each variant (dark mode, a larger text size,
 a mode of your own), then the same story on your other platforms. They are all drawn at one scale,
@@ -175,6 +176,26 @@ so a tablet is larger than a phone. Pick a variant to see its history and to get
   you were on.
 
 On a phone or tablet, **Stories** opens the list, and the captures are a strip to swipe through.
+
+### Other branches and builds
+
+The two pickers at the top show the library of something else:
+
+- **Branch** goes to what the newest finished build of that branch captured. A pull request can be
+  browsed this way before it is merged. The label says **As captured**: nobody may have accepted it
+  yet. Stories that changed, are new, are unstable or failed to render have a badge, and the line under
+  the title counts them and leads to them in the build.
+- **Build** goes to what one build of the branch captured. It lists the newest 20; the first entry
+  leads back to the newest one, or on the default branch to what is **Accepted**.
+
+A line above the captures says what to know about the picture: the change in it is not reviewed yet,
+or the story failed to render, with its error, and the picture is an older one. The link in it leads
+to the story in that build, which is where it is reviewed.
+
+The address in your browser follows the branch, so it shows something else after the next push.
+**Copy permalink** copies a link to what is on the screen now, the story and its view included. Newer
+builds do not change it. A link copied from the accepted library shows what is accepted as of that
+build, so only a review of that same build changes it.
 
 ## How baselines and approvals work
 
