@@ -1,0 +1,156 @@
+/* The live preview, and its controls. */
+.storybook-frame {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+.storybook-frame iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: var(--capture);
+  transform-origin: 0 0;
+}
+.full-storybook-frame {
+  display: block;
+  flex: 1;
+  width: 100%;
+  border: 0;
+  background: var(--capture);
+}
+.storybook-frame-cover {
+  position: absolute;
+  inset: 0;
+}
+.storybook-command {
+  display: inline-block;
+  max-width: 100%;
+  margin: var(--space-3) 0 0;
+  padding: 10px var(--space-3);
+  border-radius: var(--radius);
+  background: var(--fill);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: var(--fs-sm);
+  text-align: left;
+  overflow-x: auto;
+}
+.controls {
+  padding: var(--space-3) var(--space-4);
+  background: var(--surface);
+  overflow-y: auto;
+}
+.controls-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 26px;
+  margin-bottom: var(--space-2);
+}
+.controls-header h2 {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 800;
+}
+.arg {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  padding: 6px 0;
+  font-size: var(--fs-md);
+}
+.arg > label,
+.arg-name {
+  color: var(--muted);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.arg-value {
+  color: var(--lighter);
+  overflow-wrap: anywhere;
+}
+.field {
+  display: block;
+  width: 100%;
+  min-height: 32px;
+  padding: 5px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-md);
+  resize: vertical;
+}
+.field.compact {
+  width: auto;
+  max-width: 100%;
+  min-height: 28px;
+  padding-block: 2px;
+}
+.field-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+}
+.field-options label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.field-options input {
+  accent-color: var(--primary);
+}
+.switch {
+  position: relative;
+  width: 36px;
+  height: 20px;
+  margin: 0;
+  border-radius: 10px;
+  background: var(--border-strong);
+  appearance: none;
+  cursor: pointer;
+}
+.switch::before {
+  content: '';
+  position: absolute;
+  inset: 2px auto 2px 2px;
+  width: 16px;
+  border-radius: 50%;
+  background: var(--on-solid);
+  transition: transform 0.12s;
+}
+.switch:checked {
+  background: var(--primary);
+}
+.switch:checked::before {
+  transform: translateX(16px);
+}
+/* Fingers need more room than a pointer, and under 16px a phone zooms into a field with focus. */
+@media (width < 640px), (pointer: coarse) {
+  .field {
+    min-height: 40px;
+    font-size: var(--fs-lg);
+  }
+  .field-options label {
+    min-height: 40px;
+  }
+  .switch {
+    width: 48px;
+    height: 28px;
+    border-radius: 14px;
+  }
+  .switch::before {
+    width: 24px;
+  }
+  .switch:checked::before {
+    transform: translateX(20px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .switch::before {
+    transition: none;
+  }
+}

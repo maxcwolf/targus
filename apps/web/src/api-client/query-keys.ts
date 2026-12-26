@@ -16,6 +16,16 @@ export const queryKeys = {
     'library',
     platform,
   ],
+  /** The published Storybook of a commit, else of a branch; `null` for what was not said. */
+  storybook: (projectId: string, sha: string | null, branch: string | null) => [
+    'projects',
+    projectId,
+    'storybook',
+    sha,
+    branch,
+  ],
+  /** `null` while there is no Storybook to read the index of. */
+  storybookIndex: (storybookId: string | null) => ['storybooks', storybookId, 'index'],
   installations: ['installations'],
   installationRepos: (installationId: number, search: string) => [
     'installations',

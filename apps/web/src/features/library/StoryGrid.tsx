@@ -13,7 +13,7 @@ import './StoryGrid.css';
 export interface StoryGridProps {
   readonly place: LibraryPlace;
   /** The components with a story that matches the search, in the sidebar's order. */
-  readonly components: readonly TreeNode[];
+  readonly components: readonly TreeNode<StoryEntry>[];
   /** The pictures are of web pages, which are wide where a device's screen is tall. */
   readonly wide: boolean;
 }

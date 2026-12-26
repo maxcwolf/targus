@@ -128,6 +128,14 @@ export function FitIcon(): ReactElement {
   );
 }
 
+export function ReloadIcon(): ReactElement {
+  return (
+    <Icon>
+      <path d="M13 8a5 5 0 1 1-1.5-3.6L13 6M13 2.5V6H9.5" />
+    </Icon>
+  );
+}
+
 export function ZoomInIcon(): ReactElement {
   return (
     <Icon>

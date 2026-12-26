@@ -24,11 +24,13 @@ export function SidebarLayout({ label, sidebar, children }: SidebarLayoutProps):
       size="small"
       className="sidebar-toggle"
       aria-haspopup="dialog"
+      // A page may show the icon alone.
+      aria-label={label}
       onClick={() => {
         setOpen(true);
       }}
     >
-      <ListIcon /> {label}
+      <ListIcon /> <span>{label}</span>
     </Button>
   );
   return (

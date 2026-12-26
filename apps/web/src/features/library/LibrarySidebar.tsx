@@ -1,9 +1,9 @@
-import { type CSSProperties, type ReactElement, useEffect, useRef } from 'react';
+import { type CSSProperties, type ReactElement, useEffect, useId, useRef } from 'react';
 
 import { CaretIcon } from '../../components/icons.tsx';
 import { SearchInput } from '../../components/SearchInput.tsx';
 import { LibraryLink, type LibraryPlace } from './LibraryLink.tsx';
-import type { StoryEntry } from './stories.ts';
+import type { StoryListing } from './stories.ts';
 import type { TreeNode } from './tree.ts';
 import type { OpenNodes } from './useOpenNodes.ts';
 import './LibrarySidebar.css';
@@ -12,6 +12,8 @@ export interface LibrarySidebarProps {
   readonly place: LibraryPlace;
   /** The stories matching the search, as a tree. */
   readonly tree: readonly TreeNode[];
+  /** Those that only the published Storybook has, as a tree of their own. */
+  readonly webOnly: readonly TreeNode[];
   /** The story on screen; undefined on the overview. */
   readonly currentId: string | undefined;
   readonly query: string;
@@ -19,7 +21,7 @@ export interface LibrarySidebarProps {
   readonly openNodes: OpenNodes;
 }
 
-type TreeProps = Omit<LibrarySidebarProps, 'tree' | 'onQuery'>;
+type TreeProps = Omit<LibrarySidebarProps, 'tree' | 'webOnly' | 'onQuery'>;
 
 /** How far a row is indented: one step per folder it is in. */
 function indent(depth: number): CSSProperties {
@@ -28,7 +30,7 @@ function indent(depth: number): CSSProperties {
 
 function StoryRow(props: {
   readonly place: LibraryPlace;
-  readonly entry: StoryEntry;
+  readonly entry: StoryListing;
   readonly current: boolean;
   readonly depth: number;
 }): ReactElement {
@@ -114,9 +116,10 @@ function Branch(props: TreeProps & { readonly node: TreeNode; readonly depth: nu
 
 /** Storybook's sidebar: a search box, then folders and components that open on their stories. */
 export function LibrarySidebar(props: LibrarySidebarProps): ReactElement {
-  const { tree, onQuery, ...rest } = props;
+  const { tree, webOnly, onQuery, ...rest } = props;
   const { place, currentId, query } = rest;
   const overview = currentId === undefined;
+  const webOnlyId = useId();
   return (
     <nav className="sidebar library-sidebar" aria-label="Library stories">
       <div className="sidebar-search">
@@ -130,12 +133,24 @@ export function LibrarySidebar(props: LibrarySidebarProps): ReactElement {
       >
         <span className="sidebar-name">All stories</span>
       </LibraryLink>
-      {tree.length === 0 ? <p className="tree-empty">No match</p> : null}
+      {tree.length + webOnly.length === 0 ? <p className="tree-empty">No match</p> : null}
       <ul className="tree">
         {tree.map((node) => (
           <Branch key={node.path} {...rest} node={node} depth={0} />
         ))}
       </ul>
+      {webOnly.length > 0 ? (
+        <section aria-labelledby={webOnlyId}>
+          <h2 id={webOnlyId} className="tree-heading">
+            Web only
+          </h2>
+          <ul className="tree">
+            {webOnly.map((node) => (
+              <Branch key={node.path} {...rest} node={node} depth={0} />
+            ))}
+          </ul>
+        </section>
+      ) : null}
     </nav>
   );
 }

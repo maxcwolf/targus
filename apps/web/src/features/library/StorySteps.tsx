@@ -6,18 +6,20 @@ import { StepNav } from '../../components/StepNav.tsx';
 import { Tooltip } from '../../components/Tooltip.tsx';
 import { useHotkeys } from '../snapshot/index.ts';
 import { LibraryLink, type LibraryPlace } from './LibraryLink.tsx';
-import { librarySearch, type StoryEntry } from './stories.ts';
+import { librarySearch, type StoryListing } from './stories.ts';
 
 export interface StoryStepsProps {
   readonly place: LibraryPlace;
-  readonly entry: StoryEntry;
+  readonly entry: StoryListing;
   /** The stories to step through, in the sidebar's order; it contains `entry`. */
-  readonly entries: readonly StoryEntry[];
+  readonly entries: readonly StoryListing[];
+  /** What Escape does, when it is not to go back to the overview. */
+  readonly onEscape?: (() => void) | undefined;
 }
 
 function StepLink(props: {
   readonly place: LibraryPlace;
-  readonly target: StoryEntry | undefined;
+  readonly target: StoryListing | undefined;
   readonly label: 'Previous' | 'Next';
   readonly title: string;
 }): ReactElement {
@@ -48,31 +50,33 @@ function StepLink(props: {
 
 /** j or → and k or ← step to the next and previous story, Escape back to the overview. */
 function useStepKeys(
-  { projectId, platform, view }: LibraryPlace,
+  place: LibraryPlace,
   previous: string | undefined,
   next: string | undefined,
+  onEscape: (() => void) | undefined,
 ): void {
   const navigate = useNavigate();
   const hotkeys = useMemo(() => {
     const open = (story: string | undefined) => (): void => {
-      const search = librarySearch({ story, platform, view });
+      const { projectId } = place;
+      const search = librarySearch({ ...place, story });
       void navigate({ to: '/projects/$projectId/library', params: { projectId }, search });
     };
     return {
       ...(next === undefined ? {} : { j: open(next), ArrowRight: open(next) }),
       ...(previous === undefined ? {} : { k: open(previous), ArrowLeft: open(previous) }),
-      Escape: open(undefined),
+      Escape: onEscape ?? open(undefined),
     };
-  }, [navigate, projectId, platform, view, previous, next]);
+  }, [navigate, place, previous, next, onEscape]);
   useHotkeys(hotkeys);
 }
 
 /** Previous and next through the library, a story at a time whatever its variants. */
-export function StorySteps({ place, entry, entries }: StoryStepsProps): ReactElement {
+export function StorySteps({ place, entry, entries, onEscape }: StoryStepsProps): ReactElement {
   const index = entries.findIndex(({ storyId }) => storyId === entry.storyId);
   const previous = entries[index - 1];
   const next = entries[index + 1];
-  useStepKeys(place, previous?.storyId, next?.storyId);
+  useStepKeys(place, previous?.storyId, next?.storyId, onEscape);
   return (
     <StepNav
       label="Stories"

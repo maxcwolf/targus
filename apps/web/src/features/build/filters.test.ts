@@ -21,9 +21,8 @@ describe('validateFilterSearch', () => {
     expect(validateFilterSearch({})).toEqual({});
   });
 
-  it('keeps what is searched for, also when the router read it as a number', () => {
+  it('keeps what is searched for', () => {
     expect(validateFilterSearch({ q: 'button dark' })).toEqual({ q: 'button dark' });
-    expect(validateFilterSearch({ q: 404 })).toEqual({ q: '404' });
     expect(validateFilterSearch({ q: '  ' })).toEqual({});
     expect(validateFilterSearch({ q: ['x'] })).toEqual({});
   });

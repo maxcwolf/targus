@@ -11,6 +11,12 @@ Element.prototype.scrollIntoView = (): void => undefined;
 
 // Nor media queries: the tests see a wide screen. One about a phone stubs its own.
 window.matchMedia = (media) => ({ media, matches: false }) as MediaQueryList;
+// Nor sizes, so nothing is ever resized.
+window.ResizeObserver = class {
+  observe = (): void => undefined;
+  unobserve = (): void => undefined;
+  disconnect = (): void => undefined;
+};
 // Nor modal dialogs: these open and close one, and give focus back, as a browser does. What a
 // browser does beyond that (keeping focus inside) is checked in e2e/.
 const openers = new WeakMap<HTMLDialogElement, Element | null>();

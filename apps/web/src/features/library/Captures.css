@@ -74,6 +74,9 @@
   border-radius: calc(var(--short) * 0.13);
 }
 .capture-label {
+  /* As wide as the picture, however long: it wraps instead of stretching the device. */
+  width: 0;
+  min-width: 100%;
   margin-top: var(--space-2);
   color: var(--muted);
   font-size: var(--fs-md);

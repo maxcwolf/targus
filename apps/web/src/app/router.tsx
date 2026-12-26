@@ -11,7 +11,11 @@ import type { ReactElement } from 'react';
 import { useFeature } from '../features/auth/index.ts';
 import { BuildPage, type FilterSearch, validateFilterSearch } from '../features/build/index.ts';
 import { NotFound, RouteCrash } from '../features/errors/index.ts';
-import { LibraryPage, validateLibrarySearch } from '../features/library/index.ts';
+import {
+  FullStorybookPage,
+  LibraryPage,
+  validateLibrarySearch,
+} from '../features/library/index.ts';
 import {
   NewProjectPage,
   validateNewProjectSearch,
@@ -20,6 +24,7 @@ import {
 import { SettingsPage } from '../features/project-settings/index.ts';
 import { BuildsPage, ProjectsPage } from '../features/projects/index.ts';
 import { SnapshotPage } from '../features/snapshot/index.ts';
+import { plainSearch } from './plain-search.ts';
 import { RootLayout } from './RootLayout.tsx';
 
 // Route components here only read params and search; the pages live in features/.
@@ -72,10 +77,22 @@ const libraryRoute = createRoute({
   validateSearch: validateLibrarySearch,
   component: function LibraryRoute(): ReactElement {
     const { projectId } = libraryRoute.useParams();
-    const { story, platform, view } = libraryRoute.useSearch();
+    const search = libraryRoute.useSearch();
     // A feature that is off has no page, like any other unknown path (ADR 0048).
     if (!useFeature('library')) return <NotFound />;
-    return <LibraryPage {...{ projectId, story, platform, view }} />;
+    return <LibraryPage projectId={projectId} search={search} />;
+  },
+});
+
+const storybookRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/projects/$projectId/storybook',
+  validateSearch: validateLibrarySearch,
+  component: function StorybookRoute(): ReactElement {
+    const { projectId } = storybookRoute.useParams();
+    const search = storybookRoute.useSearch();
+    if (!useFeature('publishedStorybook')) return <NotFound />;
+    return <FullStorybookPage projectId={projectId} search={search} />;
   },
 });
 
@@ -122,6 +139,7 @@ const routeTree = rootRoute.addChildren([
   setupRoute,
   projectRoute,
   libraryRoute,
+  storybookRoute,
   settingsRoute,
   buildRoute,
   snapshotRoute,
@@ -132,7 +150,7 @@ const routeTree = rootRoute.addChildren([
  * throws while rendering shows `RouteCrash` in its place; the layout above it stays.
  */
 export function createAppRouter(history?: RouterHistory) {
-  const options = { routeTree, defaultErrorComponent: RouteCrash };
+  const options = { routeTree, defaultErrorComponent: RouteCrash, ...plainSearch };
   return history ? createRouter({ ...options, history }) : createRouter(options);
 }
 

@@ -10,12 +10,15 @@ export interface StoryView {
   /** The view's own controls, at the right end of the toolbar. */
   readonly tools?: ReactNode;
   readonly content: ReactNode;
+  /** It has the whole window to itself. */
+  readonly fullScreen?: boolean;
 }
 
 export interface StoryViewsProps {
-  /** The views this story has, the first being the one to open on. */
-  readonly views: readonly [StoryView, ...StoryView[]];
-  readonly active: StoryViewId | undefined;
+  /** The views this story has. */
+  readonly views: readonly StoryView[];
+  /** The one of them to show. */
+  readonly view: StoryView;
   readonly onSelect: (view: StoryViewId) => void;
 }
 
@@ -23,8 +26,7 @@ export interface StoryViewsProps {
  * Storybook's canvas: a toolbar, and one view of the story under it. The tabs that switch between
  * the views are only there when there is a choice.
  */
-export function StoryViews({ views, active, onSelect }: StoryViewsProps): ReactElement {
-  const view = views.find(({ id }) => id === active) ?? views[0];
+export function StoryViews({ views, view, onSelect }: StoryViewsProps): ReactElement {
   return (
     <div className="story-canvas">
       <div className="canvas-toolbar" role="toolbar" aria-label="Canvas">

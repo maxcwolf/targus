@@ -42,6 +42,12 @@
   color: var(--muted);
   overflow-wrap: anywhere;
 }
+@media (width < 1024px) {
+  /* The view's tools wrap one by one, beside its tabs, instead of all together. */
+  .canvas-tools {
+    display: contents;
+  }
+}
 @media (width < 640px) {
   /* The title gets a row of its own, under the buttons. */
   .story-bar {
@@ -54,7 +60,12 @@
     order: 1;
   }
   .canvas-toolbar {
+    column-gap: var(--space-1);
     padding-inline: var(--space-3);
+  }
+  /* Or the live story's three buttons do not fit beside them. */
+  .canvas-toolbar > .tabs .segment {
+    padding-inline: 6px;
   }
   /* The variants get a row of their own, or there is only room for two of them. */
   .canvas-tools .tabs:not(.segmented) {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { bounds, isTall, pointSize } from './capture-sizes.ts';
+import { bounds, isTall, pointSize, safeArea } from './capture-sizes.ts';
 
 const ios = { platform: 'ios', pixelRatio: 3 } as const;
 const web = { platform: 'web', pixelRatio: 2 } as const;
@@ -39,5 +39,14 @@ describe('isTall', () => {
     expect(isTall({ width: 852, height: 393 })).toBe(true);
     expect(isTall({ width: 375, height: 667 })).toBe(false);
     expect(isTall({ width: 820, height: 1180 })).toBe(false);
+  });
+});
+
+describe('safeArea', () => {
+  it('is what iOS keeps for its bars on an iPhone held upright, and nothing elsewhere', () => {
+    expect(safeArea({ width: 393, height: 852 })).toEqual({ top: 59, bottom: 34 });
+    expect(safeArea({ width: 852, height: 393 })).toBeNull();
+    expect(safeArea({ width: 375, height: 667 })).toBeNull();
+    expect(safeArea({ width: 820, height: 1180 })).toBeNull();
   });
 });

@@ -6,6 +6,9 @@
 .library-main.stale {
   opacity: 0.6;
 }
+.library-main > .banner {
+  margin: var(--space-3) var(--space-4) 0;
+}
 .library-overview {
   padding: var(--space-5) clamp(var(--space-4), 2.5vw, var(--space-6)) 40px;
 }
@@ -24,4 +27,5 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2) var(--space-4);
+  margin-bottom: var(--space-1);
 }

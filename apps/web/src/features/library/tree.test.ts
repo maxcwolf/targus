@@ -57,4 +57,13 @@ describe('pathsTo', () => {
     expect(pathsTo('A / B/C')).toEqual(['A', 'A/B', 'A/B/C']);
     expect(pathsTo('Button')).toEqual(['Button']);
   });
+
+  it('ends at a depth nobody uses, or a title of slashes would go on for thousands', () => {
+    const title = Array.from({ length: 5000 }, (_, i) => String(i)).join('/');
+    const paths = pathsTo(title);
+
+    expect(paths).toHaveLength(12);
+    expect(paths.at(-1)).toBe(title);
+    expect(componentsOf(storyTree(entries([title, 'Deep'])))).toHaveLength(1);
+  });
 });

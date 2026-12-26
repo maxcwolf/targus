@@ -39,3 +39,32 @@ export function bounds(sizes: readonly Size[]): Size {
 export function isTall({ width, height }: Size): boolean {
   return Math.max(width, height) / Math.min(width, height) > 1.9;
 }
+
+/** What iOS keeps free above and below an app, in points. */
+export interface SafeArea {
+  readonly top: number;
+  readonly bottom: number;
+}
+
+/** The status bar's height by that of the screen, for iPhones held upright, in points. */
+const statusBars: ReadonlyMap<number, number> = new Map([
+  [812, 50],
+  [844, 47],
+  [852, 59],
+  [874, 62],
+  [896, 48],
+  [912, 68],
+  [926, 47],
+  [932, 59],
+  [956, 62],
+]);
+
+/**
+ * What of a phone's screen a story does not get: a Storybook on the device draws between the status
+ * bar and the home indicator, so its capture has both. Null for a screen that has neither, and for
+ * one that is not an iPhone's.
+ */
+export function safeArea({ width, height }: Size): SafeArea | null {
+  const top = height > width ? statusBars.get(Math.round(height)) : undefined;
+  return top === undefined ? null : { top, bottom: 34 };
+}

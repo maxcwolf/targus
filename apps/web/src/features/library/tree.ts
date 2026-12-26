@@ -1,26 +1,35 @@
-import type { StoryEntry } from './stories.ts';
+import type { StoryListing } from './stories.ts';
 
 /** A folder or a component of the sidebar. A title may name both: "Card" beside "Card/Header". */
-export interface TreeNode {
+export interface TreeNode<Entry extends StoryListing = StoryListing> {
   /** The title so far, "Forms/Card": what tells one node from another. */
   readonly path: string;
   /** Its last part, "Card". */
   readonly name: string;
   /** The component's own stories; none for a folder. */
-  readonly stories: readonly StoryEntry[];
-  readonly children: readonly TreeNode[];
+  readonly stories: readonly Entry[];
+  readonly children: readonly TreeNode<Entry>[];
 }
+
+/**
+ * How deep the tree goes; a longer title loses the folders right above its component. Titles come
+ * from whoever publishes, and one of thousands of slashes must not overflow what walks the tree.
+ */
+const maxDepth = 12;
 
 /** The paths of the nodes a component is under, itself last: "A/B" gives "A" and "A/B". */
 export function pathsTo(title: string): string[] {
   const parts = title.split('/').map((part) => part.trim());
-  return parts.map((_, index) => parts.slice(0, index + 1).join('/'));
+  const folders = parts.slice(0, -1).slice(0, maxDepth - 1);
+  return [...folders.map((_, index) => parts.slice(0, index + 1).join('/')), parts.join('/')];
 }
 
 /** Storybook's tree of the stories: titles split on "/", in the order they first arrive. */
-export function storyTree(entries: readonly StoryEntry[]): TreeNode[] {
-  interface Draft extends TreeNode {
-    readonly stories: StoryEntry[];
+export function storyTree<Entry extends StoryListing>(
+  entries: readonly Entry[],
+): TreeNode<Entry>[] {
+  interface Draft extends TreeNode<Entry> {
+    readonly stories: Entry[];
     readonly children: Draft[];
   }
   const roots: Draft[] = [];
@@ -41,7 +50,9 @@ export function storyTree(entries: readonly StoryEntry[]): TreeNode[] {
 }
 
 /** Every node that has stories of its own, from top to bottom. */
-export function componentsOf(nodes: readonly TreeNode[]): TreeNode[] {
+export function componentsOf<Entry extends StoryListing>(
+  nodes: readonly TreeNode<Entry>[],
+): TreeNode<Entry>[] {
   return nodes.flatMap((node) => [
     ...(node.stories.length > 0 ? [node] : []),
     ...componentsOf(node.children),

@@ -194,6 +194,30 @@ const libraryBuild: Build = {
   createdAt: '2026-10-30T10:00:00Z',
 };
 
+/** The Storybook published for the commit of the library's build. */
+export const publishedStorybook = {
+  id: 'storybook-1',
+  sha: libraryBuild.sha,
+  branch: 'main',
+  createdAt: '2026-10-30T10:00:00Z',
+  storybookVersion: '10.6.6',
+  baseUrl: '/api/storybook-files/link-1/',
+  expiresAt: '2026-10-30T18:00:00Z',
+};
+
+/** What is in it: two of the library's stories, one that was never captured, and a docs page. */
+export const publishedIndex = {
+  v: 5,
+  entries: Object.fromEntries(
+    [
+      { id: 'button--primary', title: 'Button', name: 'Primary', type: 'story' },
+      { id: 'button--secondary', title: 'Button', name: 'Secondary', type: 'story' },
+      { id: 'button--playground', title: 'Button', name: 'Playground', type: 'story' },
+      { id: 'forms-card--docs', title: 'Forms/Card', name: 'Docs', type: 'docs' },
+    ].map((entry) => [entry.id, entry]),
+  ),
+};
+
 /** Four stories of three components; the last has no title, no name and a variant. */
 export function initialLibrary(): GetLibraryResponse {
   const story = (storyId: string, title: string, name: string, digit: string) => ({

@@ -1,0 +1,30 @@
+/* A whole published Storybook (FullStorybookPage.tsx) over everything else, under a bar of ours. */
+.full-storybook {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+}
+.full-storybook-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border);
+}
+.full-storybook-bar .button {
+  flex: none;
+}
+.full-storybook-bar h1 {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.full-storybook > :not(.full-storybook-bar, iframe) {
+  margin: var(--space-5) auto;
+}

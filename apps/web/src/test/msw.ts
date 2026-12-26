@@ -6,6 +6,7 @@ import {
   type FeatureFlags,
   type BuildWithSummary,
   type GetLibraryResponse,
+  type GetStorybookResponse,
   type InstallationRepo,
   type ListInstallationsResponse,
   needsReview,
@@ -23,6 +24,7 @@ import {
   mainBuild,
   prBuild,
   project,
+  publishedIndex,
   reviewer,
 } from './fixtures.ts';
 
@@ -34,6 +36,10 @@ interface ApiState {
   library: GetLibraryResponse;
   /** What `?platform=` answers, by platform; a platform not listed gets `library`. */
   libraryByPlatform: Partial<Record<string, GetLibraryResponse>>;
+  /** The published Storybook, while `publishedStorybook` is on; null when there is none. */
+  storybook: GetStorybookResponse['storybook'];
+  /** The query of every request for it. */
+  storybookQueries: string[];
   /** What `GET /api/me` says is on; the defaults unless a test changes it. */
   features: FeatureFlags;
   /** `GET /api/installations`. */
@@ -73,6 +79,8 @@ export const apiState: ApiState = {
   snapshots: [],
   library: initialLibrary(),
   libraryByPlatform: {},
+  storybook: null,
+  storybookQueries: [],
   installations: initialInstallations(),
   installationRepos: initialInstallationRepos(),
   installationReposTruncated: false,
@@ -87,6 +95,8 @@ export function resetApiState(): void {
   apiState.snapshots = initialSnapshots();
   apiState.library = initialLibrary();
   apiState.libraryByPlatform = {};
+  apiState.storybook = null;
+  apiState.storybookQueries = [];
   apiState.installations = initialInstallations();
   apiState.installationRepos = initialInstallationRepos();
   apiState.installationReposTruncated = false;
@@ -175,6 +185,11 @@ export const handlers = [
       (platform === null ? undefined : apiState.libraryByPlatform[platform]) ?? apiState.library,
     );
   }),
+  http.get('*/api/projects/:projectId/storybook', ({ request }) => {
+    apiState.storybookQueries.push(new URL(request.url).search);
+    return HttpResponse.json({ storybook: apiState.storybook });
+  }),
+  http.get('*/api/storybook-files/:token/index.json', () => HttpResponse.json(publishedIndex)),
   // As the API: the story's snapshots that are not `unchanged`, newest build first.
   http.get('*/api/projects/:projectId/history', ({ params, request }) => {
     if (params.projectId !== project.id) return apiError(404, 'not_found', 'No project');

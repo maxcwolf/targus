@@ -37,15 +37,15 @@ export function PlatformSwitch(props: PlatformSwitchProps): ReactElement | null 
       items={platforms.map((platform) => ({ id: platform, label: platformLabel(platform) }))}
       active={current}
       onSelect={(platform) => {
-        const { projectId, view } = place;
-        const search = librarySearch({ story, platform, view });
+        const { projectId } = place;
+        const search = librarySearch({ ...place, story, platform });
         void navigate({ to: '/projects/$projectId/library', params: { projectId }, search });
       }}
     />
   );
 }
 
-/** Where the pictures come from: the build, its commit, and the device. */
+/** Where the captures come from: the build, its commit, and the device. */
 export function LibraryBuild(props: {
   readonly project: ProjectSummary;
   readonly build: Build;

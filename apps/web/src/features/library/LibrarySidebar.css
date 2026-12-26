@@ -47,6 +47,14 @@ button.tree-node:focus-visible {
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
+.tree-heading {
+  margin: var(--space-4) var(--space-4) 0;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: var(--fs-md);
+  font-weight: 700;
+}
 .tree-node svg {
   flex: none;
   color: var(--lighter);

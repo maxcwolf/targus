@@ -40,7 +40,9 @@ of its host, and so look like targus at a targus address. And the review UI's `s
 (ADR 0053) allows a published file as a script of the review UI itself, should an HTML injection
 ever ask for one. So the route reads what the browser says a request is for. `Sec-Fetch-Dest:
 document`, a tab, is redirected to the review UI's page of that Storybook, which asks for a sign-in;
-the whole Storybook, manager included, is shown there in an iframe. A `Sec-Fetch-Site: same-origin`
+the whole Storybook, manager included, is shown at `/projects/:id/storybook`, a page of ours with a
+bar that says what it is and the Storybook in an iframe below it. No link of the review UI leads to a
+file. A `Sec-Fetch-Site: same-origin`
 request, which only the review UI's page makes since every request from the sandbox is `cross-site`,
 gets a file for an iframe or a `fetch`, and else 404. The answers vary by both headers, so that a
 file cached for the frame is not used for a tab. A browser that sends neither still has the sandbox.
@@ -70,6 +72,26 @@ must not take that branch's Storybook away (this changes the key ADR 0050 gave `
 **Pages get a storage that does not throw.** `localStorage` throws in the sandbox, and much code
 (React Native's AsyncStorage on the web) reads it unasked. Each `.html` response has a small script
 first in its head that puts one in memory, only where the browser's own throws.
+
+**What the preview says is not trusted.** The review UI steers the preview in its iframe, and reads
+the story's args from it, over Storybook's own `postMessage` channel. It takes a message only from
+the window of that iframe and with the origin `"null"`, up to 1 MB, for the few events it knows and
+in the shape it expects (`apps/web/src/features/storybook/channel.ts`). Names and values are shown
+as text, marks for functions are never evaluated, and no message can change the address or call the
+API. What the UI sends has no origin to be addressed to (`"*"`), so it holds only story ids and the
+values typed into the controls. An iframe that loads a second page is no longer the preview: the
+review UI stops listening to it and offers to load the story again. Titles and values can also be made
+to be too deep to walk, so the tree of stories ends at a fixed depth and such a value is not written
+out.
+
+**A link is renewed before it expires.** It is asked for again every hour. The live story uses a new
+one from the next story on, or when it is reloaded, so that the story on screen is not lost. The
+whole Storybook changes to it, and so starts again, only once the one it has may expire within two
+hours.
+
+**The address names the Storybook.** `?branch=` and `?sha=` in the address of a page are what is asked
+for: the commit, else the newest of the branch. Only an address with neither gets the Storybook that
+belongs to the captures, that of their build's commit.
 
 The details of a build's stories (`PUT` and `GET /api/builds/:id/stories`) are kept as files of the
 project too, with the hash on the build. They are plain JSON behind the usual authorization, not

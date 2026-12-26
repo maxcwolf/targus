@@ -23,7 +23,8 @@ export interface CapturesProps {
   readonly settings: CanvasSettings;
 }
 
-function CaptureFigure(props: {
+/** One capture, in its device, at the scale of the strip it is in. */
+export function CaptureFigure(props: {
   readonly capture: Capture;
   readonly points: Size;
   readonly framed: boolean;

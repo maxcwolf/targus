@@ -80,11 +80,10 @@ function isFilter(value: unknown): value is SnapshotFilter {
 
 /**
  * TanStack Router `validateSearch` for both routes: unknown filters and an empty query are dropped.
- * The router reads `?q=12` as a number.
  */
 export function validateFilterSearch(search: Record<string, unknown>): FilterSearch {
   const { filter, q } = search;
-  const query = typeof q === 'string' || typeof q === 'number' ? String(q) : '';
+  const query = typeof q === 'string' ? q : '';
   return {
     ...(isFilter(filter) ? { filter } : {}),
     ...(query.trim() === '' ? {} : { q: query }),
