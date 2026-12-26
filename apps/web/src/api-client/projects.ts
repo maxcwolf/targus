@@ -52,13 +52,14 @@ export interface StoryRef {
 
 /**
  * `GET /api/projects/:id/history`: the builds in which the story was anything but unchanged,
- * newest first.
+ * newest first, a page at a time: the newest without a cursor, else after a page's cursor.
  */
 export function getStoryHistory(
   projectId: string,
   story: StoryRef,
+  cursor?: string,
 ): Promise<GetStoryHistoryResponse> {
-  const query = new URLSearchParams({ ...story });
+  const query = new URLSearchParams({ ...story, ...(cursor === undefined ? {} : { cursor }) });
   const path = `/api/projects/${encodeURIComponent(projectId)}/history?${query.toString()}`;
   return getJson(path, GetStoryHistoryResponse);
 }

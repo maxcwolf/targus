@@ -299,9 +299,11 @@ describe('submitResults without a check run', () => {
       checkRunMissing: 'no_github_app',
     });
     expect(createCheckRun).toHaveBeenCalledOnce();
+    const due = [without, withNoop].map(({ deps }) => deps.builds.builds[0]?.checkDueAt);
+    expect(due).toEqual([null, null]);
   });
 
-  it('keeps the results when GitHub fails', async () => {
+  it('keeps the results when GitHub fails, and that the check is still to send', async () => {
     const github = githubWith(vi.fn().mockRejectedValue(new Error('GitHub is down')));
     const { deps, project } = await setup(github, 7);
     const buildId = await openPrBuild(deps, project, sha('a'));
@@ -316,7 +318,10 @@ describe('submitResults without a check run', () => {
       checkRunMissing: 'failed',
       summary: { status: 'pending' },
     });
-    expect(deps.builds.builds[0]?.status).toBe('pending');
+    expect(deps.builds.builds[0]).toMatchObject({
+      status: 'pending',
+      checkDueAt: deps.clock.now().toISOString(),
+    });
     expect(deps.log.warnings).toEqual([
       { event: 'check_run_create_failed', reason: 'GitHub is down' },
     ]);

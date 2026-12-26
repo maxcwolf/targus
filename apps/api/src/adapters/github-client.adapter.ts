@@ -11,6 +11,7 @@ import type {
 } from '@targus/core';
 
 import { InstallationTokenCache, type InstallationToken } from './installation-token-cache.ts';
+import { retryTransient } from './retry-transient.ts';
 import { systemClock } from './system-clock.adapter.ts';
 
 export interface GitHubAppCredentials {
@@ -28,6 +29,9 @@ function splitRepo(repo: string): { owner: string; repo: string } {
   const [owner = '', name = ''] = repo.split('/');
   return { owner, repo: name };
 }
+
+/** A reviewer waits for the status to be sent, so an attempt that takes longer has failed. */
+const statusTimeoutMs = 5_000;
 
 /** GitHub rejects a status description longer than this. */
 const descriptionLimit = 140;
@@ -136,7 +140,8 @@ export class OctokitGitHubClient implements GitHubClient {
   /**
    * The build's check is a commit status, not a check run: on a pull request GitHub links a
    * status straight to its `target_url`, the review UI, where a check run opens GitHub's own
-   * page first (ADR 0040). The newest status of a context is the one GitHub shows.
+   * page first (ADR 0040). The newest status of a context is the one GitHub shows, so sending one
+   * twice does no harm.
    */
   async createCheckRun(
     target: CheckRunTarget,
@@ -144,15 +149,18 @@ export class OctokitGitHubClient implements GitHubClient {
     state: CheckRunState,
     detailsUrl: string,
   ): Promise<{ id: number }> {
-    const response = await this.withToken(target.installationId, (headers) =>
-      this.request('POST /repos/{owner}/{repo}/statuses/{sha}', {
-        ...splitRepo(target.repo),
-        sha: target.headSha,
-        headers,
-        context: name,
-        target_url: detailsUrl,
-        ...stateFields(state),
-      }),
+    const response = await retryTransient(() =>
+      this.withToken(target.installationId, (headers) =>
+        this.request('POST /repos/{owner}/{repo}/statuses/{sha}', {
+          ...splitRepo(target.repo),
+          sha: target.headSha,
+          headers,
+          context: name,
+          target_url: detailsUrl,
+          ...stateFields(state),
+          request: { signal: AbortSignal.timeout(statusTimeoutMs) },
+        }),
+      ),
     );
     return { id: response.data.id };
   }

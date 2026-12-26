@@ -24,6 +24,7 @@ import {
 import { knowsOrgs } from './github-recorder.ts';
 import { createInMemoryApprovals, type InMemoryApprovals } from './in-memory-approvals.ts';
 import { createInMemoryBuilds, type InMemoryBuilds } from './in-memory-builds.ts';
+import { createInMemoryComments, type InMemoryComments } from './in-memory-comments.ts';
 import { createInMemoryImages, type InMemoryImages } from './in-memory-images.ts';
 import {
   createInMemoryProjects,
@@ -65,6 +66,7 @@ export interface TestDeps extends ServiceDeps {
   readonly projects: InMemoryProjects;
   readonly builds: InMemoryBuilds;
   readonly approvals: InMemoryApprovals;
+  readonly comments: InMemoryComments;
   readonly quarantine: InMemoryQuarantine;
   readonly images: InMemoryImages;
   readonly imageStore: InMemoryImages;
@@ -100,6 +102,7 @@ export function createTestDeps(overrides: TestOverrides = {}): TestDeps {
     github.nameAccounts((id) => projects.orgs.find((org) => org.installationId === id)?.githubOrg);
   }
   const files = createInMemoryFiles(projects);
+  const builds = createInMemoryBuilds(projects, approvals);
   return {
     config: testConfig,
     clock: createFakeClock(),
@@ -107,8 +110,9 @@ export function createTestDeps(overrides: TestOverrides = {}): TestDeps {
     tokens: webCryptoTokens,
     projects,
     projectTokens: createInMemoryProjectTokens(projects, users),
-    builds: createInMemoryBuilds(projects, approvals),
+    builds,
     approvals,
+    comments: createInMemoryComments({ builds, users }),
     quarantine: createInMemoryQuarantine(),
     images,
     imageStore: images,
@@ -139,5 +143,6 @@ export function completion(status: BuildStatus, completedAt: Date): BuildComplet
     resultsDigest: `digest-${status}`,
     partial: false,
     firstBuild: false,
+    checkDueAt: null,
   };
 }

@@ -2,7 +2,7 @@
 
 ## Status
 
-accepted, amended by [0056](0056-baselines-are-decided-story-by-story.md)
+accepted, amended by [0056](0056-baselines-are-decided-story-by-story.md), [0059](0059-a-review-reaches-later-builds-and-its-check-is-owed.md)
 
 ## Amended by
 

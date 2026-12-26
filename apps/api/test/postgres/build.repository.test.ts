@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { postgresMaxBoundParameters } from '../../src/postgres/database.ts';
 import { completionOf, openBuild, records } from '../support/contracts/build-harness.ts';
 import { describeBuildBaselineContract } from '../support/contracts/build-baseline.contract.ts';
+import { describeLaterBuilds } from '../support/contracts/build-later.contract.ts';
 import { describeBuildHistory } from '../support/contracts/build-history.contract.ts';
 import { describeBuildLists } from '../support/contracts/build-lists.contract.ts';
 import { describeBuildPaging } from '../support/contracts/build-paging.contract.ts';
@@ -23,6 +24,7 @@ describeBuildReviewContract('PostgresBuildRepository (Postgres)', harness);
 describeBuildPaging('PostgresBuildRepository (Postgres)', harness);
 describeBuildLists('PostgresBuildRepository (Postgres)', harness);
 describeBuildHistory('PostgresBuildRepository (Postgres)', harness);
+describeLaterBuilds('PostgresBuildRepository (Postgres)', harness);
 
 describe('PostgresBuildRepository.completeWithResults (Postgres)', () => {
   // A database copied from D1 may still hold a build the old non-atomic write wedged.

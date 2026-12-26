@@ -6,7 +6,7 @@ import {
 
 import { postJson } from './http.ts';
 
-/** `POST /api/snapshots/:id/review`: approve or deny one snapshot. */
+/** `POST /api/snapshots/:id/review`: approve or deny one snapshot, or take that back. */
 export function reviewSnapshot(
   snapshotId: string,
   decision: ReviewDecision,

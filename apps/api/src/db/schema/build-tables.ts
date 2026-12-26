@@ -89,6 +89,9 @@ export const builds = sqliteTable(
     firstBuild: integer('first_build', { mode: 'boolean' }).notNull().default(false),
     // When the server gave up on a build whose results never came. Null for every other build.
     abandonedAt: integer('abandoned_at', { mode: 'timestamp_ms' }),
+    // Since when GitHub may show an older state of the build's check than the stored one: written with
+    // every change of the build, moved on by a failed attempt, null once GitHub has it (ADR 0059).
+    checkDueAt: integer('check_due_at', { mode: 'timestamp_ms' }),
     // SHA-256 of the build's story-details document in the file store; null when it sent none.
     storiesHash: text('stories_hash'),
     // The CLI's key for this build, so a retried `POST /api/builds` returns this build instead
@@ -119,6 +122,10 @@ export const builds = sqliteTable(
     index('builds_in_progress_created_at_idx')
       .on(table.createdAt)
       .where(sql`${table.status} = 'in_progress'`),
+    // Builds whose check GitHub has to be told of, longest waiting first. Partial, so it holds few.
+    index('builds_check_due_at_idx')
+      .on(table.checkDueAt)
+      .where(sql`${table.checkDueAt} IS NOT NULL`),
     // One build per key and project. SQLite treats NULLs as distinct, so unkeyed builds never
     // collide; the D1 adapter names these columns in `ON CONFLICT`.
     uniqueIndex('builds_project_idempotency_key_unique').on(table.projectId, table.idempotencyKey),

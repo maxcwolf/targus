@@ -58,6 +58,21 @@ describe('a component row', () => {
     });
   });
 
+  it('leaves what somebody else decided meanwhile, and says so', async () => {
+    addSecondary();
+    const buttons = await group('Button');
+    apiState.snapshots = apiState.snapshots.map((snapshot) =>
+      snapshot.id === 'snap-changed' ? { ...snapshot, review: 'denied' } : snapshot,
+    );
+
+    fireEvent.click(within(buttons).getByRole('button', { name: 'Approve Button' }));
+
+    expect(
+      await screen.findByText('1 change not approved: another review decided it first'),
+    ).toBeInTheDocument();
+    expect([review('snap-changed'), review('snap-secondary')]).toEqual(['denied', 'approved']);
+  });
+
   it('has no buttons once nothing under it is unreviewed', async () => {
     const card = await group('Card');
 

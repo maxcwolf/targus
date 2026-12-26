@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { createPostgresOrgRepository } from '../../src/postgres/org.repository.ts';
 import { projects } from '../../src/postgres/schema.ts';
 import { describeApprovalContract } from '../support/contracts/approval.contract.ts';
+import { describeCommentContract } from '../support/contracts/comment.contract.ts';
 import { describeFileContract } from '../support/contracts/file.contract.ts';
 import { describeImageContract } from '../support/contracts/image.contract.ts';
 import { describeMembershipContract } from '../support/contracts/membership.contract.ts';
@@ -48,6 +49,13 @@ describeQuarantineContract('createPostgresQuarantineRepository (Postgres)', () =
   repository: repositories.quarantine,
   seedProject,
   add: (row) => quarantineInPostgres(postgres, row),
+}));
+
+describeCommentContract('createPostgresCommentRepository (Postgres)', () => ({
+  repository: repositories.comments,
+  builds: repositories.builds,
+  users: repositories.users,
+  seedProject,
 }));
 
 describeFileContract('createPostgresFileRepository (Postgres)', () => ({

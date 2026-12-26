@@ -102,7 +102,7 @@ test.afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-test('a first build is the baseline, and a reviewer denies and approves a change to it', async ({
+test('a first build is the baseline, and a reviewer denies, undoes and approves a change to it', async ({
   page,
   request,
 }) => {
@@ -148,17 +148,15 @@ test('a first build is the baseline, and a reviewer denies and approves a change
   await expect(page.getByRole('button', { name: 'Approve' })).toBeEnabled();
   await expectZoomToChange(page);
 
-  await page.getByRole('button', { name: 'Deny' }).click();
-  await expect(page.getByRole('status', { name: 'Review' })).toHaveText('Denied');
-  expect((await checkRunsFor(request, repo)).at(-1)).toMatchObject({
-    body: { state: 'failure' },
-  });
-
-  await page.getByRole('button', { name: 'Approve' }).click();
-  await expect(page.getByRole('status', { name: 'Review' })).toHaveText('Approved');
-  expect((await checkRunsFor(request, repo)).at(-1)).toMatchObject({
-    body: { state: 'success' },
-  });
+  for (const [button, review, state] of [
+    ['Deny', 'Denied', 'failure'],
+    ['Undo', 'Unreviewed', 'pending'],
+    ['Approve', 'Approved', 'success'],
+  ] as const) {
+    await page.getByRole('button', { name: button }).click();
+    await expect(page.getByRole('status', { name: 'Review' })).toHaveText(review);
+    expect((await checkRunsFor(request, repo)).at(-1)).toMatchObject({ body: { state } });
+  }
   expect((await getBuild(request, token, prBuildId)).summary.status).toBe('accepted');
   expect(blocked).toEqual([]);
 });

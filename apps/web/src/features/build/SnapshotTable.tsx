@@ -9,6 +9,7 @@ import { NothingHere } from './NothingHere.tsx';
 import { ReviewButtons } from './ReviewButtons.tsx';
 import { ReviewProgress } from './ReviewProgress.tsx';
 import { groupByTitle, type SnapshotGroup } from './stories.ts';
+import { SkippedNote } from './SkippedNote.tsx';
 import { StoryRow, VariantsRow } from './StoryRows.tsx';
 import { rowChunks, type RowChunk } from './table-rows.ts';
 import { useReturnToRow } from './useReturnToRow.ts';
@@ -100,6 +101,11 @@ export function SnapshotTable(props: SnapshotTableProps): ReactElement {
   const chunks = rowChunks(groups);
   return (
     <div ref={region} className="snapshots" role="region" aria-label="Snapshots" tabIndex={-1}>
+      {review.skipped ? (
+        <p className="filter-note">
+          <SkippedNote {...review.skipped} />
+        </p>
+      ) : null}
       {shown.length === 0 ? (
         <NothingHere buildId={buildId} snapshots={snapshots} filter={filter} query={query} />
       ) : (

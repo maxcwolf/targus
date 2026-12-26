@@ -14,8 +14,8 @@ interface Visit {
   readonly filter: SnapshotFilter;
   readonly query: string;
   readonly ids: ReadonlySet<string>;
-  /** A decision was made in this build since the page was opened. */
-  readonly decided: boolean;
+  /** The snapshot decided last in this build since the page was opened, if any was. */
+  readonly decidedId: string | null;
 }
 
 export interface ReviewQueue {
@@ -27,10 +27,16 @@ export interface ReviewQueue {
   readonly nextPending: Snapshot | undefined;
   /** A decision was made during this visit and none is left to make. */
   readonly finished: boolean;
-  readonly noteDecision: () => void;
+  /**
+   * What Undo takes back: the decision on the snapshot on screen, or, while that has none, the last
+   * one of this visit, since a decision moves on to the next snapshot.
+   */
+  readonly undoable: Snapshot | undefined;
+  readonly noteDecision: (snapshotId: string) => void;
 }
 
 const isPending = (s: Snapshot): boolean => isReviewable(s) && s.review === 'pending';
+const isDecided = (s: Snapshot): boolean => isReviewable(s) && s.review !== 'pending';
 
 export interface ReviewQueueInput {
   readonly buildId: string;
@@ -40,11 +46,11 @@ export interface ReviewQueueInput {
   readonly currentId: string;
 }
 
-function startVisit(input: ReviewQueueInput, query: string, decided: boolean): Visit {
+function startVisit(input: ReviewQueueInput, query: string, decidedId: string | null): Visit {
   const { buildId, filter, snapshots, currentId } = input;
   const active = effectiveFilter(filter, snapshots);
   const ids = new Set(navigationList(snapshots, active, currentId, query).map(({ id }) => id));
-  return { buildId, filter: active, query, ids, decided };
+  return { buildId, filter: active, query, ids, decidedId };
 }
 
 /**
@@ -55,25 +61,28 @@ function startVisit(input: ReviewQueueInput, query: string, decided: boolean): V
 export function useReviewQueue(input: ReviewQueueInput): ReviewQueue {
   const { buildId, filter, snapshots, currentId } = input;
   const query = useStoryQuery();
-  const [kept, setKept] = useState(() => startVisit(input, query, false));
+  const [kept, setKept] = useState(() => startVisit(input, query, null));
   let visit = kept;
   const sameBuild = kept.buildId === buildId;
   const sameFilter = filter === undefined || filter === kept.filter;
   if (!sameBuild || !sameFilter || query !== kept.query) {
-    visit = startVisit(input, query, sameBuild && kept.decided);
+    visit = startVisit(input, query, sameBuild ? kept.decidedId : null);
     setKept(visit);
   }
   const list = snapshots.filter((s) => visit.ids.has(s.id) || s.id === currentId);
   const index = list.findIndex((snapshot) => snapshot.id === currentId);
+  const { decidedId } = visit;
+  const decided = [currentId, decidedId].map((id) => snapshots.find((s) => s.id === id));
   const others = [...list.slice(index + 1), ...list.slice(0, index)];
   return {
     filter: visit.filter,
     list,
     index,
     nextPending: others.find(isPending),
-    finished: visit.decided && !snapshots.some(isPending),
-    noteDecision: () => {
-      setKept((current) => ({ ...current, decided: true }));
+    finished: decidedId !== null && !snapshots.some(isPending),
+    undoable: decided.find((snapshot) => snapshot !== undefined && isDecided(snapshot)),
+    noteDecision: (snapshotId) => {
+      setKept((current) => ({ ...current, decidedId: snapshotId }));
     },
   };
 }

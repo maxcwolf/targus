@@ -11,35 +11,47 @@ import type { ReviewDecision } from '@targus/core/browser';
 import { reviewSnapshots } from '../../api-client/index.ts';
 import { applyBuildUpdate, refetchBuild } from './cache.ts';
 
-/** What one approve or deny of the story on screen sends. */
+/** What one decision on a story from its own page sends. */
 export interface ReviewVariables {
   readonly snapshotId: string;
   readonly decision: ReviewDecision;
 }
 
-/** What one approve or deny from the build's table sends: a story, or several at once. */
-export interface BulkReviewVariables {
+/** What one decision from the build's table sends: about a story, or several at once. */
+interface DecidedSnapshots {
   readonly snapshotIds: readonly string[];
   readonly decision: ReviewDecision;
 }
 
+export interface BulkReviewVariables extends DecidedSnapshots {
+  /** Leave the ones another review has decided meanwhile as they are. */
+  readonly onlyPending: boolean;
+}
+
+/** What each decision is called on its button, and when it failed. */
+export const decisionNames: Record<ReviewDecision, string> = {
+  approve: 'Approve',
+  deny: 'Deny',
+  undo: 'Undo',
+};
+
 type AnyReviewVariables = ReviewVariables | BulkReviewVariables;
 
 /** A decision the API rejected, and why. */
-export interface FailedDecision extends BulkReviewVariables {
+export interface FailedDecision extends DecidedSnapshots {
   /** The mutation that failed. */
   readonly id: number;
   readonly error: Error;
 }
 
-interface Outcome extends BulkReviewVariables {
+interface Outcome extends DecidedSnapshots {
   readonly id: number;
   /** Null while the request is in flight and once it has succeeded. */
   readonly error: Error | null;
 }
 
 /**
- * The mutation key of every approve and deny in a build. The decisions stay in the mutation
+ * The mutation key of every decision in a build. The decisions stay in the mutation
  * cache after the reviewer moves on, so a failure can be listed on any page of the build.
  */
 export function reviewMutationKey(buildId: string): readonly ['review', string] {
@@ -133,30 +145,43 @@ export function forgetFailuresOf(
   removeSettled(queryClient, buildId, ({ id }) => answered.includes(id));
 }
 
+/** The changes a review of several left alone, since another one had decided them first. */
+export interface Skipped {
+  readonly decision: ReviewDecision;
+  readonly count: number;
+}
+
 /**
  * Approve or deny snapshots from the build's table. The page shows the result once the build has
  * been read again, and until then the decision counts as in flight. `FailedDecisions` lists it when
- * it fails.
+ * it fails, and `skipped` is what the last one left alone.
  */
-export function useBulkReview(buildId: string): (variables: BulkReviewVariables) => void {
+export function useBulkReview(buildId: string): {
+  readonly review: (variables: BulkReviewVariables) => void;
+  readonly skipped: Skipped | null;
+} {
   const queryClient = useQueryClient();
-  const { mutate } = useMutation({
+  const { mutate, data, variables } = useMutation({
     mutationKey: reviewMutationKey(buildId),
     // Never collected: a failure stays listed until it is dismissed or the story decided again.
     gcTime: Infinity,
-    mutationFn: ({ decision, snapshotIds }: BulkReviewVariables) =>
-      reviewSnapshots(buildId, decision, snapshotIds),
+    mutationFn: ({ decision, snapshotIds, onlyPending }: BulkReviewVariables) =>
+      reviewSnapshots(buildId, decision, snapshotIds, onlyPending),
     onSuccess: (response) => applyBuildUpdate(queryClient, response),
     // Some of them may have been decided all the same, here or by someone else. Not awaited, so the
     // failure shows at once.
     onError: () => {
       refetchBuild(queryClient, buildId);
     },
-    onSettled: (_data, _error, variables) => {
-      forgetSupersededDecisions(queryClient, buildId, variables);
+    onSettled: (_data, _error, settled) => {
+      forgetSupersededDecisions(queryClient, buildId, settled);
     },
   });
-  return mutate;
+  const count = data?.skippedCount ?? 0;
+  return {
+    review: mutate,
+    skipped: count > 0 && variables ? { decision: variables.decision, count } : null,
+  };
 }
 
 /** The snapshots with a decision in flight, from any page of the build. */

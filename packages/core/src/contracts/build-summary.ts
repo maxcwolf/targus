@@ -49,10 +49,13 @@ export type BuildWithSummary = z.infer<typeof BuildWithSummary>;
  * `GET /api/builds/:id` response: the build, and the newest completed build of the same pull request
  * (or, without one, the same branch) and platform when that is a later one. A reviewer who followed
  * an old link is sent there. Absent when there is none, or from a server that does not look for one.
+ * `checkOutdated` says that GitHub does not show the build's latest state yet, since it could not be
+ * told; the server tries again each time the build is read.
  */
 export const GetBuildResponse = z.object({
   ...BuildWithSummary.shape,
   newerBuild: z.object({ id: z.string().min(1), number: z.number().int().positive() }).optional(),
+  checkOutdated: z.boolean().optional(),
 });
 export type GetBuildResponse = z.infer<typeof GetBuildResponse>;
 

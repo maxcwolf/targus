@@ -24,6 +24,11 @@ export interface BuildRecord extends Build {
   readonly tally: SnapshotTally;
   /** SHA-256 of its story-details document; null when it has none. */
   readonly storiesHash: string | null;
+  /**
+   * Since when GitHub may show an older state of the build's check than the stored one, or when it
+   * last could not be told; null once it has been (ADR 0059).
+   */
+  readonly checkDueAt: string | null;
 }
 
 /** What a decision changes in `approvals`, in the same transaction as the decision itself. */
@@ -44,6 +49,8 @@ export interface ReviewCommit {
   readonly status: BuildStatus;
   readonly tally: SnapshotTally;
   readonly approvals: ApprovalChanges;
+  /** See `BuildRecord.checkDueAt`; null when the project has no GitHub App to tell. */
+  readonly checkDueAt: Date | null;
 }
 
 /** What `completeWithResults` writes on the build when its results arrive. */
@@ -61,6 +68,8 @@ export interface BuildCompletion {
    * same images reviewed.
    */
   readonly firstBuild: boolean;
+  /** As in `ReviewCommit`. */
+  readonly checkDueAt: Date | null;
 }
 
 /** The builds of a branch, or, with a number, of a pull request from it. */
@@ -114,6 +123,13 @@ export interface StoryRef {
   readonly storyId: string;
   readonly variant: string;
   readonly platform: Platform;
+}
+
+/** Which part of a story's history to read. */
+export interface StoryHistoryPage {
+  readonly limit: number;
+  /** Only builds with a lower number; absent for the newest. */
+  readonly before?: number | undefined;
 }
 
 /** A story's snapshot in one build, with that build. */
@@ -178,6 +194,24 @@ export interface ApiBuildRepository extends BuildRepository {
    * most `maxBranches` (recent-branches.ts).
    */
   listRecentBranches(projectId: string): Promise<string[]>;
+  /**
+   * The newest build with results that makes `build` outdated, or null: a later one of its line and
+   * scope, of a commit that had not been built when `build` was, or of the same commit on the same
+   * device. Running an old commit again outdates nothing.
+   */
+  findNewerOnLine(build: BuildRecord): Promise<BuildRecord | null>;
+  /**
+   * The snapshots in the review state `review` that the project's builds after number `after` have of
+   * `storyIds`, of every variant, each with its build, the newest build's first, at most `limit`.
+   * `unchanged` and `skipped` ones are left out.
+   */
+  listLaterSnapshots(
+    projectId: string,
+    after: number,
+    storyIds: readonly string[],
+    review: ReviewState,
+    limit: number,
+  ): Promise<StoryHistoryRecord[]>;
   /** Every platform and target that has a baseline on the branch itself, in no set order. */
   listBaselineScopesOnBranch(projectId: string, branch: string): Promise<BuildScope[]>;
   /**
@@ -209,15 +243,24 @@ export interface ApiBuildRepository extends BuildRepository {
   claimCheckRun(buildId: string, claimedAt: Date, staleBefore: Date): Promise<boolean>;
   /** Drop the claim made at `claimedAt`, when the check run could not be created. */
   releaseCheckRunClaim(buildId: string, claimedAt: Date): Promise<void>;
+  /** Say that GitHub could not be told of the build's check at `at`, which is still due. */
+  setCheckDue(buildId: string, at: Date): Promise<void>;
+  /** GitHub shows the state read when `checkDueAt` was `seen`: no longer due, unless it changed. */
+  clearCheckDue(buildId: string, seen: string): Promise<void>;
+  /**
+   * At most `limit` builds opened after `openedAfter` whose check has been due since before
+   * `dueBefore`, the longest waiting first.
+   */
+  listDueChecks(dueBefore: Date, openedAfter: Date, limit: number): Promise<BuildRecord[]>;
   listSnapshots(buildId: string): Promise<SnapshotRecord[]>;
   /**
    * The story's snapshots across a project's builds of its platform, every state but
-   * `unchanged` and `skipped`, newest build first, at most `limit`.
+   * `unchanged` and `skipped`, newest build first.
    */
   listStoryHistory(
     projectId: string,
     story: StoryRef,
-    limit: number,
+    page: StoryHistoryPage,
   ): Promise<StoryHistoryRecord[]>;
   findSnapshotById(snapshotId: string): Promise<SnapshotRecord | null>;
   /** The build's snapshots and its review version, read together. */

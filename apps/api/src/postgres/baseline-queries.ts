@@ -46,6 +46,19 @@ const rank = (b: Builds): SQL =>
 const inScope = (b: Builds, projectId: string, { platform, target }: BuildScope) =>
   and(eq(b.projectId, projectId), eq(b.platform, platform), eq(b.target, target));
 
+/** The builds of `line` in a scope. */
+export const isOnLine = (
+  b: Builds,
+  projectId: string,
+  scope: BuildScope,
+  { branch, prNumber }: BuildLine,
+) =>
+  and(
+    inScope(b, projectId, scope),
+    eq(b.branch, branch),
+    prNumber === null ? isNull(b.prNumber) : eq(b.prNumber, prNumber),
+  );
+
 /** The SQL form of `resolveBaseline`. */
 export function baselineForShas(
   db: PostgresDatabase,
@@ -107,15 +120,10 @@ export function latestBaselineOnLine(
   db: PostgresDatabase,
   projectId: string,
   scope: BuildScope,
-  { branch, prNumber }: BuildLine,
+  line: BuildLine,
 ) {
   const better = aliasedTable(builds, 'better');
-  const onLine = (b: Builds) =>
-    and(
-      inScope(b, projectId, scope),
-      eq(b.branch, branch),
-      prNumber === null ? isNull(b.prNumber) : eq(b.prNumber, prNumber),
-    );
+  const onLine = (b: Builds) => isOnLine(b, projectId, scope, line);
   const hasBetter = db
     .select({ id: better.id })
     .from(better)

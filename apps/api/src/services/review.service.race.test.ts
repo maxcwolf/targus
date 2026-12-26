@@ -64,6 +64,7 @@ async function setup(options: Setup = {}) {
     resultsDigest: 'digest',
     partial: false,
     firstBuild: false,
+    checkDueAt: null,
   });
   await deps.builds.setCheckRunId(build.id, 901);
   const octocat = await signInReviewer(deps, 'octocat');

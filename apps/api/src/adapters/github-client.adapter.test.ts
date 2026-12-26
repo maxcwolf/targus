@@ -72,6 +72,39 @@ describe('OctokitGitHubClient (stubbed fetch)', () => {
   });
 });
 
+describe('OctokitGitHubClient when GitHub fails to take a status', () => {
+  const send = (failures: readonly (number | 'no answer')[]) => {
+    const stub = createGitHubStub();
+    const left = [...failures];
+    let attempts = 0;
+    const flaky: typeof fetch = (input, init) => {
+      if (!new URL(new Request(input, init).url).pathname.includes('/statuses/')) {
+        return stub.fetch(input, init);
+      }
+      attempts += 1;
+      const failure = left.shift();
+      if (failure === undefined) return stub.fetch(input, init);
+      if (failure === 'no answer') return Promise.reject(new TypeError('Network connection lost'));
+      return Promise.resolve(Response.json({ message: 'no' }, { status: failure }));
+    };
+    const client = new OctokitGitHubClient({ appId: '123', privateKey }, flaky, freshTokens());
+    const state = { status: 'in_progress', summary: '1 change awaiting review' } as const;
+    return client
+      .createCheckRun(target, 'targus/ios', state, 'https://targus.example/builds/b1')
+      .then(({ id }) => ({ id, attempts }))
+      .catch((error: unknown) => ({ error, attempts }));
+  };
+
+  it.each([502, 429, 'no answer'] as const)('sends it once more after %s', async (failure) => {
+    expect(await send([failure])).toEqual({ id: 901, attempts: 2 });
+  });
+
+  it('gives up after the second time, and at once when it is refused', async () => {
+    expect(await send([500, 503])).toMatchObject({ error: { status: 503 }, attempts: 2 });
+    expect(await send([422])).toMatchObject({ error: { status: 422 }, attempts: 1 });
+  });
+});
+
 describe('OctokitGitHubClient status descriptions (stubbed fetch)', () => {
   it('cuts a description to the 140 characters GitHub accepts', async () => {
     const stub = createGitHubStub();

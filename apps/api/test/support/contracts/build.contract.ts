@@ -42,6 +42,7 @@ async function numbersPerProject({ repository, seedProject }: BuildHarness): Pro
   expect(first).toEqual({
     ...newBuild('bc-a1', projectA),
     number: 1,
+    checkDueAt: null,
     tally: emptyTally,
     storiesHash: null,
   });
@@ -154,6 +155,7 @@ async function storesCompletionAndCheckRun(harness: BuildHarness): Promise<void>
       resultsDigest: 'digest',
       partial: true,
       firstBuild: false,
+      checkDueAt: null,
     }),
   ).toBe(true);
   await repository.setCheckRunId(buildId, 55);

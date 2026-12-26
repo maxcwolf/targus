@@ -48,18 +48,20 @@ import {
   type LoginRedirect,
   type NewLogin,
 } from './login.service.ts';
+import { bindCommentServices, type CommentServices } from './comment-services.ts';
 import { featureFlags, requireFeature } from './feature.service.ts';
 import { assertSameOrigin, type RequestOrigin } from './origin.service.ts';
 import type { Principal, Reviewer } from './principal.ts';
 import { currentProject } from './project.service.ts';
 import { bindProjectAdmin, type ProjectAdminServices } from './project-admin.ts';
+import { sendDueChecks } from './check-repair.ts';
 import { submitResults } from './results.service.ts';
 import { approveAll, reviewSnapshot, reviewSnapshots } from './review.service.ts';
 import { skipReview } from './skip.service.ts';
 import { bindStorybookServices, type StorybookServices } from './storybook-services.ts';
 
 /** The use-cases with their dependencies bound: what routes and middleware call. */
-export interface Services extends ProjectAdminServices, StorybookServices {
+export interface Services extends ProjectAdminServices, StorybookServices, CommentServices {
   getHealth(): HealthResponse;
   /** Which features are on (ADR 0048). */
   featureFlags(): FeatureFlags;
@@ -106,6 +108,7 @@ export interface Services extends ProjectAdminServices, StorybookServices {
     reviewer: Reviewer,
     snapshotId: string,
     decision: ReviewDecision,
+    reason?: string,
   ): Promise<ReviewSnapshotResponse>;
   reviewSnapshots(
     reviewer: Reviewer,
@@ -113,6 +116,8 @@ export interface Services extends ProjectAdminServices, StorybookServices {
     request: ReviewSnapshotsRequest,
   ): Promise<ReviewSnapshotsResponse>;
   approveAll(reviewer: Reviewer, buildId: string): Promise<ApproveAllResponse>;
+  /** For a timer: tell GitHub of the checks it could not be told of before (ADR 0059). */
+  sendDueChecks(): Promise<void>;
   uploadImage(project: Project, hash: string, bytes: Uint8Array): Promise<UploadImageResponse>;
   getImage(principal: Principal, hash: string): Promise<Uint8Array>;
 }
@@ -121,6 +126,7 @@ export function bindServices(deps: ServiceDeps): Services {
   return {
     ...bindProjectAdmin(deps),
     ...bindStorybookServices(deps),
+    ...bindCommentServices(deps),
     getHealth: () => getHealth(deps.config),
     featureFlags: () => featureFlags(deps),
     requireFeature: (feature) => {
@@ -146,12 +152,13 @@ export function bindServices(deps: ServiceDeps): Services {
     getBuild: (principal, buildId) => getBuild(deps, principal, buildId),
     listSnapshots: (principal, buildId) => listSnapshots(deps, principal, buildId),
     submitResults: (project, buildId, request) => submitResults(deps, project, buildId, request),
+    reviewSnapshot: (reviewer, snapshotId, decision, reason) =>
+      reviewSnapshot(deps, reviewer, snapshotId, decision, reason),
     skipReview: (project, request) => skipReview(deps, project, request),
-    reviewSnapshot: (reviewer, snapshotId, decision) =>
-      reviewSnapshot(deps, reviewer, snapshotId, decision),
     reviewSnapshots: (reviewer, buildId, request) =>
       reviewSnapshots(deps, reviewer, buildId, request),
     approveAll: (reviewer, buildId) => approveAll(deps, reviewer, buildId),
+    sendDueChecks: () => sendDueChecks(deps),
     uploadImage: (project, hash, bytes) => uploadImage(deps, project, hash, bytes),
     getImage: (principal, hash) => getImage(deps, principal, hash),
   };

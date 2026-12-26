@@ -56,6 +56,7 @@ async function buildWithBaseline(deps: TestDeps, project: Project): Promise<stri
     status: 'accepted',
     tally: emptyTally,
     approvals: { record: [], withdraw: [] },
+    checkDueAt: null,
   });
   const request = createBuildRequest(sha('b'), { mergeBaseSha: sha('a') });
   return (await createBuild(deps, project, request)).build.id;

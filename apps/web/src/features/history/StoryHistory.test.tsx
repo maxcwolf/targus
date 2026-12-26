@@ -1,5 +1,5 @@
-import { screen, within } from '@testing-library/react';
-import { http } from 'msw';
+import { fireEvent, screen, within } from '@testing-library/react';
+import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 
 import { hash, initialSnapshots, mainBuild, project } from '../../test/fixtures.ts';
@@ -76,6 +76,39 @@ describe('StoryHistory on a snapshot', () => {
         { timeout: 4000 },
       ),
     ).toBeInTheDocument();
+  });
+});
+
+describe('StoryHistory of a long pull request', () => {
+  it('marks the row that stands for the build on screen, and reads older ones on request', async () => {
+    const changed = initialSnapshots().find((snapshot) => snapshot.id === 'snap-changed');
+    const row = (number: number, repeatedIn: string[]) => ({
+      build: { ...mainBuild, id: `build-${String(number)}`, number },
+      snapshot: { ...changed, id: `snap-${String(number)}` },
+      repeatedIn,
+    });
+    server.use(
+      http.get('*/api/projects/:projectId/history', ({ request }) =>
+        new URL(request.url).searchParams.get('cursor') === 'older'
+          ? HttpResponse.json({ entries: [row(3, [])], nextCursor: null })
+          : HttpResponse.json({
+              entries: [row(20, ['snap-19', 'snap-changed'])],
+              nextCursor: 'older',
+            }),
+      ),
+    );
+    renderApp('/builds/build-12/snapshots/snap-changed');
+
+    const newest = await within(await history()).findByRole('link');
+    expect(newest).toHaveAccessibleName('Build 20 on main and 2 builds before it');
+    expect(newest).toHaveAttribute('aria-current', 'page');
+    expect(newest).toHaveAttribute('href', '/builds/build-20/snapshots/snap-20?filter=all');
+
+    fireEvent.click(within(await history()).getByRole('button', { name: 'Show older' }));
+
+    const older = await within(await history()).findByRole('link', { name: 'Build 3 on main' });
+    expect(older).not.toHaveAttribute('aria-current');
+    expect(screen.queryByRole('button', { name: 'Show older' })).not.toBeInTheDocument();
   });
 });
 

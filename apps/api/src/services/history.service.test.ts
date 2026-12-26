@@ -1,10 +1,11 @@
 import { GetStoryHistoryQuery, GetStoryHistoryResponse } from '@targus/core';
 import { describe, expect, it } from 'vitest';
 
-import { newBuild, newProject, snapshotRecord } from '../../test/support/fixtures.ts';
+import { imageHash, newBuild, newProject, snapshotRecord } from '../../test/support/fixtures.ts';
 import { createRecordingGitHub } from '../../test/support/github-recorder.ts';
 import { signInReviewer } from '../../test/support/in-memory-auth.ts';
 import { createTestDeps } from '../../test/support/in-memory.ts';
+import type { SnapshotRecord } from '../ports/build-repository.ts';
 import { getStoryHistory } from './history.service.ts';
 
 const query = (fields: Record<string, string> = {}): GetStoryHistoryQuery =>
@@ -51,7 +52,7 @@ describe('getStoryHistory', () => {
     const none = await getStoryHistory(deps, member, project.id, query({ storyId: 'nope' }));
 
     expect(one.entries.map((entry) => entry.build.number)).toEqual([3]);
-    expect(none).toEqual({ entries: [] });
+    expect(none).toEqual({ entries: [], nextCursor: null });
   });
 
   it('is not found for an unknown project and forbidden to a non-member', async () => {
@@ -63,5 +64,54 @@ describe('getStoryHistory', () => {
     await expect(getStoryHistory(deps, outsider, project.id, query())).rejects.toMatchObject({
       code: 'forbidden',
     });
+  });
+});
+
+describe('the history of a story pushed again and again', () => {
+  it('makes one entry of builds of a line that say the same, whatever comes in between', async () => {
+    const { deps, project, member } = await setup();
+    const add = async (id: string, prNumber: number, snapshot: Partial<SnapshotRecord>) => {
+      const line = { branch: `pr-${String(prNumber)}`, prNumber, status: 'pending' } as const;
+      await deps.builds.create(newBuild(id, project.id, line));
+      deps.builds.snapshots.set(id, [
+        snapshotRecord(id, id, { storyId: 'button--primary', ...snapshot }),
+      ]);
+    };
+    const change = { state: 'changed', imageHash: imageHash('2') } as const;
+    await add('p7-1', 7, change);
+    await add('p8-1', 8, change);
+    await add('p7-2', 7, change);
+    await add('p7-3', 7, { ...change, review: 'approved' });
+    await add('p8-2', 8, { state: 'unstable', imageHash: imageHash('3') });
+    await add('p7-4', 7, { ...change, review: 'approved' });
+    await add('p8-3', 8, { state: 'unstable', imageHash: imageHash('4') });
+    const shown = async (fields: Record<string, string>) => {
+      const page = await getStoryHistory(deps, member, project.id, query(fields));
+      return {
+        entries: page.entries.map(({ snapshot, repeatedIn }) => [snapshot.id, ...repeatedIn]),
+        nextCursor: page.nextCursor,
+      };
+    };
+
+    const all = await shown({});
+    expect(all).toEqual({
+      entries: [
+        ['p8-3', 'p8-2'],
+        ['p7-4', 'p7-3'],
+        ['p7-2', 'p7-1'],
+        ['p8-1'],
+        ['third-s'],
+        ['first-s'],
+      ],
+      nextCursor: null,
+    });
+
+    // A page ends before the entry that does not fit, so that nothing is left out or told twice.
+    const first = await shown({ limit: '3' });
+    expect(first.entries).toEqual([['p8-3', 'p8-2'], ['p7-4', 'p7-3'], ['p7-2']]);
+    const second = await shown({ limit: '3', cursor: first.nextCursor ?? '' });
+    expect(second.entries).toEqual([['p8-1'], ['p7-1'], ['third-s']]);
+    const third = await shown({ limit: '3', cursor: second.nextCursor ?? '' });
+    expect(third).toEqual({ entries: [['first-s']], nextCursor: null });
   });
 });

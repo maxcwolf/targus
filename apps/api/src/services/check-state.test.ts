@@ -7,7 +7,7 @@ import { buildToOpen, checkState } from './check-state.ts';
 
 function build(tally: SnapshotTally, overrides: Partial<BuildRecord> = {}): BuildRecord {
   const compared = newBuild('b1', 'project', { baselineBuildId: 'b0', status: 'passed' });
-  return { ...compared, number: 1, storiesHash: null, tally, ...overrides };
+  return { ...compared, number: 1, storiesHash: null, checkDueAt: null, tally, ...overrides };
 }
 
 const pending = (counts: Partial<SnapshotTally['counts']>, pendingCount: number) =>

@@ -40,7 +40,7 @@ the same change.
 | [0023](0023-api-built-from-plain-dependencies.md) | The API is built from plain dependencies behind a thin Worker entry | accepted |
 | [0024](0024-personal-account-owner-by-github-account-id.md) | The owner of a personal account is recognised by GitHub account id | accepted, amended by [0050](0050-one-data-model-for-the-first-release.md) and [0053](0053-access-follows-the-github-account.md) |
 | [0025](0025-browser-entry-for-core.md) | A browser entry for core, so the web dev server loads no Node-only code | accepted |
-| [0026](0026-review-approvals-and-check-runs-follow-the-review-version.md) | Approvals commit with the review, and check runs follow the review version | accepted |
+| [0026](0026-review-approvals-and-check-runs-follow-the-review-version.md) | Approvals commit with the review, and check runs follow the review version | accepted, amended by [0059](0059-a-review-reaches-later-builds-and-its-check-is-owed.md) |
 | [0027](0027-idempotency-key-for-opening-a-build.md) | An idempotency key makes opening a build safe to retry | accepted, amended by [0050](0050-one-data-model-for-the-first-release.md) |
 | [0028](0028-server-owns-the-diff-threshold.md) | The server owns the diff threshold | accepted, amended by [0055](0055-a-few-pixels-not-a-share-of-the-image.md) |
 | [0029](0029-user-docs-in-the-repo-with-generated-cli-help.md) | User documentation lives in the repo, and the CLI help in it is generated | accepted, amended 2026-11-07 |
@@ -60,7 +60,7 @@ the same change.
 | [0043](0043-api-repository-ports.md) | The API's repository interfaces live in a ports directory | accepted |
 | [0044](0044-postgres-beside-d1.md) | Postgres is a second storage implementation, beside D1 | accepted |
 | [0045](0045-postgres-tests-on-pglite-in-node.md) | The Postgres repositories are tested in Node, on PGlite by default | accepted |
-| [0046](0046-the-newest-build-sets-the-check.md) | Only the newest build of a commit sets its check | accepted, amended by [0056](0056-baselines-are-decided-story-by-story.md) |
+| [0046](0046-the-newest-build-sets-the-check.md) | Only the newest build of a commit sets its check | accepted, amended by [0056](0056-baselines-are-decided-story-by-story.md), [0059](0059-a-review-reaches-later-builds-and-its-check-is-owed.md) |
 | [0047](0047-play-functions-on-a-device.md) | Play functions on a device go through the story's own handlers | accepted, amended by [0057](0057-an-image-is-saved-only-under-the-story-on-screen.md) |
 | [0048](0048-feature-flags.md) | Unfinished features ship behind a flag | accepted |
 | [0049](0049-members-create-projects-through-the-installation.md) | Members create projects through the App installation | accepted, amended by [0053](0053-access-follows-the-github-account.md) |
@@ -70,6 +70,7 @@ the same change.
 | [0053](0053-access-follows-the-github-account.md) | Access follows the GitHub account and the repository | accepted |
 | [0054](0054-each-web-story-has-a-page-of-its-own.md) | Each web story has a page of its own, and the capture shows all it drew | accepted |
 | [0055](0055-a-few-pixels-not-a-share-of-the-image.md) | An unchanged story may differ by a few pixels, not by a share of the image | accepted |
-| [0056](0056-baselines-are-decided-story-by-story.md) | Baselines are decided story by story | accepted |
+| [0056](0056-baselines-are-decided-story-by-story.md) | Baselines are decided story by story | accepted, amended by [0059](0059-a-review-reaches-later-builds-and-its-check-is-owed.md) |
 | [0057](0057-an-image-is-saved-only-under-the-story-on-screen.md) | An image is saved only under the story that is on screen | accepted |
 | [0058](0058-how-a-run-ends.md) | How a run ends, and which commit it is for | accepted |
+| [0059](0059-a-review-reaches-later-builds-and-its-check-is-owed.md) | A review reaches later builds, can be undone, and its check is owed until sent | accepted |

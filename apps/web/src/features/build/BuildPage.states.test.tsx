@@ -4,7 +4,7 @@ import { http, HttpResponse } from 'msw';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { hash, initialSnapshots } from '../../test/fixtures.ts';
-import { apiError, apiState, server } from '../../test/msw.ts';
+import { apiState, server } from '../../test/msw.ts';
 import { renderApp } from '../../test/render.tsx';
 
 const noCounts = {
@@ -230,61 +230,5 @@ describe('what a row shows', () => {
     skipped.unmount();
     renderApp('/builds/build-12?filter=new');
     expect(await screen.findByText('The capture is blank')).toBeInTheDocument();
-  });
-});
-
-describe('notices about a build', () => {
-  const withBuild = (build: object, extra: object = {}): void => {
-    server.use(
-      http.get('*/api/builds/build-12', () =>
-        HttpResponse.json({
-          build: { ...apiState.builds[0], ...build },
-          summary: { status: 'accepted', ...noDecisions },
-          counts: { ...noCounts, new: 3 },
-          ...extra,
-        }),
-      ),
-    );
-  };
-
-  it('points to a newer build, also after a decision here', async () => {
-    withBuild({}, { newerBuild: { id: 'build-14', number: 14 } });
-    renderApp('/builds/build-12');
-
-    expect(await screen.findByRole('link', { name: 'Open build 14' })).toHaveAttribute(
-      'href',
-      '/builds/build-14',
-    );
-    fireEvent.click(await screen.findByRole('button', { name: 'Approve Button / Primary' }));
-    await waitFor(() => {
-      expect(screen.queryByRole('link', { name: 'Primary' })).not.toBeInTheDocument();
-    });
-    expect(screen.getByRole('link', { name: 'Open build 14' })).toBeInTheDocument();
-  });
-
-  it('explains the first build', async () => {
-    withBuild({ firstBuild: true, baselineBuildId: null });
-    renderApp('/builds/build-12');
-    expect(
-      await screen.findByText('First build: 3 stories are now the baseline'),
-    ).toBeInTheDocument();
-    expect(screen.getByText(/^This is the first build/)).toBeInTheDocument();
-  });
-
-  it('says plainly when a pull request had nothing to compare with', async () => {
-    withBuild({ baselineBuildId: null, ciUrl: 'https://ci.example.org/jobs/1' });
-    renderApp('/builds/build-12');
-    expect(await screen.findByText('This build has no baseline')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'CI job' })).toHaveAttribute(
-      'href',
-      'https://ci.example.org/jobs/1',
-    );
-  });
-
-  it('leaves the baseline out of the card while it cannot be read', async () => {
-    server.use(http.get('*/api/builds/build-11', () => apiError(500, 'internal', 'boom')));
-    renderApp('/builds/build-12');
-    await screen.findByRole('heading', { name: /Build 12/ });
-    expect(document.querySelector('.info-card')).toHaveTextContent('Baseline…');
   });
 });

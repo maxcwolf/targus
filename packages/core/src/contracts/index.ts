@@ -55,6 +55,16 @@ export {
   CreateBuildResponse,
   MaxDiffPixels,
 } from './create-build.ts';
+export {
+  Comment,
+  CommentBody,
+  CommentRequest,
+  CommentThread,
+  CommentThreadResponse,
+  ListCommentsResponse,
+  maxCommentLength,
+  ResolveThreadRequest,
+} from './comment.ts';
 export { HealthResponse } from './health.ts';
 export {
   CreateInstallationProjectRequest,

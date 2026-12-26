@@ -1,11 +1,12 @@
-import { useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import type { StoryHistoryEntry } from '@targus/core/browser';
 import type { ReactElement } from 'react';
 
 import { getStoryHistory, imageUrl, queryKeys, type StoryRef } from '../../api-client/index.ts';
 import { ReviewPill, StateBadge } from '../../components/Badges.tsx';
-import { formatDateTime, shortSha } from '../../components/format.ts';
+import { Button } from '../../components/Button.tsx';
+import { formatDateTime, plural, shortSha } from '../../components/format.ts';
 import { SnapshotImage } from '../../components/SnapshotImage.tsx';
 import './history.css';
 
@@ -25,7 +26,9 @@ function Entry(props: {
   readonly entry: StoryHistoryEntry;
   readonly current: boolean;
 }): ReactElement {
-  const { build, snapshot } = props.entry;
+  const { build, snapshot, repeatedIn } = props.entry;
+  const repeated =
+    repeatedIn.length === 0 ? null : `and ${plural(repeatedIn.length, 'build')} before it`;
   return (
     <li>
       <Link
@@ -34,7 +37,9 @@ function Entry(props: {
         search={{ filter: 'all' }}
         className={props.current ? 'history-entry current' : 'history-entry'}
         aria-current={props.current ? 'page' : undefined}
-        aria-label={`Build ${String(build.number)} on ${build.branch}`}
+        aria-label={[`Build ${String(build.number)} on ${build.branch}`, repeated]
+          .filter((part) => part !== null)
+          .join(' ')}
       >
         <span className="history-thumb">
           {snapshot.imageHash === null ? null : (
@@ -42,7 +47,10 @@ function Entry(props: {
           )}
         </span>
         <span className="history-build">
-          <strong>Build {build.number}</strong>
+          <span>
+            <strong>Build {build.number}</strong>
+            {repeated === null ? null : <span className="lighter"> {repeated}</span>}
+          </span>
           <span className="lighter">
             {build.branch} · {shortSha(build.sha)}
           </span>
@@ -70,7 +78,9 @@ function Entries(props: {
         <Entry
           key={entry.snapshot.id}
           entry={entry}
-          current={entry.snapshot.id === props.currentSnapshotId}
+          current={[entry.snapshot.id, ...entry.repeatedIn].some(
+            (id) => id === props.currentSnapshotId,
+          )}
         />
       ))}
     </ol>
@@ -79,7 +89,8 @@ function Entries(props: {
 
 /**
  * Where a story changed: every build of its platform in which it was new, changed, removed,
- * unstable or errored, on any branch, newest first. Each row opens that build's snapshot.
+ * unstable or errored, on any branch, newest first. Builds of a pull request that only repeat the
+ * one after them share its row. Each row opens that build's snapshot.
  */
 export function StoryHistory({
   projectId,
@@ -87,20 +98,38 @@ export function StoryHistory({
   currentSnapshotId,
 }: StoryHistoryProps): ReactElement {
   const { storyId, variant, platform } = story;
-  const history = useQuery({
+  const history = useInfiniteQuery({
     queryKey: queryKeys.storyHistory(projectId, storyId, variant, platform),
-    queryFn: () => getStoryHistory(projectId, { storyId, variant, platform }),
+    queryFn: ({ pageParam }) =>
+      getStoryHistory(projectId, { storyId, variant, platform }, pageParam),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
   });
   return (
     <section className="story-history" aria-label="History">
       <p className="section-label">History</p>
       {history.data ? (
-        <Entries entries={history.data.entries} currentSnapshotId={currentSnapshotId} />
+        <Entries
+          entries={history.data.pages.flatMap((page) => page.entries)}
+          currentSnapshotId={currentSnapshotId}
+        />
       ) : (
         <p className="muted">
           {history.isError ? 'Could not load the history of this story.' : 'Loading the history…'}
         </p>
       )}
+      {history.hasNextPage ? (
+        <Button
+          size="small"
+          className="history-more"
+          busy={history.isFetchingNextPage}
+          onClick={() => {
+            void history.fetchNextPage();
+          }}
+        >
+          {history.isFetchNextPageError ? 'Could not load older changes. Try again' : 'Show older'}
+        </Button>
+      ) : null}
     </section>
   );
 }

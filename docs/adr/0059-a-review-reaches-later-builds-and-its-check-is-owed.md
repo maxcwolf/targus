@@ -1,0 +1,112 @@
+# 0059. A review reaches later builds, can be undone, and its check is owed until sent
+
+## Status
+
+accepted
+
+## Date
+
+2026-12-26
+
+## Context
+
+ADR 0026 remembers an approval as a pair of images, and the results of a later build are compared
+with the pairs. Three things went wrong around that:
+
+- **The order of review and results mattered.** An approval given on build 11 after build 12 had its
+  results never reached build 12. The reviewer approved the same change again, and its check stayed
+  pending until then.
+- **A lost commit status stayed lost.** The review commits first and GitHub is told afterwards. When
+  GitHub could not be reached, the build was accepted and the pull request still said "awaiting
+  review". Approving again did not help, since a repeated decision was not sent again.
+- **A decision could be reversed but not taken back.** After a mistaken approve the only way out was
+  to deny, which fails the check of a change nobody has looked at. And a batch ("Approve 3") silently
+  replaced what somebody else had decided since the page was loaded.
+
+## Decision
+
+### A review is passed on to later builds
+
+A committed review is applied to the later builds of the project that have results and show the same
+change of the same story, whatever their branch, so that they look as if they had come after it:
+
+- An **approval** reaches snapshots that are still pending. They are stored as approved with no
+  reviewer, as an approval carried forward by the results is. A denied one stays denied.
+- An approval that is **withdrawn**, by denying or undoing, is taken from the snapshots that have it
+  only from an earlier build, including a capture that passed because it looked like the approved
+  image (ADR 0056). They are pending again. What somebody approved there stays.
+
+Each later build is changed by the same guarded commit as a review, and its check is sent. This is
+best effort: the review itself is stored, so a later build that cannot be changed is logged
+(`review_not_passed_on`) and goes on asking. GitHub is told only after all of them are changed: it
+may answer slowly, and somebody who takes the approval back meanwhile must find what it reached. One
+review reaches at most the five newest of the later builds that show the change, because each costs
+several queries and a Worker may only make so many.
+
+A review is not passed back to earlier builds. The page of such a build names the newer one
+(`newerBuild`): the newest build with results of the same line, platform and target, of a commit that
+was not built before it. Running CI again on an old commit outdates nothing.
+
+### Undo
+
+`undo` is a third decision beside `approve` and `deny`. It makes the story pending, with no reviewer,
+and withdraws the approval if the story was approved. Undoing a denial leaves the approvals alone:
+one of the same change was given by somebody since.
+
+### A batch may leave other decisions alone
+
+`POST /api/builds/:id/review` takes `onlyPending`. Snapshots another review has decided then keep that
+decision and are counted in `skippedCount`, also when it commits while the batch does. The buttons
+that say how many they decide send it. The buttons of one story do not: pressing the other one is
+how a decision is reversed.
+
+### The check is owed until GitHub has it
+
+`builds.check_due_at` is set in the same write as the results or the review, when the project has an
+installation. Only a sender that saw GitHub take the state it had read clears it, and only if it is
+still the value read with that state, so a change made meanwhile stays due. A failed attempt sets it
+to the time of the failure.
+
+A check that is due is sent again:
+
+- by the next decision on the build, also one that changes nothing;
+- when the build is read (`GET /api/builds/:id`), once it has been due for 5 seconds, before which the
+  request that changed it is probably still sending it;
+- by `Services.sendDueChecks()`, for a timer: the 20 that have been due the longest, of builds opened
+  in the last 14 days.
+
+The GitHub adapter also tries a status a second time by itself when GitHub answers 5xx or 429 or not
+at all. `checkOutdated` in `GET /api/builds/:id` tells the page that GitHub is still behind;
+the page then says so and reads the build again every 30 seconds.
+
+### Comments
+
+The reason of a denial is stored as a comment of kind `denial`, not on the snapshot, so it can be
+answered and resolved. It stays when the denial is undone. Comments are plain text of at most 4000
+characters in threads one level deep. The threads of a snapshot are listed with the open ones on the same
+story in the last 100 builds before it of its branch or pull request, so a remark is not lost with the
+next push. All of it is behind the `comments` flag.
+
+## Consequences
+
+- Reviewing any build of a pull request is enough, whichever came first.
+- Undoing or denying on an old build can turn the green check of a newer one back to pending. That is
+  what the reviewer asked for: the change is not approved any more.
+- `GET /api/builds/:id` can call GitHub and write, but only for a build whose check is due.
+- A check is sent at least once, not exactly once. A commit status can be repeated without harm.
+- A build that completes while an approval is being withdrawn may still carry it forward. ADR 0056
+  closes the other direction, an approval that commits while results are stored.
+- Without a timer, a status that failed twice waits for somebody to open or review the build.
+
+## Alternatives considered
+
+- **Read approvals when a build is read, and store no review for carried ones.** No passing on would
+  be needed, but the tally, the build lists and the check of every build would depend on rows of
+  others, which is what ADR 0013 avoids.
+- **A queue for commit statuses.** It retries without anybody opening a page, but needs another
+  binding, and a second implementation for self-hosted servers. A column does the same with any
+  database.
+- **Fail the review when GitHub cannot be told.** The decision would be lost with it, for a reason the
+  reviewer cannot act on.
+- **Restore the decision before the last one on undo.** It needs a history of decisions, and "nobody
+  has decided" is what a mistaken click should lead to.

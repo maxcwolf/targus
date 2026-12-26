@@ -7,7 +7,7 @@ import type {
   BuildRecord,
 } from '../../src/ports/build-repository.ts';
 import { checkBuildPageLimit, decodeBuildCursor, toBuildPage } from '../../src/ports/build-page.ts';
-import { newestPerDevice } from '../../src/ports/newest-per-device.ts';
+import { isSameCapture, newestPerDevice } from '../../src/ports/newest-per-device.ts';
 import { branchesFromBuilds, maxBranches } from '../../src/ports/recent-branches.ts';
 
 const inScope = (build: BuildRecord, scope: BuildScope): boolean =>
@@ -37,6 +37,21 @@ function latestBaselineOnLine(
   return resolveBaseline(scope, lastBuiltFirst, onLine);
 }
 
+/** As `findNewerOnLine` says, of the project's `builds`, newest first. */
+function newerOnLine(builds: readonly BuildRecord[], build: BuildRecord): BuildRecord | undefined {
+  const onLine = builds.filter(
+    (b) => inScope(b, build) && b.branch === build.branch && b.prNumber === build.prNumber,
+  );
+  const builtBefore = new Set(onLine.filter((b) => b.number < build.number).map((b) => b.sha));
+  return onLine.find(
+    (b) =>
+      b.number > build.number &&
+      b.status !== 'in_progress' &&
+      b.abandonedAt === null &&
+      (b.sha === build.sha ? isSameCapture(b, build) : !builtBefore.has(b.sha)),
+  );
+}
+
 type NewestFirst = (projectId: string) => BuildRecord[];
 
 /** What the review UI finds builds with. */
@@ -44,9 +59,11 @@ function listQueries(
   newestFirst: NewestFirst,
 ): Pick<
   ApiBuildRepository,
-  'listForProject' | 'listNewestCompletedOnBranch' | 'listRecentBranches'
+  'listForProject' | 'listNewestCompletedOnBranch' | 'listRecentBranches' | 'findNewerOnLine'
 > {
   return {
+    findNewerOnLine: (build) =>
+      Promise.resolve(newerOnLine(newestFirst(build.projectId), build) ?? null),
     // As the D1 query: validate first, then `number < cursor`, newest first, one extra build.
     // A rejected promise, not a throw, for a bad limit or cursor, as the D1 adapter's.
     listForProject: (projectId, { limit, cursor, ...filter }) =>

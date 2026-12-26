@@ -97,7 +97,7 @@ export function commitReview(
   readVersion: number,
   commit: ReviewCommit,
 ): Promise<boolean> {
-  const { snapshotIds, review, reviewedBy, reviewedAt, status, tally } = commit;
+  const { snapshotIds, review, reviewedBy, reviewedAt, status, tally, checkDueAt } = commit;
   return db.transaction(async (tx) => {
     const [build] = await tx
       .select({ version: builds.reviewVersion })
@@ -114,7 +114,12 @@ export function commitReview(
     await applyApprovalChanges(tx, commit.approvals);
     const folded = await tx
       .update(builds)
-      .set({ status, ...tallyColumns(tally), reviewVersion: sql`${builds.reviewVersion} + 1` })
+      .set({
+        status,
+        checkDueAt,
+        ...tallyColumns(tally),
+        reviewVersion: sql`${builds.reviewVersion} + 1`,
+      })
       .where(and(eq(builds.id, buildId), eq(builds.reviewVersion, readVersion)))
       .returning({ id: builds.id });
     return folded.length === 1;

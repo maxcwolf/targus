@@ -44,7 +44,7 @@ function approving(
   const tally = tallySnapshots(after);
   const status = tally.pendingCount === 0 ? 'accepted' : 'pending';
   const decision = { review: 'approved', reviewedBy: 'octocat', reviewedAt } as const;
-  return { snapshotIds: ids, ...decision, status, tally, approvals };
+  return { snapshotIds: ids, ...decision, status, tally, approvals, checkDueAt: null };
 }
 
 /** The approval of `record`'s hash pair in `projectId`, by `approvedBy`. */

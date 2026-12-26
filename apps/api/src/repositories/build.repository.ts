@@ -1,4 +1,4 @@
-import { emptyTally, type BuildScope, type SnapshotTally } from '@targus/core';
+import { emptyTally, type BuildScope, type ReviewState, type SnapshotTally } from '@targus/core';
 import { and, asc, desc, eq, gt, isNull, lt, or, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/d1';
 
@@ -16,6 +16,7 @@ import type {
   NewApiBuild,
   ReviewCommit,
   SnapshotRecord,
+  StoryHistoryPage,
   StoryHistoryRecord,
   StoryRef,
 } from '../ports/build-repository.ts';
@@ -37,9 +38,11 @@ import {
   tallyColumns,
   toBuildRecord,
   toBuildRow,
+  toHistoryRecord,
   toSnapshotRecord,
   toSnapshotRow,
 } from './build-rows.ts';
+import { dueChecks, laterSnapshots, newerOnLine } from './later-builds.ts';
 import { reviewCommitStatements } from './review-commit.ts';
 
 /**
@@ -211,6 +214,37 @@ export class D1BuildRepository implements ApiBuildRepository {
       .where(and(eq(builds.id, buildId), eq(builds.checkRunId, checkRunClaim(claimedAt))));
   }
 
+  async findNewerOnLine(build: BuildRecord): Promise<BuildRecord | null> {
+    const [row] = await newerOnLine(this.db, build);
+    return row === undefined ? null : toBuildRecord(row);
+  }
+
+  async listLaterSnapshots(
+    projectId: string,
+    after: number,
+    storyIds: readonly string[],
+    review: ReviewState,
+    limit: number,
+  ): Promise<StoryHistoryRecord[]> {
+    const rows = await laterSnapshots(this.db, projectId, after, storyIds, review).limit(limit);
+    return rows.map(toHistoryRecord);
+  }
+
+  async listDueChecks(dueBefore: Date, openedAfter: Date, limit: number): Promise<BuildRecord[]> {
+    return (await dueChecks(this.db, dueBefore, openedAfter, limit)).map(toBuildRecord);
+  }
+
+  async setCheckDue(buildId: string, at: Date): Promise<void> {
+    await this.db.update(builds).set({ checkDueAt: at }).where(eq(builds.id, buildId));
+  }
+
+  async clearCheckDue(buildId: string, seen: string): Promise<void> {
+    await this.db
+      .update(builds)
+      .set({ checkDueAt: null })
+      .where(and(eq(builds.id, buildId), eq(builds.checkDueAt, new Date(seen))));
+  }
+
   async listSnapshots(buildId: string): Promise<SnapshotRecord[]> {
     const rows = await this.db
       .select()
@@ -228,19 +262,16 @@ export class D1BuildRepository implements ApiBuildRepository {
   async listStoryHistory(
     projectId: string,
     story: StoryRef,
-    limit: number,
+    { limit, before }: StoryHistoryPage,
   ): Promise<StoryHistoryRecord[]> {
     const rows = await this.db
       .select({ build: builds, snapshot: snapshots })
       .from(snapshots)
       .crossJoin(builds)
-      .where(storyHistoryFilter(projectId, story))
+      .where(storyHistoryFilter(projectId, story, before))
       .orderBy(desc(builds.number))
       .limit(limit);
-    return rows.map(({ build, snapshot }) => ({
-      build: toBuildRecord(build),
-      snapshot: toSnapshotRecord(snapshot),
-    }));
+    return rows.map(toHistoryRecord);
   }
 
   async findSnapshotById(snapshotId: string): Promise<SnapshotRecord | null> {

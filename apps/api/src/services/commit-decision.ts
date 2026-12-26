@@ -9,6 +9,7 @@ import {
 
 import type { ApprovalIdentity } from '../ports/approval-repository.ts';
 import type { ApprovalChanges, BuildRecord, SnapshotRecord } from '../ports/build-repository.ts';
+import type { Project } from '../ports/project-repository.ts';
 import type { ServiceDeps } from './deps.ts';
 import { quarantineOf } from './quarantine.ts';
 
@@ -21,15 +22,23 @@ export function pairOf(projectId: string, snapshot: SnapshotRecord): ApprovalIde
   return { projectId, storyId, variant, fromHash, toHash };
 }
 
+/**
+ * When the check of a build changed now is due: now, or never when there is no GitHub App that could
+ * be told (ADR 0059).
+ */
+export function checkDueNow(deps: Pick<ServiceDeps, 'clock'>, project: Project): Date | null {
+  return project.org.installationId === null ? null : deps.clock.now();
+}
+
 /** How often a decision is re-read and retried when another review of the build commits first. */
 const commitAttempts = 5;
 
 export interface Decision {
   readonly review: ReviewState;
-  /** Both null for an approval carried over from another build. */
+  /** Both null for an approval carried over from another build, and for a decision taken back. */
   readonly reviewedBy: string | null;
   readonly reviewedAt: Date | null;
-  /** The approvals the decision changes, given the snapshots it applies to. */
+  /** The approvals the decision changes, given the snapshots it applies to as they were before. */
   readonly approvals: (decided: readonly SnapshotRecord[]) => ApprovalChanges;
 }
 
@@ -39,6 +48,9 @@ export interface Committed {
   readonly summary: BuildStatusSummary;
   /** The snapshots the decision applied to, as they now are. */
   readonly decided: SnapshotRecord[];
+  /** Every snapshot of the build, as it now is. */
+  readonly snapshots: SnapshotRecord[];
+  readonly approvals: ApprovalChanges;
 }
 
 /**
@@ -49,7 +61,8 @@ export interface Committed {
  * snapshot another review decided meanwhile is decided again only if `pick` still chooses it.
  */
 export async function commitDecision(
-  deps: Pick<ServiceDeps, 'builds' | 'quarantine'>,
+  deps: Pick<ServiceDeps, 'builds' | 'clock' | 'quarantine'>,
+  project: Project,
   build: BuildRecord,
   pick: (snapshots: readonly SnapshotRecord[]) => SnapshotRecord[],
   decision: Decision,
@@ -65,6 +78,8 @@ export async function commitDecision(
     const tally = tallySnapshots(after, isQuarantined);
     const summary = buildStatusFromTally(tally);
     const { status } = summary;
+    const approvals = decision.approvals(picked);
+    const checkDueAt = checkDueNow(deps, project);
     const commit = {
       review,
       reviewedBy,
@@ -72,11 +87,13 @@ export async function commitDecision(
       snapshotIds: [...ids],
       status,
       tally,
-      approvals: decision.approvals(picked),
+      approvals,
+      checkDueAt,
     };
     if (await deps.builds.commitReview(build.id, version, commit)) {
       const decided = after.filter((snapshot) => ids.has(snapshot.id));
-      return { build: { ...build, status, tally }, summary, decided };
+      const stored = { ...build, status, tally, checkDueAt: checkDueAt?.toISOString() ?? null };
+      return { build: stored, summary, decided, snapshots: after, approvals };
     }
   }
   throw new TargusError('conflict', `build ${build.id} is being reviewed concurrently; retry`);

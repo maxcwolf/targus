@@ -1,6 +1,5 @@
 import {
   ApproveAllResponse,
-  type BuildWithSummary,
   GetBuildResponse,
   ListSnapshotsResponse,
   maxReviewSnapshots,
@@ -32,19 +31,28 @@ export function approveAll(buildId: string): Promise<ApproveAllResponse> {
 
 /**
  * `POST /api/builds/:id/review`: one decision on several snapshots of the build, in as many requests
- * as that takes. Answers with the build after the last one. A failure leaves the parts before it
- * decided.
+ * as that takes. Answers with the build after the last one, and the numbers of all of them. With
+ * `onlyPending`, snapshots another review decided stay as they are and are counted as skipped. A
+ * failure leaves the parts before it decided.
  */
 export async function reviewSnapshots(
   buildId: string,
   decision: ReviewDecision,
   snapshotIds: readonly string[],
-): Promise<BuildWithSummary> {
+  onlyPending = false,
+): Promise<ReviewSnapshotsResponse> {
   const body: ReviewSnapshotsRequest = {
     decision,
     snapshotIds: snapshotIds.slice(0, maxReviewSnapshots),
+    onlyPending,
   };
   const answer = await postJson(`${buildPath(buildId)}/review`, ReviewSnapshotsResponse, body);
   const rest = snapshotIds.slice(maxReviewSnapshots);
-  return rest.length === 0 ? answer : reviewSnapshots(buildId, decision, rest);
+  if (rest.length === 0) return answer;
+  const last = await reviewSnapshots(buildId, decision, rest, onlyPending);
+  return {
+    ...last,
+    decidedCount: answer.decidedCount + last.decidedCount,
+    skippedCount: answer.skippedCount + last.skippedCount,
+  };
 }

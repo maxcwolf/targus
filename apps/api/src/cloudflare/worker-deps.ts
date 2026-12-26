@@ -2,6 +2,7 @@ import { createAppDeps, type AppDeps, type StorageDeps } from '../composition.ts
 import { loadConfig, type ApiConfig } from '../config.ts';
 import { createApprovalRepository } from '../repositories/approval.repository.ts';
 import { D1BuildRepository } from '../repositories/build.repository.ts';
+import { createCommentRepository } from '../repositories/comment.repository.ts';
 import { createFileRepository } from '../repositories/file.repository.ts';
 import { createImageRepository } from '../repositories/image.repository.ts';
 import { createMembershipRepository } from '../repositories/membership.repository.ts';
@@ -44,6 +45,7 @@ export function createCloudflareStorage(
     projectTokens: createProjectTokenRepository(env.DB),
     builds: new D1BuildRepository(env.DB),
     approvals: createApprovalRepository(env.DB),
+    comments: createCommentRepository(env.DB),
     quarantine: createQuarantineRepository(env.DB),
     images,
     ...objectStoresFor(config, env.IMAGES, images),

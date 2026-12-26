@@ -43,6 +43,8 @@ export const queryKeys = {
     storyId,
     variant,
   ],
+  /** Every build that was opened, each with its snapshots. */
+  openedBuilds: ['builds'],
   build: (buildId: string) => ['builds', buildId],
   snapshots: (buildId: string) => ['builds', buildId, 'snapshots'],
 } as const;

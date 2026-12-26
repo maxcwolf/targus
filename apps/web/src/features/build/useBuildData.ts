@@ -24,13 +24,18 @@ export type BuildData =
 
 const none: readonly Snapshot[] = [];
 
-/** The build, read again every few seconds for as long as it is uploading. */
+/** How long to wait before the API is to try GitHub again, which it does when the build is read. */
+const checkRetryMs = 30_000;
+
+/** The build, read again for as long as it is uploading, or its check has yet to reach GitHub. */
 function useBuild(buildId: string) {
   return useQuery({
     queryKey: queryKeys.build(buildId),
     queryFn: () => getBuild(buildId),
     refetchInterval: ({ state }) =>
-      uploadPollInterval(state.data ? [state.data.build] : [], state.dataUpdatedAt),
+      state.data?.checkOutdated === true
+        ? checkRetryMs
+        : uploadPollInterval(state.data ? [state.data.build] : [], state.dataUpdatedAt),
   });
 }
 

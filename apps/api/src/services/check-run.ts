@@ -1,12 +1,12 @@
 import {
   checkRunName,
-  type Build,
   type CheckRunMissing,
   type CheckRunState,
   type CheckRunTarget,
 } from '@targus/core';
 
 import { failureReason } from '../logging/request-log.ts';
+import type { BuildRecord } from '../ports/build-repository.ts';
 import { isSameCapture } from '../ports/newest-per-device.ts';
 import type { Project } from '../ports/project-repository.ts';
 import { buildToOpen, checkState } from './check-state.ts';
@@ -18,6 +18,10 @@ import type { ServiceDeps } from './deps.ts';
 // it, looks again, and sends it once more if somebody else changed something meanwhile. The last
 // call to GitHub to finish is therefore always followed by such a look, and the check ends on what
 // is stored, whatever order the calls land in (ADR 0026, ADR 0046).
+//
+// Every write that changes a build marks its check as due, and only a sender that has seen GitHub
+// show the stored state takes the mark away. What GitHub could not be told, or a request that died
+// did not tell it, is so found again later (check-repair.ts, ADR 0059).
 
 /** What `createCheckRun` left the build with: a check run, or why it has none. */
 export type CheckRunOutcome = { readonly id: number } | { readonly missing: CheckRunMissing };
@@ -49,13 +53,30 @@ export async function bestEffort<T>(
   }
 }
 
+/** GitHub shows the check as it was when it was due since `dueAt`. */
+async function settle(
+  deps: CheckRunDeps,
+  build: BuildRecord,
+  dueAt: string | null = build.checkDueAt,
+): Promise<void> {
+  if (dueAt === null) return;
+  await bestEffort(deps, 'check_due_not_cleared', () => deps.builds.clearCheckDue(build.id, dueAt));
+}
+
+/** GitHub could not be told: the check stays due, from now, so that it is not tried again at once. */
+async function postpone(deps: CheckRunDeps, build: BuildRecord): Promise<void> {
+  await bestEffort(deps, 'check_due_not_stored', () =>
+    deps.builds.setCheckDue(build.id, deps.clock.now()),
+  );
+}
+
 /** Where a build's check is sent. */
 interface CheckAddress {
   readonly target: CheckRunTarget;
   readonly name: string;
 }
 
-function addressOf(installationId: number, project: Project, build: Build): CheckAddress {
+function addressOf(installationId: number, project: Project, build: BuildRecord): CheckAddress {
   const target = { installationId, repo: project.repo, headSha: build.sha };
   return { target, name: checkRunName(build) };
 }
@@ -68,14 +89,16 @@ interface Check {
 
 const isSame = (a: Check, b: Check): boolean => JSON.stringify(a) === JSON.stringify(b);
 
-/**
- * What the check of `build`'s commit says now, and whether a newer build of the same device has
- * replaced `build` in it.
- */
-async function readCheck(
-  deps: CheckRunDeps,
-  build: Build,
-): Promise<{ readonly check: Check; readonly replaced: boolean }> {
+interface CheckRead {
+  readonly check: Check;
+  /** Whether a newer build of the same device has replaced the build in it. */
+  readonly replaced: boolean;
+  /** `BuildRecord.checkDueAt`, read together with what the check says. */
+  readonly dueAt: string | null;
+}
+
+/** What the check of `build`'s commit says now. */
+async function readCheck(deps: CheckRunDeps, build: BuildRecord): Promise<CheckRead> {
   const newest = await deps.builds.listNewestCompletedForSha(build.projectId, build, build.sha);
   return {
     check: {
@@ -83,27 +106,36 @@ async function readCheck(
       url: reviewUrlOf(deps, buildToOpen(newest)?.id ?? build.id),
     },
     replaced: newest.some((other) => isSameCapture(other, build) && other.number > build.number),
+    dueAt: (newest.find(({ id }) => id === build.id) ?? build).checkDueAt,
   };
 }
 
-/** After `sent` was sent: send the check again for as long as it has changed since. */
+/**
+ * After `sent` was sent: send the check again for as long as it has changed since, and settle it
+ * once it has not.
+ */
 async function followChanges(
   deps: CheckRunDeps,
   { target, name }: CheckAddress,
-  build: Build,
+  build: BuildRecord,
   sent: Check,
 ): Promise<void> {
-  await bestEffort(deps, 'check_run_update_failed', async () => {
+  const shown = await bestEffort(deps, 'check_run_update_failed', async () => {
     let last = sent;
     for (let sends = 1; ; sends += 1) {
-      const { check } = await readCheck(deps, build);
-      if (isSame(check, last)) return;
+      const { check, dueAt } = await readCheck(deps, build);
+      if (isSame(check, last)) {
+        await settle(deps, build, dueAt);
+        return true;
+      }
       if (sends === maxSends) break;
       await deps.github.updateCheckRun(target, name, check.state, check.url);
       last = check;
     }
     deps.log.warn('check_run_update_superseded', { attempts: maxSends });
+    return false;
   });
+  if (shown !== true) await postpone(deps, build);
 }
 
 /** What came of asking GitHub for the check run: its id is 0 from the no-op client. */
@@ -113,7 +145,7 @@ type Requested = { readonly id: number; readonly sent: Check } | 'replaced' | nu
 function requestCheckRun(
   deps: CheckRunDeps,
   { target, name }: CheckAddress,
-  build: Build,
+  build: BuildRecord,
 ): Promise<Requested> {
   return bestEffort<Requested>(deps, 'check_run_create_failed', async () => {
     const { check, replaced } = await readCheck(deps, build);
@@ -137,12 +169,12 @@ function missingAfter(requested: Requested): CheckRunMissing {
  * check run since it was read). The winner looks for changes only after the id is stored, so that
  * one made while others still left the check to it is not missed. Best effort throughout, since the
  * results or the review are already stored: a GitHub or D1 failure is logged, the claim is
- * released, and the outcome is `failed`, so the next review tries again.
+ * released, the check stays due, and the outcome is `failed`.
  */
 export async function createCheckRun(
   deps: CheckRunDeps,
   project: Project,
-  build: Build,
+  build: BuildRecord,
 ): Promise<CheckRunOutcome> {
   const installationId = project.org.installationId;
   if (installationId === null) return { missing: 'no_installation' };
@@ -152,7 +184,10 @@ export async function createCheckRun(
   const claimed = await bestEffort(deps, 'check_run_claim_failed', () =>
     deps.builds.claimCheckRun(build.id, claimedAt, staleBefore),
   );
-  if (claimed === null) return { missing: 'failed' };
+  if (claimed === null) {
+    await postpone(deps, build);
+    return { missing: 'failed' };
+  }
   if (!claimed) return { missing: 'pending' };
   const requested = await requestCheckRun(deps, address, build);
   if (requested !== null && requested !== 'replaced' && requested.id > 0) {
@@ -166,6 +201,7 @@ export async function createCheckRun(
   await bestEffort(deps, 'check_run_claim_not_released', () =>
     deps.builds.releaseCheckRunClaim(build.id, claimedAt),
   );
+  await (requested === null ? postpone(deps, build) : settle(deps, build));
   return { missing: missingAfter(requested) };
 }
 
@@ -173,15 +209,17 @@ export async function createCheckRun(
 async function updateCheckRun(
   deps: CheckRunDeps,
   address: CheckAddress,
-  build: Build,
+  build: BuildRecord,
 ): Promise<void> {
   const sent = await bestEffort(deps, 'check_run_update_failed', async () => {
     const { check, replaced } = await readCheck(deps, build);
-    if (replaced) return null;
+    if (replaced) return 'replaced';
     await deps.github.updateCheckRun(address.target, address.name, check.state, check.url);
     return check;
   });
-  if (sent !== null) await followChanges(deps, address, build, sent);
+  if (sent === null) await postpone(deps, build);
+  else if (sent === 'replaced') await settle(deps, build);
+  else await followChanges(deps, address, build, sent);
 }
 
 /**
@@ -192,7 +230,7 @@ export async function resendCheckRun(
   deps: CheckRunDeps,
   installationId: number,
   project: Project,
-  build: Build,
+  build: BuildRecord,
 ): Promise<void> {
   await updateCheckRun(deps, addressOf(installationId, project, build), build);
 }
@@ -202,16 +240,19 @@ export async function resendCheckRun(
  * has none yet (creating it failed when the results came in). When another request created it first,
  * it is updated here, since its creator may have looked for changes before this one was stored; one
  * still being created is left to the claim holder, which looks after storing it. Skipped when the
- * org has no installation, and best effort like `createCheckRun`: a GitHub outage leaves the check
- * stale or missing until the next review.
+ * org has no installation, and best effort like `createCheckRun`: a check GitHub could not be told of
+ * stays due, and is sent by whoever asks for it next (check-repair.ts).
  */
 export async function syncCheckRun(
   deps: CheckRunDeps,
   project: Project,
-  build: Build,
+  build: BuildRecord,
 ): Promise<void> {
   const installationId = project.org.installationId;
-  if (installationId === null) return;
+  if (installationId === null) {
+    await settle(deps, build);
+    return;
+  }
   if (build.checkRunId === null) {
     const outcome = await createCheckRun(deps, project, build);
     if ('id' in outcome) return;

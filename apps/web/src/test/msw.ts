@@ -136,8 +136,14 @@ function findBuild(id: unknown): Build | undefined {
 
 const reviewedAt = '2026-11-03T12:00:00Z';
 
-function decide(snapshot: Snapshot, review: 'approved' | 'denied'): Snapshot {
-  const updated = { ...snapshot, review, reviewedBy: reviewer.login, reviewedAt };
+const reviewOf = { approve: 'approved', deny: 'denied', undo: 'pending' } as const;
+
+function decide(snapshot: Snapshot, review: Snapshot['review']): Snapshot {
+  const by =
+    review === 'pending'
+      ? { reviewedBy: null, reviewedAt: null }
+      : { reviewedBy: reviewer.login, reviewedAt };
+  const updated = { ...snapshot, review, ...by };
   apiState.snapshots = apiState.snapshots.map((s) => (s.id === snapshot.id ? updated : s));
   return updated;
 }
@@ -206,9 +212,9 @@ export const handlers = [
               snapshot.variant === query.get('variant') &&
               snapshot.state !== 'unchanged',
           )
-          .map((snapshot) => ({ build, snapshot })),
+          .map((snapshot) => ({ build, snapshot, repeatedIn: [] })),
       );
-    return HttpResponse.json({ entries });
+    return HttpResponse.json({ entries, nextCursor: null });
   }),
   http.get('*/api/builds/:buildId', ({ params }) => {
     const build = findBuild(params.buildId);
@@ -228,7 +234,7 @@ export const handlers = [
     const build = findBuild(snapshot?.buildId);
     if (!snapshot || !build) return apiError(404, 'not_found', 'No snapshot');
     if (!isReviewable(snapshot)) return apiError(409, 'conflict', 'Not reviewable');
-    const updated = decide(snapshot, decision === 'approve' ? 'approved' : 'denied');
+    const updated = decide(snapshot, reviewOf[decision]);
     return HttpResponse.json({ snapshot: updated, ...withSummary(build) });
   }),
   http.post('*/api/builds/:buildId/review', async ({ params, request }) => {
@@ -236,12 +242,17 @@ export const handlers = [
     const build = findBuild(params.buildId);
     if (!build) return notFound();
     const body = ReviewSnapshotsRequest.parse(await request.json());
-    const review = body.decision === 'approve' ? 'approved' : 'denied';
-    const decided = apiState.snapshots.filter(
+    const review = reviewOf[body.decision];
+    const others = apiState.snapshots.filter(
       (s) => s.buildId === build.id && body.snapshotIds.includes(s.id) && s.review !== review,
     );
+    const decided = others.filter((s) => body.onlyPending !== true || s.review === 'pending');
     for (const snapshot of decided) decide(snapshot, review);
-    return HttpResponse.json({ ...withSummary(build), decidedCount: decided.length });
+    return HttpResponse.json({
+      ...withSummary(build),
+      decidedCount: decided.length,
+      skippedCount: others.length - decided.length,
+    });
   }),
   http.post('*/api/builds/:buildId/approve-all', ({ params }) => {
     apiState.calls.push(`POST /api/builds/${String(params.buildId)}/approve-all`);

@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import type { SnapshotRecord, StoryRef } from '../../../src/ports/build-repository.ts';
+import type {
+  SnapshotRecord,
+  StoryHistoryPage,
+  StoryRef,
+} from '../../../src/ports/build-repository.ts';
 import { newBuild, snapshotRecord } from '../fixtures.ts';
 import { completionOf, type BuildHarness } from './build-harness.ts';
 import type { NewBuild } from '@targus/core';
@@ -38,7 +42,7 @@ function describeOrder(name: string, harness: Harness): void {
       await completedBuild(h, projectId, 'history-4', [{ state: 'removed', imageHash: null }]);
       await completedBuild(h, projectId, 'history-5', [{ state: 'skipped', imageHash: null }]);
 
-      const history = await h.repository.listStoryHistory(projectId, button, 10);
+      const history = await h.repository.listStoryHistory(projectId, button, { limit: 10 });
 
       expect(
         history.map(({ build, snapshot }) => [build.number, build.branch, snapshot.state]),
@@ -68,7 +72,9 @@ function describeScope(name: string, harness: Harness): void {
       await completedBuild(h, otherProject, 'scope-other', [{ state: 'new' }]);
 
       const ids = async (story: StoryRef, project = projectId): Promise<string[]> =>
-        (await h.repository.listStoryHistory(project, story, 10)).map((entry) => entry.snapshot.id);
+        (await h.repository.listStoryHistory(project, story, { limit: 10 })).map(
+          (entry) => entry.snapshot.id,
+        );
 
       expect(await ids(button)).toEqual(['scope-1-0']);
       expect(await ids({ ...button, variant: 'ax5' })).toEqual(['scope-1-1']);
@@ -78,16 +84,20 @@ function describeScope(name: string, harness: Harness): void {
       expect(await ids({ ...button, storyId: 'never-captured' })).toEqual([]);
     });
 
-    it('returns at most the limit, the newest', async () => {
+    it('returns at most the limit, the newest, or those before a build', async () => {
       const h = harness();
       const projectId = await h.seedProject('history-limit');
       for (const key of ['a', 'b', 'c']) {
         await completedBuild(h, projectId, `limit-${key}`, [{ state: 'changed' }]);
       }
 
-      const history = await h.repository.listStoryHistory(projectId, button, 2);
+      const numbers = async (page: StoryHistoryPage): Promise<number[]> =>
+        (await h.repository.listStoryHistory(projectId, button, page)).map(
+          ({ build }) => build.number,
+        );
 
-      expect(history.map((entry) => entry.build.number)).toEqual([3, 2]);
+      expect(await numbers({ limit: 2 })).toEqual([3, 2]);
+      expect(await numbers({ limit: 2, before: 2 })).toEqual([1]);
     });
   });
 }

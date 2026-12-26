@@ -55,7 +55,7 @@ export function reviewCommitStatements(
   readVersion: number,
   commit: ReviewCommit,
 ): Query[] {
-  const { snapshotIds, review, reviewedBy, reviewedAt, status, tally } = commit;
+  const { snapshotIds, review, reviewedBy, reviewedAt, status, tally, checkDueAt } = commit;
   const atVersion = sql`EXISTS (SELECT 1 FROM ${builds} WHERE ${builds.id} = ${buildId} AND ${builds.reviewVersion} = ${readVersion})`;
   // Each chunk binds its ids, the three SET values, the build id and the two guard values.
   const decisions = chunkForD1(snapshotIds, 1, 6).map((ids) =>
@@ -78,7 +78,12 @@ export function reviewCommitStatements(
   );
   const fold = db
     .update(builds)
-    .set({ status, ...tallyColumns(tally), reviewVersion: sql`${builds.reviewVersion} + 1` })
+    .set({
+      status,
+      checkDueAt,
+      ...tallyColumns(tally),
+      reviewVersion: sql`${builds.reviewVersion} + 1`,
+    })
     .where(and(eq(builds.id, buildId), eq(builds.reviewVersion, readVersion)))
     .returning({ id: builds.id })
     .toSQL();

@@ -80,5 +80,6 @@ export function completionOf(snapshots: readonly SnapshotRecord[]): BuildComplet
     resultsDigest: `digest-of-${String(snapshots.length)}`,
     partial: false,
     firstBuild: false,
+    checkDueAt: null,
   };
 }

@@ -10,6 +10,7 @@ import { ConfirmButton } from '../../components/ConfirmButton.tsx';
 import { plural } from '../../components/format.ts';
 import { applyBuildUpdate } from './cache.ts';
 import { forgetFailuresOf } from './decisions.ts';
+import { SkippedNote } from './SkippedNote.tsx';
 
 export interface BuildActionsProps {
   readonly buildId: string;
@@ -49,17 +50,6 @@ function VerifyChanges({
   );
 }
 
-/** After an approve-all: the changes another review decided first, which it left alone. */
-function SkippedNote({ skipped }: { readonly skipped: number }): ReactElement | null {
-  if (skipped === 0) return null;
-  return (
-    <span role="status" className="muted">
-      {plural(skipped, 'change')} not approved: another review decided{' '}
-      {skipped === 1 ? 'it' : 'them'} first
-    </span>
-  );
-}
-
 /**
  * The two ways to review a build: "Verify changes" walks the reviewer through the unreviewed
  * changes one by one, "Approve all" approves them at once after an inline confirmation.
@@ -93,7 +83,7 @@ export function BuildActions({ buildId, pending, uploading }: BuildActionsProps)
           {mutation.error.message}
         </span>
       ) : null}
-      <SkippedNote skipped={mutation.data?.skippedCount ?? 0} />
+      <SkippedNote decision="approve" count={mutation.data?.skippedCount ?? 0} />
     </div>
   );
 }

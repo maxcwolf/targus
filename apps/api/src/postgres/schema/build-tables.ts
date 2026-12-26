@@ -91,6 +91,9 @@ export const builds = pgTable(
     firstBuild: boolean('first_build').notNull().default(false),
     // When the server gave up on a build whose results never came. Null for every other build.
     abandonedAt: time('abandoned_at'),
+    // Since when GitHub may show an older state of the build's check than the stored one: written with
+    // every change of the build, moved on by a failed attempt, null once GitHub has it (ADR 0059).
+    checkDueAt: time('check_due_at'),
     // SHA-256 of the build's story-details document in the file store; null when it sent none.
     storiesHash: text('stories_hash'),
     // The CLI's key for this build, so a retried `POST /api/builds` returns this build instead
@@ -121,6 +124,10 @@ export const builds = pgTable(
     index('builds_in_progress_created_at_idx')
       .on(table.createdAt)
       .where(sql`${table.status} = 'in_progress'`),
+    // Builds whose check GitHub has to be told of, longest waiting first. Partial, so it holds few.
+    index('builds_check_due_at_idx')
+      .on(table.checkDueAt)
+      .where(sql`${table.checkDueAt} IS NOT NULL`),
     // One build per key and project. Postgres treats NULLs as distinct, so unkeyed builds never
     // collide; the repository names these columns in `ON CONFLICT`.
     uniqueIndex('builds_project_idempotency_key_unique').on(table.projectId, table.idempotencyKey),

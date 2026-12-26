@@ -1,9 +1,14 @@
 import type { NewBuild, SnapshotTally } from '@targus/core';
-import { and, eq, getTableColumns, sql, type Query, type SQL } from 'drizzle-orm';
+import { and, eq, getTableColumns, lt, sql, type Query, type SQL } from 'drizzle-orm';
 import { SQLiteAsyncDialect } from 'drizzle-orm/sqlite-core';
 
 import { approvals, builds, snapshots } from '../db/schema.ts';
-import type { BuildRecord, SnapshotRecord, StoryRef } from '../ports/build-repository.ts';
+import type {
+  BuildRecord,
+  SnapshotRecord,
+  StoryHistoryRecord,
+  StoryRef,
+} from '../ports/build-repository.ts';
 import { decodeIgnoredRegions, encodeIgnoredRegions } from '../ports/ignored-regions.ts';
 import { chunkForD1 } from './d1-limits.ts';
 
@@ -95,6 +100,7 @@ export function toBuildRecord(row: BuildRow): BuildRecord {
     firstBuild: row.firstBuild,
     abandonedAt: row.abandonedAt === null ? null : row.abandonedAt.toISOString(),
     storiesHash: row.storiesHash,
+    checkDueAt: row.checkDueAt === null ? null : row.checkDueAt.toISOString(),
     tally: toTally(row),
   };
 }
@@ -125,6 +131,14 @@ export function toSnapshotRecord(row: StoredSnapshot): SnapshotRecord {
     ignoredRegions: decodeIgnoredRegions(row.ignoredRegions),
     reviewedAt: row.reviewedAt === null ? null : row.reviewedAt.toISOString(),
   };
+}
+
+/** A row of `snapshots` joined to its build. */
+export function toHistoryRecord(row: {
+  readonly build: BuildRow;
+  readonly snapshot: StoredSnapshot;
+}): StoryHistoryRecord {
+  return { build: toBuildRecord(row.build), snapshot: toSnapshotRecord(row.snapshot) };
 }
 
 export function toSnapshotRow(buildId: string, record: SnapshotRecord): SnapshotRow {
@@ -190,13 +204,17 @@ export function firstBuildApprovals(buildId: string): Query {
 }
 
 /** The condition of `snapshots_story_history_idx`; SQLite uses the index only for these words. */
-const inStoryHistory = sql`${snapshots.state} NOT IN ('unchanged', 'skipped')`;
+export const inStoryHistory = sql`${snapshots.state} NOT IN ('unchanged', 'skipped')`;
 
 /**
  * The rows of a story's history in `snapshots` joined to `builds`: the project's builds of the
  * story's platform in which something happened to it.
  */
-export function storyHistoryFilter(projectId: string, story: StoryRef): SQL | undefined {
+export function storyHistoryFilter(
+  projectId: string,
+  story: StoryRef,
+  before?: number,
+): SQL | undefined {
   return and(
     eq(snapshots.projectId, projectId),
     eq(snapshots.storyId, story.storyId),
@@ -204,5 +222,6 @@ export function storyHistoryFilter(projectId: string, story: StoryRef): SQL | un
     inStoryHistory,
     eq(builds.id, snapshots.buildId),
     eq(builds.platform, story.platform),
+    before === undefined ? undefined : lt(builds.number, before),
   );
 }

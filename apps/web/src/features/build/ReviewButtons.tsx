@@ -1,9 +1,10 @@
-import type { ReviewDecision, Snapshot } from '@targus/core/browser';
+import type { Snapshot } from '@targus/core/browser';
 import type { MouseEvent, ReactElement } from 'react';
 
 import { Button } from '../../components/Button.tsx';
 import { IconButton } from '../../components/IconButton.tsx';
 import { CheckIcon, CloseIcon } from '../../components/icons.tsx';
+import { decisionNames } from './decisions.ts';
 import type { TableReview } from './useTableReview.ts';
 import './ReviewButtons.css';
 
@@ -17,19 +18,16 @@ export interface ReviewButtonsProps {
   readonly counted?: boolean;
 }
 
-const reviewOf: Record<ReviewDecision, Snapshot['review']> = {
-  approve: 'approved',
-  deny: 'denied',
-};
+const reviewOf = { approve: 'approved', deny: 'denied' } as const;
 
 /** An icon for one story; the word and the number of stories for a component. */
 function DecisionButton(
-  props: ReviewButtonsProps & { readonly decision: ReviewDecision },
+  props: ReviewButtonsProps & { readonly decision: keyof typeof reviewOf },
 ): ReactElement {
   const { decision, snapshots, name, review, counted = false } = props;
   const done = snapshots.every((snapshot) => snapshot.review === reviewOf[decision]);
   const busy = snapshots.some((snapshot) => review.inFlight.has(snapshot.id));
-  const verb = decision === 'approve' ? 'Approve' : 'Deny';
+  const verb = decisionNames[decision];
   const shared = {
     className: decision,
     busy,
@@ -38,7 +36,8 @@ function DecisionButton(
     // Not `disabled`, for the same reason as `busy`: the button keeps focus once it is pressed.
     'aria-disabled': done || busy ? true : undefined,
     onClick: (event: MouseEvent<HTMLButtonElement>) => {
-      if (!done) review.decide(event.currentTarget, decision, snapshots);
+      // "Approve 3" is about what is unreviewed; the button of one story says what it is to be.
+      if (!done) review.decide(event.currentTarget, decision, snapshots, counted);
     },
   };
   if (!counted) {

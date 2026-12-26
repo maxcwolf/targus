@@ -199,7 +199,7 @@ below is the built one; `apps/api/README.md` has the full table.
 | `PUT /api/images/:hash` | project token | Upload a PNG to R2 (idempotent) and record that this project uploaded it |
 | `POST /api/builds/:id/results` | project token | Submit per-story results and diff stats; the server classifies, stores and creates the check run |
 | `GET /api/builds/:id`, `/snapshots` | session or project token | Review data |
-| `POST /api/snapshots/:id/review` | session | approve or deny; recomputes build status, updates check run |
+| `POST /api/snapshots/:id/review` | session | approve, deny or undo; recomputes build status, updates check run |
 | `POST /api/builds/:id/approve-all` | session | Bulk approve |
 | `GET /api/images/:hash` | session or project token | Streams from R2 after an access check (ADRs 0011, 0014) |
 | `GET /api/auth/github`, `/api/auth/github/callback`, `POST /api/auth/logout` | – | GitHub OAuth via the GitHub App (ADR 0011) |
@@ -274,7 +274,8 @@ project_tokens   id, project_id, name, token_hash, hint, created_by, created_at,
                  revoked_at
 builds           id, project_id, number, sha, branch, pr_number, merge_base_sha,
                  baseline_build_id, trigger (pr|main), platform, target, device, runtime, ci_url,
-                 cli_version, status, check_run_id, review_version, per-state counts,
+                 cli_version, status, check_run_id, check_due_at, review_version,
+                 per-state counts,
                  quarantined_count, partial,
                  first_build, stories_hash, created_at, completed_at, abandoned_at
 snapshots        id, build_id, project_id, story_id, variant, title, name, image_hash, width, height,

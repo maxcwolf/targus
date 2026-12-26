@@ -55,6 +55,15 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.history-build strong {
+  white-space: nowrap;
+}
+.history-build strong + .lighter {
+  white-space: normal;
+}
+.history-more {
+  margin-top: var(--space-2);
+}
 .history-badges {
   display: inline-flex;
   gap: 6px;

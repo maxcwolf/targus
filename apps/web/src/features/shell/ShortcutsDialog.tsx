@@ -14,6 +14,7 @@ const groups: readonly { readonly title: string; readonly shortcuts: readonly Sh
     shortcuts: [
       { keys: ['a'], does: 'Approve' },
       { keys: ['d'], does: 'Deny' },
+      { keys: ['u'], does: 'Undo the decision on this story, or else the last one' },
       { keys: ['j', '→'], does: 'Next snapshot' },
       { keys: ['k', '←'], does: 'Previous snapshot' },
       { keys: ['1'], does: 'One image at a time' },

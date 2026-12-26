@@ -5,7 +5,7 @@ import type { ReactElement } from 'react';
 import { Banner } from '../../components/Banner.tsx';
 import { Button } from '../../components/Button.tsx';
 import { storyLabel } from '../../components/format.ts';
-import { type FailedDecision, useFailedDecisions } from './decisions.ts';
+import { decisionNames, type FailedDecision, useFailedDecisions } from './decisions.ts';
 import { componentTitle, fullStoryName } from './stories.ts';
 
 export interface FailedDecisionsProps {
@@ -44,7 +44,7 @@ function Subject(props: {
 }
 
 /**
- * Every approve or deny in this build that the API rejected, on the build page and on every
+ * Every decision in this build that the API rejected, on the build page and on every
  * snapshot page, so a failure is seen even after the reviewer has moved on. Each names its
  * story and links to it; it stays until dismissed or until that story is decided again. The
  * story itself still reads as before the decision, since only a success updates the cache.
@@ -63,7 +63,7 @@ export function FailedDecisions({ buildId, snapshots }: FailedDecisionsProps): R
           return (
             <li key={failure.id}>
               <Subject buildId={buildId} snapshotIds={failure.snapshotIds} name={name} />:{' '}
-              {failure.decision === 'approve' ? 'Approve' : 'Deny'} failed. {failure.error.message}{' '}
+              {decisionNames[failure.decision]} failed. {failure.error.message}{' '}
               <Button
                 size="small"
                 aria-label={`Dismiss ${name}`}

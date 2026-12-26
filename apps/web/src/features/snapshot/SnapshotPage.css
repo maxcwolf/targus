@@ -120,7 +120,7 @@
     inset: auto 0 var(--rail-h);
     z-index: 15;
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: auto 1fr 1fr;
     padding: var(--space-2) var(--space-4);
     background: var(--surface);
     border-top: 1px solid var(--border);

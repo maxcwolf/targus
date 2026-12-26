@@ -43,7 +43,8 @@ them while it runs, their decision stands and the result says how many were left
 You can also decide from the table without opening a snapshot. Each changed or new story has a
 **Deny** and an **Approve** button on its row; the one it already has is shown pressed, and the
 other changes the decision. A component's row has **Deny N** and **Approve N**, which decide
-every story under it that is still unreviewed and leave the ones already decided alone. So do the
+every story under it that is still unreviewed and leave the ones already decided alone. That
+includes what somebody else decided since you opened the page: the table then says how many were left. So do the
 same buttons on a story with several variants. A removed story has the buttons too when the build
 lost most of its stories ([rule 7](#how-baselines-and-approvals-work)). A decision that could not be saved is listed at
 the top of the page and on its row until it goes through.
@@ -82,6 +83,7 @@ differ. For a story that failed to render, the viewer shows what it threw, with 
 | `k` / `←` | previous snapshot                        |
 | `a`       | approve                                  |
 | `d`       | deny                                     |
+| `u`       | undo                                     |
 | `1`       | 1 up                                     |
 | `2`       | 2 up                                     |
 | `3`       | toggle the diff                          |
@@ -98,9 +100,14 @@ started: a decided story keeps its place, so `k` goes back to it to change the d
 you skipped come round again at the end. After the last decision the page says how many changes were
 approved and denied, with a link to the build.
 
+**Undo** takes a decision back, so that the story is unreviewed again. It undoes the decision on the
+story on screen. When that one has none, because the review has just moved on to it, it undoes your last
+decision and goes back to that story.
+
 A decision waits until the images on screen have loaded. If one fails, **Retry** asks for it again.
 
-On a phone the viewer opens in **1 up**, with **Deny** and **Approve** at the bottom of the screen.
+On a phone the viewer opens in **1 up**, with **Undo**, **Deny** and **Approve** at the bottom of the
+screen.
 There and on a tablet, **Stories** opens the list that a wide screen shows on the left.
 
 Every decision updates the check at once:
@@ -125,13 +132,19 @@ A commit has one check per platform and target. When it was captured more than o
 for example, the check adds up the newest build of each device, and opens the one that needs somebody
 most.
 
+If GitHub cannot be reached, the decision is saved all the same, and the page of the build says that
+GitHub does not show its latest state yet. targus sends the check again when somebody opens the build or
+reviews a story of it, and keeps trying while the page is open.
+
 Denying is not final. Approve the story later, or push a fix: the next build is compared again.
 
 ### History
 
 Under the viewer, **History** lists every build in which this story was new, changed, removed,
 unstable or failed to render, on any branch, newest first, with what the reviewer decided. Builds
-where it was unchanged are left out. Click a row to open the story in that build. The library
+where it was unchanged are left out. When you push a pull request again and the story looks the same,
+its builds share one row, which opens the newest of them and says how many came before it. **Show
+older** reads further back. Click a row to open the story in that build. The library
 shows the same list under a story's accepted captures.
 
 ## The library
@@ -172,7 +185,10 @@ These rules decide what each build is compared with, and when you are asked to r
 4. **Each approval is remembered as "this story went from image A to image B".** A later build on
    any branch with the same change for the same story is approved automatically, so re-pushing a
    PR or rebasing it does not ask for the same review twice. The new capture need not be image B to
-   the last pixel: it may differ from it by as little as an `unchanged` story may.
+   the last pixel: it may differ from it by as little as an `unchanged` story may. This also holds
+   for builds that finished before you approved: the same change is approved in the newest later
+   builds that show it, on any branch, unless somebody denied it there. When you undo or deny it, those
+   builds ask for a review again.
 5. **Merging accepts what was approved.** The build on `main` after the merge applies the PR's
    approvals, and later pull requests are compared with it. A change that reaches `main`
    without an approval stays pending there, so it still gets reviewed. This holds for a merge

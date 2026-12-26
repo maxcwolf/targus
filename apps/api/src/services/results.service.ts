@@ -16,7 +16,7 @@ import { acceptIfAsked, serverApprover } from './auto-accept.ts';
 import { maxDiffPixelsOf, requireBuild } from './build.service.ts';
 import { createCheckRun, reviewUrlOf } from './check-run.ts';
 import { classifyResults, loadComparison } from './classify-results.ts';
-import { commitDecision, pairOf } from './commit-decision.ts';
+import { checkDueNow, commitDecision, pairOf } from './commit-decision.ts';
 import type { ServiceDeps } from './deps.ts';
 import { quarantineOf, storyKey } from './quarantine.ts';
 import { replayResults, resultsDigest } from './results-replay.ts';
@@ -116,6 +116,7 @@ async function storeResults(
     resultsDigest: digest,
     partial,
     firstBuild: isFirst && records.some(({ state }) => state === 'new'),
+    checkDueAt: checkDueNow(deps, project),
   });
 }
 
@@ -126,6 +127,7 @@ async function storeResults(
  */
 async function approveMeanwhile(
   deps: ResultsDeps,
+  project: Project,
   build: BuildRecord,
 ): Promise<BuildStatusSummary> {
   const summary = buildStatusFromTally(build.tally);
@@ -139,7 +141,7 @@ async function approveMeanwhile(
       return known.some((a) => a.fromHash === fromHash && a.toHash === toHash);
     });
   if (approvedNow(await deps.builds.listSnapshots(build.id)).length === 0) return summary;
-  const committed = await commitDecision(deps, build, approvedNow, {
+  const committed = await commitDecision(deps, project, build, approvedNow, {
     review: 'approved',
     reviewedBy: null,
     reviewedAt: null,
@@ -173,7 +175,7 @@ export async function submitResults(
   const stored = await requireBuild(deps, project, buildId);
   if (!isStored) return replayResults(deps, project, stored, { request, digest });
 
-  const meanwhile = await approveMeanwhile(deps, stored);
+  const meanwhile = await approveMeanwhile(deps, project, stored);
   const summary = await acceptIfAsked(deps, project, stored, request, meanwhile);
   const outcome = await createCheckRun(deps, project, stored);
   return {

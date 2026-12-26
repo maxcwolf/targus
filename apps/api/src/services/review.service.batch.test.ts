@@ -34,6 +34,7 @@ async function setup() {
     resultsDigest: 'digest',
     partial: false,
     firstBuild: false,
+    checkDueAt: null,
   });
   await deps.builds.setCheckRunId(build.id, 901);
   const reviewer = await signInReviewer(deps, 'octocat');
@@ -96,6 +97,48 @@ describe('reviewSnapshots', () => {
     expect([some.decidedCount, none.decidedCount]).toEqual([1, 0]);
     expect(deps.approvals.all).toHaveLength(2);
     expect(github.updates).toHaveLength(2);
+  });
+});
+
+describe('reviewSnapshots of what the reviewer saw unreviewed', () => {
+  it('leaves what somebody decided otherwise meanwhile, and says how many', async () => {
+    const { deps, buildId, reviewer, reviews } = await setup();
+    await reviewSnapshot(deps, reviewer, 'a', 'deny');
+    await reviewSnapshot(deps, reviewer, 'b', 'approve');
+    const request = { decision: 'approve', onlyPending: true } as const;
+
+    const some = await reviewSnapshots(deps, reviewer, buildId, {
+      ...request,
+      snapshotIds: ['a', 'b', 'c'],
+    });
+    const none = await reviewSnapshots(deps, reviewer, buildId, {
+      ...request,
+      snapshotIds: ['a', 'b'],
+    });
+
+    expect(some).toMatchObject({ decidedCount: 1, skippedCount: 1 });
+    expect(none).toMatchObject({ decidedCount: 0, skippedCount: 1 });
+    expect(await reviews()).toMatchObject({ a: 'denied', b: 'approved', c: 'approved' });
+  });
+
+  it('leaves a decision that commits while this one does', async () => {
+    const { deps, buildId, reviewer, reviews } = await setup();
+    const readForReview = deps.builds.readForReview.bind(deps.builds);
+    deps.builds.readForReview = async (id) => {
+      const read = await readForReview(id);
+      deps.builds.readForReview = readForReview;
+      await reviewSnapshot(deps, reviewer, 'a', 'approve');
+      return read;
+    };
+
+    const response = await reviewSnapshots(deps, reviewer, buildId, {
+      decision: 'deny',
+      snapshotIds: ['a', 'b'],
+      onlyPending: true,
+    });
+
+    expect(response).toMatchObject({ decidedCount: 1, skippedCount: 1 });
+    expect(await reviews()).toMatchObject({ a: 'approved', b: 'denied' });
   });
 });
 

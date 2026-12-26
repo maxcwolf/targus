@@ -45,6 +45,7 @@ async function decide(deps: TestDeps, buildId: string, review: 'approved' | 'den
     status: review === 'approved' ? 'accepted' : 'denied',
     tally: emptyTally,
     approvals: { record: [], withdraw: [] },
+    checkDueAt: null,
   });
   expect(committed).toBe(true);
 }

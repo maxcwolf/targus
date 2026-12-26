@@ -3,6 +3,7 @@ import { type RefObject, useEffect, useRef } from 'react';
 
 import {
   type FailedDecision,
+  type Skipped,
   useBulkReview,
   useFailedDecisions,
   useSnapshotsInFlight,
@@ -10,12 +11,18 @@ import {
 
 /** Reviewing from the build's table: what its rows need. */
 export interface TableReview {
-  /** Approves or denies the snapshots; `button` is the one that was pressed. */
+  /**
+   * Approves or denies the snapshots; `button` is the one that was pressed. With `onlyPending`, those
+   * that somebody else has decided since the page was loaded stay as they are.
+   */
   readonly decide: (
     button: HTMLElement,
     decision: ReviewDecision,
     snapshots: readonly Snapshot[],
+    onlyPending: boolean,
   ) => void;
+  /** What the last decision left alone, if anything. */
+  readonly skipped: Skipped | null;
   readonly inFlight: ReadonlySet<string>;
   /** The latest decision of a snapshot, if the API rejected it. */
   readonly failureOf: (snapshotId: string) => FailedDecision | undefined;
@@ -56,16 +63,17 @@ export function useTableReview(
   shown: readonly Snapshot[],
   table: RefObject<HTMLElement | null>,
 ): TableReview {
-  const review = useBulkReview(buildId);
+  const { review, skipped } = useBulkReview(buildId);
   const inFlight = useSnapshotsInFlight(buildId);
   const { failures } = useFailedDecisions(buildId);
   const keepFocus = useFocusAfterDecision(table, shown);
   const failed = new Map(failures.flatMap((f) => f.snapshotIds.map((id) => [id, f] as const)));
   return {
-    decide: (button, decision, snapshots) => {
+    decide: (button, decision, snapshots, onlyPending) => {
       keepFocus(button);
-      review({ decision, snapshotIds: snapshots.map(({ id }) => id) });
+      review({ decision, snapshotIds: snapshots.map(({ id }) => id), onlyPending });
     },
+    skipped,
     inFlight,
     failureOf: (snapshotId) => failed.get(snapshotId),
   };

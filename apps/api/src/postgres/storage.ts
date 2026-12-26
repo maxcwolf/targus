@@ -1,6 +1,7 @@
 import type { StorageDeps } from '../composition.ts';
 import { createPostgresApprovalRepository } from './approval.repository.ts';
 import { PostgresBuildRepository } from './build.repository.ts';
+import { createPostgresCommentRepository } from './comment.repository.ts';
 import type { PostgresDatabase } from './database.ts';
 import { createPostgresFileRepository } from './file.repository.ts';
 import { createPostgresImageRepository } from './image.repository.ts';
@@ -22,6 +23,7 @@ export function createPostgresRepositories(db: PostgresDatabase): PostgresReposi
     projectTokens: createPostgresProjectTokenRepository(db),
     builds: new PostgresBuildRepository(db),
     approvals: createPostgresApprovalRepository(db),
+    comments: createPostgresCommentRepository(db),
     quarantine: createPostgresQuarantineRepository(db),
     images: createPostgresImageRepository(db),
     files: createPostgresFileRepository(db),

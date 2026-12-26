@@ -6,6 +6,7 @@ import type { ApiConfig } from '../config.ts';
 import type { ServiceLog } from '../logging/request-log.ts';
 import type { ApprovalRepository } from '../ports/approval-repository.ts';
 import type { ApiBuildRepository } from '../ports/build-repository.ts';
+import type { CommentRepository } from '../ports/comment-repository.ts';
 import type { FileRepository } from '../ports/file-repository.ts';
 import type { FileStore } from '../ports/file-store.ts';
 import type { ImageRepository } from '../ports/image-repository.ts';
@@ -27,6 +28,7 @@ export interface ServiceDeps {
   readonly projectTokens: ProjectTokenRepository;
   readonly builds: ApiBuildRepository;
   readonly approvals: ApprovalRepository;
+  readonly comments: CommentRepository;
   readonly quarantine: QuarantineRepository;
   readonly images: ImageRepository;
   readonly imageStore: ImageStore;

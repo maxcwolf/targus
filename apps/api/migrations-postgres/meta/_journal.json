@@ -29,6 +29,13 @@
       "when": 1798306425280,
       "tag": "0003_quarantined_count",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798310986900,
+      "tag": "0004_check_due",
+      "breakpoints": true
     }
   ]
 }

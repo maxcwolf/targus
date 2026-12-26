@@ -1,11 +1,31 @@
 import { describe, expect, it } from 'vitest';
 
-import { maxReviewSnapshots, ReviewSnapshotsRequest } from './review.ts';
+import { maxReviewSnapshots, ReviewRequest, ReviewSnapshotsRequest } from './review.ts';
+
+describe('ReviewRequest', () => {
+  it('takes a reason with a denial only', () => {
+    const parses = (request: unknown): boolean => ReviewRequest.safeParse(request).success;
+
+    expect(ReviewRequest.parse({ decision: 'deny', reason: ' too low ' })).toEqual({
+      decision: 'deny',
+      reason: 'too low',
+    });
+    expect(['approve', 'deny', 'undo'].map((decision) => parses({ decision }))).toEqual([
+      true,
+      true,
+      true,
+    ]);
+    expect(parses({ decision: 'approve', reason: 'fine' })).toBe(false);
+    expect(parses({ decision: 'undo', reason: 'oops' })).toBe(false);
+    expect(parses({ decision: 'deny', reason: ' ' })).toBe(false);
+  });
+});
 
 describe('ReviewSnapshotsRequest', () => {
   it('takes a decision and the snapshots it applies to', () => {
     const request = { decision: 'deny', snapshotIds: ['a', 'b'] };
     expect(ReviewSnapshotsRequest.parse(request)).toEqual(request);
+    expect(ReviewSnapshotsRequest.parse({ ...request, onlyPending: true }).onlyPending).toBe(true);
   });
 
   it('needs at least one snapshot, at most the limit, and a known decision', () => {

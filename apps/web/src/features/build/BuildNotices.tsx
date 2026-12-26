@@ -69,6 +69,17 @@ function BaselineNotice(props: {
   );
 }
 
+/** Reading the build makes the API try again, so the notice goes once that worked (ADR 0059). */
+function OutdatedCheck({ outdated }: { readonly outdated: boolean }): ReactElement | null {
+  if (!outdated) return null;
+  return (
+    <Banner role="status">
+      <strong>GitHub does not show the latest state of this build yet.</strong> targus keeps trying
+      while this page is open.
+    </Banner>
+  );
+}
+
 /** What to know about a build before reviewing it, above its header. */
 export function BuildNotices(props: {
   readonly item: GetBuildResponse;
@@ -77,6 +88,7 @@ export function BuildNotices(props: {
   return (
     <>
       <NewerBuild newer={props.item.newerBuild} />
+      <OutdatedCheck outdated={props.item.checkOutdated ?? false} />
       <BaselineNotice {...props} />
     </>
   );

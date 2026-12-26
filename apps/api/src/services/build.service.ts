@@ -20,6 +20,7 @@ import type { BuildRecord } from '../ports/build-repository.ts';
 import type { Project } from '../ports/project-repository.ts';
 import { approvedImages, baselineEntries } from './accepted-images.ts';
 import { requireBuildAccess } from './access.service.ts';
+import { repairCheck } from './check-repair.ts';
 import type { ServiceDeps } from './deps.ts';
 import type { Principal, Reviewer } from './principal.ts';
 import { requireProject } from './project-access.service.ts';
@@ -187,7 +188,7 @@ function summarize(build: BuildRecord): BuildStatusSummary {
   return buildStatusFromTally(build.tally);
 }
 
-/** The wire `Build`, without the storage-only tally and stories hash. */
+/** The wire `Build`, without the storage-only tally, stories hash and due check. */
 function toWireBuild(record: BuildRecord): Build {
   return {
     id: record.id,
@@ -227,14 +228,24 @@ type ReadDeps = Pick<
   'builds' | 'clock' | 'github' | 'log' | 'memberships' | 'projects'
 >;
 
-/** `GET /api/builds/:id`, for the CLI's project token or a reviewer of the project's org. */
+/**
+ * `GET /api/builds/:id`, for the CLI's project token or a reviewer of the project's org, with the
+ * build that makes it outdated, if there is one. Reading a build is also when its check is sent
+ * again, if GitHub could not be told of it before (ADR 0059).
+ */
 export async function getBuild(
-  deps: ReadDeps,
+  deps: ReadDeps & Pick<ServiceDeps, 'config'>,
   principal: Principal,
   buildId: string,
 ): Promise<GetBuildResponse> {
-  const { build } = await requireBuildAccess(deps, principal, buildId);
-  return withSummary(build);
+  const { build: found, project } = await requireBuildAccess(deps, principal, buildId);
+  const build = await repairCheck(deps, project, found);
+  const newer = await deps.builds.findNewerOnLine(build);
+  return {
+    ...withSummary(build),
+    ...(newer === null ? {} : { newerBuild: { id: newer.id, number: newer.number } }),
+    checkOutdated: build.checkDueAt !== null,
+  };
 }
 
 /** `GET /api/builds/:id/snapshots`. */

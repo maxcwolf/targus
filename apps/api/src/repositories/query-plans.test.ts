@@ -1,7 +1,10 @@
+import { emptyTally } from '@targus/core';
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 
+import { newBuild } from '../../test/support/fixtures.ts';
 import { D1BuildRepository } from './build.repository.ts';
+import { createCommentRepository } from './comment.repository.ts';
 import { createImageRepository } from './image.repository.ts';
 import { createProjectRepository } from './project.repository.ts';
 import { createProjectTokenRepository } from './project-token.repository.ts';
@@ -19,19 +22,28 @@ async function explain(query: string): Promise<string> {
   return results.map((step) => step.detail).join('\n');
 }
 
-/** The plan of the last statement `run` sends to D1. */
-async function planOf(run: (database: D1Database) => Promise<unknown>): Promise<string> {
-  let last = '';
-  const recording = new Proxy(env.DB, {
+/** The database, with every statement prepared on it given to `record`. */
+function recordingDatabase(record: (query: string) => unknown): D1Database {
+  return new Proxy(env.DB, {
     get(target, key) {
+      if (key === 'batch') return target.batch.bind(target);
       if (key !== 'prepare') return Reflect.get(target, key) as unknown;
       return (query: string) => {
-        last = query;
+        record(query);
         return target.prepare(query);
       };
     },
   });
-  await run(recording);
+}
+
+/** The plan of the last statement `run` sends to D1. */
+async function planOf(run: (database: D1Database) => Promise<unknown>): Promise<string> {
+  let last = '';
+  await run(
+    recordingDatabase((query) => {
+      last = query;
+    }),
+  );
   return explain(last);
 }
 
@@ -39,7 +51,9 @@ describe('query plans on D1', () => {
   it('reads the history of a story from its own snapshots, not from every build', async () => {
     const story = { storyId: 'card', variant: 'default', platform: 'ios' } as const;
 
-    const plan = await planOf((db) => new D1BuildRepository(db).listStoryHistory('p', story, 20));
+    const plan = await planOf((db) =>
+      new D1BuildRepository(db).listStoryHistory('p', story, { limit: 20 }),
+    );
 
     expect(plan).toMatch(/^SEARCH snapshots USING INDEX snapshots_story_history_idx/);
     expect(plan).not.toContain('SCAN');
@@ -112,6 +126,60 @@ describe('query plans of the lists of builds', () => {
   });
 });
 
+describe('query plans of what came after a build', () => {
+  const build = {
+    ...newBuild('b', 'p', { prNumber: 7 }),
+    number: 1,
+    tally: emptyTally,
+    storiesHash: null,
+    checkDueAt: null,
+  };
+
+  it('finds a newer build of the line straight from its index', async () => {
+    const plan = await planOf((db) => new D1BuildRepository(db).findNewerOnLine(build));
+
+    expect(plan).toMatch(/^SEARCH builds USING INDEX builds_branch_platform_target_idx/);
+    expect(plan).not.toMatch(/SCAN|USE TEMP B-TREE FOR ORDER BY/);
+  });
+
+  it('finds the same change in later builds from the stories, not from the builds', async () => {
+    const plan = await planOf((db) =>
+      new D1BuildRepository(db).listLaterSnapshots('p', 1, ['card'], 'pending', 10),
+    );
+
+    expect(plan).toMatch(
+      /^SEARCH snapshots USING INDEX snapshots_story_history_idx \(project_id=\? AND story_id=\?/,
+    );
+    expect(plan).not.toMatch(/SCAN (builds|snapshots)/);
+  });
+
+  it('finds the checks that are due among those alone', async () => {
+    const plan = await planOf((db) =>
+      new D1BuildRepository(db).listDueChecks(new Date(1), new Date(0), 10),
+    );
+
+    expect(plan).toBe('SEARCH builds USING INDEX builds_check_due_at_idx (check_due_at<?)');
+  });
+
+  it("finds a snapshot's threads and the open ones of the pull request without a scan", async () => {
+    const plans: string[] = [];
+    const recording = recordingDatabase((query) => plans.push(query));
+    await createCommentRepository(recording).listForSnapshot(build, {
+      id: 's',
+      storyId: 'card',
+      variant: 'default',
+    });
+    await createCommentRepository(recording).listThread('c');
+    const [own = '', carried = '', ...threads] = await Promise.all(plans.map(explain));
+
+    expect(own).toBe('SEARCH comments USING INDEX comments_snapshot_id_idx (snapshot_id=?)');
+    expect(carried).toContain('SEARCH builds USING INDEX builds_branch_platform_target_idx');
+    expect(carried).toContain('SEARCH comments USING INDEX comments_project_build_idx');
+    expect(threads.join('\n')).toContain('comments_parent_id_idx');
+    expect([carried, ...threads].join('\n')).not.toMatch(/SCAN (builds|comments|users)/);
+  });
+});
+
 describe('query plan of an image read by a reviewer', () => {
   it('starts from the uploads of the one image, not from every tenant', async () => {
     const plan = await planOf((db) => createImageRepository(db).uploaderOrgs('hash', 'user'));
@@ -123,36 +191,11 @@ describe('query plan of an image read by a reviewer', () => {
 
 // Lookups the features built on the new tables need; no repository sends them yet.
 describe('query plans the schema was made for', () => {
-  it('finds the newest build of a branch, platform and target in order', async () => {
-    const plan = await explain(
-      `SELECT * FROM builds WHERE project_id = ? AND branch = ? AND platform = ? AND target = ?
-       AND status <> 'in_progress' ORDER BY number DESC LIMIT 1`,
-    );
-
-    expect(plan).toContain('builds_branch_platform_target_idx');
-    expect(plan).not.toContain('TEMP B-TREE');
-  });
-
   it('finds builds that never got their results among those in progress', async () => {
     const plan = await explain(
       "SELECT * FROM builds WHERE status = 'in_progress' AND created_at < ? ORDER BY created_at",
     );
 
     expect(plan).toBe('SEARCH builds USING INDEX builds_in_progress_created_at_idx (created_at<?)');
-  });
-
-  it("finds a snapshot's thread, and the open threads of a pull request", async () => {
-    const thread = await explain(
-      'SELECT * FROM comments WHERE snapshot_id = ? ORDER BY created_at',
-    );
-    const open = await explain(
-      `SELECT comments.* FROM builds JOIN comments
-       ON comments.project_id = builds.project_id AND comments.build_id = builds.id
-       WHERE builds.project_id = ? AND builds.branch = ?
-       AND comments.resolved_at IS NULL AND comments.parent_id IS NULL`,
-    );
-
-    expect(thread).toBe('SEARCH comments USING INDEX comments_snapshot_id_idx (snapshot_id=?)');
-    expect(open).not.toContain('SCAN');
   });
 });

@@ -1,0 +1,222 @@
+import { describe, expect, it } from 'vitest';
+
+import type { ApiBuildRepository, BuildRecord } from '../../../src/ports/build-repository.ts';
+import {
+  maxCarriedBuilds,
+  type CommentRepository,
+  type NewComment,
+} from '../../../src/ports/comment-repository.ts';
+import type { UserRepository } from '../../../src/ports/user-repository.ts';
+import type { NewBuild } from '@targus/core';
+import { newBuild, snapshotRecord } from '../fixtures.ts';
+import { completionOf } from './build-harness.ts';
+import { isForeignKeyViolation } from '../d1-semantics.ts';
+
+/** A comments repository, and the repositories of what a comment names. */
+export interface CommentHarness {
+  readonly repository: CommentRepository;
+  readonly builds: ApiBuildRepository;
+  readonly users: UserRepository;
+  readonly seedProject: (key: string) => Promise<string>;
+}
+
+type Harness = () => CommentHarness;
+
+const second = (seconds: number): Date => new Date(Date.UTC(2026, 0, 1, 0, 0, seconds));
+let githubId = 9700;
+
+async function seedUser({ users }: CommentHarness, login: string): Promise<string> {
+  githubId += 1;
+  const avatarUrl = `https://avatars.test/${login}`;
+  const id = `user-${login}`;
+  return (await users.upsertByGithubId({ id, githubId, login, avatarUrl, now: second(0) })).id;
+}
+
+/** A completed build with one snapshot of `story`, whose id is the build's with `-s`. */
+async function seedBuild(
+  { builds }: CommentHarness,
+  projectId: string,
+  id: string,
+  overrides: Partial<NewBuild> = {},
+  storyId = 'story',
+): Promise<BuildRecord> {
+  const line = { branch: 'feature', prNumber: 7 };
+  const build = await builds.create(newBuild(id, projectId, { ...line, ...overrides }));
+  const records = [snapshotRecord(`${id}-s`, id, { storyId })];
+  await builds.completeWithResults(id, records, completionOf(records));
+  return build;
+}
+
+/** A comment `id` on the snapshot of `build`. */
+function commentOn(build: BuildRecord, id: string, overrides: Partial<NewComment>): NewComment {
+  return {
+    id,
+    projectId: build.projectId,
+    buildId: build.id,
+    snapshotId: `${build.id}-s`,
+    platform: 'ios',
+    storyId: 'story',
+    variant: 'default',
+    parentId: null,
+    kind: 'comment',
+    body: `body of ${id}`,
+    authorId: 'user-missing',
+    createdAt: second(1),
+    ...overrides,
+  };
+}
+
+const snapshotOf = (build: BuildRecord) => ({
+  id: `${build.id}-s`,
+  storyId: 'story',
+  variant: 'default',
+});
+
+function describeThreads(name: string, harness: Harness): void {
+  describe(`${name} threads`, () => {
+    it('stores a thread and its replies, and reads them oldest first with their authors', async () => {
+      const h = harness();
+      const build = await seedBuild(h, await h.seedProject('cm-a'), 'cm-a1');
+      const ann = await seedUser(h, 'cm-ann');
+      const bob = await seedUser(h, 'cm-bob');
+      const root = commentOn(build, 'cm-root', { authorId: ann, kind: 'denial', body: '<b>é</b>' });
+      await h.repository.create(root);
+      const reply = { parentId: 'cm-root', authorId: bob };
+      await h.repository.create(commentOn(build, 'cm-r2', { ...reply, createdAt: second(3) }));
+      await h.repository.create(commentOn(build, 'cm-r1', { ...reply, createdAt: second(2) }));
+
+      const thread = await h.repository.listThread('cm-root');
+
+      expect(thread.map(({ id }) => id)).toEqual(['cm-root', 'cm-r1', 'cm-r2']);
+      expect(thread[0]).toEqual({
+        id: 'cm-root',
+        projectId: build.projectId,
+        buildId: 'cm-a1',
+        buildNumber: 1,
+        snapshotId: 'cm-a1-s',
+        parentId: null,
+        kind: 'denial',
+        body: '<b>é</b>',
+        author: { id: ann, login: 'cm-ann', avatarUrl: 'https://avatars.test/cm-ann' },
+        createdAt: second(1).toISOString(),
+        editedAt: null,
+        resolvedAt: null,
+        resolvedBy: null,
+      });
+      expect(await h.repository.findById('cm-r1')).toEqual(thread[1]);
+      expect(await h.repository.findById('cm-none')).toBeNull();
+      expect(await h.repository.listThread('cm-none')).toEqual([]);
+    });
+  });
+}
+
+function describeChanges(name: string, harness: Harness): void {
+  describe(`${name} changes`, () => {
+    it('changes the text of one comment, and resolves and reopens a thread', async () => {
+      const h = harness();
+      const build = await seedBuild(h, await h.seedProject('cm-b'), 'cm-b1');
+      const ann = await seedUser(h, 'cm-cat');
+      await h.repository.create(commentOn(build, 'cm-edit', { authorId: ann }));
+      await h.repository.create(commentOn(build, 'cm-kept', { authorId: ann }));
+
+      await h.repository.edit('cm-edit', 'better', second(5));
+      await h.repository.setResolved('cm-edit', { userId: ann, at: second(6) });
+
+      expect(await h.repository.findById('cm-edit')).toMatchObject({
+        body: 'better',
+        editedAt: second(5).toISOString(),
+        resolvedAt: second(6).toISOString(),
+        resolvedBy: 'cm-cat',
+      });
+      expect(await h.repository.findById('cm-kept')).toMatchObject({
+        body: 'body of cm-kept',
+        editedAt: null,
+        resolvedAt: null,
+      });
+      await h.repository.setResolved('cm-edit', null);
+      expect(await h.repository.findById('cm-edit')).toMatchObject({
+        resolvedAt: null,
+        resolvedBy: null,
+      });
+    });
+
+    it('refuses a comment of nobody or on nothing', async () => {
+      const h = harness();
+      const build = await seedBuild(h, await h.seedProject('cm-c'), 'cm-c1');
+      const authorId = await seedUser(h, 'cm-dan');
+      const failure = (comment: NewComment) =>
+        h.repository.create(comment).then(() => null, isForeignKeyViolation);
+
+      expect(await failure(commentOn(build, 'cm-x', { authorId: 'nobody' }))).toBe(true);
+      expect(await failure(commentOn(build, 'cm-y', { authorId, snapshotId: 'none' }))).toBe(true);
+    });
+  });
+}
+
+function describeCarried(name: string, harness: Harness): void {
+  describe(`${name} listForSnapshot`, () => {
+    it('adds the open threads on the story in earlier builds of the pull request', async () => {
+      const h = harness();
+      const projectId = await h.seedProject('cm-d');
+      const authorId = await seedUser(h, 'cm-eve');
+      const on = async (key: string, overrides: Partial<NewBuild> = {}, storyId = 'story') => {
+        const build = await seedBuild(h, projectId, `cm-d-${key}`, overrides, storyId);
+        await h.repository.create(commentOn(build, `cm-on-${key}`, { authorId, storyId }));
+        return build;
+      };
+      const first = await on('first');
+      await h.repository.create(
+        commentOn(first, 'cm-re', { authorId, parentId: 'cm-on-first', createdAt: second(2) }),
+      );
+      await on('resolved');
+      await h.repository.setResolved('cm-on-resolved', { userId: authorId, at: second(9) });
+      await on('other-pr', { prNumber: 8 });
+      await on('dark', { target: 'dark' });
+      await on('web', { platform: 'web' });
+      await on('other-story', {}, 'other');
+      const current = await on('current');
+      await h.repository.create(commentOn(first, 'cm-variant', { authorId, variant: 'large' }));
+      await on('later');
+
+      const listed = await h.repository.listForSnapshot(current, snapshotOf(current));
+
+      expect(listed.map(({ id }) => id).sort()).toEqual(['cm-on-current', 'cm-on-first', 'cm-re']);
+      // A thread of the snapshot itself is listed whether it is resolved or not.
+      await h.repository.setResolved('cm-on-current', { userId: authorId, at: second(9) });
+      await h.repository.setResolved('cm-on-first', { userId: authorId, at: second(9) });
+      const left = await h.repository.listForSnapshot(current, snapshotOf(current));
+      expect(left.map(({ id }) => id)).toEqual(['cm-on-current']);
+    });
+  });
+}
+
+function describeCarriedLimit(name: string, harness: Harness): void {
+  describe(`${name} listForSnapshot`, () => {
+    it(`looks back ${String(maxCarriedBuilds)} builds`, async () => {
+      const h = harness();
+      const projectId = await h.seedProject('cm-e');
+      const authorId = await seedUser(h, 'cm-fay');
+      const first = await seedBuild(h, projectId, 'cm-e-first');
+      await h.repository.create(commentOn(first, 'cm-old', { authorId }));
+      const open = (index: number) =>
+        h.builds.create(
+          newBuild(`cm-e-${String(index)}`, projectId, { branch: 'feature', prNumber: 7 }),
+        );
+      const listedAt = async (build: BuildRecord) =>
+        (await h.repository.listForSnapshot(build, snapshotOf(build))).map(({ id }) => id);
+      let last = first;
+      for (let index = 1; index <= maxCarriedBuilds; index += 1) last = await open(index);
+
+      expect(await listedAt(last)).toEqual(['cm-old']);
+      expect(await listedAt(await open(maxCarriedBuilds + 1))).toEqual([]);
+    });
+  });
+}
+
+/** `CommentRepository`, run against every storage adapter and the in-memory double. */
+export function describeCommentContract(name: string, harness: Harness): void {
+  describeThreads(name, harness);
+  describeChanges(name, harness);
+  describeCarried(name, harness);
+  describeCarriedLimit(name, harness);
+}

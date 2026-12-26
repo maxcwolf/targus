@@ -27,46 +27,52 @@ src/cloudflare/    the Worker edge: bindings, env -> deps (D1, R2 or S3), and th
 
 ## Routes
 
-| Route                                          | Auth                     | Purpose                                                                                   |
-| ---------------------------------------------- | ------------------------ | ----------------------------------------------------------------------------------------- |
-| `GET /api/health`                              | none                     | Liveness and version                                                                      |
-| `POST /api/admin/projects`                     | `ADMIN_TOKEN`            | Create a project (and its org); returns the token once                                    |
-| `POST /api/admin/projects/installation`        | `ADMIN_TOKEN`            | Record the App installation of a project's account (ADR 0053)                             |
-| `POST /api/admin/projects/token`               | `ADMIN_TOKEN`            | One new token in place of all of a project's; returned once                               |
-| `GET /api/auth/github?returnTo=`               | none                     | Start GitHub login: state cookie, 302 to GitHub                                           |
-| `GET /api/auth/github/callback`                | state cookie             | Finish login: session cookie, 302 to `returnTo`, with `?signin=` and why when it failed   |
-| `POST /api/auth/logout`                        | session                  | Delete the session and clear the cookie (204)                                             |
-| `GET /api/me`                                  | session                  | The signed-in GitHub user                                                                 |
-| `GET /api/projects`                            | session                  | Projects of the orgs the user belongs to                                                  |
-| `GET /api/projects/:id`                        | session                  | The project, its settings, and `readOnlyReason` when GitHub says they cannot push         |
-| `PATCH /api/projects/:id`                      | session, repo write      | Change `name`, `defaultBranch`, `maxDiffPixels`, `prComments`                             |
-| `DELETE /api/projects/:id`                     | session, repo write      | Delete it; the body repeats the repository: `{ "repo": "owner/name" }`                    |
-| `GET /api/projects/:id/tokens`                 | session                  | Its tokens, revoked ones too; never the token itself                                      |
-| `POST /api/projects/:id/tokens`                | session, repo write      | A further token, `{ "name": "CI" }`; returned once                                        |
-| `DELETE /api/projects/:id/tokens/:tokenId`     | session, repo write      | Revoke a token                                                                            |
-| `GET /api/installations`                       | session                  | Accounts the user can add projects to, and the App's install link                         |
-| `GET /api/installations/:id/repos?search=`     | session                  | Repositories the installation and the user both see, each with its project if it has one  |
-| `POST /api/installations/:id/projects`         | session, repo write      | Create a project for one of them; returns the token once (ADR 0049)                       |
-| `GET /api/projects/:id/builds?limit=`          | session                  | Builds, newest first, with summary and counts (limit 1..100); filters below               |
-| `GET /api/projects/:id/branches`               | session                  | The branches built lately, the last one first, for a picker                               |
-| `GET /api/projects/:id/library?platform=`      | session                  | Every accepted story of the default branch, or what a branch or build captured            |
-| `GET /api/projects/current`                    | project token            | The token's project; the CLI checks its token with it                                     |
-| `POST /api/builds`                             | project token            | Open a build: baseline and approved hashes, missing image hashes                          |
-| `POST /api/builds/skip`                        | project token            | Let the check of a commit without a build pass, uncaptured (ADR 0058)                     |
-| `PUT /api/images/:hash`                        | project token            | Upload a PNG (`Content-Type: image/png`, at most 10 MB)                                   |
-| `GET /api/images/:hash`                        | session or project token | Read a PNG                                                                                |
-| `POST /api/builds/:id/results`                 | project token            | Submit story results; stores snapshots, creates check run                                 |
-| `GET /api/builds/:id`                          | session or project token | Build (with `checkRunId`), its status summary and counts                                  |
-| `GET /api/builds/:id/snapshots`                | session or project token | Snapshots of a build                                                                      |
-| `PUT /api/builds/:id/stories`                  | project token            | Keep the details of the build's stories (`BuildStories`, at most 1 MB)                    |
-| `GET /api/builds/:id/stories`                  | session or project token | Read them; 404 when the build has none                                                    |
-| `POST /api/storybooks`                         | project token            | Open a commit's Storybook from its list of files; answers the hashes to send              |
-| `PUT /api/files/:hash`                         | project token            | Upload one of its files (at most 25 MB)                                                   |
-| `POST /api/storybooks/:id/complete`            | project token            | Show the Storybook; 400 while a file is missing                                           |
-| `GET /api/projects/:id/storybook?sha=&branch=` | session                  | The commit's Storybook, else the branch's newest, with a link to its files                |
-| `GET /api/storybook-files/:token/*`            | the token                | One file of a published Storybook, sandboxed, for a frame; a tab is redirected (ADR 0052) |
-| `POST /api/snapshots/:id/review`               | session                  | `{ "decision": "approve" \| "deny" }`; updates the check run                              |
-| `POST /api/builds/:id/approve-all`             | session                  | Approve every pending change; answers `approvedCount`, `skippedCount`                     |
+| Route                                          | Auth                     | Purpose                                                                                                              |
+| ---------------------------------------------- | ------------------------ | -------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/health`                              | none                     | Liveness and version                                                                                                 |
+| `POST /api/admin/projects`                     | `ADMIN_TOKEN`            | Create a project (and its org); returns the token once                                                               |
+| `POST /api/admin/projects/installation`        | `ADMIN_TOKEN`            | Record the App installation of a project's account (ADR 0053)                                                        |
+| `POST /api/admin/projects/token`               | `ADMIN_TOKEN`            | One new token in place of all of a project's; returned once                                                          |
+| `GET /api/auth/github?returnTo=`               | none                     | Start GitHub login: state cookie, 302 to GitHub                                                                      |
+| `GET /api/auth/github/callback`                | state cookie             | Finish login: session cookie, 302 to `returnTo`, with `?signin=` and why when it failed                              |
+| `POST /api/auth/logout`                        | session                  | Delete the session and clear the cookie (204)                                                                        |
+| `GET /api/me`                                  | session                  | The signed-in GitHub user                                                                                            |
+| `GET /api/projects`                            | session                  | Projects of the orgs the user belongs to                                                                             |
+| `GET /api/projects/:id`                        | session                  | The project, its settings, and `readOnlyReason` when GitHub says they cannot push                                    |
+| `PATCH /api/projects/:id`                      | session, repo write      | Change `name`, `defaultBranch`, `maxDiffPixels`, `prComments`                                                        |
+| `DELETE /api/projects/:id`                     | session, repo write      | Delete it; the body repeats the repository: `{ "repo": "owner/name" }`                                               |
+| `GET /api/projects/:id/tokens`                 | session                  | Its tokens, revoked ones too; never the token itself                                                                 |
+| `POST /api/projects/:id/tokens`                | session, repo write      | A further token, `{ "name": "CI" }`; returned once                                                                   |
+| `DELETE /api/projects/:id/tokens/:tokenId`     | session, repo write      | Revoke a token                                                                                                       |
+| `GET /api/installations`                       | session                  | Accounts the user can add projects to, and the App's install link                                                    |
+| `GET /api/installations/:id/repos?search=`     | session                  | Repositories the installation and the user both see, each with its project if it has one                             |
+| `POST /api/installations/:id/projects`         | session, repo write      | Create a project for one of them; returns the token once (ADR 0049)                                                  |
+| `GET /api/projects/:id/builds?limit=`          | session                  | Builds, newest first, with summary and counts (limit 1..100); filters below                                          |
+| `GET /api/projects/:id/branches`               | session                  | The branches built lately, the last one first, for a picker                                                          |
+| `GET /api/projects/:id/library?platform=`      | session                  | Every accepted story of the default branch, or what a branch or build captured                                       |
+| `GET /api/projects/current`                    | project token            | The token's project; the CLI checks its token with it                                                                |
+| `POST /api/builds`                             | project token            | Open a build: baseline and approved hashes, missing image hashes                                                     |
+| `PUT /api/images/:hash`                        | project token            | Upload a PNG (`Content-Type: image/png`, at most 10 MB)                                                              |
+| `GET /api/images/:hash`                        | session or project token | Read a PNG                                                                                                           |
+| `POST /api/builds/:id/results`                 | project token            | Submit story results; stores snapshots, creates check run                                                            |
+| `POST /api/builds/skip`                        | project token            | Let the check of a commit without a build pass, uncaptured (ADR 0058)                                                |
+| `GET /api/builds/:id`                          | session or project token | Build (with `checkRunId`), its status summary and counts, and a newer build if there is one                          |
+| `GET /api/builds/:id/snapshots`                | session or project token | Snapshots of a build                                                                                                 |
+| `PUT /api/builds/:id/stories`                  | project token            | Keep the details of the build's stories (`BuildStories`, at most 1 MB)                                               |
+| `GET /api/builds/:id/stories`                  | session or project token | Read them; 404 when the build has none                                                                               |
+| `POST /api/storybooks`                         | project token            | Open a commit's Storybook from its list of files; answers the hashes to send                                         |
+| `PUT /api/files/:hash`                         | project token            | Upload one of its files (at most 25 MB)                                                                              |
+| `POST /api/storybooks/:id/complete`            | project token            | Show the Storybook; 400 while a file is missing                                                                      |
+| `GET /api/projects/:id/storybook?sha=&branch=` | session                  | The commit's Storybook, else the branch's newest, with a link to its files                                           |
+| `GET /api/storybook-files/:token/*`            | the token                | One file of a published Storybook, sandboxed, for a frame; a tab is redirected (ADR 0052)                            |
+| `POST /api/snapshots/:id/review`               | session                  | `{ "decision": "approve" \| "deny" \| "undo" }`, a denial with an optional `reason`; updates the check run           |
+| `POST /api/builds/:id/review`                  | session                  | One decision on several `snapshotIds`; with `onlyPending`, decided ones are left alone and counted in `skippedCount` |
+| `GET /api/snapshots/:id/comments`              | session                  | The threads on a snapshot, and the open ones on its story in earlier builds of the pull request or branch            |
+| `POST /api/snapshots/:id/comments`             | session                  | Open a thread: `{ "body" }`, plain text                                                                              |
+| `POST /api/comments/:id/replies`               | session                  | Answer a thread                                                                                                      |
+| `PATCH /api/comments/:id`                      | session                  | Change the text of your own comment                                                                                  |
+| `PUT /api/comments/:id/resolved`               | session                  | `{ "resolved" }`: resolve a thread, or open it again                                                                 |
+| `POST /api/builds/:id/approve-all`             | session                  | Approve every pending change; answers `approvedCount`, `skippedCount`                                                |
 
 Every body and response is a zod contract from `@targus/core`. Results that name no story answer
 400, since an empty build would mark every baseline story removed. Stories the run left out on purpose
@@ -146,6 +152,12 @@ opens a new build.
 the request that completed it (`builds.results_digest`, migration 0009), and the same request sent
 again answers 200 with the build's summary as of now, creating the check run if the first attempt
 could not; any other results for a completed build answer 409 `conflict`.
+
+A check GitHub could not be told of stays due in `builds.check_due_at` (migration 0015) and is sent
+again by the next review of the build and by the next `GET /api/builds/:id`, which says so in
+`checkOutdated`. `services.sendDueChecks()` sends the ones nobody opens; a timer has to call it. An
+approval also reaches the later builds that show the same change, and undoing or denying takes it from
+them again (ADR 0059).
 
 Each result of `POST /api/builds/:id/results` names the `baselineHash` the CLI diffed against:
 the baseline `POST /api/builds` returned for the story, or null when there was none (a result
@@ -343,12 +355,12 @@ than `on` or `off`, stops the server at start with a message, so a typo never le
 a state nobody chose. Take a name out of `FEATURES` before deploying a version that no longer has
 that flag.
 
-| Feature              | Default | What it is                                                                                      |
-| -------------------- | ------- | ----------------------------------------------------------------------------------------------- |
-| `library`            | on      | Browse a project's accepted stories on the web, outside any build                               |
-| `selfServeProjects`  | off     | Org members create projects from the review UI, through the GitHub App (ADR 0049)               |
-| `publishedStorybook` | off     | Publish a commit's static Storybook and open it beside the captures (API only so far, ADR 0052) |
-| `comments`           | off     | Reviewers comment on snapshots and give a reason when they deny one (not built yet)             |
+| Feature              | Default | What it is                                                                                       |
+| -------------------- | ------- | ------------------------------------------------------------------------------------------------ |
+| `library`            | on      | Browse a project's accepted stories on the web, outside any build                                |
+| `selfServeProjects`  | off     | Org members create projects from the review UI, through the GitHub App (ADR 0049)                |
+| `publishedStorybook` | off     | Publish a commit's static Storybook and open it beside the captures (API only so far, ADR 0052)  |
+| `comments`           | off     | Reviewers comment on snapshots and give a reason when they deny one (the API only; no pages yet) |
 
 ### GitHub App setup
 

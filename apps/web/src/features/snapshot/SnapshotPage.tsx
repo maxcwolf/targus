@@ -15,6 +15,7 @@ import {
   type Baseline,
   componentTitle,
   FailedDecisions,
+  fullStoryName,
   isReviewable,
   type SnapshotFilter,
   storyNameWithVariant,
@@ -142,6 +143,8 @@ function DetailBar(props: {
           blocked={review.blocked}
           busy={review.review.isPending}
           onDecide={review.decide}
+          undoes={queue.undoable ? fullStoryName(queue.undoable) : null}
+          onUndo={review.undo}
         />
       }
     />

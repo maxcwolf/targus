@@ -1,6 +1,6 @@
 import type { NewBuild, SnapshotTally } from '@targus/core';
 
-import type { BuildRecord, SnapshotRecord } from '../ports/build-repository.ts';
+import type { BuildRecord, SnapshotRecord, StoryHistoryRecord } from '../ports/build-repository.ts';
 import { decodeIgnoredRegions, encodeIgnoredRegions } from '../ports/ignored-regions.ts';
 import type { builds, snapshots } from './schema.ts';
 
@@ -91,6 +91,7 @@ export function toBuildRecord(row: BuildRow): BuildRecord {
     firstBuild: row.firstBuild,
     abandonedAt: row.abandonedAt === null ? null : row.abandonedAt.toISOString(),
     storiesHash: row.storiesHash,
+    checkDueAt: row.checkDueAt === null ? null : row.checkDueAt.toISOString(),
     tally: toTally(row),
   };
 }
@@ -121,6 +122,14 @@ export function toSnapshotRecord(row: StoredSnapshot): SnapshotRecord {
     ignoredRegions: decodeIgnoredRegions(row.ignoredRegions),
     reviewedAt: row.reviewedAt === null ? null : row.reviewedAt.toISOString(),
   };
+}
+
+/** A row of `snapshots` joined to its build. */
+export function toHistoryRecord(row: {
+  readonly build: BuildRow;
+  readonly snapshot: StoredSnapshot;
+}): StoryHistoryRecord {
+  return { build: toBuildRecord(row.build), snapshot: toSnapshotRecord(row.snapshot) };
 }
 
 export function toSnapshotRow(

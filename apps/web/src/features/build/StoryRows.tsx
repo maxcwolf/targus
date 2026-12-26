@@ -7,6 +7,7 @@ import { formatPercent } from '../../components/format.ts';
 import { OpenIcon } from '../../components/icons.tsx';
 import { Initial } from '../../components/StatusCircle.tsx';
 import { Tooltip } from '../../components/Tooltip.tsx';
+import { decisionNames } from './decisions.ts';
 import { isReviewable, matchesFilter, type SnapshotFilter } from './filters.ts';
 import { ReviewButtons } from './ReviewButtons.tsx';
 import { componentTitle, fullStoryName, storyName, storyNameWithVariant } from './stories.ts';
@@ -37,7 +38,7 @@ function Notes(props: { readonly snapshot: Snapshot; readonly review: TableRevie
       {note === null ? null : <span className="story-note">{note}</span>}
       {failure ? (
         <span className="story-note error-text">
-          {failure.decision === 'approve' ? 'Approve' : 'Deny'} failed. {failure.error.message}
+          {decisionNames[failure.decision]} failed. {failure.error.message}
         </span>
       ) : null}
     </>

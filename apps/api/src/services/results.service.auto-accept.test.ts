@@ -13,7 +13,7 @@ import {
 import { createRecordingGitHub } from '../../test/support/github-recorder.ts';
 import { markUploaded } from '../../test/support/in-memory-images.ts';
 import { createTestDeps } from '../../test/support/in-memory.ts';
-import { createBuild } from './build.service.ts';
+import { createBuild, getBuild } from './build.service.ts';
 import { submitResults } from './results.service.ts';
 
 // `targus run --auto-accept-changes` (ADR 0058): the server approves what the run changed, and signs
@@ -87,25 +87,46 @@ describe('submitResults with autoAccept', () => {
   });
 });
 
+describe('the acceptance of a build that finishes after a newer one', () => {
+  it('reaches the newer one too', async () => {
+    const { deps, project, publish } = await setup(['a']);
+    const request = prBuildRequest(sha('b'), { mergeBaseSha: sha('a') });
+    const { build: slow } = await createBuild(deps, project, request);
+    const newer = await publish([changed('a')], { ...request, sha: sha('c') });
+    expect(newer.response.summary.status).toBe('pending');
+
+    const body = resultsRequest([changed('a')], { autoAccept: true });
+    await submitResults(deps, project, slow.id, body);
+
+    const after = await deps.builds.findAnyById(newer.response.build.id);
+    expect(after).toMatchObject({ status: 'accepted', checkDueAt: null });
+  });
+});
+
 describe('a resend of results with autoAccept', () => {
-  it('accepts the changes when the first attempt ended before it did', async () => {
+  it.each([
+    ['nobody opened the build since', false],
+    ['opening the build sent its check meanwhile', true],
+  ])('accepts what the first attempt did not, when %s', async (_name, opened) => {
     const { deps, github, project } = await setup(['a']);
-    const { build } = await createBuild(
-      deps,
-      project,
-      prBuildRequest(sha('b'), { mergeBaseSha: sha('a') }),
-    );
+    const request = prBuildRequest(sha('b'), { mergeBaseSha: sha('a') });
+    const { build } = await createBuild(deps, project, request);
     await markUploaded(deps.images, project.id, [changed('a')]);
     const body = resultsRequest([changed('a')], { autoAccept: true });
     const commit = deps.builds.commitReview.bind(deps.builds);
     deps.builds.commitReview = () => Promise.reject(new Error('the database went away'));
     await expect(submitResults(deps, project, build.id, body)).rejects.toThrow('went away');
     deps.builds.commitReview = commit;
+    if (opened) {
+      deps.clock.advance(5_000);
+      await getBuild(deps, { kind: 'project', project }, build.id);
+    }
 
     const { summary } = await submitResults(deps, project, build.id, body);
 
     expect(summary).toMatchObject({ status: 'accepted', pendingCount: 0 });
-    expect(github.creates.at(-1)?.state).toMatchObject({ conclusion: 'success' });
+    const last = opened ? github.updates.at(-1) : github.creates.at(-1);
+    expect(last?.state).toMatchObject({ conclusion: 'success' });
   });
 });
 

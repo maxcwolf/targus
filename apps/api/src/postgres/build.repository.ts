@@ -1,4 +1,4 @@
-import { emptyTally, type BuildScope, type SnapshotTally } from '@targus/core';
+import { emptyTally, type BuildScope, type ReviewState, type SnapshotTally } from '@targus/core';
 import { and, desc, eq, gt, isNull, lt, or, sql } from 'drizzle-orm';
 
 import { checkBuildPageLimit, decodeBuildCursor, toBuildPage } from '../ports/build-page.ts';
@@ -14,6 +14,7 @@ import type {
   NewApiBuild,
   ReviewCommit,
   SnapshotRecord,
+  StoryHistoryPage,
   StoryHistoryRecord,
   StoryRef,
 } from '../ports/build-repository.ts';
@@ -25,9 +26,16 @@ import {
   latestBaselineOnLine,
 } from './baseline-queries.ts';
 import { buildsMatching, newestCompletedOnBranch, recentBranches } from './build-list-queries.ts';
-import { checkRunClaim, toBuildRecord, toBuildRow, toSnapshotRecord } from './build-rows.ts';
+import {
+  checkRunClaim,
+  toBuildRecord,
+  toBuildRow,
+  toHistoryRecord,
+  toSnapshotRecord,
+} from './build-rows.ts';
 import { commitReview, completeWithResults } from './build-writes.ts';
 import { byteOrder, returned, type PostgresDatabase } from './database.ts';
+import { dueChecks, laterSnapshots, newerOnLine } from './later-builds.ts';
 import { builds, projects, snapshots } from './schema.ts';
 
 type Reader = Pick<PostgresDatabase, 'select'>;
@@ -189,6 +197,37 @@ export class PostgresBuildRepository implements ApiBuildRepository {
       .where(and(eq(builds.id, buildId), eq(builds.checkRunId, checkRunClaim(claimedAt))));
   }
 
+  async findNewerOnLine(build: BuildRecord): Promise<BuildRecord | null> {
+    const [row] = await newerOnLine(this.db, build);
+    return row === undefined ? null : toBuildRecord(row);
+  }
+
+  async listLaterSnapshots(
+    projectId: string,
+    after: number,
+    storyIds: readonly string[],
+    review: ReviewState,
+    limit: number,
+  ): Promise<StoryHistoryRecord[]> {
+    const rows = await laterSnapshots(this.db, projectId, after, storyIds, review).limit(limit);
+    return rows.map(toHistoryRecord);
+  }
+
+  async listDueChecks(dueBefore: Date, openedAfter: Date, limit: number): Promise<BuildRecord[]> {
+    return (await dueChecks(this.db, dueBefore, openedAfter, limit)).map(toBuildRecord);
+  }
+
+  async setCheckDue(buildId: string, at: Date): Promise<void> {
+    await this.db.update(builds).set({ checkDueAt: at }).where(eq(builds.id, buildId));
+  }
+
+  async clearCheckDue(buildId: string, seen: string): Promise<void> {
+    await this.db
+      .update(builds)
+      .set({ checkDueAt: null })
+      .where(and(eq(builds.id, buildId), eq(builds.checkDueAt, new Date(seen))));
+  }
+
   async listSnapshots(buildId: string): Promise<SnapshotRecord[]> {
     return (await snapshotsOf(this.db, buildId)).map(toSnapshotRecord);
   }
@@ -197,7 +236,7 @@ export class PostgresBuildRepository implements ApiBuildRepository {
   async listStoryHistory(
     projectId: string,
     story: StoryRef,
-    limit: number,
+    { limit, before }: StoryHistoryPage,
   ): Promise<StoryHistoryRecord[]> {
     const rows = await this.db
       .select({ build: builds, snapshot: snapshots })
@@ -211,14 +250,12 @@ export class PostgresBuildRepository implements ApiBuildRepository {
           // The index's own condition, in the same words, so that Postgres uses it.
           sql`${snapshots.state} NOT IN ('unchanged', 'skipped')`,
           eq(builds.platform, story.platform),
+          before === undefined ? undefined : lt(builds.number, before),
         ),
       )
       .orderBy(desc(builds.number))
       .limit(limit);
-    return rows.map(({ build, snapshot }) => ({
-      build: toBuildRecord(build),
-      snapshot: toSnapshotRecord(snapshot),
-    }));
+    return rows.map(toHistoryRecord);
   }
 
   async findSnapshotById(snapshotId: string): Promise<SnapshotRecord | null> {
