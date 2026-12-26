@@ -1,41 +1,20 @@
 import type { Snapshot } from '@targus/core/browser';
-import type { CSSProperties, ReactElement, ReactNode } from 'react';
+import type { CSSProperties, ReactElement } from 'react';
 
+import { IconButton } from '../../components/IconButton.tsx';
 import { ActualSizeIcon, DiffIcon, FitIcon } from '../../components/icons.tsx';
 import { releaseFocusOnPointerUp } from '../../components/releaseFocus.ts';
 import { DiffFilter } from './Stage.tsx';
 import { sizeChange } from './stage-sizes.ts';
 import type { DiffStyle, ViewerState } from './useViewer.ts';
 import { ViewerBody } from './ViewerModes.tsx';
+import './viewer.css';
 
 export interface ViewerLabels {
   /** e.g. "Build 11 on main", or "none". */
   readonly baseline: string;
   /** e.g. "Build 12 on feature/buttons". */
   readonly current: string;
-}
-
-function ToolButton(props: {
-  readonly label: string;
-  readonly title: string;
-  readonly pressed: boolean;
-  readonly disabled?: boolean;
-  readonly onPress: () => void;
-  readonly children: ReactNode;
-}): ReactElement {
-  return (
-    <button
-      type="button"
-      className="icon-button tool"
-      aria-label={props.label}
-      title={props.title}
-      aria-pressed={props.pressed}
-      disabled={props.disabled}
-      onClick={props.onPress}
-    >
-      {props.children}
-    </button>
-  );
 }
 
 function Column({ name, detail }: { readonly name: string; readonly detail: string }) {
@@ -146,36 +125,36 @@ function ViewerTools({ viewer }: { readonly viewer: ViewerState }): ReactElement
     <div className="viewer-tools">
       {viewer.diff ? <DiffStyles viewer={viewer} /> : null}
       {viewer.diff ? <OpacityRange viewer={viewer} /> : null}
-      <ToolButton
+      <IconButton
         label="Diff"
-        title="Mark the changed pixels over the new image (3)"
-        pressed={viewer.diff}
+        tooltip="Mark the changed pixels over the new image (3)"
+        aria-pressed={viewer.diff}
         disabled={!viewer.diffAvailable}
-        onPress={viewer.toggleDiff}
+        onClick={viewer.toggleDiff}
       >
         <DiffIcon />
         <span className="tool-text">Diff</span>
-      </ToolButton>
-      <ToolButton
+      </IconButton>
+      <IconButton
         label="Fit"
-        title="Fit to the pane"
-        pressed={viewer.zoom === 'fit'}
-        onPress={() => {
+        tooltip="Fit to the pane"
+        aria-pressed={viewer.zoom === 'fit'}
+        onClick={() => {
           viewer.setZoom('fit');
         }}
       >
         <FitIcon />
-      </ToolButton>
-      <ToolButton
+      </IconButton>
+      <IconButton
         label="100%"
-        title="Actual size"
-        pressed={viewer.zoom === 'actual'}
-        onPress={() => {
+        tooltip="Actual size"
+        aria-pressed={viewer.zoom === 'actual'}
+        onClick={() => {
           viewer.setZoom('actual');
         }}
       >
         <ActualSizeIcon />
-      </ToolButton>
+      </IconButton>
     </div>
   );
 }

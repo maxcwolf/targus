@@ -13,6 +13,7 @@ import {
 import { StatusChip } from '../../components/StatusChip.tsx';
 import { StatusCircle } from '../../components/StatusCircle.tsx';
 import { summaryLine } from './summary.ts';
+import './BuildHeader.css';
 
 export interface BuildHeaderProps {
   readonly item: BuildWithSummary;

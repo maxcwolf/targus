@@ -1,6 +1,7 @@
 import type { ReviewDecision, ReviewState } from '@targus/core/browser';
 import type { ReactElement } from 'react';
 
+import { Button } from '../../components/Button.tsx';
 import { CheckIcon, CloseIcon } from '../../components/icons.tsx';
 
 export interface ReviewActionsProps {
@@ -19,34 +20,35 @@ export function ReviewActions({
 }: ReviewActionsProps): ReactElement {
   return (
     <div className="button-group review-actions">
-      <button
-        type="button"
-        className="button deny"
+      <Button
+        className="deny"
         aria-label="Deny"
         title="Deny (d)"
         aria-pressed={review === 'denied'}
         aria-keyshortcuts="d"
-        disabled={disabled || busy}
+        disabled={disabled}
+        busy={busy}
         onClick={() => {
           onDecide('deny');
         }}
       >
         Deny <CloseIcon />
-      </button>
-      <button
-        type="button"
-        className="button primary approve"
+      </Button>
+      <Button
+        variant="primary"
+        className="approve"
         aria-label="Approve"
         title="Approve (a)"
         aria-pressed={review === 'approved'}
         aria-keyshortcuts="a"
-        disabled={disabled || busy}
+        disabled={disabled}
+        busy={busy}
         onClick={() => {
           onDecide('approve');
         }}
       >
         Approve <CheckIcon />
-      </button>
+      </Button>
     </div>
   );
 }

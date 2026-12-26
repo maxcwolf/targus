@@ -1,4 +1,5 @@
 import { type ReactElement, useState } from 'react';
+import { Button } from './Button.tsx';
 
 export interface ConfirmButtonProps {
   readonly label: string;
@@ -13,34 +14,32 @@ export interface ConfirmButtonProps {
 }
 
 interface ConfirmStepProps {
-  readonly className: string;
+  readonly variant: 'primary' | 'default';
   readonly label: string;
   readonly busy: boolean;
   readonly onAnswer: (confirmed: boolean) => void;
 }
 
-function ConfirmStep({ className, label, busy, onAnswer }: ConfirmStepProps): ReactElement {
+function ConfirmStep({ variant, label, busy, onAnswer }: ConfirmStepProps): ReactElement {
   return (
     <span className="confirm-group">
-      <button
-        type="button"
-        className={className}
-        disabled={busy}
+      <Button
+        variant={variant}
+        busy={busy}
         onClick={() => {
           onAnswer(true);
         }}
       >
         {label}
-      </button>
-      <button
-        type="button"
-        className="button ghost"
+      </Button>
+      <Button
+        variant="ghost"
         onClick={() => {
           onAnswer(false);
         }}
       >
         Cancel
-      </button>
+      </Button>
     </span>
   );
 }
@@ -56,11 +55,11 @@ export function ConfirmButton({
   onConfirm,
 }: ConfirmButtonProps): ReactElement {
   const [confirming, setConfirming] = useState(false);
-  const className = variant === 'primary' ? 'button primary' : 'button';
+  const look = variant === 'primary' ? 'primary' : 'default';
   if (confirming && !disabled) {
     return (
       <ConfirmStep
-        className={className}
+        variant={look}
         label={confirmLabel}
         busy={busy}
         onAnswer={(confirmed) => {
@@ -71,16 +70,16 @@ export function ConfirmButton({
     );
   }
   return (
-    <button
-      type="button"
-      className={className}
+    <Button
+      variant={look}
       title={title}
-      disabled={disabled || busy}
+      disabled={disabled}
+      busy={busy}
       onClick={() => {
         setConfirming(true);
       }}
     >
       {label}
-    </button>
+    </Button>
   );
 }

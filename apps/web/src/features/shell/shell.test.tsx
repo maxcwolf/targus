@@ -1,0 +1,134 @@
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { apiState } from '../../test/msw.ts';
+import { renderApp } from '../../test/render.tsx';
+
+const root = document.documentElement;
+
+/** Runs public/theme.js, as index.html does before the first paint. */
+async function loadPage(): Promise<void> {
+  delete root.dataset.theme;
+  vi.resetModules();
+  await import('../../../public/theme.js');
+}
+
+async function openMenu(): Promise<HTMLElement> {
+  fireEvent.click(await screen.findByRole('button', { name: 'Account: octocat' }));
+  return screen.getByRole('menu', { name: 'Account: octocat' });
+}
+
+async function choose(theme: string): Promise<void> {
+  fireEvent.click(within(await openMenu()).getByRole('menuitemradio', { name: theme }));
+}
+
+beforeEach(() => {
+  localStorage.clear();
+  delete root.dataset.theme;
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe('the theme choice', () => {
+  it('follows the system until one is chosen', async () => {
+    await loadPage();
+    renderApp('/');
+
+    expect(within(await openMenu()).getByRole('menuitemradio', { name: 'System' })).toBeChecked();
+    expect(root).not.toHaveAttribute('data-theme');
+  });
+
+  it('applies at once and is there before the first paint of the next visit', async () => {
+    renderApp('/');
+
+    await choose('Dark');
+    expect(root).toHaveAttribute('data-theme', 'dark');
+    expect(screen.getByRole('menuitemradio', { name: 'Dark' })).toBeChecked();
+
+    await loadPage();
+    expect(root).toHaveAttribute('data-theme', 'dark');
+  });
+
+  it('forgets the choice when it goes back to the system', async () => {
+    localStorage.setItem('targus-theme', 'light');
+    await loadPage();
+    renderApp('/');
+    expect(root).toHaveAttribute('data-theme', 'light');
+
+    await choose('System');
+
+    expect(root).not.toHaveAttribute('data-theme');
+    expect(localStorage.getItem('targus-theme')).toBeNull();
+  });
+
+  it('ignores a value it does not know', async () => {
+    localStorage.setItem('targus-theme', 'sepia');
+    await loadPage();
+
+    expect(root).not.toHaveAttribute('data-theme');
+  });
+
+  it('works for the visit when the browser blocks storage', async () => {
+    const blocked = (): never => {
+      throw new DOMException('blocked', 'SecurityError');
+    };
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(blocked);
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(blocked);
+    await loadPage();
+    renderApp('/');
+
+    await choose('Dark');
+
+    expect(root).toHaveAttribute('data-theme', 'dark');
+  });
+});
+
+describe('the keyboard shortcuts', () => {
+  it('are listed from the menu, and on ?', async () => {
+    renderApp('/');
+    const menu = await openMenu();
+    fireEvent.click(within(menu).getByRole('menuitem', { name: /Keyboard shortcuts/ }));
+    const dialog = screen.getByRole('dialog', { name: 'Keyboard shortcuts' });
+    expect(within(dialog).getByText('Approve')).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    fireEvent.keyDown(document.body, { key: '?' });
+    expect(screen.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeInTheDocument();
+  });
+
+  it('do not reach the page while the list covers it', async () => {
+    const { router } = renderApp('/builds/build-12/snapshots/snap-changed?filter=all');
+    await screen.findByRole('heading', { level: 1 });
+    fireEvent.keyDown(document.body, { key: '?' });
+
+    fireEvent.keyDown(document.body, { key: 'j' });
+
+    expect(router.state.location.pathname).toBe('/builds/build-12/snapshots/snap-changed');
+  });
+});
+
+describe('the title of the browser tab', () => {
+  it.each([
+    ['/', 'Projects · targus'],
+    ['/projects/project-1', 'Mobile app · targus'],
+    ['/builds/build-12', 'Build 12 · Mobile app · targus'],
+    [
+      '/builds/build-12/snapshots/snap-changed',
+      'Button : Primary · Build 12 · Mobile app · targus',
+    ],
+    ['/projects/project-1/library', 'Library · Mobile app · targus'],
+    ['/new', 'New project · targus'],
+    ['/nowhere', 'Not found · targus'],
+  ])('names %s', async (path, title) => {
+    apiState.features = { ...apiState.features, selfServeProjects: true };
+    document.title = 'targus';
+    renderApp(path);
+
+    await waitFor(() => {
+      expect(document.title).toBe(title);
+    });
+  });
+});

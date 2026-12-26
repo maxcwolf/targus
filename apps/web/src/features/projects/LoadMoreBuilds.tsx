@@ -1,5 +1,7 @@
 import type { ReactElement } from 'react';
 
+import { Button } from '../../components/Button.tsx';
+
 interface LoadMoreBuildsProps {
   /** True while the next page is being fetched. */
   readonly loading: boolean;
@@ -22,17 +24,9 @@ export function LoadMoreBuilds({ loading, error, onLoadMore }: LoadMoreBuildsPro
           Could not load more builds. {error.message}
         </p>
       )}
-      <button
-        type="button"
-        className="button"
-        aria-disabled={loading}
-        aria-busy={loading}
-        onClick={() => {
-          if (!loading) onLoadMore();
-        }}
-      >
+      <Button busy={loading} onClick={onLoadMore}>
         {label}
-      </button>
+      </Button>
     </div>
   );
 }

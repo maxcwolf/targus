@@ -5,8 +5,11 @@
     "jsx": "react-jsx",
     "outDir": "${configDir}/.tsbuild/app",
     "tsBuildInfoFile": "${configDir}/.tsbuild/app.tsbuildinfo",
-    "types": ["vite/client"]
+    "types": ["vite/client"],
+    // public/theme.js, which the browser runs as it is.
+    "allowJs": true,
+    "checkJs": true
   },
-  "include": ["src"],
+  "include": ["src", "public/*.js"],
   "references": [{ "path": "../../packages/core/tsconfig.lib.json" }]
 }

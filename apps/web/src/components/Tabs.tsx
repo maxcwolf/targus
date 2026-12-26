@@ -1,4 +1,5 @@
 import type { ReactElement } from 'react';
+import './Tabs.css';
 
 export interface TabItem<Id extends string> {
   readonly id: Id;

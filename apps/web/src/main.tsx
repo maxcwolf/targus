@@ -1,7 +1,8 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 
-import './styles.css';
+import './styles/tokens.css';
+import './styles/base.css';
 
 import { App } from './app/App.tsx';
 import { createAppRouter } from './app/router.tsx';

@@ -1,0 +1,56 @@
+import { type ReactElement, type ReactNode, useState } from 'react';
+
+import { Button } from './Button.tsx';
+import { Drawer } from './Dialog.tsx';
+import { ListIcon } from './icons.tsx';
+import './SidebarLayout.css';
+
+export interface SidebarLayoutProps {
+  /** Names the drawer and the button that opens it: "Stories". */
+  readonly label: string;
+  readonly sidebar: ReactNode;
+  /** The page beside the sidebar. It has to place `toggle`, which only small screens show. */
+  readonly children: (toggle: ReactElement) => ReactNode;
+}
+
+/**
+ * A page with a list to its left. On a tablet or a phone the list is a drawer instead, which closes
+ * once one of its links has been followed.
+ */
+export function SidebarLayout({ label, sidebar, children }: SidebarLayoutProps): ReactElement {
+  const [open, setOpen] = useState(false);
+  const toggle = (
+    <Button
+      size="small"
+      className="sidebar-toggle"
+      aria-haspopup="dialog"
+      onClick={() => {
+        setOpen(true);
+      }}
+    >
+      <ListIcon /> {label}
+    </Button>
+  );
+  return (
+    <div className="sidebar-layout">
+      {sidebar}
+      {children(toggle)}
+      {open ? (
+        <Drawer
+          title={label}
+          onClose={() => {
+            setOpen(false);
+          }}
+        >
+          <div
+            onClick={(event) => {
+              if (event.target instanceof Element && event.target.closest('a')) setOpen(false);
+            }}
+          >
+            {sidebar}
+          </div>
+        </Drawer>
+      ) : null}
+    </div>
+  );
+}

@@ -7,6 +7,7 @@ import { getStoryHistory, imageUrl, queryKeys, type StoryRef } from '../../api-c
 import { ReviewPill, StateBadge } from '../../components/Badges.tsx';
 import { formatDateTime, shortSha } from '../../components/format.ts';
 import { SnapshotImage } from '../../components/SnapshotImage.tsx';
+import './history.css';
 
 export interface StoryHistoryProps {
   readonly projectId: string;

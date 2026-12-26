@@ -34,10 +34,11 @@ describe('ConfirmButton', () => {
     expect(screen.getByRole('button', { name: 'Go' })).toBeInTheDocument();
   });
 
-  it('is disabled while busy', () => {
+  it('does nothing while busy', () => {
     render(<ConfirmButton label="Go" confirmLabel="Confirm" busy onConfirm={vi.fn()} />);
 
-    expect(screen.getByRole('button', { name: 'Go' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Go' }));
+    expect(screen.queryByRole('button', { name: 'Confirm' })).not.toBeInTheDocument();
   });
 
   it('is primary by default and stays outlined through both steps as secondary', () => {

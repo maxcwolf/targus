@@ -1,4 +1,5 @@
 import type { ReactElement } from 'react';
+import { Banner } from '../../components/Banner.tsx';
 
 /**
  * A page whose data loaded once and whose refetch (after a decision, on window focus) failed:
@@ -8,8 +9,8 @@ import type { ReactElement } from 'react';
 export function RefetchNotice({ error }: { readonly error: Error | null }): ReactElement | null {
   if (error === null) return null;
   return (
-    <p className="notice notice-error" role="status">
+    <Banner tone="error" role="status">
       Could not refresh this page, so it may be out of date: {error.message}
-    </p>
+    </Banner>
   );
 }

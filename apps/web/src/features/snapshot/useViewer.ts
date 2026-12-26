@@ -2,6 +2,7 @@ import type { Snapshot } from '@targus/core/browser';
 import { useCallback, useState } from 'react';
 
 import { imageUrl } from '../../api-client/index.ts';
+import { isPhone } from '../../components/breakpoints.ts';
 import { type Size, stageSizes, type StageSizes } from './stage-sizes.ts';
 import { useHotkeys } from './useHotkeys.ts';
 
@@ -39,6 +40,11 @@ export interface ViewerState {
 
 /** Opacity of the highlight when Diff is first turned on: the capture under it stays readable. */
 const defaultDiffOpacity = 60;
+
+/** Side by side, but one at a time on a phone, where two captures would be two slivers. */
+function firstMode(): ViewerMode {
+  return isPhone() ? 'one-up' : 'two-up';
+}
 
 /** Whether a snapshot has a pixelmatch diff to lay over its new capture. */
 export function hasDiff(snapshot: Snapshot): boolean {
@@ -86,7 +92,7 @@ function useLoadedImages(): [ReadonlyMap<string, Size | null>, (src: string, siz
  * on. Keys: `1` 1 up, `2` 2 up, `3` toggle Diff, `s` switch Baseline/New in 1 up.
  */
 export function useViewer(snapshot: Snapshot): ViewerState {
-  const [mode, setMode] = useState<ViewerMode>('two-up');
+  const [mode, setMode] = useState<ViewerMode>(firstMode);
   const [side, setSide] = useState<ImageKind>('current');
   const [diffOn, setDiffOn] = useState(false);
   const [zoom, setZoom] = useState<Zoom>('fit');

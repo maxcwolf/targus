@@ -1,8 +1,11 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { ReviewerUser } from '@targus/core/browser';
-import { type ReactElement, useState } from 'react';
+import { type ReactElement, type ReactNode, useState } from 'react';
 
 import { logout } from '../../api-client/index.ts';
+import { CaretIcon } from '../../components/icons.tsx';
+import { Menu, MenuItem } from '../../components/Menu.tsx';
+import './auth.css';
 
 /** The GitHub avatar, or a circle with the login's first letter when the image fails. */
 function Avatar({ user }: { readonly user: ReviewerUser }): ReactElement {
@@ -28,8 +31,12 @@ function Avatar({ user }: { readonly user: ReviewerUser }): ReactElement {
   );
 }
 
-/** The signed-in reviewer in the header, with "Sign out". */
-export function UserMenu({ user }: { readonly user: ReviewerUser }): ReactElement {
+/** The signed-in reviewer in the header: a menu of `children` (its items) and "Sign out". */
+export function UserMenu(props: {
+  readonly user: ReviewerUser;
+  readonly children: ReactNode;
+}): ReactElement {
+  const { user, children } = props;
   const queryClient = useQueryClient();
   const signOut = useMutation({
     mutationFn: logout,
@@ -37,20 +44,23 @@ export function UserMenu({ user }: { readonly user: ReviewerUser }): ReactElemen
     // which swaps the page for the sign-in panel.
     onSuccess: () => queryClient.resetQueries(),
   });
-  return (
-    <div className="user-menu">
+  const trigger = (
+    <>
       <Avatar user={user} />
       <span className="login">{user.login}</span>
-      <button
-        type="button"
-        className="button small"
-        disabled={signOut.isPending}
-        onClick={() => {
+      <CaretIcon />
+    </>
+  );
+  return (
+    <Menu label={`Account: ${user.login}`} trigger={trigger}>
+      {children}
+      <MenuItem
+        onSelect={() => {
           signOut.mutate();
         }}
       >
         Sign out
-      </button>
-    </div>
+      </MenuItem>
+    </Menu>
   );
 }

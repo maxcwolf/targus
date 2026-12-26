@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react';
 
 import { releaseFocusOnPointerUp } from './releaseFocus.ts';
+import './CompareSlider.css';
 
 export interface SplitControlProps {
   /** Where the split is, in percent across the box this control fills. */

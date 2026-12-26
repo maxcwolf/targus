@@ -11,6 +11,8 @@ import {
   pullRequestUrl,
   shortSha,
 } from '../../components/format.ts';
+import { EmptyState } from '../../components/EmptyState.tsx';
+import { PageTitle } from '../../components/PageTitle.tsx';
 import { Skeleton } from '../../components/Skeleton.tsx';
 import { StatusChip } from '../../components/StatusChip.tsx';
 import { StatusCircle } from '../../components/StatusCircle.tsx';
@@ -18,6 +20,7 @@ import { ErrorView, NotFound, RefetchNotice } from '../errors/index.ts';
 import { BuildCounts } from './BuildCounts.tsx';
 import { LoadMoreBuilds } from './LoadMoreBuilds.tsx';
 import { useProjects } from './useProjects.ts';
+import './projects.css';
 
 function BuildRow({
   item,
@@ -83,7 +86,14 @@ function BuildsList({ project }: { readonly project: ProjectSummary }): ReactEle
     return (
       <>
         {stale}
-        <p className="muted">No builds yet.</p>
+        <div className="card">
+          <EmptyState title="No builds yet">
+            <p>
+              Run <span className="mono">targus run</span> in {project.repo} to publish the first
+              one.
+            </p>
+          </EmptyState>
+        </div>
       </>
     );
   }
@@ -115,6 +125,7 @@ export function BuildsPage({ projectId }: { readonly projectId: string }): React
   if (!project) return <NotFound message="No project with this id, or you cannot see it." />;
   return (
     <section>
+      <PageTitle parts={[project.name]} />
       <RefetchNotice error={projects.error} />
       <header className="page-header">
         <h1 className="page-title">{project.name}</h1>

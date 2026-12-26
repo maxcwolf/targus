@@ -1,0 +1,31 @@
+.avatar {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+}
+.avatar-fallback {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--primary-tint);
+  color: var(--primary-text);
+  font-weight: 800;
+  font-size: var(--fs-sm);
+}
+.sign-in {
+  max-width: 440px;
+  margin: clamp(var(--space-4), 8vh, 72px) auto;
+  padding: var(--space-8);
+  text-align: center;
+}
+.sign-in h1 {
+  margin-bottom: var(--space-2);
+}
+.sign-in .muted {
+  margin-bottom: var(--space-5);
+}
+@media (width < 640px) {
+  .login {
+    display: none;
+  }
+}

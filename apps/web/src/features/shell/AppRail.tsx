@@ -4,6 +4,7 @@ import type { ReactElement } from 'react';
 
 import { useFeature } from '../auth/index.ts';
 import { GridIcon, LibraryIcon, ListIcon } from '../../components/icons.tsx';
+import './shell.css';
 
 /** The rail section the current path belongs to. Build and snapshot pages count as Builds. */
 function railSection(pathname: string): 'projects' | 'builds' | 'library' {

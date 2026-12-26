@@ -42,6 +42,9 @@ app imports `@targus/core/browser` (`src/browser.ts`), which leaves out the Node
   UI belongs to `apps/web/src/features/<name>/`. No `fetch` anywhere else. Another feature or
   `app/` imports a feature only through its `index.ts`, and the feature graph has no cycle
   (ADR 0019).
+- A look (ADR 0051): colours, font sizes and spacing are tokens in `apps/web/src/styles/tokens.css`;
+  a component's own rules go in the `.css` file next to it, which it imports last. Buttons, dialogs,
+  menus, banners, empty states, search boxes and tooltips come from `apps/web/src/components/`.
 - A feature that is not ready for release: behind a flag (ADR 0048). Add its name to
   `packages/core/src/features.ts` with `enabledByDefault: false`, put `feature('<name>')` first on
   each of its API routes, and read `useFeature('<name>')` for its pages and links in the web app.

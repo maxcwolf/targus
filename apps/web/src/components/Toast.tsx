@@ -1,4 +1,5 @@
 import type { ReactElement } from 'react';
+import './Toast.css';
 
 export interface ToastProps {
   readonly message: string | null;

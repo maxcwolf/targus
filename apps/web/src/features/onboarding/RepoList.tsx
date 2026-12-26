@@ -4,6 +4,9 @@ import { Link } from '@tanstack/react-router';
 import type { ReactElement } from 'react';
 
 import { listInstallationRepos, queryKeys } from '../../api-client/index.ts';
+import { Banner } from '../../components/Banner.tsx';
+import { buttonClass } from '../../components/button-class.ts';
+import { Button } from '../../components/Button.tsx';
 import { Skeleton } from '../../components/Skeleton.tsx';
 import { ErrorView } from '../errors/index.ts';
 
@@ -26,22 +29,23 @@ function RepoRow({ repo, creating, onCreate }: RepoRowProps): ReactElement {
       <span className="mono">{repo.repo}</span>
       <span className="lighter">{repo.defaultBranch}</span>
       {repo.projectId === null ? (
-        <button
-          type="button"
-          className="button small primary"
-          disabled={creating !== null}
+        <Button
+          size="small"
+          variant="primary"
+          disabled={creating !== null && creating !== repo.repo}
+          busy={creating === repo.repo}
           aria-label={`Create project for ${repo.repo}`}
           onClick={() => {
             onCreate(repo.repo);
           }}
         >
           {creating === repo.repo ? 'Creating…' : 'Create project'}
-        </button>
+        </Button>
       ) : (
         <Link
           to="/projects/$projectId"
           params={{ projectId: repo.projectId }}
-          className="button small"
+          className={buttonClass({ size: 'small' })}
           aria-label={`Open the project for ${repo.repo}`}
         >
           Open project
@@ -69,9 +73,9 @@ export function RepoList(props: RepoListProps): ReactElement {
             Repositories the GitHub App can see on <strong>{repos.data.account}</strong>.
           </p>
           {error === null ? null : (
-            <p role="alert" className="notice notice-error">
+            <Banner tone="error" role="alert">
               {error.message}
-            </p>
+            </Banner>
           )}
           {repos.data.repos.length === 0 ? (
             <p className="muted">

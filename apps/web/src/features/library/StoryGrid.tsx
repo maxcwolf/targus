@@ -3,6 +3,7 @@ import type { LibraryStory, Platform } from '@targus/core/browser';
 import type { ReactElement } from 'react';
 
 import { imageUrl } from '../../api-client/index.ts';
+import { EmptyState } from '../../components/EmptyState.tsx';
 import { PathText } from '../../components/PathText.tsx';
 import { SnapshotImage } from '../../components/SnapshotImage.tsx';
 import { storyName } from '../build/index.ts';
@@ -46,11 +47,7 @@ function StoryCard({
 /** Every story as a thumbnail, under its component: the library's overview. */
 export function StoryGrid({ projectId, platform, stories }: StoryGridProps): ReactElement {
   if (stories.length === 0) {
-    return (
-      <div className="empty-state">
-        <p>No stories match your search</p>
-      </div>
-    );
+    return <EmptyState title="No stories match your search" />;
   }
   return (
     <>

@@ -122,6 +122,19 @@ describe('diff styles', () => {
     expect(style('Strobe')).toHaveAttribute('aria-pressed', 'true');
   });
 
+  it('grows the changes before it veils the rest, so the veil reaches every edge', async () => {
+    await openChanged();
+
+    const steps = [...document.querySelectorAll('filter#targus-diff-focus > *')];
+    expect(
+      steps.map((step) => step.getAttribute('operator') ?? step.getAttribute('values')),
+    ).toEqual([
+      expect.stringMatching(/4 -4 0 0 0$/),
+      'dilate',
+      expect.stringMatching(/0 0 0 -1 1$/),
+    ]);
+  });
+
   it('marks the changes in the slider too, and review waits for that image', async () => {
     await openChanged();
     fireEvent.click(screen.getByRole('tab', { name: 'Slider' }));

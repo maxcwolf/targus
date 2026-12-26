@@ -1,0 +1,25 @@
+.panel {
+  max-width: 440px;
+  margin: clamp(var(--space-4), 8vh, 72px) auto;
+  padding: var(--space-8);
+  text-align: center;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+.panel h1 {
+  margin-bottom: var(--space-2);
+}
+.panel p {
+  margin-bottom: var(--space-3);
+  color: var(--muted);
+}
+.panel .request-id {
+  font-size: var(--fs-sm);
+}
+.request-id code {
+  font-family: var(--mono);
+  user-select: all;
+  overflow-wrap: anywhere;
+}

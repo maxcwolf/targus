@@ -1,0 +1,218 @@
+.viewer-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  margin-bottom: var(--space-2);
+}
+.column-labels {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex: 1;
+  min-width: 0;
+  font-size: var(--fs-md);
+}
+.column-labels.two > * {
+  flex: 1;
+}
+.column-labels.split {
+  justify-content: space-between;
+}
+.column-label strong {
+  font-weight: 800;
+  margin-right: var(--space-1);
+}
+.viewer-tools {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+}
+.tool-text {
+  font-size: var(--fs-sm);
+}
+.toolbar-range {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-right: var(--space-2);
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.toolbar-range input {
+  width: 110px;
+  accent-color: var(--primary);
+}
+.viewer-pane {
+  /* On a short window (a phone on its side) the page scrolls instead of the capture vanishing. */
+  --fit-min: 320px;
+  --fit-h: max(var(--fit-min), 100vh - 300px);
+  --cols: 1;
+  --column-gap: 24px;
+  --frame-pad: 24px;
+  container-type: inline-size;
+  display: flex;
+  justify-content: center;
+  min-height: calc(100vh - 230px);
+  overflow: auto;
+}
+.zoom-actual {
+  justify-content: safe center;
+}
+.two-up {
+  --cols: 2;
+  display: flex;
+  gap: var(--column-gap);
+  align-items: stretch;
+  justify-content: center;
+}
+.one-up {
+  display: flex;
+  justify-content: center;
+}
+.mode-fallback {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+}
+.capture {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex: none;
+}
+.frame {
+  position: relative;
+  display: inline-block;
+  line-height: 0;
+  padding: var(--frame-pad);
+  background: var(--frame);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-raised);
+}
+/* A comparison's canvas: `--w` by `--h` image pixels (Stage.tsx), on which every layer sits top
+   left at its own share. Actual size is one CSS pixel per device point (or CSS pixel, on web), so
+   the canvas is divided by the build's pixel ratio (ADR 0036). */
+.stage {
+  --css-w: calc(var(--w) * 1px / var(--pixel-ratio, 1));
+  position: relative;
+  width: var(--css-w);
+  aspect-ratio: var(--w) / var(--h);
+  /* Where a smaller capture leaves the canvas bare. */
+  background: repeating-linear-gradient(-45deg, var(--fill) 0 6px, transparent 6px 12px);
+}
+/* Fit: actual size at most, shrunk to the column's width (the frame's padding and border taken
+   off) and to the pane's height. */
+.zoom-fit .stage {
+  width: min(
+    var(--css-w),
+    calc(
+      (100cqw - var(--column-gap) * (var(--cols) - 1)) / var(--cols) - 2 * var(--frame-pad) - 2px
+    ),
+    calc(var(--fit-h) * var(--w) / var(--h))
+  );
+}
+/* No size is known yet: a placeholder the images fill. */
+.stage-unsized {
+  width: 160px;
+  height: 200px;
+  aspect-ratio: auto;
+}
+.stage .layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 0;
+  max-width: none;
+  background-color: var(--capture);
+}
+.stage .layer.is-loading {
+  background-color: var(--fill);
+}
+/* The pixelmatch diff, reduced to its changed pixels in the highlight colour (DiffFilter). */
+.stage .diff-layer {
+  background: none;
+  filter: url('#targus-diff-key');
+}
+/* Focus: a veil over everything but the changes, which stay as captured. */
+.stage .diff-layer.diff-focus {
+  filter: url('#targus-diff-focus');
+}
+/* Strobe: the tint blinks once a second, slow enough to be no flash hazard. */
+.stage .diff-layer.diff-strobe {
+  animation: diff-strobe 1s steps(1, end) infinite;
+}
+@keyframes diff-strobe {
+  50% {
+    visibility: hidden;
+  }
+}
+.diff-filter {
+  position: absolute;
+}
+.size-note {
+  margin: 0 0 var(--space-2);
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.missing {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  width: 280px;
+  max-width: 100%;
+  height: 100%;
+  min-height: 360px;
+  padding: var(--space-4);
+  text-align: center;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--lighter);
+  font-size: var(--fs-md);
+}
+@media (prefers-reduced-motion: reduce) {
+  /* Still a strobe, or the button would seem broken, but a slow fade in place of the blink. */
+  .stage .diff-layer.diff-strobe {
+    animation: diff-fade 4s ease-in-out infinite;
+  }
+}
+@keyframes diff-fade {
+  50% {
+    opacity: 0;
+  }
+}
+@media (width < 1280px) {
+  /* The bar above and the labels each take a row more. */
+  .viewer-pane {
+    --fit-h: max(var(--fit-min), 100vh - 360px);
+  }
+  .column-labels {
+    flex-basis: 100%;
+  }
+}
+@media (width < 640px) {
+  .viewer-pane {
+    --column-gap: 8px;
+    --frame-pad: 8px;
+    --fit-h: max(var(--fit-min), 100dvh - 230px);
+    min-height: 0;
+  }
+  .column-labels {
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-3);
+  }
+  .missing {
+    min-height: 200px;
+  }
+  .two-up .missing {
+    width: calc((100cqw - var(--column-gap)) / 2);
+  }
+}

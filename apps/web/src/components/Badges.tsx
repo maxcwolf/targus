@@ -1,5 +1,6 @@
 import type { ReviewState, SnapshotState } from '@targus/core/browser';
 import type { ReactElement } from 'react';
+import './Badges.css';
 
 const stateLabels: Record<SnapshotState, string> = {
   unchanged: 'Unchanged',

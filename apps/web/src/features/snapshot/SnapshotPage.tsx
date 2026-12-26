@@ -10,12 +10,16 @@ import type { ReactElement } from 'react';
 
 import { getBuild, queryKeys } from '../../api-client/index.ts';
 import { shortSha } from '../../components/format.ts';
+import { PageTitle } from '../../components/PageTitle.tsx';
+import { SidebarLayout } from '../../components/SidebarLayout.tsx';
 import { Skeleton } from '../../components/Skeleton.tsx';
 import { Toast } from '../../components/Toast.tsx';
 import {
+  componentTitle,
   effectiveFilter,
   FailedDecisions,
   type SnapshotFilter,
+  storyNameWithVariant,
   useBuildData,
 } from '../build/index.ts';
 import { ErrorView, NotFound, RefetchNotice } from '../errors/index.ts';
@@ -28,6 +32,7 @@ import { StateNotice } from './StateNotice.tsx';
 import { useSnapshotReview } from './useSnapshotReview.ts';
 import { useToast } from './useToast.ts';
 import { useViewer, type ViewerState } from './useViewer.ts';
+import './SnapshotPage.css';
 
 export interface SnapshotPageProps {
   readonly buildId: string;
@@ -112,54 +117,79 @@ function SnapshotContent(props: {
   );
 }
 
+/** The title of the tab: the story, its build and the project. */
+function DetailTitle({ item, project, snapshot }: DetailProps): ReactElement {
+  const story = `${componentTitle(snapshot)} : ${storyNameWithVariant(snapshot)}`;
+  return <PageTitle parts={[story, `Build ${String(item.build.number)}`, project?.name]} />;
+}
+
+function DetailBar(props: {
+  readonly detail: DetailProps;
+  readonly viewer: ViewerState;
+  readonly review: ReturnType<typeof useSnapshotReview>;
+  readonly storiesButton: ReactElement;
+}): ReactElement {
+  const { detail, viewer, storiesButton } = props;
+  const { review, list, index, previous, next, canReview, decide } = props.review;
+  return (
+    <SnapshotBar
+      item={detail.item}
+      snapshot={detail.snapshot}
+      filter={detail.filter}
+      viewer={viewer}
+      previous={previous}
+      next={next}
+      position={`${index + 1} of ${list.length}`}
+      storiesButton={storiesButton}
+      actions={
+        <ReviewActions
+          review={detail.snapshot.review}
+          disabled={!canReview && !review.isPending}
+          busy={review.isPending}
+          onDecide={decide}
+        />
+      }
+    />
+  );
+}
+
 function SnapshotDetail(props: DetailProps): ReactElement {
   const { item, snapshot, filter } = props;
   const toast = useToast();
   const viewer = useViewer(snapshot);
   const baseline = useBaseline(item.build.baselineBuildId);
-  const { review, list, index, previous, next, canReview, decide } = useSnapshotReview({
+  const review = useSnapshotReview({
     ...props,
     imagesLoaded: viewer.imagesLoaded,
     notify: toast.show,
   });
+  const sidebar = (
+    <SnapshotSidebar
+      buildId={item.build.id}
+      snapshots={review.list}
+      currentId={snapshot.id}
+      filter={filter}
+    />
+  );
   return (
-    <div className="snapshot-layout">
-      <SnapshotSidebar
-        buildId={item.build.id}
-        snapshots={list}
-        currentId={snapshot.id}
-        filter={filter}
-      />
-      <section className="snapshot-main">
-        <RefetchNotice error={props.refetchError} />
-        <SnapshotBar
-          item={item}
-          snapshot={snapshot}
-          filter={filter}
-          viewer={viewer}
-          previous={previous}
-          next={next}
-          position={`${index + 1} of ${list.length}`}
-          actions={
-            <ReviewActions
-              review={snapshot.review}
-              disabled={!canReview}
-              busy={review.isPending}
-              onDecide={decide}
-            />
-          }
-        />
-        <SnapshotContent
-          build={item.build}
-          snapshots={props.snapshots}
-          snapshot={snapshot}
-          viewer={viewer}
-          labels={viewerLabels(item, baseline)}
-          baseline={baseline}
-        />
-      </section>
-      <Toast message={toast.message} id={toast.id} />
-    </div>
+    <SidebarLayout label="Stories" sidebar={sidebar}>
+      {(storiesButton) => (
+        <section className="snapshot-main">
+          <DetailTitle {...props} />
+          <RefetchNotice error={props.refetchError} />
+          <DetailBar detail={props} viewer={viewer} review={review} storiesButton={storiesButton} />
+          <SnapshotContent
+            build={item.build}
+            snapshots={props.snapshots}
+            snapshot={snapshot}
+            viewer={viewer}
+            labels={viewerLabels(item, baseline)}
+            baseline={baseline}
+          />
+          <Toast message={toast.message} id={toast.id} />
+        </section>
+      )}
+    </SidebarLayout>
   );
 }
 

@@ -87,7 +87,7 @@ describe('LibraryPage platforms', () => {
     };
     renderApp(`${library}?platform=android`);
 
-    expect(await screen.findByText(/No accepted Android build on/)).toHaveTextContent('main');
+    expect(await screen.findByText('No accepted Android build yet')).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'iOS' })).toHaveAttribute('aria-selected', 'false');
   });
 });

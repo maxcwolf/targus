@@ -1,0 +1,25 @@
+/* The dot before a story: its review when it has one to give, otherwise what the build found. */
+.dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.dot.review-pending {
+  color: var(--gold);
+  background: var(--gold);
+}
+.dot.review-approved {
+  background: var(--positive);
+}
+.dot.review-denied,
+.dot.state-error {
+  background: var(--negative);
+}
+.dot.state-unchanged,
+.dot.state-removed,
+.dot.state-skipped,
+.dot.state-unstable {
+  background: var(--grey);
+}

@@ -5,8 +5,11 @@ import type { ReactElement, ReactNode } from 'react';
 import { ReviewBadge, StateBadge } from '../../components/Badges.tsx';
 import { deviceLabel, formatDateTime } from '../../components/format.ts';
 import { ChevronLeftIcon, ChevronRightIcon } from '../../components/icons.tsx';
+import { PathText } from '../../components/PathText.tsx';
+import { StepNav } from '../../components/StepNav.tsx';
 import { StatusCircle } from '../../components/StatusCircle.tsx';
 import { Tabs } from '../../components/Tabs.tsx';
+import { Tooltip } from '../../components/Tooltip.tsx';
 import {
   componentTitle,
   isReviewable,
@@ -30,6 +33,8 @@ export interface SnapshotBarProps {
   readonly next: Snapshot | undefined;
   readonly position: string;
   readonly actions: ReactNode;
+  /** Opens the list of stories on a small screen, where the sidebar is a drawer. */
+  readonly storiesButton: ReactNode;
 }
 
 function StepLink(props: {
@@ -40,45 +45,53 @@ function StepLink(props: {
   readonly title: string;
 }): ReactElement {
   const icon = props.label === 'Previous' ? <ChevronLeftIcon /> : <ChevronRightIcon />;
-  if (!props.target) {
-    return (
-      <span className="icon-button disabled" aria-disabled="true" title={props.title}>
-        {icon}
-      </span>
-    );
-  }
+  const { target, title } = props;
   return (
-    <Link
-      className="icon-button"
-      to="/builds/$buildId/snapshots/$snapshotId"
-      params={{ buildId: props.item.build.id, snapshotId: props.target.id }}
-      search={{ filter: props.filter }}
-      aria-label={props.label}
-      title={props.title}
-    >
-      {icon}
-    </Link>
+    <Tooltip text={title}>
+      {(describedBy) =>
+        target ? (
+          <Link
+            className="icon-button"
+            to="/builds/$buildId/snapshots/$snapshotId"
+            params={{ buildId: props.item.build.id, snapshotId: target.id }}
+            search={{ filter: props.filter }}
+            aria-label={props.label}
+            aria-describedby={describedBy}
+          >
+            {icon}
+          </Link>
+        ) : (
+          <span className="icon-button disabled" aria-disabled="true">
+            {icon}
+          </span>
+        )
+      }
+    </Tooltip>
   );
 }
 
-function TitleBlock({ item, snapshot, filter }: SnapshotBarProps): ReactElement {
+function TitleBlock({ item, snapshot, filter, storiesButton }: SnapshotBarProps): ReactElement {
   const { build, summary } = item;
   const title = `${componentTitle(snapshot)} : ${storyNameWithVariant(snapshot)}`;
   return (
     <div className="bar-title">
-      <Link
-        to="/builds/$buildId"
-        params={{ buildId: build.id }}
-        search={{ filter }}
-        className="icon-button back"
-        aria-label={`Back to build ${build.number}`}
-        title="Back to the build (Esc)"
-      >
-        <ChevronLeftIcon />
-      </Link>
+      <Tooltip text="Back to the build (Esc)">
+        {(describedBy) => (
+          <Link
+            to="/builds/$buildId"
+            params={{ buildId: build.id }}
+            search={{ filter }}
+            className="icon-button back"
+            aria-label={`Back to build ${build.number}`}
+            aria-describedby={describedBy}
+          >
+            <ChevronLeftIcon />
+          </Link>
+        )}
+      </Tooltip>
       <div className="bar-title-text">
         <h1 className="snapshot-title" title={title}>
-          {title}
+          <PathText text={title} />
         </h1>
         <p className="subline">
           <StatusCircle status={summary.status} size={8} />
@@ -95,6 +108,7 @@ function TitleBlock({ item, snapshot, filter }: SnapshotBarProps): ReactElement 
           ) : null}
         </p>
       </div>
+      {storiesButton}
     </div>
   );
 }
@@ -113,23 +127,28 @@ export function SnapshotBar(props: SnapshotBarProps): ReactElement {
         segmented
       />
       <div className="bar-actions">
-        <nav className="snapshot-nav" aria-label="Snapshots">
-          <StepLink
-            item={props.item}
-            filter={props.filter}
-            target={props.previous}
-            label="Previous"
-            title="Previous (k or ←)"
-          />
-          <span className="position">{props.position}</span>
-          <StepLink
-            item={props.item}
-            filter={props.filter}
-            target={props.next}
-            label="Next"
-            title="Next (j or →)"
-          />
-        </nav>
+        <StepNav
+          label="Snapshots"
+          position={props.position}
+          previous={
+            <StepLink
+              item={props.item}
+              filter={props.filter}
+              target={props.previous}
+              label="Previous"
+              title="Previous (k or ←)"
+            />
+          }
+          next={
+            <StepLink
+              item={props.item}
+              filter={props.filter}
+              target={props.next}
+              label="Next"
+              title="Next (j or →)"
+            />
+          }
+        />
         {props.actions}
       </div>
     </div>

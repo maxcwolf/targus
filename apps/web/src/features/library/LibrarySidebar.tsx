@@ -3,6 +3,7 @@ import type { LibraryStory, Platform } from '@targus/core/browser';
 import { type ReactElement, useEffect, useRef } from 'react';
 
 import { PathText } from '../../components/PathText.tsx';
+import { SearchInput } from '../../components/SearchInput.tsx';
 import { storyName } from '../build/index.ts';
 import { groupStories, librarySearch, storyKey } from './stories.ts';
 
@@ -48,15 +49,7 @@ export function LibrarySidebar(props: LibrarySidebarProps): ReactElement {
   return (
     <nav className="sidebar" aria-label="Library stories">
       <div className="sidebar-search">
-        <input
-          type="search"
-          value={query}
-          placeholder="Find stories"
-          aria-label="Find stories"
-          onChange={(event) => {
-            onQuery(event.target.value);
-          }}
-        />
+        <SearchInput label="Find stories" value={query} onChange={onQuery} />
       </div>
       <StoryLink
         projectId={projectId}

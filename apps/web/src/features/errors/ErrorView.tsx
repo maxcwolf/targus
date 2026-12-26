@@ -3,6 +3,7 @@ import type { ReactElement } from 'react';
 
 import { ApiRequestError, isSignedOut } from '../../api-client/index.ts';
 import { CrashPanel } from '../../components/CrashPanel.tsx';
+import { PageTitle } from '../../components/PageTitle.tsx';
 import { SignIn, useSessionExpired } from '../auth/index.ts';
 
 interface RequestIdProps {
@@ -34,6 +35,7 @@ export function NotFound({
 }: { readonly message?: string } & RequestIdProps): ReactElement {
   return (
     <section className="panel" role="alert">
+      <PageTitle parts={['Not found']} />
       <h1>Not found</h1>
       <p>{message ?? 'There is nothing at this address.'}</p>
       <RequestId requestId={requestId} />
@@ -48,6 +50,7 @@ function Forbidden({
 }: { readonly message: string } & RequestIdProps): ReactElement {
   return (
     <section className="panel" role="alert">
+      <PageTitle parts={['No access']} />
       <h1>No access</h1>
       <p>
         {/not a member/i.test(message)
@@ -88,6 +91,7 @@ export function ErrorView({ error }: { readonly error: Error }): ReactElement {
   }
   return (
     <section className="panel" role="alert">
+      <PageTitle parts={['Something went wrong']} />
       <h1>Something went wrong</h1>
       <p>{error.message}</p>
       <RequestId requestId={requestId} />

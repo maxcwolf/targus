@@ -27,7 +27,8 @@ describe('auth gate', () => {
       'https://avatars.githubusercontent.com/u/1',
     );
 
-    fireEvent.click(within(banner).getByRole('button', { name: 'Sign out' }));
+    fireEvent.click(within(banner).getByRole('button', { name: 'Account: octocat' }));
+    fireEvent.click(within(banner).getByRole('menuitem', { name: 'Sign out' }));
 
     expect(await screen.findByRole('link', { name: 'Sign in with GitHub' })).toBeInTheDocument();
     expect(apiState.calls).toContain('POST /api/auth/logout');

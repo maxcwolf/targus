@@ -10,6 +10,7 @@ import {
   type SnapshotFilter,
   storyNameWithVariant,
 } from '../build/index.ts';
+import './SnapshotSidebar.css';
 
 export interface SnapshotSidebarProps {
   readonly buildId: string;

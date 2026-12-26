@@ -9,6 +9,21 @@ import { resetApiState, server } from './msw.ts';
 window.scrollTo = (): void => undefined;
 Element.prototype.scrollIntoView = (): void => undefined;
 
+// Nor media queries: the tests see a wide screen. One about a phone stubs its own.
+window.matchMedia = (media) => ({ media, matches: false }) as MediaQueryList;
+// Nor modal dialogs: these open and close one, and give focus back, as a browser does. What a
+// browser does beyond that (keeping focus inside) is checked in e2e/.
+const openers = new WeakMap<HTMLDialogElement, Element | null>();
+HTMLDialogElement.prototype.showModal = function showModal(): void {
+  openers.set(this, document.activeElement);
+  this.open = true;
+};
+HTMLDialogElement.prototype.close = function close(): void {
+  this.open = false;
+  const opener = openers.get(this);
+  if (opener instanceof HTMLElement) opener.focus();
+};
+
 // `findBy*` and `waitFor` give up after one second by default, which a machine running every suite at
 // once can exceed. Waiting longer costs nothing when the element appears.
 configure({ asyncUtilTimeout: 4_000 });

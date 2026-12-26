@@ -215,9 +215,8 @@ describe('SnapshotPage review', () => {
     expect(screen.getByRole('button', { name: 'Approve' })).toHaveAttribute('title', 'Approve (a)');
     expect(screen.getByRole('button', { name: 'Deny' })).toHaveAttribute('title', 'Deny (d)');
     const nav = screen.getByRole('navigation', { name: 'Snapshots' });
-    expect(within(nav).getByRole('link', { name: 'Previous' })).toHaveAttribute(
-      'title',
-      'Previous (k or ←)',
-    );
+    const previous = within(nav).getByRole('link', { name: 'Previous' });
+    fireEvent.pointerEnter(previous);
+    expect(previous).toHaveAccessibleDescription('Previous (k or ←)');
   });
 });

@@ -3,9 +3,12 @@ import type { Snapshot } from '@targus/core/browser';
 import { type ReactElement, useState } from 'react';
 
 import { ReviewPill, StateBadge } from '../../components/Badges.tsx';
+import { EmptyState } from '../../components/EmptyState.tsx';
 import { formatPercent } from '../../components/format.ts';
 import { CaretIcon, OpenIcon } from '../../components/icons.tsx';
+import { PathText } from '../../components/PathText.tsx';
 import { Initial } from '../../components/StatusCircle.tsx';
+import { Tooltip } from '../../components/Tooltip.tsx';
 import {
   groupByTitle,
   isReviewable,
@@ -15,6 +18,7 @@ import {
 } from './filters.ts';
 import { ReviewButtons } from './ReviewButtons.tsx';
 import { ReviewProgress } from './ReviewProgress.tsx';
+import './SnapshotTable.css';
 
 export interface SnapshotTableProps {
   readonly buildId: string;
@@ -64,16 +68,19 @@ function StoryRow({ buildId, snapshot, filter }: RowProps): ReactElement {
         {isReviewable(snapshot) ? (
           <ReviewButtons buildId={buildId} snapshots={[snapshot]} name={storyName(snapshot)} />
         ) : null}
-        <Link
-          to={to}
-          params={params}
-          search={{ filter }}
-          className="icon-button"
-          aria-label="Open snapshot"
-          title="Open snapshot"
-        >
-          <OpenIcon />
-        </Link>
+        <Tooltip text="Open snapshot">
+          {() => (
+            <Link
+              to={to}
+              params={params}
+              search={{ filter }}
+              className="icon-button open-snapshot"
+              aria-label="Open snapshot"
+            >
+              <OpenIcon />
+            </Link>
+          )}
+        </Tooltip>
       </td>
     </tr>
   );
@@ -101,8 +108,10 @@ function Group({
             }}
           >
             <CaretIcon />
-            <span className="group-title">{group.title}</span>
-            <span className="lighter">· {group.snapshots.length}</span>
+            <span className="group-title">
+              <PathText text={group.title} />
+            </span>
+            <span className="lighter group-count">· {group.snapshots.length}</span>
           </button>
           <ReviewProgress snapshots={group.snapshots} compact />
         </td>
@@ -125,12 +134,11 @@ function Group({
 export function SnapshotTable({ buildId, snapshots, filter }: SnapshotTableProps): ReactElement {
   if (snapshots.length === 0) {
     return (
-      <div className="empty-state">
-        <p>Nothing to review</p>
+      <EmptyState title="Nothing to review">
         <Link to="/builds/$buildId" params={{ buildId }} search={{ filter: 'all' }}>
           Show all snapshots
         </Link>
-      </div>
+      </EmptyState>
     );
   }
   return (

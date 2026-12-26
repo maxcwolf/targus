@@ -2,6 +2,8 @@ import type { InstallationSummary } from '@targus/core/browser';
 import { Link } from '@tanstack/react-router';
 import type { ReactElement } from 'react';
 
+import { buttonClass } from '../../components/button-class.ts';
+
 export interface AccountListProps {
   readonly accounts: readonly InstallationSummary[];
   /** Where the GitHub App is installed, or null when the server has no App slug configured. */
@@ -37,7 +39,7 @@ export function AccountList({ accounts, installUrl, selected }: AccountListProps
               <Link
                 to="/new"
                 search={{ installation: account.installationId }}
-                className="button"
+                className={buttonClass()}
                 aria-current={account.installationId === selected ? 'true' : undefined}
               >
                 {account.account}

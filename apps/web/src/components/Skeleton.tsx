@@ -1,4 +1,5 @@
 import type { ReactElement } from 'react';
+import './Skeleton.css';
 
 export interface SkeletonProps {
   /** Read out to screen readers (and found by tests) while the bars shimmer. */

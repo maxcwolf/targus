@@ -1,7 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import type { Build, GetLibraryResponse, Platform, ProjectSummary } from '@targus/core/browser';
-import { type ReactElement, useState } from 'react';
+import type {
+  Build,
+  GetLibraryResponse,
+  LibraryStory,
+  Platform,
+  ProjectSummary,
+} from '@targus/core/browser';
+import { type ReactElement, type ReactNode, useState } from 'react';
 
 import { getLibrary, queryKeys } from '../../api-client/index.ts';
 import {
@@ -12,14 +18,18 @@ import {
   shortSha,
   storyLabel,
 } from '../../components/format.ts';
+import { EmptyState } from '../../components/EmptyState.tsx';
+import { PageTitle } from '../../components/PageTitle.tsx';
+import { SidebarLayout } from '../../components/SidebarLayout.tsx';
 import { Skeleton } from '../../components/Skeleton.tsx';
 import { ErrorView, NotFound, RefetchNotice } from '../errors/index.ts';
 import { useProjects } from '../projects/index.ts';
 import { LibrarySidebar } from './LibrarySidebar.tsx';
 import { PlatformSwitch } from './PlatformSwitch.tsx';
-import { matchesQuery, storyKey } from './stories.ts';
+import { matchesQuery, storyKey, storyTitle } from './stories.ts';
 import { StoryCanvas } from './StoryCanvas.tsx';
 import { StoryGrid } from './StoryGrid.tsx';
+import './library.css';
 
 export interface LibraryPageProps {
   readonly projectId: string;
@@ -39,7 +49,13 @@ interface LibraryView {
 }
 
 /** The page title, with the platform switch beside it when there is more than one platform. */
-function LibraryTitle({ view }: { readonly view: LibraryView }): ReactElement {
+function LibraryTitle({
+  view,
+  children,
+}: {
+  readonly view: LibraryView;
+  readonly children?: ReactNode;
+}): ReactElement {
   const { platform, platforms } = view.library;
   return (
     <div className="library-title">
@@ -52,6 +68,7 @@ function LibraryTitle({ view }: { readonly view: LibraryView }): ReactElement {
           story={view.story}
         />
       )}
+      {children}
     </div>
   );
 }
@@ -60,11 +77,12 @@ function LibraryHeader(props: {
   readonly view: LibraryView;
   readonly build: Build;
   readonly count: number;
+  readonly storiesButton: ReactElement;
 }): ReactElement {
   const { view, build, count } = props;
   return (
     <header className="library-header">
-      <LibraryTitle view={view} />
+      <LibraryTitle view={view}>{props.storiesButton}</LibraryTitle>
       <p className="subline">
         <span>{storyLabel(count)}</span>
         <span className="dot-sep">·</span>
@@ -91,16 +109,40 @@ function EmptyLibrary({ view }: { readonly view: LibraryView }): ReactElement {
   const which = library.platform === null ? '' : ` ${platformLabel(library.platform)}`;
   return (
     <section className="library-empty">
+      <PageTitle parts={['Library', project.name]} />
       <RefetchNotice error={view.refetchError} />
       <LibraryTitle view={view} />
-      <p className="muted">
-        No accepted{which} build on <span className="mono">{project.defaultBranch}</span> yet. Once
-        a build on that branch passes or has every change approved, its stories show up here.
-      </p>
-      <Link to="/projects/$projectId" params={{ projectId: project.id }}>
-        Go to builds
-      </Link>
+      <EmptyState title={`No accepted${which} build yet`}>
+        <p>
+          Once a build on <span className="mono">{project.defaultBranch}</span> passes or has every
+          change approved, its stories show up here.
+        </p>
+        <Link to="/projects/$projectId" params={{ projectId: project.id }}>
+          Go to builds
+        </Link>
+      </EmptyState>
     </section>
+  );
+}
+
+/** The story `?story=` names, or every story that matches the search. */
+function LibraryMain(props: {
+  readonly view: LibraryView;
+  readonly build: Build;
+  readonly shown: readonly LibraryStory[];
+  readonly current: LibraryStory | undefined;
+}): ReactElement {
+  const { view, build, shown, current } = props;
+  const shared = { projectId: view.project.id, platform: view.platform };
+  if (view.story === undefined) return <StoryGrid {...shared} stories={shown} />;
+  if (!current) return <NotFound message="The library has no such story." />;
+  return (
+    <StoryCanvas
+      {...shared}
+      shownPlatform={build.platform}
+      story={current}
+      stories={shown.includes(current) ? shown : view.library.stories}
+    />
   );
 }
 
@@ -116,36 +158,32 @@ function LibraryContent({
   const [query, setQuery] = useState('');
   const shown = stories.filter((story) => matchesQuery(story, query));
   const current = stories.find((story) => storyKey(story) === selected);
-  const main =
-    selected === undefined ? (
-      <StoryGrid projectId={project.id} platform={platform} stories={shown} />
-    ) : current ? (
-      <StoryCanvas
-        projectId={project.id}
-        platform={platform}
-        shownPlatform={build.platform}
-        story={current}
-        stories={shown.includes(current) ? shown : stories}
-      />
-    ) : (
-      <NotFound message="The library has no such story." />
-    );
+  const sidebar = (
+    <LibrarySidebar
+      projectId={project.id}
+      platform={platform}
+      stories={shown}
+      currentKey={current ? selected : undefined}
+      query={query}
+      onQuery={setQuery}
+    />
+  );
   return (
-    <div className="snapshot-layout">
-      <LibrarySidebar
-        projectId={project.id}
-        platform={platform}
-        stories={shown}
-        currentKey={current ? selected : undefined}
-        query={query}
-        onQuery={setQuery}
-      />
-      <section className="library-main">
-        <RefetchNotice error={view.refetchError} />
-        <LibraryHeader view={view} build={build} count={stories.length} />
-        {main}
-      </section>
-    </div>
+    <SidebarLayout label="Stories" sidebar={sidebar}>
+      {(storiesButton) => (
+        <section className="library-main">
+          <PageTitle parts={[current && storyTitle(current), 'Library', project.name]} />
+          <RefetchNotice error={view.refetchError} />
+          <LibraryHeader
+            view={view}
+            build={build}
+            count={stories.length}
+            storiesButton={storiesButton}
+          />
+          <LibraryMain view={view} build={build} shown={shown} current={current} />
+        </section>
+      )}
+    </SidebarLayout>
   );
 }
 

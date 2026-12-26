@@ -1,0 +1,76 @@
+.sidebar-layout {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  min-height: calc(100vh - var(--topbar-h));
+}
+.sidebar {
+  position: sticky;
+  top: var(--topbar-h);
+  align-self: start;
+  max-height: calc(100vh - var(--topbar-h));
+  overflow-y: auto;
+  padding: 6px 0 var(--space-6);
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  font-size: var(--fs-md);
+}
+.sidebar-group h2 {
+  margin: var(--space-3) var(--space-4) var(--space-1);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--lighter);
+  overflow-wrap: break-word;
+}
+.sidebar-group ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.sidebar-link {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 5px var(--space-4);
+  color: var(--text);
+}
+/* The list scrolls, which would cut an outer ring off. */
+.sidebar-link:focus-visible {
+  outline-offset: -2px;
+}
+.sidebar-link:hover {
+  background: var(--fill);
+  text-decoration: none;
+}
+.sidebar-link.current {
+  background: var(--primary-tint);
+  font-weight: 700;
+}
+.sidebar-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sidebar-toggle {
+  display: none;
+}
+.drawer .sidebar {
+  position: static;
+  max-height: none;
+  border: 0;
+}
+@media (width < 1024px) {
+  .sidebar-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sidebar-layout > .sidebar {
+    display: none;
+  }
+  .sidebar-toggle {
+    display: inline-flex;
+  }
+  .sidebar-link {
+    padding-block: 9px;
+  }
+}

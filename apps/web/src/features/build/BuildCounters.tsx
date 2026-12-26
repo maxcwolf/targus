@@ -8,6 +8,7 @@ import {
   moreFilters,
   type SnapshotFilter,
 } from './filters.ts';
+import './BuildCounters.css';
 
 export interface BuildCountersProps {
   readonly snapshots: readonly Snapshot[];

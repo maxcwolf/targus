@@ -1,0 +1,25 @@
+.review-buttons {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-right: var(--space-2);
+  vertical-align: middle;
+}
+.review-buttons .error-text {
+  margin-right: var(--space-1);
+  white-space: normal;
+}
+.review-buttons .icon-button[aria-pressed='true'] {
+  opacity: 1;
+}
+.review-buttons .icon-button.approve[aria-pressed='true'] {
+  color: var(--positive-text);
+}
+.review-buttons .icon-button.deny[aria-pressed='true'] {
+  color: var(--negative-text);
+}
+@media (width < 640px) {
+  .review-buttons {
+    margin: 0 0 0 var(--space-2);
+  }
+}

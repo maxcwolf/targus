@@ -93,13 +93,13 @@ describe('a failed refetch keeps the project pages', () => {
   it('marks an empty builds list as out of date too', async () => {
     server.use(http.get('*/api/projects/:projectId/builds', () => HttpResponse.json(noBuilds)));
     renderApp('/projects/project-1');
-    await screen.findByText('No builds yet.');
+    await screen.findByText('No builds yet');
     failGets('*/api/projects/:projectId/builds');
 
     refocusWindow();
 
     await expectPageKept('Mobile app');
-    expect(screen.getByText('No builds yet.')).toBeInTheDocument();
+    expect(screen.getByText('No builds yet')).toBeInTheDocument();
   });
 
   it('keeps the library page', async () => {

@@ -11,6 +11,10 @@ Sign in with GitHub. You can review a project's builds when you are a member of 
 organization that owns the repository. For a repository on a personal account, its owner
 reviews.
 
+The menu under your name in the top right has the **Theme** (light, dark, or the one your system
+uses, which is the default), the keyboard shortcuts and **Sign out**. The theme is kept in this
+browser. Captures are shown on the same neutral background in both.
+
 ## The build page
 
 The counters across the top are also filters: **Stories**, **Changes**, **Accepted**,
@@ -55,9 +59,13 @@ viewer says so above the images, and the area the smaller one does not cover is 
 | `3`       | toggle the diff                          |
 | `s`       | in 1 up, switch between new and baseline |
 | `Esc`     | back to the build                        |
+| `?`       | list every shortcut, on any page         |
 
 In the **Unreviewed** filter, a decision moves straight on to the next snapshot that is still
 pending, so `a`, `a`, `d`, `a` walks through a build.
+
+On a phone the viewer opens in **1 up**, with **Deny** and **Approve** at the bottom of the screen.
+There and on a tablet, **Stories** opens the list that a wide screen shows on the left.
 
 Every decision updates the check at once:
 

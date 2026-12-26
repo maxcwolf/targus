@@ -19,9 +19,10 @@ export interface StageLayer {
  *
  * - `targus-diff-key` keeps the changes, in the highlight colour: that difference is the alpha
  *   (times 4, so a one-pixel change survives being scaled down).
- * - `targus-diff-focus` is the reverse, a dark veil with a hole at every change. The veil is
- *   eroded, so each hole grows by a few CSS pixels and shows what is around the change. Its
- *   region is the image's own box: the default region is wider, and the veil would fill it.
+ * - `targus-diff-focus` is the reverse, a dark veil with a hole at every change. The changes grow
+ *   by a few CSS pixels first, so each hole shows what is around the change. (Shrinking the veil
+ *   instead would also pull it in from the image's edges, and leave a bright frame.) Its region is
+ *   the image's own box: the default region is wider, and the veil would fill it.
  */
 export function DiffFilter(): ReactElement {
   return (
@@ -37,8 +38,9 @@ export function DiffFilter(): ReactElement {
         width="100%"
         height="100%"
       >
-        <feColorMatrix type="matrix" values="0 0 0 0 0.1  0 0 0 0 0.12  0 0 0 0 0.18  -4 4 0 0 1" />
-        <feMorphology operator="erode" radius="6" />
+        <feColorMatrix type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  4 -4 0 0 0" />
+        <feMorphology operator="dilate" radius="6" />
+        <feColorMatrix type="matrix" values="0 0 0 0 0.1  0 0 0 0 0.12  0 0 0 0 0.18  0 0 0 -1 1" />
       </filter>
     </svg>
   );

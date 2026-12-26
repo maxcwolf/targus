@@ -38,7 +38,8 @@ const noKeys: readonly string[] = [];
 
 /**
  * Single-key shortcuts on the window. Ignored when the focused control owns the key (see
- * `belongsToControl`) and when a modifier is held (so browser shortcuts keep working).
+ * `belongsToControl`), when a modifier is held (so browser shortcuts keep working), and while a
+ * dialog covers the page.
  *
  * A held key repeats its keydown. The keys in `noRepeat` act once per press and ignore the
  * repeats (still claiming them), so holding `a` approves one snapshot, not each one that
@@ -48,6 +49,7 @@ export function useHotkeys(keys: Hotkeys, noRepeat: readonly string[] = noKeys):
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.metaKey || event.ctrlKey || event.altKey) return;
+      if (document.querySelector('dialog[open]')) return;
       if (belongsToControl(event.target, event.key)) return;
       const handler = keys[event.key];
       if (!handler) return;

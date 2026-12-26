@@ -1,0 +1,23 @@
+.progress-bar {
+  display: flex;
+  height: 4px;
+  background: var(--fill);
+  overflow: hidden;
+}
+.progress-bar.compact {
+  display: inline-flex;
+  width: 60px;
+  height: 4px;
+  margin-left: var(--space-3);
+  border-radius: 2px;
+  vertical-align: middle;
+}
+.progress-approved {
+  background: var(--positive);
+}
+.progress-denied {
+  background: var(--negative);
+}
+.progress-unreviewed {
+  background: var(--gold);
+}

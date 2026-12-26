@@ -2,19 +2,25 @@ import type { CreateProjectResponse } from '@targus/core/browser';
 import { Link } from '@tanstack/react-router';
 import type { ReactElement } from 'react';
 
+import { Banner } from '../../components/Banner.tsx';
+import { buttonClass } from '../../components/button-class.ts';
+import { CopyButton } from '../../components/CopyButton.tsx';
+import { PageTitle } from '../../components/PageTitle.tsx';
+
 /** The new project and its token. The token is not stored readable anywhere, so this is it. */
 export function TokenPanel({ created }: { created: CreateProjectResponse }): ReactElement {
   const { project, token } = created;
   const origin = globalThis.location.origin;
   return (
     <section className="onboarding">
+      <PageTitle parts={[`${project.name} is ready`]} />
       <h1 className="page-title">{project.name} is ready</h1>
       <div className="card onboarding-step">
         <h2>Project token</h2>
-        <p className="notice">
+        <Banner action={<CopyButton text={token} label="Copy the project token" />}>
           Copy it now: it is shown only this once. Store it as the secret <code>TARGUS_TOKEN</code>{' '}
           in your CI.
-        </p>
+        </Banner>
         <pre className="token" aria-label="Project token">
           {token}
         </pre>
@@ -36,7 +42,7 @@ export function TokenPanel({ created }: { created: CreateProjectResponse }): Rea
         <Link
           to="/projects/$projectId"
           params={{ projectId: project.id }}
-          className="button primary"
+          className={buttonClass({ variant: 'primary' })}
         >
           Open the project
         </Link>

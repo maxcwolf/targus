@@ -1,0 +1,60 @@
+import type { ReactElement } from 'react';
+
+import { Dialog } from '../../components/Dialog.tsx';
+import { Kbd } from '../../components/Kbd.tsx';
+
+interface Shortcut {
+  readonly keys: readonly string[];
+  readonly does: string;
+}
+
+const groups: readonly { readonly title: string; readonly shortcuts: readonly Shortcut[] }[] = [
+  {
+    title: 'Reviewing a snapshot',
+    shortcuts: [
+      { keys: ['a'], does: 'Approve' },
+      { keys: ['d'], does: 'Deny' },
+      { keys: ['j', '→'], does: 'Next snapshot' },
+      { keys: ['k', '←'], does: 'Previous snapshot' },
+      { keys: ['1'], does: 'One image at a time' },
+      { keys: ['2'], does: 'Baseline and new side by side' },
+      { keys: ['3'], does: 'Mark the changed pixels' },
+      { keys: ['s'], does: 'Switch between baseline and new, in 1 up' },
+      { keys: ['Esc'], does: 'Back to the build' },
+    ],
+  },
+  {
+    title: 'In the library',
+    shortcuts: [
+      { keys: ['j', '→'], does: 'Next story' },
+      { keys: ['k', '←'], does: 'Previous story' },
+      { keys: ['Esc'], does: 'Back to all stories' },
+    ],
+  },
+  { title: 'Anywhere', shortcuts: [{ keys: ['?'], does: 'Show this list' }] },
+];
+
+/** Every keyboard shortcut of the app, by where it works. */
+export function ShortcutsDialog({ onClose }: { readonly onClose: () => void }): ReactElement {
+  return (
+    <Dialog title="Keyboard shortcuts" onClose={onClose}>
+      {groups.map(({ title, shortcuts }) => (
+        <section key={title}>
+          <h3 className="shortcuts-group">{title}</h3>
+          <dl className="shortcut-list">
+            {shortcuts.map(({ keys, does }) => (
+              <div key={does} className="shortcut">
+                <dt>
+                  {keys.map((key) => (
+                    <Kbd key={key}>{key}</Kbd>
+                  ))}
+                </dt>
+                <dd>{does}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      ))}
+    </Dialog>
+  );
+}

@@ -82,7 +82,7 @@ describe('BuildsPage edge cases', () => {
     server.use(http.get('*/api/projects/:id/builds', () => HttpResponse.json({ builds: [] })));
     renderApp(`/projects/${project.id}`);
 
-    expect(await screen.findByText('No builds yet.')).toBeInTheDocument();
+    expect(await screen.findByText('No builds yet')).toBeInTheDocument();
   });
 
   it('shows the error when the builds request fails', async () => {

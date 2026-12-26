@@ -1,0 +1,105 @@
+/* The design tokens of the review UI (ADR 0051). Every colour, font size and shadow in the app comes
+   from here; a component never writes its own colour.
+
+   Themes: a colour is `light-dark(<light>, <dark>)`, and `color-scheme` decides which one applies:
+   the system's by default, or the one chosen in the user menu (`data-theme`, features/shell).
+   scripts/web-styles.test.mjs checks the text, button, focus and status pairs against WCAG AA in both.
+
+   Breakpoints (a media query cannot read a custom property, so these are repeated as numbers):
+     phone   width < 640px    one column, the rail at the bottom, decisions in reach of a thumb
+     tablet  width < 1024px   the story sidebar is a drawer
+     narrow  width < 1280px   the snapshot bar takes two rows */
+:root {
+  color-scheme: light dark;
+
+  /* Type. In rem, so the browser's own font size setting applies. */
+  --font: 'Nunito Sans', system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --fs-xs: 0.6875rem;
+  --fs-sm: 0.75rem;
+  --fs-md: 0.8125rem;
+  --fs-base: 0.875rem;
+  --fs-lg: 1rem;
+  --fs-xl: 1.25rem;
+  --fs-2xl: 1.5rem;
+
+  /* Spacing, in steps of 4px. */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  /* Surfaces, from the page up. */
+  --bg: light-dark(#f6f9fc, #16181b);
+  --surface: light-dark(#ffffff, #1e2125);
+  --subtle: light-dark(#fbfcfd, #1b1e21);
+  --fill: light-dark(#f3f3f3, #2a2e33);
+  --border: light-dark(rgb(0 0 0 / 10%), rgb(255 255 255 / 13%));
+  /* The edge of a text field, which has to be seen (3:1). */
+  --border-strong: light-dark(#83888d, #7d848b);
+
+  /* Text. */
+  --text: light-dark(#2e3438, #e4e7ea);
+  --muted: light-dark(#5a5f64, #b4bac0);
+  --lighter: light-dark(#686d72, #9ca3aa);
+
+  /* The accent: a fill under `--on-solid` text, and text or an icon on a surface. */
+  --primary: light-dark(#0a6ebd, #1272c2);
+  --primary-hover: light-dark(#085a9c, #0d62ab);
+  --primary-text: light-dark(#0a66b0, #74c0ff);
+  --primary-tint: light-dark(#e8f4fd, #15324a);
+  --on-solid: #ffffff;
+  --focus: light-dark(#0a6ebd, #74c0ff);
+
+  /* Status: the plain name is a dot or a bar, `-text` words, `-tint` the pill under them. */
+  --positive: light-dark(#3a7d23, #4c9c30);
+  --positive-solid: #3a7d23;
+  --positive-text: light-dark(#346f1f, #8bd46c);
+  --positive-tint: light-dark(#e8f6e1, #1f3519);
+  --negative: light-dark(#d63a00, #f0562a);
+  --negative-text: light-dark(#bd3300, #ff9a7a);
+  --negative-tint: light-dark(#fff0eb, #45211a);
+  --gold: light-dark(#b87700, #d99a1c);
+  --gold-text: light-dark(#8a4f00, #f3bd55);
+  --gold-tint: light-dark(#fff5cf, #3d2f0e);
+  --grey: light-dark(#808080, #8a9096);
+  --brand: #fc521f;
+  --brand-2: #1ea7fd;
+
+  /* Toasts and tooltips: the page's colours, inverted. */
+  --inverse: light-dark(#2e3438, #e4e7ea);
+  --on-inverse: light-dark(#ffffff, #1e2125);
+
+  /* Captures are judged against the same neutral surround whatever the theme, and what is
+     transparent in one shows white, as it did in the browser that took it. */
+  --capture: #ffffff;
+  --frame: light-dark(#ffffff, #2b2b2b);
+
+  --skeleton: light-dark(#eef1f4, #24282d);
+  --skeleton-glow: light-dark(#f7f9fb, #2f343a);
+  --backdrop: rgb(10 14 18 / 50%);
+  --shadow: 0 1px 3px light-dark(rgb(0 0 0 / 8%), rgb(0 0 0 / 40%));
+  --shadow-raised:
+    0 1px 3px light-dark(rgb(0 0 0 / 8%), rgb(0 0 0 / 40%)),
+    0 4px 16px light-dark(rgb(0 0 0 / 6%), rgb(0 0 0 / 40%));
+
+  --radius: 4px;
+  --topbar-h: 48px;
+  --rail-w: 56px;
+  /* The rail as a bottom bar (phones only). */
+  --rail-h: 0px;
+}
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
+@media (width < 640px) {
+  :root {
+    --rail-h: 56px;
+  }
+}

@@ -3,8 +3,11 @@ import type { ReviewDecision, Snapshot } from '@targus/core/browser';
 import type { ReactElement } from 'react';
 
 import { reviewSnapshots } from '../../api-client/index.ts';
+import { Button } from '../../components/Button.tsx';
+import { IconButton } from '../../components/IconButton.tsx';
 import { CheckIcon, CloseIcon } from '../../components/icons.tsx';
 import { applyBuildUpdate } from './cache.ts';
+import './ReviewButtons.css';
 
 export interface ReviewButtonsProps {
   readonly buildId: string;
@@ -20,6 +23,45 @@ const reviewOf: Record<ReviewDecision, Snapshot['review']> = {
   approve: 'approved',
   deny: 'denied',
 };
+
+interface DecisionButtonProps extends Pick<ReviewButtonsProps, 'snapshots' | 'name' | 'counted'> {
+  readonly decision: ReviewDecision;
+  readonly busy: boolean;
+  readonly onDecide: (decision: ReviewDecision) => void;
+}
+
+/** An icon for one story; the word and the number of stories for a component. */
+function DecisionButton(props: DecisionButtonProps): ReactElement {
+  const { decision, snapshots, name, counted = false, busy, onDecide } = props;
+  const done = snapshots.every((snapshot) => snapshot.review === reviewOf[decision]);
+  const verb = decision === 'approve' ? 'Approve' : 'Deny';
+  const shared = {
+    className: decision,
+    'aria-pressed': done,
+    disabled: done,
+    busy,
+    onClick: () => {
+      onDecide(decision);
+    },
+  };
+  if (!counted) {
+    return (
+      <IconButton label={`${verb} ${name}`} {...shared}>
+        {decision === 'approve' ? <CheckIcon /> : <CloseIcon />}
+      </IconButton>
+    );
+  }
+  return (
+    <Button
+      size="small"
+      aria-label={`${verb} ${name}`}
+      title={`${verb} every unreviewed change of ${name}`}
+      {...shared}
+    >
+      {`${verb} ${String(snapshots.length)}`}
+    </Button>
+  );
+}
 
 /**
  * Approve and Deny for some snapshots of a build, from the build page: a story's row decides
@@ -38,24 +80,7 @@ export function ReviewButtons(props: ReviewButtonsProps): ReactElement {
       ),
     onSuccess: (response) => applyBuildUpdate(queryClient, response),
   });
-  const button = (decision: ReviewDecision, label: string, icon: ReactElement): ReactElement => {
-    const done = snapshots.every((snapshot) => snapshot.review === reviewOf[decision]);
-    return (
-      <button
-        type="button"
-        className={counted ? `button small ${decision}` : `icon-button ${decision}`}
-        aria-label={`${label} ${name}`}
-        title={counted ? `${label} every unreviewed change of ${name}` : `${label} ${name}`}
-        aria-pressed={done}
-        disabled={done || mutation.isPending}
-        onClick={() => {
-          mutation.mutate(decision);
-        }}
-      >
-        {counted ? `${label} ${String(snapshots.length)}` : icon}
-      </button>
-    );
-  };
+  const shared = { snapshots, name, counted, busy: mutation.isPending, onDecide: mutation.mutate };
   return (
     <span className="review-buttons">
       {mutation.isError ? (
@@ -63,8 +88,8 @@ export function ReviewButtons(props: ReviewButtonsProps): ReactElement {
           {mutation.error.message}
         </span>
       ) : null}
-      {button('deny', 'Deny', <CloseIcon />)}
-      {button('approve', 'Approve', <CheckIcon />)}
+      <DecisionButton decision="deny" {...shared} />
+      <DecisionButton decision="approve" {...shared} />
     </span>
   );
 }

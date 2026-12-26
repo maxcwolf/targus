@@ -1,0 +1,25 @@
+.banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius);
+  background: var(--fill);
+  color: var(--muted);
+  font-size: var(--fs-md);
+}
+.banner-message {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.banner-error {
+  background: var(--negative-tint);
+  color: var(--negative-text);
+}
+.banner-error a:not(.button) {
+  color: inherit;
+  text-decoration: underline;
+}

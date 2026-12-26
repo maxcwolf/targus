@@ -79,7 +79,8 @@ depends on no other workspace and on no I/O library; nothing depends on an app.
   timeouts, 429 and 5xx.
 - `web` layering: `features/<name>/` own their components, hooks and tests and meet only
   through each other's `index.ts`; data enters only
-  through `api-client/`, and `components/` are presentational.
+  through `api-client/`, and `components/` are presentational. Colours, font sizes and spacing are
+  tokens of `styles/tokens.css`, and each component has its own stylesheet (ADR 0051).
 
 **Guard:** `.dependency-cruiser.cjs`:
 

@@ -1,4 +1,5 @@
 import { type CSSProperties, type ReactElement, useState } from 'react';
+import './SnapshotImage.css';
 
 export interface SnapshotImageProps {
   readonly src: string;

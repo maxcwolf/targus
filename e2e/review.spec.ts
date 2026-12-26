@@ -177,6 +177,76 @@ test('a decision that fails after moving on is still listed', async ({ page, req
   await expect(failures).toContainText('Approve failed. Database is busy');
 });
 
+test('a phone reviews without scrolling sideways, with the decision in reach', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const fits = (): Promise<void> =>
+    expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+      .toBeLessThanOrEqual(390);
+
+  await openFirstStory(page, request);
+  await fits();
+  await expect(page.getByRole('tab', { name: '1 up' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('button', { name: 'Deny' })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('button', { name: 'Approve' })).toBeInViewport({ ratio: 1 });
+
+  // The sidebar is a drawer here, and following a link in it closes it.
+  await page.getByRole('button', { name: 'Stories' }).click();
+  await page.getByRole('dialog', { name: 'Stories' }).getByRole('link').last().click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByText('3 of 3')).toBeVisible();
+
+  // On its side there is next to no height: the page scrolls, and the capture keeps its size.
+  const capture = page.locator('.stage').first();
+  const upright = await capture.boundingBox();
+  await page.setViewportSize({ width: 750, height: 340 });
+  await expect.poll(async () => (await capture.boundingBox())?.height).toBe(upright?.height);
+  await page.setViewportSize({ width: 390, height: 844 });
+
+  for (const name of ['Builds', 'Library', 'Projects']) {
+    await page.getByRole('navigation', { name: 'App' }).getByRole('link', { name }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await fits();
+  }
+});
+
+test('the chosen theme is there before the app starts, and a dialog keeps focus', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(120_000);
+  await page.emulateMedia({ colorScheme: 'light' });
+  await openFirstStory(page, request);
+  const url = page.url();
+  await page.getByRole('button', { name: /^Account/ }).click();
+  await page.getByRole('menuitemradio', { name: 'Dark' }).click();
+  await page.keyboard.press('Escape');
+
+  await page.keyboard.press('?');
+  const dialog = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+  await expect(dialog).toBeVisible();
+  for (let press = 0; press < 4; press += 1) {
+    await page.keyboard.press('Tab');
+    // On the dialog's one button, or on the browser's own bars; never on the page behind.
+    const outside = await page.evaluate(
+      () => document.activeElement?.closest('dialog, body')?.tagName === 'BODY',
+    );
+    if (outside) expect(await page.evaluate(() => document.activeElement?.tagName)).toBe('BODY');
+  }
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  expect(page.url()).toBe(url);
+
+  // Without the app's own script, the page shows what a visitor sees before it has run.
+  await page.route('**/assets/*.js', (route) => route.abort());
+  await page.reload();
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(22, 24, 27)');
+});
+
 test('a GitHub user outside the org cannot review', async ({ page, request }) => {
   test.setTimeout(120_000);
   const { mainBuildId } = await publishBuilds(request, dir);

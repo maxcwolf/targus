@@ -1,0 +1,73 @@
+/* A story's history: one row per build that changed it */
+.history-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-width: 720px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.history-list li + li {
+  border-top: 1px solid var(--border);
+}
+.history-entry {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  color: var(--text);
+  font-size: var(--fs-md);
+  text-decoration: none;
+}
+.history-entry:hover,
+.history-entry.current {
+  background: var(--primary-tint);
+}
+.history-thumb {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--fill);
+}
+.history-thumb .snapshot-image {
+  min-width: 0;
+  min-height: 0;
+  max-width: 100%;
+  max-height: 100%;
+  font-size: 0;
+  padding: 0;
+  border: 0;
+}
+.history-build {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.history-build .lighter {
+  overflow: hidden;
+  font-size: var(--fs-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.history-badges {
+  display: inline-flex;
+  gap: 6px;
+}
+.history-date {
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+@media (width < 640px) {
+  .history-entry {
+    grid-template-columns: 40px minmax(0, 1fr) auto;
+  }
+  .history-date {
+    grid-column: 2 / -1;
+  }
+}

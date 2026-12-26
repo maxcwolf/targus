@@ -1,0 +1,23 @@
+.tooltip-anchor {
+  display: inline-flex;
+}
+.tooltip {
+  position: fixed;
+  z-index: 40;
+  max-width: 260px;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius);
+  background: var(--inverse);
+  color: var(--on-inverse);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: normal;
+  /* A pointer passing over a toolbar opens nothing. */
+  animation: tooltip-in 0.1s 0.35s both;
+}
+@keyframes tooltip-in {
+  from {
+    opacity: 0;
+  }
+}

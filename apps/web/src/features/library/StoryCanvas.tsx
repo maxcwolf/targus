@@ -4,7 +4,10 @@ import { type ReactElement, useMemo } from 'react';
 
 import { imageUrl } from '../../api-client/index.ts';
 import { ChevronLeftIcon, ChevronRightIcon } from '../../components/icons.tsx';
+import { PathText } from '../../components/PathText.tsx';
 import { SnapshotImage } from '../../components/SnapshotImage.tsx';
+import { StepNav } from '../../components/StepNav.tsx';
+import { Tooltip } from '../../components/Tooltip.tsx';
 import { StoryHistory } from '../history/index.ts';
 import { useHotkeys } from '../snapshot/index.ts';
 import { librarySearch, storyKey, storyTitle } from './stories.ts';
@@ -28,24 +31,28 @@ function StepLink(props: {
   readonly title: string;
 }): ReactElement {
   const icon = props.label === 'Previous' ? <ChevronLeftIcon /> : <ChevronRightIcon />;
-  if (!props.target) {
-    return (
-      <span className="icon-button disabled" aria-disabled="true" title={props.title}>
-        {icon}
-      </span>
-    );
-  }
+  const { target, title } = props;
   return (
-    <Link
-      className="icon-button"
-      to="/projects/$projectId/library"
-      params={{ projectId: props.projectId }}
-      search={librarySearch(props.platform, storyKey(props.target))}
-      aria-label={props.label}
-      title={props.title}
-    >
-      {icon}
-    </Link>
+    <Tooltip text={title}>
+      {(describedBy) =>
+        target ? (
+          <Link
+            className="icon-button"
+            to="/projects/$projectId/library"
+            params={{ projectId: props.projectId }}
+            search={librarySearch(props.platform, storyKey(target))}
+            aria-label={props.label}
+            aria-describedby={describedBy}
+          >
+            {icon}
+          </Link>
+        ) : (
+          <span className="icon-button disabled" aria-disabled="true">
+            {icon}
+          </span>
+        )
+      }
+    </Tooltip>
   );
 }
 
@@ -84,29 +91,32 @@ export function StoryCanvas(props: StoryCanvasProps): ReactElement {
       <div className="story-canvas-bar">
         <div className="bar-title-text">
           <h2 className="snapshot-title" title={label}>
-            {label}
+            <PathText text={label} />
           </h2>
           <p className="subline mono">{story.storyId}</p>
         </div>
-        <nav className="snapshot-nav" aria-label="Stories">
-          <StepLink
-            projectId={projectId}
-            platform={platform}
-            target={previous}
-            label="Previous"
-            title="Previous (k or ←)"
-          />
-          <span className="position">
-            {index + 1} of {stories.length}
-          </span>
-          <StepLink
-            projectId={projectId}
-            platform={platform}
-            target={next}
-            label="Next"
-            title="Next (j or →)"
-          />
-        </nav>
+        <StepNav
+          label="Stories"
+          position={`${String(index + 1)} of ${String(stories.length)}`}
+          previous={
+            <StepLink
+              projectId={projectId}
+              platform={platform}
+              target={previous}
+              label="Previous"
+              title="Previous (k or ←)"
+            />
+          }
+          next={
+            <StepLink
+              projectId={projectId}
+              platform={platform}
+              target={next}
+              label="Next"
+              title="Next (j or →)"
+            />
+          }
+        />
       </div>
       <div className="story-stage">
         <SnapshotImage src={imageUrl(story.imageHash)} alt={label} />

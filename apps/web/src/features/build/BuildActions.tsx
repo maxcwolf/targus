@@ -4,6 +4,8 @@ import type { Snapshot } from '@targus/core/browser';
 import type { ReactElement } from 'react';
 
 import { approveAll } from '../../api-client/index.ts';
+import { buttonClass } from '../../components/button-class.ts';
+import { Button } from '../../components/Button.tsx';
 import { ConfirmButton } from '../../components/ConfirmButton.tsx';
 import { plural } from '../../components/format.ts';
 import { applyBuildUpdate } from './cache.ts';
@@ -26,9 +28,9 @@ function VerifyChanges({
 }): ReactElement {
   if (!first) {
     return (
-      <button type="button" className="button primary" disabled>
+      <Button variant="primary" disabled>
         Verify changes
-      </button>
+      </Button>
     );
   }
   return (
@@ -36,7 +38,7 @@ function VerifyChanges({
       to="/builds/$buildId/snapshots/$snapshotId"
       params={{ buildId, snapshotId: first.id }}
       search={{ filter: 'unreviewed' }}
-      className="button primary"
+      className={buttonClass({ variant: 'primary' })}
     >
       Verify changes
     </Link>

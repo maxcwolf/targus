@@ -1,6 +1,7 @@
 import { useNavigate } from '@tanstack/react-router';
 import type { ReactElement } from 'react';
 
+import { PageTitle } from '../../components/PageTitle.tsx';
 import { Skeleton } from '../../components/Skeleton.tsx';
 import { ErrorView, RefetchNotice } from '../errors/index.ts';
 import { BuildActions } from './BuildActions.tsx';
@@ -11,6 +12,7 @@ import { effectiveFilter, matchesFilter, type SnapshotFilter } from './filters.t
 import { ReviewProgress } from './ReviewProgress.tsx';
 import { SnapshotTable } from './SnapshotTable.tsx';
 import { useBuildData } from './useBuildData.ts';
+import './build.css';
 
 export interface BuildPageProps {
   readonly buildId: string;
@@ -29,6 +31,7 @@ export function BuildPage({ buildId, filter }: BuildPageProps): ReactElement {
   const shown = snapshots.filter((snapshot) => matchesFilter(snapshot, active));
   return (
     <section>
+      <PageTitle parts={[`Build ${String(build.build.number)}`, project?.name]} />
       <RefetchNotice error={refetchError} />
       <FailedDecisions buildId={buildId} snapshots={snapshots} />
       <BuildHeader item={build} project={project} />

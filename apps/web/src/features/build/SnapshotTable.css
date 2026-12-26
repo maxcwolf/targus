@@ -1,0 +1,121 @@
+.snap-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-md);
+}
+.snap-table thead th {
+  padding: var(--space-2) var(--space-4);
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  line-height: 16px;
+  text-align: left;
+  font-size: var(--fs-xs);
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--lighter);
+}
+.snap-table td {
+  padding: 7px var(--space-4);
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+.snap-table tbody tr:hover td {
+  background: var(--fill);
+}
+.group-row td {
+  background: var(--subtle);
+}
+.group-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+  color: var(--text);
+  text-align: left;
+}
+.group-toggle svg {
+  flex: none;
+  transform: rotate(-90deg);
+  transition: transform 0.12s;
+  color: var(--lighter);
+}
+.group-toggle.open svg {
+  transform: none;
+}
+.group-title {
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+.group-count {
+  white-space: nowrap;
+}
+.snap-table .story-cell {
+  padding-left: 40px;
+}
+.story-link {
+  font-weight: 700;
+  color: var(--text);
+  margin-right: 10px;
+}
+.story-id {
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  color: var(--lighter);
+  margin-right: 10px;
+}
+.diff-ratio {
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  color: var(--lighter);
+}
+.snap-table .actions-cell {
+  width: 150px;
+  text-align: right;
+  white-space: nowrap;
+}
+/* A story is two lines: its name over its status, with the decision to the right of both. */
+@media (width < 640px) {
+  .snap-table,
+  .snap-table tbody {
+    display: block;
+  }
+  .snap-table thead,
+  .story-id {
+    display: none;
+  }
+  .snap-table tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    padding: var(--space-2) var(--space-3);
+    border-bottom: 1px solid var(--border);
+  }
+  .snap-table tbody tr:hover,
+  .group-row {
+    background: var(--subtle);
+  }
+  .snap-table td,
+  .snap-table tbody tr:hover td {
+    padding: 2px 0;
+    border: 0;
+    background: none;
+  }
+  .snap-table .story-cell {
+    padding-left: 0;
+    overflow-wrap: anywhere;
+  }
+  .snap-table .actions-cell {
+    grid-area: 1 / 2 / span 2;
+    width: auto;
+  }
+  /* The story's name opens it too. */
+  .actions-cell .open-snapshot {
+    display: none;
+  }
+}

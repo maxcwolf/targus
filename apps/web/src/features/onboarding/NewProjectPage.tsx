@@ -3,11 +3,13 @@ import { Link } from '@tanstack/react-router';
 import type { ReactElement } from 'react';
 
 import { createInstallationProject, listInstallations, queryKeys } from '../../api-client/index.ts';
+import { PageTitle } from '../../components/PageTitle.tsx';
 import { Skeleton } from '../../components/Skeleton.tsx';
 import { ErrorView } from '../errors/index.ts';
 import { AccountList } from './AccountList.tsx';
 import { RepoList } from './RepoList.tsx';
 import { TokenPanel } from './TokenPanel.tsx';
+import './onboarding.css';
 
 export interface NewProjectPageProps {
   /** The installation in the URL: set by GitHub after an install, or by choosing an account. */
@@ -41,6 +43,7 @@ export function NewProjectPage({ installation }: NewProjectPageProps): ReactElem
   const selected = installation ?? only;
   return (
     <section className="onboarding">
+      <PageTitle parts={['New project']} />
       <p className="lighter">
         <Link to="/">Projects</Link> / New project
       </p>

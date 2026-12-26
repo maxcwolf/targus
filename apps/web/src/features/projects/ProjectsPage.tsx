@@ -1,10 +1,14 @@
 import { Link } from '@tanstack/react-router';
 import type { ReactElement } from 'react';
 
+import { buttonClass } from '../../components/button-class.ts';
+import { EmptyState } from '../../components/EmptyState.tsx';
+import { PageTitle } from '../../components/PageTitle.tsx';
 import { Skeleton } from '../../components/Skeleton.tsx';
 import { useFeature } from '../auth/index.ts';
 import { ErrorView, RefetchNotice } from '../errors/index.ts';
 import { useProjects } from './useProjects.ts';
+import './projects.css';
 
 /** `/`: every project the reviewer can see, as cards. Never auto-redirects. */
 export function ProjectsPage(): ReactElement | null {
@@ -17,21 +21,24 @@ export function ProjectsPage(): ReactElement | null {
   const list = projects.data.projects;
   return (
     <section>
+      <PageTitle parts={['Projects']} />
       <RefetchNotice error={projects.error} />
       <div className="page-head">
         <h1 className="page-title">Projects</h1>
         {selfServe ? (
-          <Link to="/new" className="button primary">
+          <Link to="/new" className={buttonClass({ variant: 'primary' })}>
             New project
           </Link>
         ) : null}
       </div>
       {list.length === 0 ? (
-        <p className="muted">
-          {selfServe
-            ? 'No projects yet. Choose New project to add a repository.'
-            : 'No projects yet. A maintainer creates them with the admin API.'}
-        </p>
+        <EmptyState title="No projects yet">
+          <p>
+            {selfServe
+              ? 'Choose New project to add a repository.'
+              : 'A maintainer creates them with the admin API.'}
+          </p>
+        </EmptyState>
       ) : (
         <ul className="project-grid">
           {list.map((project) => (

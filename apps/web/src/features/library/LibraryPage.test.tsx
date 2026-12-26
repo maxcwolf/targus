@@ -139,7 +139,7 @@ describe('LibraryPage states', () => {
     apiState.library = { platform: null, platforms: [], build: null, stories: [] };
     renderApp(library);
 
-    expect(await screen.findByText(/No accepted build on/)).toHaveTextContent('main');
+    expect(await screen.findByText(/its stories show up here/)).toHaveTextContent('main');
     expect(screen.getByRole('link', { name: 'Go to builds' })).toHaveAttribute(
       'href',
       `/projects/${project.id}`,

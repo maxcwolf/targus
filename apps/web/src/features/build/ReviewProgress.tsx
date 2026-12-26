@@ -2,6 +2,7 @@ import type { Snapshot } from '@targus/core/browser';
 import type { ReactElement } from 'react';
 
 import { isReviewable } from './filters.ts';
+import './ReviewProgress.css';
 
 export interface ReviewTally {
   readonly approved: number;

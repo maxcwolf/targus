@@ -2,6 +2,8 @@ import { Link } from '@tanstack/react-router';
 import type { Snapshot } from '@targus/core/browser';
 import type { ReactElement } from 'react';
 
+import { Banner } from '../../components/Banner.tsx';
+import { Button } from '../../components/Button.tsx';
 import { useFailedDecisions } from './decisions.ts';
 import { componentTitle, storyName } from './filters.ts';
 
@@ -25,15 +27,11 @@ export function FailedDecisions({ buildId, snapshots }: FailedDecisionsProps): R
   const { failures, dismiss } = useFailedDecisions(buildId);
   if (failures.length === 0) return null;
   return (
-    <div
-      className="notice notice-error failed-decisions"
-      role="alert"
-      aria-label="Failed decisions"
-    >
+    <Banner tone="error" role="alert" label="Failed decisions">
       <p>
         <strong>Decisions not saved.</strong> These stories keep their previous review:
       </p>
-      <ul>
+      <ul className="failed-decisions">
         {failures.map(({ snapshotId, decision, error }) => {
           const story = label(snapshots, snapshotId);
           return (
@@ -46,20 +44,19 @@ export function FailedDecisions({ buildId, snapshots }: FailedDecisionsProps): R
                 {story}
               </Link>
               : {decision === 'approve' ? 'Approve' : 'Deny'} failed. {error.message}{' '}
-              <button
-                type="button"
-                className="button small"
+              <Button
+                size="small"
                 aria-label={`Dismiss ${story}`}
                 onClick={() => {
                   dismiss(snapshotId);
                 }}
               >
                 Dismiss
-              </button>
+              </Button>
             </li>
           );
         })}
       </ul>
-    </div>
+    </Banner>
   );
 }
