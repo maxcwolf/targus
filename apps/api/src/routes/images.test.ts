@@ -32,9 +32,13 @@ describe('PUT and GET /api/images/:hash', () => {
     expect(read.status).toBe(200);
     expect(read.headers.get('content-type')).toBe('image/png');
     expect(read.headers.get('x-content-type-options')).toBe('nosniff');
+    // Private to who may see it, and not for ever: access can end (ADR 0053).
+    expect(read.headers.get('cache-control')).toBe('private, max-age=86400');
     expect(new Uint8Array(await read.arrayBuffer())).toEqual(png.bytes);
   });
+});
 
+describe('PUT /api/images/:hash refusals', () => {
   it('rejects a wrong content type, a hash mismatch and an oversized body', async () => {
     const { token } = await createTestProject();
     const png = await pngFixture(1, 1, 98);

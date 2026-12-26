@@ -3,8 +3,9 @@ import { env, exports } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 
 import { sha256Hex } from '../lib/sha256.ts';
-import { appWith, call } from '../../test/support/api.ts';
+import { appWith, call, workerConfig } from '../../test/support/api.ts';
 import { createFakeOAuth, octocat } from '../../test/support/in-memory-auth.ts';
+import { createCapturingLogger, fakeObservability } from '../../test/support/logs.ts';
 import { signIn, withCookie } from '../../test/support/session.ts';
 
 const app = appWith({ oauth: createFakeOAuth() });
@@ -34,10 +35,16 @@ async function storedSessionKeys(): Promise<string[]> {
   return results.map((row) => row.id_hash);
 }
 
+/** The state cookie of a sign-in: each has its own, named after its state. */
+function stateCookieOf(response: Response): string | undefined {
+  const entries = [...setCookies(response)];
+  return entries.find(([name]) => name.startsWith('targus_oauth_'))?.[1];
+}
+
 async function startLogin(returnTo: string) {
   const response = await call(`/api/auth/github?returnTo=${encodeURIComponent(returnTo)}`, {}, app);
   const location = new URL(response.headers.get('location') ?? '');
-  const stateCookie = setCookies(response).get('targus_oauth');
+  const stateCookie = stateCookieOf(response);
   return { response, location, stateCookie, state: location.searchParams.get('state') ?? '' };
 }
 
@@ -64,7 +71,7 @@ describe('GitHub login round trip', () => {
     expect(back.status).toBe(302);
     expect(back.headers.get('location')).toBe('/builds/b1');
     const cookies = setCookies(back);
-    expect(cookies.get('targus_oauth')).toMatch(/Max-Age=0/);
+    expect(stateCookieOf(back)).toMatch(/Max-Age=0/);
     const session = cookies.get('targus_session');
     expect(session).toMatch(/HttpOnly/);
     expect(session).toMatch(/SameSite=Lax/);
@@ -101,22 +108,107 @@ describe('GitHub login callback checks', () => {
     },
   );
 
-  it('rejects a callback whose state does not match the cookie, or has no cookie', async () => {
-    const start = await startLogin('/');
+  it('keeps the sign-ins of two tabs apart', async () => {
+    const first = await startLogin('/builds/one');
+    const second = await startLogin('/builds/two');
+    const cookies = withCookie(`${pairOf(first.stateCookie)}; ${pairOf(second.stateCookie)}`);
 
-    const wrong = await call(
-      '/api/auth/github/callback?code=octocat-code&state=forged',
-      { headers: withCookie(pairOf(start.stateCookie)) },
-      app,
-    );
-    const noCookie = await call(`/api/auth/github/callback?code=x&state=${start.state}`, {}, app);
-    const tampered = await call(
-      `/api/auth/github/callback?code=octocat-code&state=${start.state}`,
-      { headers: withCookie(`${pairOf(start.stateCookie)}x`) },
-      app,
+    for (const [{ state }, path] of [
+      [first, '/builds/one'],
+      [second, '/builds/two'],
+    ] as const) {
+      const url = `/api/auth/github/callback?code=octocat-code&state=${state}`;
+      const back = await call(url, { headers: cookies }, app);
+      expect(back.headers.get('location')).toBe(path);
+      expect(setCookies(back).has('targus_session')).toBe(true);
+    }
+  });
+});
+
+const callback = (query: string, cookie: string | undefined, target = app) =>
+  call(
+    `/api/auth/github/callback?${query}`,
+    cookie === undefined ? {} : { headers: withCookie(cookie) },
+    target,
+  );
+
+describe('a GitHub sign-in that fails', () => {
+  it('goes back to the page it started from when the reviewer cancels', async () => {
+    const start = await startLogin('/builds/b1?tab=diff');
+
+    const back = await callback(
+      `error=access_denied&error_description=x&state=${start.state}`,
+      pairOf(start.stateCookie),
     );
 
-    for (const response of [wrong, noCookie, tampered]) expect(response.status).toBe(401);
+    expect(back.status).toBe(302);
+    expect(back.headers.get('location')).toBe('/builds/b1?tab=diff&signin=cancelled');
+    expect(setCookies(back).has('targus_session')).toBe(false);
+    expect((await callback('error=access_denied', undefined)).headers.get('location')).toBe(
+      '/?signin=cancelled',
+    );
+  });
+
+  it('opens no session when the state is forged, of another cookie, or has no cookie', async () => {
+    const start = await startLogin('/builds/b1');
+    const cookie = pairOf(start.stateCookie);
+    const sameName = `${start.state.slice(0, 8)}forged`;
+
+    const answers = await Promise.all([
+      callback('code=octocat-code&state=forged-state', cookie),
+      callback(`code=octocat-code&state=${sameName}`, cookie),
+      callback('code=octocat-code&state=%00;', cookie),
+      callback(`code=octocat-code&state=${start.state}`, undefined),
+      callback(`code=octocat-code&state=${start.state}`, `${cookie}x`),
+      callback('code=octocat-code', cookie),
+    ]);
+
+    for (const response of answers) {
+      expect(response.status).toBe(302);
+      expect(response.headers.get('location')).toBe('/?signin=expired');
+      expect(setCookies(response).has('targus_session')).toBe(false);
+    }
+  });
+
+  it('says it failed when GitHub refuses the code, and logs why', async () => {
+    const logger = createCapturingLogger();
+    const logged = appWith({ oauth: createFakeOAuth() }, fakeObservability(logger));
+    const start = await startLogin('/library');
+
+    const back = await callback(
+      `code=used-code&state=${start.state}`,
+      pairOf(start.stateCookie),
+      logged,
+    );
+
+    expect(back.headers.get('location')).toBe('/library?signin=failed');
+    expect(logger.entries[0]?.warnings).toEqual([
+      expect.objectContaining({ event: 'sign_in_failed' }),
+    ]);
+  });
+});
+
+describe('cookies on an HTTPS server', () => {
+  const config = { ...workerConfig, publicUrl: 'https://targus.test' };
+  const secureApp = appWith({ oauth: createFakeOAuth(), config });
+
+  it('carry the __Host- prefix, so no sibling subdomain can set them', async () => {
+    const start = await call('/api/auth/github?returnTo=/library', {}, secureApp);
+    const [stateCookie = ''] = start.headers.getSetCookie();
+    expect(stateCookie).toMatch(/^__Host-targus_oauth_/);
+    const state = new URL(start.headers.get('location') ?? '').searchParams.get('state') ?? '';
+
+    const url = `/api/auth/github/callback?code=octocat-code&state=${state}`;
+    const back = await call(url, { headers: { cookie: pairOf(stateCookie) } }, secureApp);
+    expect(back.headers.get('location')).toBe('/library');
+    const session = setCookies(back).get('__Host-targus_session');
+    expect(session).toMatch(/Secure/);
+    expect(session).not.toMatch(/Domain/i);
+
+    const me = (cookie: string) => call('/api/me', { headers: { cookie } }, secureApp);
+    expect((await me(pairOf(session))).status).toBe(200);
+    // The same value without the prefix is what a sibling could have planted.
+    expect((await me(pairOf(session).replace('__Host-', ''))).status).toBe(401);
   });
 });
 
@@ -154,6 +246,8 @@ describe('POST /api/auth/logout', () => {
 
     expect(response.status).toBe(204);
     expect(setCookies(response).get('targus_session')).toMatch(/Max-Age=0/);
+    // The screenshots the browser cached are private to who signed out.
+    expect(response.headers.get('clear-site-data')).toBe('"cache"');
     expect((await call('/api/me', { headers: withCookie(cookie) })).status).toBe(401);
     expect((await call('/api/auth/logout', { method: 'POST' })).status).toBe(401);
   });

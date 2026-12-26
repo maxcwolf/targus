@@ -14,6 +14,10 @@ export function createPostgresMembershipRepository(db: PostgresDatabase): Member
         .where(and(eq(orgMemberships.userId, userId), eq(orgMemberships.orgId, orgId)));
       return row ?? null;
     },
+    async listFor(userId) {
+      const rows = await db.select().from(orgMemberships).where(eq(orgMemberships.userId, userId));
+      return new Map(rows.map(({ orgId, member, checkedAt }) => [orgId, { member, checkedAt }]));
+    },
     async set(userId, orgId, member, checkedAt) {
       await db
         .insert(orgMemberships)
@@ -22,6 +26,11 @@ export function createPostgresMembershipRepository(db: PostgresDatabase): Member
           target: [orgMemberships.userId, orgMemberships.orgId],
           set: { member, checkedAt },
         });
+    },
+    async forgetRefusals(userId) {
+      await db
+        .delete(orgMemberships)
+        .where(and(eq(orgMemberships.userId, userId), eq(orgMemberships.member, false)));
     },
   };
 }

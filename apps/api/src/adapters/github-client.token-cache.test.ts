@@ -1,7 +1,12 @@
 import { createFakeClock, type FakeClock } from '@targus/core';
 import { beforeAll, describe, expect, it } from 'vitest';
 
-import { createGitHubStub, generatePrivateKeyPem } from '../../test/support/github-stub.ts';
+import {
+  createGitHubStub,
+  generatePrivateKeyPem,
+  stubMember,
+  stubStranger,
+} from '../../test/support/github-stub.ts';
 import { OctokitGitHubClient } from './github-client.adapter.ts';
 import { InstallationTokenCache, tokenSafetyMarginMs } from './installation-token-cache.ts';
 
@@ -55,26 +60,26 @@ describe('OctokitGitHubClient installation tokens', () => {
   it('mints one token per installation and reuses it for every call within the hour', async () => {
     const { github, client } = setup();
 
-    await client.isOrgMember(42, 'example-org', 'member');
+    await client.isOrgMember(42, 'example-org', stubMember);
     await client.createCheckRun(target, 'targus/ios', done, 'https://targus.test/builds/b1');
     await client.updateCheckRun(target, 'targus/ios', done, 'https://targus.test/builds/b1');
     expect(github.mints()).toBe(1);
     expect(github.lastAuthorization()).toBe('token token-1');
 
-    await client.isOrgMember(7, 'elsewhere', 'member');
+    await client.isOrgMember(7, 'elsewhere', stubMember);
     expect(github.mints()).toBe(2);
   });
 
   it('mints a new token once the old one is within the safety margin of expiring', async () => {
     const { clock, github, client } = setup();
 
-    await client.isOrgMember(42, 'example-org', 'member');
+    await client.isOrgMember(42, 'example-org', stubMember);
     clock.advance(hourMs - tokenSafetyMarginMs - 1);
-    await client.isOrgMember(42, 'example-org', 'member');
+    await client.isOrgMember(42, 'example-org', stubMember);
     expect(github.mints()).toBe(1);
 
     clock.advance(1);
-    await client.isOrgMember(42, 'example-org', 'member');
+    await client.isOrgMember(42, 'example-org', stubMember);
     expect(github.mints()).toBe(2);
     expect(github.lastAuthorization()).toBe('token token-2');
   });
@@ -83,9 +88,9 @@ describe('OctokitGitHubClient installation tokens', () => {
     const memberStatus = { current: 401 };
     const { github, client } = setup(memberStatus);
 
-    await expect(client.isOrgMember(42, 'example-org', 'member')).rejects.toThrow();
+    await expect(client.isOrgMember(42, 'example-org', stubMember)).rejects.toThrow();
     memberStatus.current = 204;
-    expect(await client.isOrgMember(42, 'example-org', 'member')).toBe(true);
+    expect(await client.isOrgMember(42, 'example-org', stubMember)).toBe(true);
 
     expect(github.mints()).toBe(2);
   });
@@ -94,8 +99,8 @@ describe('OctokitGitHubClient installation tokens', () => {
     const { github, client } = setup();
 
     await Promise.all([
-      client.isOrgMember(42, 'example-org', 'member'),
-      client.isOrgMember(42, 'example-org', 'stranger'),
+      client.isOrgMember(42, 'example-org', stubMember),
+      client.isOrgMember(42, 'example-org', stubStranger),
       client.updateCheckRun(target, 'targus/ios', done, 'https://targus.test/builds/b1'),
     ]);
 
@@ -108,8 +113,8 @@ describe('OctokitGitHubClient installation tokens', () => {
     const stub = createGitHubStub();
     const credentials = { appId: 'isolate-cache-test', privateKey };
 
-    await new OctokitGitHubClient(credentials, stub.fetch).isOrgMember(42, 'acme', 'member');
-    await new OctokitGitHubClient(credentials, stub.fetch).isOrgMember(42, 'acme', 'member');
+    await new OctokitGitHubClient(credentials, stub.fetch).isOrgMember(42, 'acme', stubMember);
+    await new OctokitGitHubClient(credentials, stub.fetch).isOrgMember(42, 'acme', stubMember);
 
     expect(stub.requests.filter((r) => r.path.endsWith('/access_tokens'))).toHaveLength(1);
   });

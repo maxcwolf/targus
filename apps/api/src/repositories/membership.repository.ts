@@ -17,6 +17,10 @@ export function createMembershipRepository(database: D1Database): MembershipRepo
         .get();
       return row ?? null;
     },
+    async listFor(userId) {
+      const rows = await db.select().from(orgMemberships).where(eq(orgMemberships.userId, userId));
+      return new Map(rows.map(({ orgId, member, checkedAt }) => [orgId, { member, checkedAt }]));
+    },
     async set(userId, orgId, member, checkedAt) {
       await db
         .insert(orgMemberships)
@@ -25,6 +29,11 @@ export function createMembershipRepository(database: D1Database): MembershipRepo
           target: [orgMemberships.userId, orgMemberships.orgId],
           set: { member, checkedAt },
         });
+    },
+    async forgetRefusals(userId) {
+      await db
+        .delete(orgMemberships)
+        .where(and(eq(orgMemberships.userId, userId), eq(orgMemberships.member, false)));
     },
   };
 }

@@ -1,10 +1,7 @@
 import type {
   ApproveAllResponse,
   CreateBuildRequest,
-  CreateInstallationProjectRequest,
   CreateBuildResponse,
-  CreateProjectRequest,
-  CreateProjectResponse,
   CurrentProjectResponse,
   GetBuildResponse,
   GetLibraryQuery,
@@ -14,9 +11,6 @@ import type {
   HealthResponse,
   ListBuildsQuery,
   ListBuildsResponse,
-  ListInstallationReposResponse,
-  ListInstallationsResponse,
-  ListProjectsResponse,
   ListSnapshotsResponse,
   ReviewDecision,
   ReviewSnapshotResponse,
@@ -40,11 +34,6 @@ import type { ServiceDeps } from './deps.ts';
 import { getHealth } from './health.service.ts';
 import { getStoryHistory } from './history.service.ts';
 import { getImage, uploadImage } from './image.service.ts';
-import {
-  createInstallationProject,
-  listInstallationRepos,
-  listInstallations,
-} from './installation.service.ts';
 import { getLibrary } from './library.service.ts';
 import {
   beginLogin,
@@ -59,13 +48,14 @@ import {
 import { featureFlags, requireFeature } from './feature.service.ts';
 import { assertSameOrigin, type RequestOrigin } from './origin.service.ts';
 import type { Principal, Reviewer } from './principal.ts';
-import { createProject, currentProject, listProjects } from './project.service.ts';
+import { currentProject } from './project.service.ts';
+import { bindProjectAdmin, type ProjectAdminServices } from './project-admin.ts';
 import { submitResults } from './results.service.ts';
 import { approveAll, reviewSnapshot, reviewSnapshots } from './review.service.ts';
 import { bindStorybookServices, type StorybookServices } from './storybook-services.ts';
 
 /** The use-cases with their dependencies bound: what routes and middleware call. */
-export interface Services extends StorybookServices {
+export interface Services extends ProjectAdminServices, StorybookServices {
   getHealth(): HealthResponse;
   /** Which features are on (ADR 0048). */
   featureFlags(): FeatureFlags;
@@ -81,18 +71,6 @@ export interface Services extends StorybookServices {
   beginLogin(returnTo: string | undefined): LoginRedirect;
   completeLogin(callback: LoginCallback): Promise<NewLogin>;
   logout(sessionId: string): Promise<void>;
-  createProject(request: CreateProjectRequest): Promise<CreateProjectResponse>;
-  listProjects(reviewer: Reviewer): Promise<ListProjectsResponse>;
-  listInstallations(reviewer: Reviewer): Promise<ListInstallationsResponse>;
-  listInstallationRepos(
-    reviewer: Reviewer,
-    installationId: number,
-  ): Promise<ListInstallationReposResponse>;
-  createInstallationProject(
-    reviewer: Reviewer,
-    installationId: number,
-    request: CreateInstallationProjectRequest,
-  ): Promise<CreateProjectResponse>;
   /** The project a token authenticated, as the CLI checks it before capturing. */
   currentProject(project: Project): CurrentProjectResponse;
   listBuilds(
@@ -135,6 +113,7 @@ export interface Services extends StorybookServices {
 
 export function bindServices(deps: ServiceDeps): Services {
   return {
+    ...bindProjectAdmin(deps),
     ...bindStorybookServices(deps),
     getHealth: () => getHealth(deps.config),
     featureFlags: () => featureFlags(deps),
@@ -151,13 +130,6 @@ export function bindServices(deps: ServiceDeps): Services {
     beginLogin: (returnTo) => beginLogin(deps, returnTo),
     completeLogin: (callback) => completeLogin(deps, callback),
     logout: (sessionId) => logout(deps, sessionId),
-    createProject: (request) => createProject(deps, request),
-    listProjects: (reviewer) => listProjects(deps, reviewer),
-    listInstallations: (reviewer) => listInstallations(deps, reviewer),
-    listInstallationRepos: (reviewer, installationId) =>
-      listInstallationRepos(deps, reviewer, installationId),
-    createInstallationProject: (reviewer, installationId, request) =>
-      createInstallationProject(deps, reviewer, installationId, request),
     currentProject: (project) => currentProject(project),
     listBuilds: (reviewer, projectId, query) => listBuilds(deps, reviewer, projectId, query),
     getLibrary: (reviewer, projectId, query) => getLibrary(deps, reviewer, projectId, query),
@@ -179,5 +151,5 @@ export function bindServices(deps: ServiceDeps): Services {
 
 export type { Project } from '../ports/project-repository.ts';
 export type { CookieSettings } from './login.service.ts';
-export { sessionLifetimeSeconds } from './login.service.ts';
+export { returnWithProblem, sessionLifetimeSeconds, type SignInProblem } from './login.service.ts';
 export type { Principal, Reviewer } from './principal.ts';

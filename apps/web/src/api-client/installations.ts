@@ -15,11 +15,17 @@ export function listInstallations(): Promise<ListInstallationsResponse> {
   return getJson('/api/installations', ListInstallationsResponse);
 }
 
-/** `GET /api/installations/:id/repos`: the repositories the installation can see. */
+/**
+ * `GET /api/installations/:id/repos`: the repositories the installation and the reviewer can see,
+ * only those with `search` in their name when it is not empty.
+ */
 export function listInstallationRepos(
   installationId: number,
+  search: string,
 ): Promise<ListInstallationReposResponse> {
-  return getJson(`${installationPath(installationId)}/repos`, ListInstallationReposResponse);
+  const query = search === '' ? '' : `?${new URLSearchParams({ search }).toString()}`;
+  const path = `${installationPath(installationId)}/repos${query}`;
+  return getJson(path, ListInstallationReposResponse);
 }
 
 /** `POST /api/installations/:id/projects`: a project for `repo`, with its token, shown once. */

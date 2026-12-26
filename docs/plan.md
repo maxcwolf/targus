@@ -286,7 +286,7 @@ images           hash, size_bytes, width, height, created_at, last_referenced_at
 project_images   project_id, hash, created_at        (who uploaded what; ADR 0014)
 users            id, github_id, login, avatar_url, created_at, last_login_at
 sessions         id_hash, user_id, created_at, expires_at   (SHA-256 of the session id; ADR 0015)
-org_memberships  user_id, org_id, member, checked_at  (one-hour membership cache; ADR 0011)
+org_memberships  user_id, org_id, member, checked_at  (membership cache, a yes for an hour, a no for a minute; ADR 0053)
 
 Made for features that are not built yet (ADR 0050):
 comments             on a snapshot, in threads

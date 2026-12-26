@@ -20,8 +20,15 @@ export type ReviewerUser = z.infer<typeof ReviewerUser>;
 export const MeResponse = z.object({ user: ReviewerUser, features: FeatureFlags });
 export type MeResponse = z.infer<typeof MeResponse>;
 
-/** `GET /api/projects` response: the projects whose org the reviewer belongs to. */
-export const ListProjectsResponse = z.object({ projects: z.array(ProjectSummary) });
+/**
+ * `GET /api/projects` response: the projects whose org the reviewer belongs to. `incomplete` when
+ * the reviewer may belong to an org that could not be checked this time, so a project of theirs may
+ * be missing; asking again checks further ones.
+ */
+export const ListProjectsResponse = z.object({
+  projects: z.array(ProjectSummary),
+  incomplete: z.boolean().default(false),
+});
 export type ListProjectsResponse = z.infer<typeof ListProjectsResponse>;
 
 /** A reviewer's decision on one snapshot. */

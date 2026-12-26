@@ -19,8 +19,8 @@ function world() {
       logins: { 7: org, 9: null },
       repos: {
         7: [
-          { repo: `${org}/web`, defaultBranch: 'trunk' },
-          { repo: `${org}/app`, defaultBranch: 'main' },
+          { repo: `${org}/web`, defaultBranch: 'trunk', private: false },
+          { repo: `${org}/app`, defaultBranch: 'main', private: false },
         ],
       },
     },
@@ -53,6 +53,7 @@ describe('self-serve project creation', () => {
         { repo: `${org}/app`, defaultBranch: 'main', projectId: null },
         { repo: `${org}/web`, defaultBranch: 'trunk', projectId: null },
       ],
+      truncated: false,
     });
 
     const created = await post('/api/installations/7/projects', cookie, { repo: `${org}/web` });
@@ -75,6 +76,17 @@ describe('self-serve project creation', () => {
     expect(listed.installUrl).toBeNull();
   });
 
+  it('finds repositories by name, and refuses a search that is far too long', async () => {
+    const { org, get } = world();
+    const { cookie } = await signIn('octocat');
+
+    const found = await get('/api/installations/7/repos?search=WEB', cookie);
+    const { repos } = ListInstallationReposResponse.parse(await found.json());
+    expect(repos.map(({ repo }) => repo)).toEqual([`${org}/web`]);
+    const long = await get(`/api/installations/7/repos?search=${'x'.repeat(101)}`, cookie);
+    expect(long.status).toBe(400);
+  });
+
   it('answers 409 for a repository that has a project, 404 for one it cannot see', async () => {
     const { org, post } = world();
     const { cookie } = await signIn('octocat');
@@ -89,14 +101,14 @@ describe('self-serve project creation', () => {
 });
 
 describe('/api/installations access', () => {
-  it('answers 403 outside the account, 404 for an unknown installation, 401 without a session', async () => {
+  it('answers 404 outside the account and for an unknown installation, 401 without a session', async () => {
     const { org, app, get, post } = world();
     const member = await signIn('octocat');
     const outsider = await signIn('outsider');
     const body = { repo: `${org}/web` };
 
-    expect((await get('/api/installations/7/repos', outsider.cookie)).status).toBe(403);
-    expect((await post('/api/installations/7/projects', outsider.cookie, body)).status).toBe(403);
+    expect((await get('/api/installations/7/repos', outsider.cookie)).status).toBe(404);
+    expect((await post('/api/installations/7/projects', outsider.cookie, body)).status).toBe(404);
     for (const id of ['9', 'abc', '0', '-1']) {
       expect((await get(`/api/installations/${id}/repos`, member.cookie)).status).toBe(404);
       expect((await post(`/api/installations/${id}/projects`, member.cookie, body)).status).toBe(

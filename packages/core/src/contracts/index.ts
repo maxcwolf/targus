@@ -31,6 +31,19 @@ export {
   RepoFullName,
 } from './project.ts';
 export {
+  ConnectInstallationRequest,
+  CreateProjectTokenRequest,
+  CreateProjectTokenResponse,
+  DeleteProjectRequest,
+  GetProjectResponse,
+  ListProjectTokensResponse,
+  maxAllowedDiffPixels,
+  ProjectSettings,
+  ProjectToken,
+  ResetProjectTokenRequest,
+  UpdateProjectRequest,
+} from './project-settings.ts';
+export {
   BaselineEntry,
   CapturedSnapshot,
   CreateBuildRequest,
@@ -42,6 +55,7 @@ export {
   InstallationId,
   InstallationRepo,
   InstallationSummary,
+  ListInstallationReposQuery,
   ListInstallationReposResponse,
   ListInstallationsResponse,
 } from './installation.ts';

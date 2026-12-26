@@ -19,6 +19,7 @@ export type AppDeps = Omit<ServiceDeps, 'log'>;
 export type StorageDeps = Pick<
   AppDeps,
   | 'projects'
+  | 'projectTokens'
   | 'builds'
   | 'approvals'
   | 'images'

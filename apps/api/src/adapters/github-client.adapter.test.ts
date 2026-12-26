@@ -1,7 +1,11 @@
 import { createFakeClock, type GitHubClient } from '@targus/core';
 import { beforeAll, describe, expect, it } from 'vitest';
 
-import { createGitHubStub, generatePrivateKeyPem } from '../../test/support/github-stub.ts';
+import {
+  createGitHubStub,
+  generatePrivateKeyPem,
+  stubMember,
+} from '../../test/support/github-stub.ts';
 import { NoopGitHubClient, OctokitGitHubClient } from './github-client.adapter.ts';
 import { InstallationTokenCache } from './installation-token-cache.ts';
 
@@ -68,29 +72,6 @@ describe('OctokitGitHubClient (stubbed fetch)', () => {
   });
 });
 
-describe('OctokitGitHubClient.isOrgMember (stubbed fetch)', () => {
-  it('answers org membership from the members endpoint', async () => {
-    const stub = createGitHubStub();
-    const client = new OctokitGitHubClient({ appId: '123', privateKey }, stub.fetch, freshTokens());
-
-    expect(await client.isOrgMember(42, 'example-org', 'member')).toBe(true);
-    expect(await client.isOrgMember(42, 'example-org', 'stranger')).toBe(false);
-    expect(stub.requests.at(-1)?.path).toBe('/orgs/example-org/members/stranger');
-  });
-
-  it('propagates GitHub errors other than 404', async () => {
-    const stub = createGitHubStub();
-    const failing: typeof fetch = (input, init) => {
-      const url = new Request(input, init).url;
-      if (url.includes('/members/')) return Promise.resolve(new Response('{}', { status: 500 }));
-      return stub.fetch(input, init);
-    };
-    const client = new OctokitGitHubClient({ appId: '123', privateKey }, failing, freshTokens());
-
-    await expect(client.isOrgMember(42, 'example-org', 'member')).rejects.toThrow();
-  });
-});
-
 describe('OctokitGitHubClient status descriptions (stubbed fetch)', () => {
   it('cuts a description to the 140 characters GitHub accepts', async () => {
     const stub = createGitHubStub();
@@ -104,44 +85,6 @@ describe('OctokitGitHubClient status descriptions (stubbed fetch)', () => {
     );
 
     expect(stub.requests.at(-1)?.body).toMatchObject({ description: 'x'.repeat(140) });
-  });
-});
-
-describe('OctokitGitHubClient.installationAccountId (stubbed fetch)', () => {
-  it("reads the installation's account id as the App, with no installation token", async () => {
-    const stub = createGitHubStub([], { 42: 583231 });
-    const client = new OctokitGitHubClient({ appId: '123', privateKey }, stub.fetch, freshTokens());
-
-    expect(await client.installationAccountId(42)).toBe(583231);
-    expect(stub.requests).toEqual([
-      expect.objectContaining({
-        method: 'GET',
-        path: '/app/installations/42',
-        authorization: expect.stringMatching(/^bearer ey/i) as unknown,
-      }),
-    ]);
-  });
-
-  it('throws when GitHub fails or the installation names no account', async () => {
-    const answering =
-      (response: () => Response): typeof fetch =>
-      () =>
-        Promise.resolve(response());
-    const gone = new OctokitGitHubClient(
-      { appId: '123', privateKey },
-      answering(() => new Response('{"message":"Not Found"}', { status: 404 })),
-      freshTokens(),
-    );
-    const accountless = new OctokitGitHubClient(
-      { appId: '123', privateKey },
-      answering(() => Response.json({ id: 42, account: null })),
-      freshTokens(),
-    );
-
-    await expect(gone.installationAccountId(42)).rejects.toMatchObject({ status: 404 });
-    await expect(accountless.installationAccountId(42)).rejects.toThrow(
-      'installation 42 names no account',
-    );
   });
 });
 
@@ -159,9 +102,9 @@ describe('OctokitGitHubClient baseUrl', () => {
       freshTokens(),
     );
 
-    await client.isOrgMember(42, 'example-org', 'member');
+    await client.isOrgMember(42, 'example-org', stubMember);
 
-    expect(hosts).toEqual(['http://github-stub.test:9000', 'http://github-stub.test:9000']);
+    expect(hosts).toEqual(Array(3).fill('http://github-stub.test:9000'));
   });
 });
 
@@ -176,7 +119,6 @@ describe('NoopGitHubClient', () => {
     await expect(
       client.updateCheckRun(target, 'targus/ios', state, 'https://x.test'),
     ).resolves.toBeUndefined();
-    expect(await client.isOrgMember(42, 'example-org', 'member')).toBe(false);
-    await expect(client.installationAccountId(42)).rejects.toThrow('not configured');
+    expect(await client.isOrgMember(42, 'example-org', stubMember)).toBe(false);
   });
 });

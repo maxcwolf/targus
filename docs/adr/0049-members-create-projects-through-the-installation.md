@@ -2,7 +2,17 @@
 
 ## Status
 
-accepted
+accepted, amended by [0053](0053-access-follows-the-github-account.md)
+
+## Amended by
+
+[ADR 0053](0053-access-follows-the-github-account.md) replaces these parts:
+
+- **Who may create a project.** Not any member: one who can push to the repository. Private
+  repositories are listed only to those who can read them.
+- **What an installation id gives.** Someone outside the account gets the answer for an unknown
+  installation, without the account's name.
+- **What was missing.** Tokens can be revoked and projects deleted.
 
 ## Date
 

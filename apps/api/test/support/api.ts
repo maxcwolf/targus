@@ -7,6 +7,7 @@ import { createApp } from '../../src/app.ts';
 import { createWorkerDeps } from '../../src/cloudflare/worker-deps.ts';
 import type { AppDeps } from '../../src/composition.ts';
 import type { Observability } from '../../src/middleware/request-log.ts';
+import { knowsOrgs } from './github-recorder.ts';
 import { fakeObservability } from './logs.ts';
 
 /** The admin token the route tests run with (wrangler.jsonc sets none). */
@@ -20,8 +21,22 @@ const testDeps = createWorkerDeps({
   ADMIN_TOKEN: adminToken,
   SESSION_SECRET: sessionSecret,
 });
+
+/** The configuration the route tests run with, to change one part of it. */
+export const workerConfig = testDeps.config;
+
 // Route tests keep request lines in memory instead of printing one per request.
 const defaultApp = createApp(testDeps, fakeObservability());
+
+/** The login of the org that D1 has on an installation, the newest when tests share the id. */
+async function loginOnInstallation(installationId: number): Promise<string | undefined> {
+  const login = await env.DB.prepare(
+    'SELECT github_org FROM orgs WHERE installation_id = ? ORDER BY rowid DESC LIMIT 1',
+  )
+    .bind(installationId)
+    .first<string>('github_org');
+  return login ?? undefined;
+}
 
 /**
  * The real app with some dependencies replaced, e.g. a GitHub client that knows members.
@@ -31,6 +46,9 @@ export function appWith(
   overrides: Partial<AppDeps>,
   observe: Observability = fakeObservability(),
 ): Hono<AppEnv> {
+  if (overrides.github !== undefined && knowsOrgs(overrides.github)) {
+    overrides.github.nameAccounts(loginOnInstallation);
+  }
   return createApp({ ...testDeps, ...overrides }, observe);
 }
 

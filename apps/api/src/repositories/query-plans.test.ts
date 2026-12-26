@@ -2,7 +2,9 @@ import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 
 import { D1BuildRepository } from './build.repository.ts';
+import { createImageRepository } from './image.repository.ts';
 import { createProjectRepository } from './project.repository.ts';
+import { createProjectTokenRepository } from './project-token.repository.ts';
 import { createStorybookRepository } from './storybook.repository.ts';
 
 // D1 bills every row a query reads, so the lookups that would otherwise walk all of a project's
@@ -53,7 +55,7 @@ describe('query plans on D1', () => {
 
   it('finds a project by its repository or a token without a scan', async () => {
     const byRepo = await planOf((db) => createProjectRepository(db).findByRepo('example-org/app'));
-    const byToken = await planOf((db) => createProjectRepository(db).findByTokenHash('hash'));
+    const byToken = await planOf((db) => createProjectTokenRepository(db).findLive('hash'));
 
     expect(byRepo).toContain('projects_repo_lower_unique');
     expect(byToken).toContain('project_tokens_token_hash_unique');
@@ -72,6 +74,15 @@ describe('query plans on D1', () => {
       'storybooks_project_sha_branch_manifest_unique (project_id=? AND sha=?)',
     );
     expect(byBranch).toContain('storybooks_project_branch_idx (project_id=? AND branch=?)');
+  });
+});
+
+describe('query plan of an image read by a reviewer', () => {
+  it('starts from the uploads of the one image, not from every tenant', async () => {
+    const plan = await planOf((db) => createImageRepository(db).uploaderOrgs('hash', 'user'));
+
+    expect(plan).toMatch(/^SEARCH project_images USING .*project_images_hash_idx/);
+    expect(plan).not.toContain('SCAN');
   });
 });
 

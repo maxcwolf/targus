@@ -17,7 +17,7 @@ import { approveAll, reviewSnapshot } from './review.service.ts';
 // The tenancy boundary (ADR 0007, 0011, 0012) between two GitHub orgs: octocat belongs to
 // `acme` only, hubot to `globex` only, and each org has its own App installation.
 
-const hour = 60 * 60 * 1000;
+const minute = 60 * 1000;
 
 /** A pending build of `project` with one new snapshot whose image the project uploaded. */
 async function pendingBuild(deps: TestDeps, project: Project, key: string) {
@@ -120,7 +120,7 @@ describe('the membership cache', () => {
 
     expect(await canAccessProject(deps, octocat, a)).toBe(true);
     expect(await canAccessProject(deps, octocat, b)).toBe(false);
-    deps.clock.advance(hour - 1);
+    deps.clock.advance(minute - 1);
     expect(await canAccessProject(deps, octocat, a)).toBe(true);
     expect(await canAccessProject(deps, octocat, b)).toBe(false);
 

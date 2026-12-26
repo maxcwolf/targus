@@ -15,11 +15,12 @@ export type InstallationSummary = z.infer<typeof InstallationSummary>;
 /**
  * `GET /api/installations` response: the installations the reviewer already has a project
  * under, and `installUrl`, GitHub's page for installing the App on another account (null when
- * the server does not know the App's name).
+ * the server does not know the App's name). `incomplete` is as in `ListProjectsResponse`.
  */
 export const ListInstallationsResponse = z.object({
   installations: z.array(InstallationSummary),
   installUrl: z.url().nullable(),
+  incomplete: z.boolean().default(false),
 });
 export type ListInstallationsResponse = z.infer<typeof ListInstallationsResponse>;
 
@@ -31,10 +32,21 @@ export const InstallationRepo = z.object({
 });
 export type InstallationRepo = z.infer<typeof InstallationRepo>;
 
-/** `GET /api/installations/:id/repos` response, repositories in name order. */
+/** `GET /api/installations/:id/repos` query: only the repositories whose name has `search` in it. */
+export const ListInstallationReposQuery = z.object({
+  search: z.string().trim().max(100).default(''),
+});
+export type ListInstallationReposQuery = z.infer<typeof ListInstallationReposQuery>;
+
+/**
+ * `GET /api/installations/:id/repos` response: the repositories both the installation and the
+ * reviewer can see, in name order. `truncated` when there may be more that match: each private
+ * repository costs a question to GitHub, so one answer covers a limited number of them.
+ */
 export const ListInstallationReposResponse = z.object({
   account: z.string().min(1),
   repos: z.array(InstallationRepo),
+  truncated: z.boolean().default(false),
 });
 export type ListInstallationReposResponse = z.infer<typeof ListInstallationReposResponse>;
 

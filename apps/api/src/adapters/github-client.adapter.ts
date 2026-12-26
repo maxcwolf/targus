@@ -5,7 +5,9 @@ import type {
   CheckRunState,
   CheckRunTarget,
   GitHubClient,
+  GitHubUserRef,
   InstallationAccount,
+  RepoPermission,
 } from '@targus/core';
 
 import { InstallationTokenCache, type InstallationToken } from './installation-token-cache.ts';
@@ -43,6 +45,19 @@ function hasStatus(error: unknown, status: number): boolean {
     typeof error === 'object' && error !== null && 'status' in error && error.status === status
   );
 }
+
+/** The answer of a GitHub call, or null when it answered 404. */
+async function nullOn404<T>(answer: Promise<T>): Promise<T | null> {
+  try {
+    return await answer;
+  } catch (error) {
+    if (hasStatus(error, 404)) return null;
+    throw error;
+  }
+}
+
+/** What GitHub's permission endpoint says; it reports `maintain` as write and `triage` as read. */
+const permissions: readonly RepoPermission[] = ['none', 'read', 'write', 'admin'];
 
 /** GitHub's largest page, and how many pages of an installation's repositories are read. */
 const repoPageSize = 100;
@@ -152,47 +167,56 @@ export class OctokitGitHubClient implements GitHubClient {
   }
 
   /**
-   * Whether `login` is a public or private member of `org`. A 404 means no, and that includes a
-   * 404 from minting the token, which is what GitHub answers for a deleted installation. Any
-   * other failure (a suspended installation answers 403) is thrown.
+   * The login the user with this id has now, or null when GitHub has no such user. Every question
+   * about a user names them by login, and the one they signed in with may be someone else's by now.
    */
-  async isOrgMember(installationId: number, org: string, login: string): Promise<boolean> {
-    try {
-      await this.withToken(installationId, (headers) =>
-        this.request('GET /orgs/{org}/members/{username}', { org, username: login, headers }),
-      );
-      return true;
-    } catch (error) {
-      if (hasStatus(error, 404)) return false;
-      throw error;
-    }
+  private async currentLogin(installationId: number, user: GitHubUserRef): Promise<string | null> {
+    const response = await this.withToken(installationId, (headers) =>
+      nullOn404(this.request('GET /user/{account_id}', { account_id: user.id, headers })),
+    );
+    return response === null ? null : response.data.login;
   }
 
   /**
-   * The account the installation is on, from `GET /app/installations/{id}`, which authenticates
-   * as the App itself (a JWT), not as the installation. Any failure is thrown.
+   * Whether the user is a public or private member of `org`: a 204, and nothing else. GitHub
+   * redirects a question it will not answer to the public members list, where anyone can appear,
+   * so the redirect is not followed. A 404 means no, and that includes a 404 from minting the
+   * token, which is what GitHub answers for a deleted installation. Any other failure (a suspended
+   * installation answers 403) is thrown.
    */
-  private async readAccount(installationId: number): Promise<InstallationAccount> {
-    const { token } = await this.auth({ type: 'app' });
-    const response = await this.request('GET /app/installations/{installation_id}', {
-      installation_id: installationId,
-      headers: { authorization: `bearer ${token}` },
-    });
-    return accountOf(response.data.account, installationId);
+  async isOrgMember(installationId: number, org: string, user: GitHubUserRef): Promise<boolean> {
+    const response = await nullOn404(
+      this.currentLogin(installationId, user).then((username) =>
+        username === null
+          ? null
+          : this.withToken(installationId, (headers) =>
+              this.request('GET /orgs/{org}/members/{username}', {
+                org,
+                username,
+                headers,
+                request: { redirect: 'manual' },
+              }),
+            ),
+      ),
+    );
+    // Octokit types the only success, 204; a redirect that was not followed comes back too.
+    return (response?.status as number | undefined) === 204;
   }
 
-  async installationAccountId(installationId: number): Promise<number> {
-    return (await this.readAccount(installationId)).id;
-  }
-
-  /** As `installationAccountId`, except that a 404 (the App has no such installation) is null. */
+  /**
+   * The account the installation is on, from `GET /app/installations/{id}`, which authenticates as
+   * the App itself (a JWT), not as the installation. Null for a 404: the App has no such
+   * installation. Any other failure is thrown.
+   */
   async installationAccount(installationId: number): Promise<InstallationAccount | null> {
-    try {
-      return await this.readAccount(installationId);
-    } catch (error) {
-      if (hasStatus(error, 404)) return null;
-      throw error;
-    }
+    const { token } = await this.auth({ type: 'app' });
+    const response = await nullOn404(
+      this.request('GET /app/installations/{installation_id}', {
+        installation_id: installationId,
+        headers: { authorization: `bearer ${token}` },
+      }),
+    );
+    return response === null ? null : accountOf(response.data.account, installationId);
   }
 
   /** Every page of `GET /installation/repositories`, up to `maxRepoPages` of them. */
@@ -207,11 +231,36 @@ export class OctokitGitHubClient implements GitHubClient {
         ...repositories.map((repository) => ({
           repo: repository.full_name,
           defaultBranch: repository.default_branch,
+          private: repository.private,
         })),
       );
       if (repositories.length < repoPageSize) break;
     }
     return repos;
+  }
+
+  /** One request per repository, after one for the user's current login. */
+  async repoPermissions(
+    installationId: number,
+    user: GitHubUserRef,
+    repos: readonly string[],
+  ): Promise<RepoPermission[]> {
+    const username = await this.currentLogin(installationId, user);
+    if (username === null) return repos.map(() => 'none');
+    const permissionOf = async (repo: string): Promise<RepoPermission> => {
+      const response = await this.withToken(installationId, (headers) =>
+        nullOn404(
+          this.request('GET /repos/{owner}/{repo}/collaborators/{username}/permission', {
+            ...splitRepo(repo),
+            username,
+            headers,
+          }),
+        ),
+      );
+      const permission = permissions.find((known) => known === response?.data.permission);
+      return permission ?? 'none';
+    };
+    return Promise.all(repos.map(permissionOf));
   }
 }
 
@@ -233,15 +282,19 @@ export class NoopGitHubClient implements GitHubClient {
   }
 
   /** There is no installation to ask, so no account is ever recognised. */
-  installationAccountId(): Promise<number> {
-    return Promise.reject(new Error('the GitHub App is not configured'));
-  }
-
   installationAccount(): Promise<null> {
     return Promise.resolve(null);
   }
 
   listInstallationRepos(): Promise<AccessibleRepo[]> {
     return Promise.resolve([]);
+  }
+
+  repoPermissions(
+    _installationId: number,
+    _user: GitHubUserRef,
+    repos: readonly string[],
+  ): Promise<RepoPermission[]> {
+    return Promise.resolve(repos.map(() => 'none'));
   }
 }

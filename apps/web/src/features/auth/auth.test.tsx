@@ -18,6 +18,29 @@ describe('auth gate', () => {
     expect(within(screen.getByRole('banner')).queryByText('octocat')).not.toBeInTheDocument();
   });
 
+  it.each([
+    ['cancelled', /cancelled on GitHub/],
+    ['expired', /took too long/],
+    ['failed', /did not complete/],
+  ])('says why a sign-in that ended as %s is back here, and offers another', async (why, text) => {
+    apiState.signedIn = false;
+    renderApp(`/builds/build-12?filter=new&signin=${why}#top`);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(text);
+    expect(screen.getByRole('link', { name: 'Sign in with GitHub' })).toHaveAttribute(
+      'href',
+      `/api/auth/github?returnTo=${encodeURIComponent('/builds/build-12?filter=new#top')}`,
+    );
+  });
+
+  it('says nothing about a reason it does not know', async () => {
+    apiState.signedIn = false;
+    renderApp('/?signin=toString');
+
+    await screen.findByRole('link', { name: 'Sign in with GitHub' });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
   it('signs out, then shows the sign-in panel', async () => {
     renderApp('/');
     const banner = await screen.findByRole('banner');
@@ -53,7 +76,17 @@ describe('error pages', () => {
     );
   });
 
-  it('always says "not a member" on 403, even when the API message does not', async () => {
+  it('shows only what the API said when it said why', async () => {
+    const message = 'nobody can open the projects of acme until the App is installed there';
+    server.use(http.get('*/api/projects', () => apiError(403, 'forbidden', message)));
+    renderApp('/');
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(message);
+    expect(alert).not.toHaveTextContent(/not a member/);
+  });
+
+  it('says "not a member" on a 403 that gives no reason', async () => {
     server.use(http.get('*/api/projects', () => apiError(403, 'forbidden', 'Forbidden')));
     renderApp('/');
 

@@ -93,7 +93,7 @@ async function shutdown(code: number): Promise<never> {
 async function main(): Promise<void> {
   await assertPortFree(worker.port);
   await assertPortFree(worker.githubStubPort);
-  stub = await startGitHubStub(worker.githubStubPort);
+  stub = await startGitHubStub(worker.githubStubPort, 'targus-local');
   for (const command of workerSetupCommands(worker)) await runStep(command);
   await mkdir(baseDir, { recursive: true });
   const service = startService(workerDevCommand(worker), path.join(baseDir, 'worker.log'));

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   CreateInstallationProjectRequest,
   InstallationId,
+  ListInstallationReposQuery,
   ListInstallationsResponse,
 } from './installation.ts';
 
@@ -30,10 +31,19 @@ describe('ListInstallationsResponse', () => {
     const installations = [{ installationId: 7, account: 'acme' }];
     for (const installUrl of ['https://github.com/apps/x/installations/new', null]) {
       const response = { installations, installUrl };
-      expect(ListInstallationsResponse.parse(response)).toEqual(response);
+      // An older server says nothing of it, which means that the list is whole.
+      expect(ListInstallationsResponse.parse(response)).toEqual({ ...response, incomplete: false });
     }
     expect(ListInstallationsResponse.safeParse({ installations, installUrl: 'nope' }).success).toBe(
       false,
     );
+  });
+});
+
+describe('ListInstallationReposQuery', () => {
+  it('trims the search, and searches for nothing by default', () => {
+    expect(ListInstallationReposQuery.parse({ search: ' web ' })).toEqual({ search: 'web' });
+    expect(ListInstallationReposQuery.parse({})).toEqual({ search: '' });
+    expect(ListInstallationReposQuery.safeParse({ search: 'x'.repeat(101) }).success).toBe(false);
   });
 });

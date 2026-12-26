@@ -2,14 +2,24 @@ import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 
 import { describeProjectContract } from '../../test/support/contracts/project.contract.ts';
+import { describeProjectOrgContract } from '../../test/support/contracts/project-org.contract.ts';
 import { newProject } from '../../test/support/fixtures.ts';
-import { createInMemoryProjects } from '../../test/support/in-memory.ts';
+import { createInMemoryProjects, createTestDeps } from '../../test/support/in-memory.ts';
+import { createMembershipRepository } from './membership.repository.ts';
 import { createProjectRepository } from './project.repository.ts';
+import { createUserRepository } from './user.repository.ts';
 
 describeProjectContract('createProjectRepository (local D1)', () =>
   createProjectRepository(env.DB),
 );
 describeProjectContract('in-memory projects double', createInMemoryProjects);
+
+describeProjectOrgContract('createProjectRepository (local D1)', () => ({
+  projects: createProjectRepository(env.DB),
+  users: createUserRepository(env.DB),
+  memberships: createMembershipRepository(env.DB),
+}));
+describeProjectOrgContract('in-memory projects double', () => createTestDeps());
 
 // What the interface neither returns nor sets, so only the rows can show it.
 describe('createProjectRepository rows (local D1)', () => {
@@ -36,29 +46,5 @@ describe('createProjectRepository rows (local D1)', () => {
       .bind('project-rows-token')
       .first();
     expect(old).toEqual({ token_hash: null });
-  });
-
-  it('finds no project by a revoked token', async () => {
-    await repository.create(newProject('rows-revoked'));
-
-    await env.DB.prepare(
-      "UPDATE project_tokens SET revoked_at = 1 WHERE id = 'token-rows-revoked'",
-    ).run();
-
-    expect(await repository.findByTokenHash('token-hash-rows-revoked')).toBeNull();
-    expect(await repository.findById('project-rows-revoked')).not.toBeNull();
-  });
-
-  it('finds no deleted project, whose repository can have another one', async () => {
-    const { id, repo } = await repository.create(newProject('rows-gone'));
-
-    await env.DB.prepare('UPDATE projects SET deleted_at = 1 WHERE id = ?').bind(id).run();
-
-    expect(await repository.findById(id)).toBeNull();
-    expect(await repository.findByRepo(repo)).toBeNull();
-    expect(await repository.findByTokenHash('token-hash-rows-gone')).toBeNull();
-    expect((await repository.listAll()).map((project) => project.id)).not.toContain(id);
-    const again = await repository.create(newProject('rows-again', { repo }));
-    expect((await repository.findByRepo(repo))?.id).toBe(again.id);
   });
 });

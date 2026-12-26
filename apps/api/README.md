@@ -27,36 +27,44 @@ src/cloudflare/    the Worker edge: bindings, env -> deps (D1, R2 or S3), and th
 
 ## Routes
 
-| Route                                          | Auth                     | Purpose                                                                      |
-| ---------------------------------------------- | ------------------------ | ---------------------------------------------------------------------------- |
-| `GET /api/health`                              | none                     | Liveness and version                                                         |
-| `POST /api/admin/projects`                     | `ADMIN_TOKEN`            | Create a project (and its org); returns the token once                       |
-| `GET /api/auth/github?returnTo=`               | none                     | Start GitHub login: state cookie, 302 to GitHub                              |
-| `GET /api/auth/github/callback`                | state cookie             | Finish login: session cookie, 302 to `returnTo` (a local path)               |
-| `POST /api/auth/logout`                        | session                  | Delete the session and clear the cookie (204)                                |
-| `GET /api/me`                                  | session                  | The signed-in GitHub user                                                    |
-| `GET /api/projects`                            | session                  | Projects of the orgs the user belongs to                                     |
-| `GET /api/installations`                       | session                  | Accounts the user can add projects to, and the App's install link            |
-| `GET /api/installations/:id/repos`             | session                  | Repositories the installation sees, each with its project if it has one      |
-| `POST /api/installations/:id/projects`         | session                  | Create a project for one of them; returns the token once (ADR 0049)          |
-| `GET /api/projects/:id/builds?limit=`          | session                  | Builds, newest first, with summary and counts (limit 1..100)                 |
-| `GET /api/projects/:id/library?platform=`      | session                  | Every story of the newest signed-off default-branch build of a platform      |
-| `GET /api/projects/current`                    | project token            | The token's project; the CLI checks its token with it                        |
-| `POST /api/builds`                             | project token            | Open a build: baseline, baseline hashes, missing image hashes                |
-| `PUT /api/images/:hash`                        | project token            | Upload a PNG (`Content-Type: image/png`, at most 10 MB)                      |
-| `GET /api/images/:hash`                        | session or project token | Read a PNG                                                                   |
-| `POST /api/builds/:id/results`                 | project token            | Submit story results; stores snapshots, creates check run                    |
-| `GET /api/builds/:id`                          | session or project token | Build (with `checkRunId`), its status summary and counts                     |
-| `GET /api/builds/:id/snapshots`                | session or project token | Snapshots of a build                                                         |
-| `PUT /api/builds/:id/stories`                  | project token            | Keep the details of the build's stories (`BuildStories`, at most 1 MB)       |
-| `GET /api/builds/:id/stories`                  | session or project token | Read them; 404 when the build has none                                       |
-| `POST /api/storybooks`                         | project token            | Open a commit's Storybook from its list of files; answers the hashes to send |
-| `PUT /api/files/:hash`                         | project token            | Upload one of its files (at most 25 MB)                                      |
-| `POST /api/storybooks/:id/complete`            | project token            | Show the Storybook; 400 while a file is missing                              |
-| `GET /api/projects/:id/storybook?sha=&branch=` | session                  | The commit's Storybook, else the branch's newest, with a link to its files   |
-| `GET /api/storybook-files/:token/*`            | the token                | One file of a published Storybook, sandboxed (ADR 0052)                      |
-| `POST /api/snapshots/:id/review`               | session                  | `{ "decision": "approve" \| "deny" }`; updates the check run                 |
-| `POST /api/builds/:id/approve-all`             | session                  | Approve every pending change; answers `approvedCount`, `skippedCount`        |
+| Route                                          | Auth                     | Purpose                                                                                  |
+| ---------------------------------------------- | ------------------------ | ---------------------------------------------------------------------------------------- |
+| `GET /api/health`                              | none                     | Liveness and version                                                                     |
+| `POST /api/admin/projects`                     | `ADMIN_TOKEN`            | Create a project (and its org); returns the token once                                   |
+| `POST /api/admin/projects/installation`        | `ADMIN_TOKEN`            | Record the App installation of a project's account (ADR 0053)                            |
+| `POST /api/admin/projects/token`               | `ADMIN_TOKEN`            | One new token in place of all of a project's; returned once                              |
+| `GET /api/auth/github?returnTo=`               | none                     | Start GitHub login: state cookie, 302 to GitHub                                          |
+| `GET /api/auth/github/callback`                | state cookie             | Finish login: session cookie, 302 to `returnTo`, with `?signin=` and why when it failed  |
+| `POST /api/auth/logout`                        | session                  | Delete the session and clear the cookie (204)                                            |
+| `GET /api/me`                                  | session                  | The signed-in GitHub user                                                                |
+| `GET /api/projects`                            | session                  | Projects of the orgs the user belongs to                                                 |
+| `GET /api/projects/:id`                        | session                  | The project and its settings                                                             |
+| `PATCH /api/projects/:id`                      | session, repo write      | Change `name`, `defaultBranch`, `maxDiffPixels`, `prComments`                            |
+| `DELETE /api/projects/:id`                     | session, repo write      | Delete it; the body repeats the repository: `{ "repo": "owner/name" }`                   |
+| `GET /api/projects/:id/tokens`                 | session                  | Its tokens, revoked ones too; never the token itself                                     |
+| `POST /api/projects/:id/tokens`                | session, repo write      | A further token, `{ "name": "CI" }`; returned once                                       |
+| `DELETE /api/projects/:id/tokens/:tokenId`     | session, repo write      | Revoke a token                                                                           |
+| `GET /api/installations`                       | session                  | Accounts the user can add projects to, and the App's install link                        |
+| `GET /api/installations/:id/repos?search=`     | session                  | Repositories the installation and the user both see, each with its project if it has one |
+| `POST /api/installations/:id/projects`         | session, repo write      | Create a project for one of them; returns the token once (ADR 0049)                      |
+| `GET /api/projects/:id/builds?limit=`          | session                  | Builds, newest first, with summary and counts (limit 1..100)                             |
+| `GET /api/projects/:id/library?platform=`      | session                  | Every story of the newest signed-off default-branch build of a platform                  |
+| `GET /api/projects/current`                    | project token            | The token's project; the CLI checks its token with it                                    |
+| `POST /api/builds`                             | project token            | Open a build: baseline, baseline hashes, missing image hashes                            |
+| `PUT /api/images/:hash`                        | project token            | Upload a PNG (`Content-Type: image/png`, at most 10 MB)                                  |
+| `GET /api/images/:hash`                        | session or project token | Read a PNG                                                                               |
+| `POST /api/builds/:id/results`                 | project token            | Submit story results; stores snapshots, creates check run                                |
+| `GET /api/builds/:id`                          | session or project token | Build (with `checkRunId`), its status summary and counts                                 |
+| `GET /api/builds/:id/snapshots`                | session or project token | Snapshots of a build                                                                     |
+| `PUT /api/builds/:id/stories`                  | project token            | Keep the details of the build's stories (`BuildStories`, at most 1 MB)                   |
+| `GET /api/builds/:id/stories`                  | session or project token | Read them; 404 when the build has none                                                   |
+| `POST /api/storybooks`                         | project token            | Open a commit's Storybook from its list of files; answers the hashes to send             |
+| `PUT /api/files/:hash`                         | project token            | Upload one of its files (at most 25 MB)                                                  |
+| `POST /api/storybooks/:id/complete`            | project token            | Show the Storybook; 400 while a file is missing                                          |
+| `GET /api/projects/:id/storybook?sha=&branch=` | session                  | The commit's Storybook, else the branch's newest, with a link to its files               |
+| `GET /api/storybook-files/:token/*`            | the token                | One file of a published Storybook, sandboxed (ADR 0052)                                  |
+| `POST /api/snapshots/:id/review`               | session                  | `{ "decision": "approve" \| "deny" }`; updates the check run                             |
+| `POST /api/builds/:id/approve-all`             | session                  | Approve every pending change; answers `approvedCount`, `skippedCount`                    |
 
 Every body and response is a zod contract from `@targus/core`. Results with no stories answer
 400, since an empty build would mark every baseline story removed and pass. A build's
@@ -78,10 +86,16 @@ code mapped to a status in `src/errors.ts`; `requestId` is the request's `x-requ
 "session or project token": a request with an `Authorization` header is authenticated as a
 project token (the CLI), any other by its session cookie (the review UI, including its `<img>`
 tags). A project token never sees another project's builds (404). A reviewer sees a project only
-while they are a member of its GitHub org: membership is asked of GitHub through the org's App
-installation and cached for an hour in `org_memberships`; an org without an installation is
-visible to nobody. A build outside the reviewer's orgs answers 403; an image they may not read
+while they are a member of its GitHub org (ADR 0053): an org is a GitHub account id, membership is
+asked of GitHub through its App installation for the login the account has now, and the answer is
+cached in `org_memberships`, a yes for an hour and a no for a minute. Signing in again forgets every
+no. An org without an installation is visible to nobody. `GET /api/projects` and
+`GET /api/installations` ask about ten orgs a request at most and answer `incomplete: true` when
+there are more to ask about; the next request goes on from there. A build outside the reviewer's orgs answers 403; an image they may not read
 answers 404, like one that does not exist.
+
+"repo write" in the table: the member can also push to the repository, asked of GitHub on every such
+request.
 
 Images are stored once per hash and shared by every project, so `project_images` records which
 project uploaded which hash, and that record, not the hash, is what grants access. A project
@@ -122,11 +136,32 @@ otherwise); repeating a decision is a no-op. Approving records the snapshot's ha
 pair's approval. After each decision the build's status and tally are recomputed and its check
 run is updated (best effort: a GitHub failure is logged, the review is kept).
 
+### Tokens and deleting a project
+
+A project has any number of tokens, each with a name, so CI can move to a new one before the old one
+is revoked. A token is shown once, when it is made. `lastUsedAt` is accurate to about an hour.
+Someone who can push to the repository makes and revokes tokens through the routes above. When
+nobody can, the admin replaces them all:
+
+```sh
+curl -s https://<targus host>/api/admin/projects/token \
+  -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"repo":"my-org/my-app"}'
+```
+
+A deleted project is gone from every route at once, and its repository can have a new project. Only
+a link to its Storybook that was already given out works until it expires, at most eight hours. Its
+rows and images are kept, marked with `projects.deleted_at`; nothing purges them yet.
+
+### Sessions and headers
+
 Sessions (ADR 0011, ADR 0015): `targus_session` holds the session id, signed with
 `SESSION_SECRET`, `HttpOnly`, `SameSite=Lax`, `Path=/`, 30 days, `Secure` when `PUBLIC_URL` is
 https. D1 stores only the SHA-256 of the id (`sessions.id_hash`), so a copy of the database
 holds no usable session. Each sign-in deletes every expired session; there is no Cron Trigger.
-The OAuth `state` travels in a signed 10-minute `targus_oauth` cookie.
+The OAuth `state` travels in a signed 10-minute `targus_oauth_<start of the state>` cookie, one per
+sign-in. When `PUBLIC_URL` is https, both names start with `__Host-`, so another subdomain cannot
+set them.
 
 CSRF (ADR 0015): a POST, PUT, PATCH or DELETE authenticated by the session cookie must be
 same-origin. Its `Origin` header, when sent, must equal the origin of `PUBLIC_URL`, and its
@@ -138,8 +173,12 @@ server (`yarn workspace @targus/web dev`, which proxies `/api` to `TARGUS_API_UR
 this Worker on `http://localhost:8787`), set `PUBLIC_URL=http://localhost:5173` in `.dev.vars`,
 or approving and denying answer 403.
 
-Image responses carry `Content-Type: image/png`, set by the route rather than read from R2, and
-`X-Content-Type-Options: nosniff`.
+Image responses carry `Content-Type: image/png`, set by the route rather than read from R2, and are
+cached for a day, privately; signing out clears the browser's cache. Every answer has
+`X-Content-Type-Options: nosniff`, and `Cache-Control: no-store` unless its route says otherwise.
+The review UI's pages are static assets that never reach the Worker: their headers, the content
+security policy among them, are in [`apps/web/public/_headers`](../web/public/_headers). With a
+GitHub Enterprise server, add the host of its avatars to `img-src` there.
 
 ## Published Storybooks
 
@@ -186,14 +225,17 @@ exactly one JSON line to `console` (ADR 0020), which Workers Logs indexes by fie
 `admin`, never who. A failed request adds `error`: the `TargusError` code, or for an unexpected
 error its message and stack (`level` is `error` for every 5xx). What a use-case noticed without
 failing goes in `warnings`, as an event name with identifiers and counts:
-`org_membership_unchecked` (see below), and `check_run_create_failed`, `check_run_update_failed`
+`org_membership_unchecked` (see below), `org_installation_stale` (an org's installation is gone or on
+another account, so nobody gets in until it is connected again), `org_account_unknown` (the account
+of an org row could not be read, so the row was left alone), `installation_unchecked` ("New project"
+could not ask about an installation), `sign_in_failed`, and `check_run_create_failed`, `check_run_update_failed`
 and `check_run_id_not_stored` for the best-effort GitHub check-run calls. Headers, cookies, tokens, session ids, query strings,
 bodies and image bytes are never logged. Search a user's report with
 `wrangler tail --format json` locally or the Workers Logs query `requestId = "<id>"`.
 
 An org whose membership cannot be checked (its App installation suspended, GitHub failing) never
 breaks a request for other orgs, and never lets a reviewer in: `GET /api/projects` leaves that
-org's projects out and lists the rest, a read of one of its projects or builds answers 403 with
+org's projects out and lists the rest (`incomplete` for a reviewer who was in that org before), a read of one of its projects or builds answers 403 with
 `your membership of <org> cannot be checked right now`, and an image is served only if another
 of the reviewer's orgs uploaded it (404 otherwise). The request's line carries the orgs once, in
 an `org_membership_unchecked` warning. A deleted installation is different: GitHub answers 404
@@ -288,7 +330,8 @@ One GitHub App provides login, org membership and the build's check, a commit st
 - **Callback URL**: `${PUBLIC_URL}/api/auth/github/callback`, for example
   `http://localhost:8787/api/auth/github/callback` locally.
 - **Permissions**: Repository: Commit statuses (read and write), Metadata (read). Organization: Members
-  (read), for the membership check.
+  (read), for the membership check. Without it GitHub cannot say who is a member, and nobody gets
+  in. Metadata also answers who can read and push to a repository.
 - "Request user authorization (OAuth) during installation" can stay off; users sign in from
   the review UI.
 - The **client id** is on the App's settings page; generate a **client secret** there too. They
@@ -299,7 +342,10 @@ One GitHub App provides login, org membership and the build's check, a commit st
   review UI opens "New project" on that installation (ADR 0049).
 - Set `GITHUB_APP_SLUG` to the App's URL name so "New project" can link to its install page.
 - A member of the account then creates projects from the review UI. The admin route still works:
-  install the App on the org and pass the org's `installationId` to it.
+  install the App on the org and pass the org's `installationId` to it; `githubOrg` has to be the
+  account that installation is on. For a project made without one, or after the App was installed
+  anew, record the installation with `POST /api/admin/projects/installation`
+  (`{ "repo", "githubOrg", "installationId" }`).
 
 ## Running locally
 

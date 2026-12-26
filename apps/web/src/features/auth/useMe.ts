@@ -38,7 +38,34 @@ export function useSessionExpired(): boolean {
   return useContext(SessionExpiredContext);
 }
 
+/** The query parameter a sign-in that came to nothing leaves on the page it returns to. */
+const problemParam = 'signin';
+
+const problems = {
+  cancelled: 'The sign-in was cancelled on GitHub.',
+  expired: 'The sign-in took too long, or was started in another browser. Try again.',
+  failed: 'GitHub did not complete the sign-in. Try again in a moment.',
+};
+
+/** What went wrong with the sign-in that just came back to this page, or null. */
+export function useSignInProblem(): string | null {
+  const problem = useRouterState({
+    select: ({ location }) => new URLSearchParams(location.searchStr).get(problemParam),
+  });
+  return problem !== null && Object.hasOwn(problems, problem)
+    ? problems[problem as keyof typeof problems]
+    : null;
+}
+
+/** `href` without the last sign-in's problem, which the next one must not come back to. */
+function withoutProblem(href: string): string {
+  const url = new URL(href, globalThis.location.origin);
+  if (!url.searchParams.has(problemParam)) return href;
+  url.searchParams.delete(problemParam);
+  return `${url.pathname}${url.search}${url.hash}`;
+}
+
 /** The current page as a same-origin path with query and hash, for the login's `returnTo`. */
 export function useReturnTo(): string {
-  return useRouterState({ select: (state) => state.location.href });
+  return useRouterState({ select: (state) => withoutProblem(state.location.href) });
 }

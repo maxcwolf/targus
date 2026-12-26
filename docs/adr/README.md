@@ -21,15 +21,15 @@ the same change.
 | [0004](0004-baseline-and-approval-rules.md) | Baseline and approval rules | accepted, amended by [0030](0030-an-unstable-capture-never-becomes-the-baseline.md) |
 | [0005](0005-cached-native-build-with-js-rebundle.md) | Cached native build with a per-run JS rebundle | accepted, amended 2026-11-06 |
 | [0006](0006-ios-only-full-screen-capture-for-v1.md) | iOS only, full-screen capture for v1 | accepted, amended 2026-11-06 and by [0036](0036-builds-belong-to-a-platform.md) |
-| [0007](0007-org-scoped-tenancy.md) | Org-scoped tenancy from day one | accepted, amended by [0011](0011-github-login-sessions-and-org-authorization.md), [0012](0012-personal-accounts-as-single-member-orgs.md) and [0014](0014-upload-record-grants-image-access.md) |
+| [0007](0007-org-scoped-tenancy.md) | Org-scoped tenancy from day one | accepted, amended by [0011](0011-github-login-sessions-and-org-authorization.md), [0012](0012-personal-accounts-as-single-member-orgs.md), [0014](0014-upload-record-grants-image-access.md) and [0053](0053-access-follows-the-github-account.md) |
 | [0008](0008-storybook-websocket-channel-for-story-selection.md) | Storybook websocket channel for story selection | accepted, amended by [0022](0022-story-parameters-reported-by-the-decorator.md) |
 | [0009](0009-every-standard-has-a-guard.md) | Every standard has a guard | accepted, amended 2026-11-06 |
 | [0010](0010-package-builds-and-development-condition.md) | Package builds and the development condition | accepted, amended by [0025](0025-browser-entry-for-core.md) |
-| [0011](0011-github-login-sessions-and-org-authorization.md) | GitHub login with cookie sessions and org-membership authorization | accepted, amended by [0015](0015-same-origin-session-writes-and-hashed-session-ids.md), PR #10 and PR #24 |
+| [0011](0011-github-login-sessions-and-org-authorization.md) | GitHub login with cookie sessions and org-membership authorization | accepted, amended by [0015](0015-same-origin-session-writes-and-hashed-session-ids.md), PR #10, PR #24 and [0053](0053-access-follows-the-github-account.md) |
 | [0012](0012-personal-accounts-as-single-member-orgs.md) | Personal accounts as single-member orgs | accepted, amended by [0024](0024-personal-account-owner-by-github-account-id.md) |
 | [0013](0013-guarded-single-batch-build-writes.md) | Guarded single-batch writes for build results and reviews | accepted, amended by [0026](0026-review-approvals-and-check-runs-follow-the-review-version.md) and [0031](0031-replayable-results-submission.md) |
 | [0014](0014-upload-record-grants-image-access.md) | An upload record, not a hash, grants a project access to an image | accepted, amended by PR #10 and PR #24 |
-| [0015](0015-same-origin-session-writes-and-hashed-session-ids.md) | Same-origin checks on session writes, and hashed session ids | accepted |
+| [0015](0015-same-origin-session-writes-and-hashed-session-ids.md) | Same-origin checks on session writes, and hashed session ids | accepted, amended by [0053](0053-access-follows-the-github-account.md) |
 | [0016](0016-cli-measures-server-classifies.md) | The CLI measures the diff, the server classifies the story | accepted, amended by [0028](0028-server-owns-the-diff-threshold.md) and [0032](0032-results-name-the-baseline-they-were-diffed-against.md) |
 | [0017](0017-relative-imports-name-the-typescript-file.md) | Relative imports name the TypeScript file | accepted, amended by [0034](0034-published-declarations-name-the-js-file.md) |
 | [0018](0018-squash-merges-only.md) | Squash merges only, so every commit on main is a Conventional Commit | accepted |
@@ -38,7 +38,7 @@ the same change.
 | [0021](0021-stop-the-capture-when-the-app-dies.md) | Stop the capture as soon as the app dies | accepted |
 | [0022](0022-story-parameters-reported-by-the-decorator.md) | The decorator reports `parameters.targus` over the channel | accepted, amended 2026-11-06 and 2026-11-07 |
 | [0023](0023-api-built-from-plain-dependencies.md) | The API is built from plain dependencies behind a thin Worker entry | accepted |
-| [0024](0024-personal-account-owner-by-github-account-id.md) | The owner of a personal account is recognised by GitHub account id | accepted, amended by [0050](0050-one-data-model-for-the-first-release.md) |
+| [0024](0024-personal-account-owner-by-github-account-id.md) | The owner of a personal account is recognised by GitHub account id | accepted, amended by [0050](0050-one-data-model-for-the-first-release.md) and [0053](0053-access-follows-the-github-account.md) |
 | [0025](0025-browser-entry-for-core.md) | A browser entry for core, so the web dev server loads no Node-only code | accepted |
 | [0026](0026-review-approvals-and-check-runs-follow-the-review-version.md) | Approvals commit with the review, and check runs follow the review version | accepted |
 | [0027](0027-idempotency-key-for-opening-a-build.md) | An idempotency key makes opening a build safe to retry | accepted, amended by [0050](0050-one-data-model-for-the-first-release.md) |
@@ -63,7 +63,8 @@ the same change.
 | [0046](0046-the-newest-build-sets-the-check.md) | Only the newest build of a commit sets its check | accepted |
 | [0047](0047-play-functions-on-a-device.md) | Play functions on a device go through the story's own handlers | accepted |
 | [0048](0048-feature-flags.md) | Unfinished features ship behind a flag | accepted |
-| [0049](0049-members-create-projects-through-the-installation.md) | Members create projects through the App installation | accepted |
+| [0049](0049-members-create-projects-through-the-installation.md) | Members create projects through the App installation | accepted, amended by [0053](0053-access-follows-the-github-account.md) |
 | [0050](0050-one-data-model-for-the-first-release.md) | One data model for the first release's features | accepted |
 | [0051](0051-one-token-file-and-shared-primitives.md) | One token file, a stylesheet per component, and shared primitives | accepted |
 | [0052](0052-published-storybooks-run-in-a-sandbox.md) | Published Storybooks run in a sandbox, behind a signed link | accepted |
+| [0053](0053-access-follows-the-github-account.md) | Access follows the GitHub account and the repository | accepted |

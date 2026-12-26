@@ -44,6 +44,9 @@ export function NotFound({
   );
 }
 
+/** A 403 that says nothing but its own name; the API says why whenever it knows. */
+const isGeneric = (message: string): boolean => /^forbidden$/i.test(message);
+
 function Forbidden({
   message,
   requestId,
@@ -52,11 +55,7 @@ function Forbidden({
     <section className="panel" role="alert">
       <PageTitle parts={['No access']} />
       <h1>No access</h1>
-      <p>
-        {/not a member/i.test(message)
-          ? message
-          : `You're not a member of this project's org. ${message}`}
-      </p>
+      <p>{isGeneric(message) ? "You're not a member of this project's org." : message}</p>
       <RequestId requestId={requestId} />
       <Link to="/">Back to projects</Link>
     </section>

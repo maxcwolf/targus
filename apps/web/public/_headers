@@ -1,0 +1,9 @@
+# Headers of the review UI's pages and assets (ADR 0053). Cloudflare serves them with every static
+# asset, the single-page fallback included; an /api answer comes from the Worker and has its own.
+# A server that hosts apps/web/dist another way has to send the same ones.
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://avatars.githubusercontent.com; connect-src 'self'; frame-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'; object-src 'none'
+  Strict-Transport-Security: max-age=31536000
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin

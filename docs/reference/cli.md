@@ -91,10 +91,10 @@ The appearance is set before the app is installed and launched, so the app start
 and needs no extra wait. It is pinned on every run because the simulator remembers whatever it
 was last set to, from Xcode, a person or an earlier run, and an app whose theme follows the system
 would otherwise be captured in that. `manifest.json` records it as `summary.device.appearance`.
-To review dark mode as well, publish it to a second targus project with its own token, from a
-second CI job that passes `--appearance dark`. Baselines are picked per project and commit, not
-per device or appearance, so light and dark builds in one project would be diffed against each
-other.
+Use one appearance for all builds of a project: baselines are picked per project and commit, not
+per device or appearance, so light and dark builds would be diffed against each other. A repository
+has one project, so there is no second one to publish the other appearance to; to cover a dark theme
+as well, add stories that pin it.
 
 For each story the CLI selects it over the Storybook channel, waits for `storyRendered`, waits
 `--settle` milliseconds, then takes two screenshots `--stability-gap` apart. When they differ it

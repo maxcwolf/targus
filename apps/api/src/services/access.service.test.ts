@@ -10,7 +10,8 @@ import { NoopGitHubClient } from '../adapters/github-client.adapter.ts';
 import { canAccessProject, requireBuildAccess, requireProjectAccess } from './access.service.ts';
 import { createBuild } from './build.service.ts';
 
-const hour = 60 * 60 * 1000;
+const minute = 60 * 1000;
+const hour = 60 * minute;
 
 async function setup(installationId: number | null = 42) {
   const github = createRecordingGitHub(['octocat']);
@@ -20,24 +21,35 @@ async function setup(installationId: number | null = 42) {
 }
 
 describe('canAccessProject', () => {
-  it('asks GitHub once, then trusts the cached answer for an hour', async () => {
+  it('asks GitHub once, then trusts a yes for an hour', async () => {
     const { deps, github, project } = await setup();
     const member = await signInReviewer(deps, 'octocat');
-    const outsider = await signInReviewer(deps, 'outsider');
 
     expect(await canAccessProject(deps, member, project)).toBe(true);
-    expect(await canAccessProject(deps, outsider, project)).toBe(false);
     deps.clock.advance(hour - 1);
     expect(await canAccessProject(deps, member, project)).toBe(true);
-    expect(await canAccessProject(deps, outsider, project)).toBe(false);
-    expect(github.membershipChecks).toEqual([
-      { org: 'org-acc', login: 'octocat' },
-      { org: 'org-acc', login: 'outsider' },
-    ]);
+    expect(github.membershipChecks).toEqual([{ org: 'org-acc', login: 'octocat' }]);
 
     deps.clock.advance(1);
     expect(await canAccessProject(deps, member, project)).toBe(true);
-    expect(github.membershipChecks).toHaveLength(3);
+    expect(github.membershipChecks).toHaveLength(2);
+  });
+
+  it('trusts a no for a minute only, so someone who has just joined gets in', async () => {
+    const members = { 'org-acc': [] as string[] };
+    const github = createRecordingGitHub(members);
+    const deps = createTestDeps({ github });
+    const project = await deps.projects.create(newProject('acc', { installationId: 42 }));
+    const joining = await signInReviewer(deps, 'newcomer');
+
+    expect(await canAccessProject(deps, joining, project)).toBe(false);
+    members['org-acc'].push('newcomer');
+    deps.clock.advance(minute - 1);
+    expect(await canAccessProject(deps, joining, project)).toBe(false);
+    expect(github.membershipChecks).toHaveLength(1);
+
+    deps.clock.advance(1);
+    expect(await canAccessProject(deps, joining, project)).toBe(true);
   });
 
   it('refuses everyone when the org has no installation to check membership with', async () => {
@@ -47,6 +59,68 @@ describe('canAccessProject', () => {
       false,
     );
     expect(github.membershipChecks).toEqual([]);
+    expect(github.accountLookups).toEqual([]);
+  });
+});
+
+describe('canAccessProject when names change hands (ADR 0053)', () => {
+  it('asks about the login the org has now, and stores it', async () => {
+    const github = createRecordingGitHub({ acme2: ['octocat'] }, { logins: { 42: 'acme2' } });
+    const deps = createTestDeps({ github });
+    const old = { githubOrg: 'acme', installationId: 42, githubAccountId: 7_000_042 };
+    const project = await deps.projects.create(newProject('renamed', old));
+
+    expect(await canAccessProject(deps, await signInReviewer(deps, 'octocat'), project)).toBe(true);
+
+    expect(github.membershipChecks).toEqual([{ org: 'acme2', login: 'octocat' }]);
+    expect((await deps.projects.findById(project.id))?.org.githubOrg).toBe('acme2');
+  });
+
+  it('lets nobody in through an installation that is on another account now', async () => {
+    const github = createRecordingGitHub(['octocat'], { accounts: { 42: 666 } });
+    const deps = createTestDeps({ github });
+    const project = await deps.projects.create(
+      newProject('moved', { installationId: 42, githubAccountId: 555 }),
+    );
+
+    expect(await canAccessProject(deps, await signInReviewer(deps, 'octocat'), project)).toBe(
+      false,
+    );
+    expect(github.membershipChecks).toEqual([]);
+    expect(deps.log.warnings).toEqual([
+      { event: 'org_installation_stale', org: 'org-moved', installationId: 42 },
+    ]);
+    expect((await deps.projects.findById(project.id))?.org.githubAccountId).toBe(555);
+  });
+
+  it('checks a reviewer by GitHub id, whoever has the login they signed in with', async () => {
+    // octocat (id 1007) signed in, then renamed themselves; the login is someone else's now.
+    const github = createRecordingGitHub({ acme: ['octocat'] }, { renamed: { 1007: 'octo-2' } });
+    const deps = createTestDeps({ github });
+    const project = await deps.projects.create(
+      newProject('a', { githubOrg: 'acme', installationId: 42 }),
+    );
+
+    expect(await canAccessProject(deps, await signInReviewer(deps, 'octocat'), project)).toBe(
+      false,
+    );
+  });
+
+  it('makes a second row of the same account one with the first', async () => {
+    const github = createRecordingGitHub(['octocat'], { logins: { 42: 'acme' } });
+    const deps = createTestDeps({ github });
+    const known = await deps.projects.create(
+      newProject('k', { githubOrg: 'acme', installationId: 42, githubAccountId: 7_000_042 }),
+    );
+    const second = await deps.projects.create(
+      newProject('s', { githubOrg: 'acme-before', installationId: 42 }),
+    );
+    const member = await signInReviewer(deps, 'octocat');
+
+    expect(await canAccessProject(deps, member, second)).toBe(true);
+
+    expect((await deps.projects.findById(second.id))?.orgId).toBe(known.orgId);
+    expect(await deps.memberships.get(member.user.id, known.orgId)).toMatchObject({ member: true });
   });
 });
 
@@ -108,21 +182,17 @@ describe('canAccessProject on a personal account (ADR 0012, 0024)', () => {
 });
 
 describe('canAccessProject while the account id is unknown (ADR 0024)', () => {
-  it('denies everyone and logs it while the account id is unknown and cannot be read', async () => {
+  it('answers nothing, stores nothing and tries again while GitHub cannot say', async () => {
     const recording = createRecordingGitHub(['octocat']);
     const github: GitHubClient = {
       ...recording,
-      installationAccountId: () => Promise.reject(new GitHubStatusError(403)),
+      installationAccount: () => Promise.reject(new GitHubStatusError(403)),
     };
     const { deps, project } = await personal(github);
 
-    expect(
-      await canAccessProject(deps, await signInReviewer(deps, 'octocat', octocatId), project),
-    ).toBe(false);
-    expect(deps.log.warnings).toEqual([
-      { event: 'org_account_unknown', org: 'OctoCat', reason: 'github 403' },
-    ]);
-    // Nothing was stored and no membership was asked: the next check tries again.
+    await expect(
+      canAccessProject(deps, await signInReviewer(deps, 'octocat', octocatId), project),
+    ).rejects.toMatchObject({ status: 403 });
     expect((await deps.projects.findById(project.id))?.org.githubAccountId).toBeNull();
     expect(recording.membershipChecks).toEqual([]);
     expect(deps.memberships.all.size).toBe(0);
@@ -134,7 +204,9 @@ describe('canAccessProject while the account id is unknown (ADR 0024)', () => {
     expect(
       await canAccessProject(deps, await signInReviewer(deps, 'octocat', octocatId), project),
     ).toBe(false);
-    expect(deps.log.warnings).toMatchObject([{ event: 'org_account_unknown', org: 'OctoCat' }]);
+    expect(deps.log.warnings).toMatchObject([
+      { event: 'org_installation_stale', org: 'OctoCat', installationId: 42 },
+    ]);
   });
 
   it('still needs an installation, as every project does', async () => {
@@ -171,6 +243,18 @@ describe('requireProjectAccess', () => {
     await expect(
       requireProjectAccess(deps, { kind: 'reviewer', reviewer: outsider }, project),
     ).rejects.toMatchObject({ code: 'forbidden' });
+  });
+
+  it('says why nobody can open the projects of an org without an installation', async () => {
+    const { deps, project } = await setup(null);
+    const reviewer = await signInReviewer(deps, 'octocat');
+
+    await expect(
+      requireProjectAccess(deps, { kind: 'reviewer', reviewer }, project),
+    ).rejects.toMatchObject({
+      code: 'forbidden',
+      message: expect.stringMatching(/until the targus GitHub App is installed/) as unknown,
+    });
   });
 });
 

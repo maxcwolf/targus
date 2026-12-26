@@ -40,6 +40,8 @@ interface ApiState {
   installations: ListInstallationsResponse;
   /** The repositories installation 7 sees; any other installation is a 404. */
   installationRepos: InstallationRepo[];
+  /** Whether the unfiltered list says that there are more. */
+  installationReposTruncated: boolean;
   /** `METHOD /path` of every mutating request, for assertions. */
   calls: string[];
   /** Snapshots another reviewer denies while an approve-all runs, so it skips them. */
@@ -50,6 +52,7 @@ function initialInstallations(): ListInstallationsResponse {
   return {
     installations: [{ installationId: 7, account: 'acme' }],
     installUrl: 'https://github.com/apps/targus-review/installations/new',
+    incomplete: false,
   };
 }
 
@@ -72,6 +75,7 @@ export const apiState: ApiState = {
   libraryByPlatform: {},
   installations: initialInstallations(),
   installationRepos: initialInstallationRepos(),
+  installationReposTruncated: false,
   calls: [],
   deniedDuringApproveAll: [],
 };
@@ -85,6 +89,7 @@ export function resetApiState(): void {
   apiState.libraryByPlatform = {};
   apiState.installations = initialInstallations();
   apiState.installationRepos = initialInstallationRepos();
+  apiState.installationReposTruncated = false;
   apiState.calls = [];
   apiState.deniedDuringApproveAll = [];
 }
@@ -142,9 +147,12 @@ export const handlers = [
   }),
   http.get('*/api/projects', () => HttpResponse.json({ projects: [project] })),
   http.get('*/api/installations', () => HttpResponse.json(apiState.installations)),
-  http.get('*/api/installations/:id/repos', ({ params }) => {
+  http.get('*/api/installations/:id/repos', ({ params, request }) => {
     if (params.id !== '7') return apiError(404, 'not_found', 'Installation not found');
-    return HttpResponse.json({ account: 'acme', repos: apiState.installationRepos });
+    const search = new URL(request.url).searchParams.get('search') ?? '';
+    const repos = apiState.installationRepos.filter(({ repo }) => repo.includes(search));
+    const truncated = apiState.installationReposTruncated && search === '';
+    return HttpResponse.json({ account: 'acme', repos, truncated });
   }),
   http.post('*/api/installations/:id/projects', async ({ params, request }) => {
     const { repo } = CreateInstallationProjectRequest.parse(await request.json());

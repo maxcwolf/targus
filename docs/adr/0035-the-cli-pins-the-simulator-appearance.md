@@ -67,7 +67,7 @@ still opens builds, which read back with no appearance. A manifest without the f
 - A team that captured its baselines in dark mode without knowing it gets one build of changes
   the first time, until it accepts them or passes `--appearance dark`.
 - Baselines are still picked per project and commit, not per appearance (or device). Reviewing
-  both modes needs a second targus project for now.
+  both modes would need a second targus project, which a repository cannot have (ADR 0050).
 - The migration has to be applied to D1 before the Worker that writes the column is deployed.
 
 ## Alternatives considered

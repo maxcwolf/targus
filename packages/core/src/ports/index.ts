@@ -12,7 +12,9 @@ export type {
   CheckRunState,
   CheckRunTarget,
   GitHubClient,
+  GitHubUserRef,
   InstallationAccount,
+  RepoPermission,
 } from './github-client.ts';
 export type { IdGenerator } from './id-generator.ts';
 export { createFakeIdGenerator } from './id-generator.fake.ts';

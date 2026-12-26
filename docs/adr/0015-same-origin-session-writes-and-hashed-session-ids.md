@@ -2,7 +2,11 @@
 
 ## Status
 
-accepted
+accepted, amended by [0053](0053-access-follows-the-github-account.md)
+
+## Amended by
+
+- [0053](0053-access-follows-the-github-account.md): over HTTPS the cookies are named `__Host-…`, and each sign-in has a state cookie of its own.
 
 ## Date
 

@@ -8,6 +8,7 @@ import { e2eConfig } from './config.ts';
 import { getBuild } from './support/api.ts';
 import { publishMainBuild, publishPrBuild } from './support/builds.ts';
 import { mergeBaseSha, repoCheckout } from './support/cli.ts';
+import { blockedByCsp } from './support/csp.ts';
 import { checkRunsFor, signInNextAs } from './support/github.ts';
 
 // The review flow of docs/engineering-standards.md section 3.3: builds published by the CLI,
@@ -65,6 +66,7 @@ test('a reviewer approves a baseline, then denies and approves a changed story',
   request,
 }) => {
   test.setTimeout(180_000);
+  const blocked = blockedByCsp(page);
   await signInNextAs(request, 'octocat');
   const published = await publishBuilds(request, dir);
   const { repo, token, mainBuildId } = published;
@@ -116,6 +118,7 @@ test('a reviewer approves a baseline, then denies and approves a changed story',
     body: { state: 'success' },
   });
   expect((await getBuild(request, token, prBuildId)).summary.status).toBe('accepted');
+  expect(blocked).toEqual([]);
 });
 
 /** Sign in on a fresh main build and open its first story, in the All filter, ready to decide. */

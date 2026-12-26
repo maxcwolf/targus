@@ -6,7 +6,8 @@ import { createRecordingGitHub } from '../../test/support/github-recorder.ts';
 import { signInReviewer } from '../../test/support/in-memory-auth.ts';
 import { createInMemoryProjects, createTestDeps } from '../../test/support/in-memory.ts';
 import { authenticateProjectToken } from './auth.service.ts';
-import { createProject, listProjects } from './project.service.ts';
+import { createProject } from './admin-project.service.ts';
+import { listProjects } from './project.service.ts';
 
 const request = {
   githubOrg: 'example-org',

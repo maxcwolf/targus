@@ -7,6 +7,8 @@ import { describeFileContract } from '../support/contracts/file.contract.ts';
 import { describeImageContract } from '../support/contracts/image.contract.ts';
 import { describeMembershipContract } from '../support/contracts/membership.contract.ts';
 import { describeProjectContract } from '../support/contracts/project.contract.ts';
+import { describeProjectOrgContract } from '../support/contracts/project-org.contract.ts';
+import { describeProjectTokenContract } from '../support/contracts/project-token.contract.ts';
 import { describeSessionContract } from '../support/contracts/session.contract.ts';
 import { describeStorybookContract } from '../support/contracts/storybook.contract.ts';
 import { describeUserContract } from '../support/contracts/user.contract.ts';
@@ -21,6 +23,11 @@ let githubId = 9400;
 const seedProject = async (key: string) => (await repositories.projects.create(newProject(key))).id;
 
 describeProjectContract('createPostgresProjectRepository (Postgres)', () => repositories.projects);
+describeProjectOrgContract('createPostgresProjectRepository (Postgres)', () => repositories);
+describeProjectTokenContract('createPostgresProjectTokenRepository (Postgres)', () => ({
+  ...repositories,
+  tokens: repositories.projectTokens,
+}));
 describeUserContract('createPostgresUserRepository (Postgres)', () => repositories.users);
 
 describeSessionContract('createPostgresSessionRepository (Postgres)', () => ({
@@ -106,24 +113,16 @@ describe('createPostgresOrgRepository (Postgres)', () => {
   });
 });
 
-describe('createPostgresProjectRepository rows (Postgres)', () => {
-  it('finds no project by a revoked token, and no deleted project', async () => {
-    const revoked = await repositories.projects.create(newProject('revoked'));
+describe('createPostgresImageRepository and deleted projects (Postgres)', () => {
+  it('names no org by the uploads of a deleted project', async () => {
     const gone = await repositories.projects.create(newProject('gone'));
     const hash = 'e'.repeat(64);
     await repositories.images.recordUpload(gone.id, hash, gone.createdAt);
     expect(await repositories.images.uploaderOrgs(hash, 'user')).toHaveLength(1);
 
-    await postgres.rows("UPDATE project_tokens SET revoked_at = now() WHERE id = 'token-revoked'");
-    await postgres.rows("UPDATE projects SET deleted_at = now() WHERE id = 'project-gone'");
+    await repositories.projects.markDeleted(gone.id, at);
 
-    expect(await repositories.projects.findByTokenHash('token-hash-revoked')).toBeNull();
-    expect(await repositories.projects.findByTokenHash('token-hash-gone')).toBeNull();
-    expect(await repositories.projects.findByRepo(gone.repo)).toBeNull();
-    expect(await repositories.projects.listAll()).toEqual([revoked]);
     expect(await repositories.images.uploaderOrgs(hash, 'user')).toEqual([]);
-    const again = await repositories.projects.create(newProject('again', { repo: gone.repo }));
-    expect(await repositories.projects.findByRepo(gone.repo)).toEqual(again);
   });
 });
 

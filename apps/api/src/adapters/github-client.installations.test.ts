@@ -42,6 +42,10 @@ describe('OctokitGitHubClient.installationAccount (stubbed fetch)', () => {
     await expect(clientOn(answering(500)).installationAccount(42)).rejects.toMatchObject({
       status: 500,
     });
+    const accountless = () => Promise.resolve(Response.json({ id: 42, account: null }));
+    await expect(clientOn(accountless).installationAccount(42)).rejects.toThrow(
+      'installation 42 names no account',
+    );
   });
 });
 
@@ -50,8 +54,8 @@ describe('OctokitGitHubClient.listInstallationRepos (stubbed fetch)', () => {
     const stub = createGitHubStub();
 
     expect(await clientOn(stub.fetch).listInstallationRepos(42)).toEqual([
-      { repo: 'example-org/example-app', defaultBranch: 'main' },
-      { repo: 'example-org/design-system', defaultBranch: 'trunk' },
+      { repo: 'example-org/example-app', defaultBranch: 'main', private: true },
+      { repo: 'example-org/design-system', defaultBranch: 'trunk', private: false },
     ]);
     expect(stub.requests.at(-1)).toMatchObject({
       path: '/installation/repositories',
@@ -90,10 +94,11 @@ describe('OctokitGitHubClient.listInstallationRepos (stubbed fetch)', () => {
 });
 
 describe('NoopGitHubClient installations', () => {
-  it('has no installation and no repositories', async () => {
+  it('has no installation, no repositories and no permission on any', async () => {
     const client = new NoopGitHubClient();
 
     expect(await client.installationAccount()).toBeNull();
     expect(await client.listInstallationRepos()).toEqual([]);
+    expect(await client.repoPermissions(42, { id: 1, login: 'x' }, ['a/b'])).toEqual(['none']);
   });
 });

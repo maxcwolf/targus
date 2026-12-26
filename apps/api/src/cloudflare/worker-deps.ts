@@ -6,6 +6,7 @@ import { createFileRepository } from '../repositories/file.repository.ts';
 import { createImageRepository } from '../repositories/image.repository.ts';
 import { createMembershipRepository } from '../repositories/membership.repository.ts';
 import { createProjectRepository } from '../repositories/project.repository.ts';
+import { createProjectTokenRepository } from '../repositories/project-token.repository.ts';
 import { createSessionRepository } from '../repositories/session.repository.ts';
 import { createStorybookRepository } from '../repositories/storybook.repository.ts';
 import { createUserRepository } from '../repositories/user.repository.ts';
@@ -39,6 +40,7 @@ export function createCloudflareStorage(
   const images = createImageRepository(env.DB);
   return {
     projects: createProjectRepository(env.DB),
+    projectTokens: createProjectTokenRepository(env.DB),
     builds: new D1BuildRepository(env.DB),
     approvals: createApprovalRepository(env.DB),
     images,

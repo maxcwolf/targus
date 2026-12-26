@@ -203,6 +203,24 @@ describe('getImage for reviewers and the membership cache', () => {
     expect(github.membershipChecks).toEqual([]);
   });
 
+  it('reads through the org the reviewer is in before asking again about one that refused them', async () => {
+    const github = createRecordingGitHub(['octocat']);
+    const deps = createTestDeps({ github });
+    const theirs = await deps.projects.create(newProject('no-theirs', { installationId: 2 }));
+    const mine = await deps.projects.create(newProject('yes-mine', { installationId: 1 }));
+    const png = await pngFixture(2, 2, 55);
+    await uploadImage(deps, theirs, png.hash, png.bytes);
+    await uploadImage(deps, mine, png.hash, png.bytes);
+    const reviewer = await signInReviewer(deps, 'octocat');
+    await deps.memberships.set(reviewer.user.id, theirs.orgId, false, deps.clock.now());
+    await deps.memberships.set(reviewer.user.id, mine.orgId, true, deps.clock.now());
+    // A refusal is good for a minute, a membership for an hour.
+    deps.clock.advance(2 * 60 * 1000);
+
+    expect(await getImage(deps, asReviewer(reviewer), png.hash)).toEqual(png.bytes);
+    expect(github.membershipChecks).toEqual([]);
+  });
+
   it('asks GitHub again once the cached membership is an hour old', async () => {
     const github = createRecordingGitHub([]);
     const deps = createTestDeps({ github });

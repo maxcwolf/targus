@@ -111,7 +111,8 @@ async function listsUploaderOrgs(harness: ImageHarness): Promise<void> {
     await projects.create(inOrg('ic-uo-y', 'ic-uo-y')),
     await projects.create(inOrg('ic-uo-z', 'ic-uo-z')),
   ];
-  await projects.setOrgAccountId('ic-uo-x', 7, 6007);
+  const account = { id: 6007, login: 'ic-uo-x' };
+  await projects.connectOrg('ic-uo-x', { installationId: 7, account });
   const avatarUrl = 'https://avatars.test/9301';
   await users.upsertByGithubId({ id: 'ic-user', githubId: 9301, login: 'oc', avatarUrl, now: at });
   await memberships.set('ic-user', 'ic-uo-x', true, at);
@@ -150,7 +151,8 @@ async function uploaderOrgsAreCurrent({ images, projects }: ImageHarness): Promi
   expect(await images.uploaderOrgs(hash, 'ic-nobody')).toMatchObject([
     { installationId: 31, githubAccountId: null },
   ]);
-  await projects.setOrgAccountId(first.orgId, 31, 6031);
+  const account = { id: 6031, login: 'ic-cur' };
+  await projects.connectOrg(first.orgId, { installationId: 31, account });
   expect(await images.uploaderOrgs(hash, 'ic-nobody')).toMatchObject([
     { installationId: 31, githubAccountId: 6031 },
   ]);

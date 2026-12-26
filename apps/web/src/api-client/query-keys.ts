@@ -13,7 +13,12 @@ export const queryKeys = {
     platform,
   ],
   installations: ['installations'],
-  installationRepos: (installationId: number) => ['installations', installationId, 'repos'],
+  installationRepos: (installationId: number, search: string) => [
+    'installations',
+    installationId,
+    'repos',
+    search,
+  ],
   /** Under `builds(projectId)`, so whatever refreshes the project's builds refreshes it too. */
   storyHistory: (projectId: string, storyId: string, variant: string, platform: Platform) => [
     'projects',

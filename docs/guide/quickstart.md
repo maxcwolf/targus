@@ -92,7 +92,7 @@ On a service that has self-serve projects turned on (the `selfServeProjects` fea
 this yourself: sign in to the review UI and choose **New project**. Install the targus GitHub App
 on the account that owns the repository (the page links to it), choose the repository and
 **Create project**. The page shows the token once. You can create a project when you are a member
-of the GitHub org that owns the repository, or the owner of a personal account.
+of the GitHub org that owns the repository and can push to it, or the owner of a personal account.
 
 <details>
 <summary>For the targus admin: creating the project</summary>
@@ -104,8 +104,17 @@ curl -s https://<targus host>/api/admin/projects \
 ```
 
 `installationId` is the id of the targus GitHub App's installation on `my-org` (the number at the
-end of the installation's settings URL), or `null` until the App is installed; without it no check
-runs are created. `defaultBranch` is optional and defaults to `main`. The `token` field of the
+end of the installation's settings URL), and `githubOrg` has to be the account it is on. It can be
+`null` until the App is installed, but until then no check runs are created and **nobody can open
+the project's builds**. Record the installation as soon as there is one:
+
+```sh
+curl -s https://<targus host>/api/admin/projects/installation \
+  -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"repo":"my-org/my-app","githubOrg":"my-org","installationId":12345678}'
+```
+
+`defaultBranch` is optional and defaults to `main`. The `token` field of the
 response is the project token. See [apps/api/README.md](../../apps/api/README.md#github-app-setup).
 
 </details>

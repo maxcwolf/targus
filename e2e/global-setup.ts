@@ -6,6 +6,7 @@ import { startGitHubStub, stopGitHubStub } from './support/github-stub.ts';
  * process alive for the whole run; the returned function stops the stub afterwards.
  */
 export default async function globalSetup(): Promise<() => Promise<void>> {
-  const server = await startGitHubStub(e2eConfig.githubStubPort);
+  // The specs that connect a project to an installation make it `e2e/<name>`.
+  const server = await startGitHubStub(e2eConfig.githubStubPort, 'e2e');
   return () => stopGitHubStub(server);
 }

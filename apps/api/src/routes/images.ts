@@ -35,7 +35,8 @@ export const imagesRoute = new Hono<AppEnv>()
       // stops a browser from second-guessing the type and running the bytes as HTML or script.
       'content-type': 'image/png',
       'x-content-type-options': 'nosniff',
-      // Content-addressed: the bytes behind a hash never change.
-      'cache-control': 'private, max-age=31536000, immutable',
+      // The bytes behind a hash never change, but who may read them does: after a day the browser
+      // asks again, so a reviewer who left the org does not keep the images they once opened.
+      'cache-control': 'private, max-age=86400',
     });
   });

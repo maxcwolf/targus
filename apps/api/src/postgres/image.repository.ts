@@ -1,27 +1,17 @@
-import { and, eq, exists, isNull, sql } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 
 import type { ImageRepository, UploaderOrg } from '../ports/image-repository.ts';
 import { inJson, type PostgresDatabase } from './database.ts';
 import { images, orgMemberships, orgs, projectImages, projects } from './schema.ts';
 
-/**
- * Driven from orgs: per org, its projects through projects_org_id_idx and then the
- * (project_id, hash) primary key of project_images, as the D1 adapter does.
- */
+/** Driven from the uploads of this one hash (project_images_hash_idx), as the D1 adapter does. */
 async function selectUploaderOrgs(
   db: PostgresDatabase,
   hash: string,
   userId: string,
 ): Promise<UploaderOrg[]> {
-  const uploaded = db
-    .select({ one: sql`1` })
-    .from(projects)
-    .innerJoin(projectImages, eq(projectImages.projectId, projects.id))
-    .where(
-      and(eq(projects.orgId, orgs.id), isNull(projects.deletedAt), eq(projectImages.hash, hash)),
-    );
   const rows = await db
-    .select({
+    .selectDistinct({
       orgId: orgs.id,
       githubOrg: orgs.githubOrg,
       installationId: orgs.installationId,
@@ -29,12 +19,14 @@ async function selectUploaderOrgs(
       member: orgMemberships.member,
       checkedAt: orgMemberships.checkedAt,
     })
-    .from(orgs)
+    .from(projectImages)
+    .innerJoin(projects, and(eq(projects.id, projectImages.projectId), isNull(projects.deletedAt)))
+    .innerJoin(orgs, eq(orgs.id, projects.orgId))
     .leftJoin(
       orgMemberships,
       and(eq(orgMemberships.userId, userId), eq(orgMemberships.orgId, orgs.id)),
     )
-    .where(exists(uploaded));
+    .where(eq(projectImages.hash, hash));
   return rows.map(({ member, checkedAt, ...org }) => ({
     ...org,
     membership: member === null || checkedAt === null ? null : { member, checkedAt },

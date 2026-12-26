@@ -39,6 +39,23 @@ describe('authenticateProjectToken', () => {
     expect(await authenticateProjectToken(deps, 'project-token')).toEqual(project);
   });
 
+  it('records when a token was last used, at most once an hour', async () => {
+    const deps = createTestDeps();
+    const tokenHash = await deps.tokens.hash('project-token');
+    await deps.projects.create(newProject('use', { token: newToken('use', tokenHash) }));
+    const lastUse = async () => (await deps.projectTokens.findLive(tokenHash))?.lastUsedAt;
+    const first = deps.clock.now();
+
+    await authenticateProjectToken(deps, 'project-token');
+    expect(await lastUse()).toEqual(first);
+    deps.clock.advance(60 * 60 * 1000 - 1);
+    await authenticateProjectToken(deps, 'project-token');
+    expect(await lastUse()).toEqual(first);
+    deps.clock.advance(1);
+    await authenticateProjectToken(deps, 'project-token');
+    expect(await lastUse()).toEqual(deps.clock.now());
+  });
+
   it('rejects a missing or unknown token', async () => {
     const deps = createTestDeps();
 

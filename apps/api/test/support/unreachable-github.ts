@@ -20,12 +20,12 @@ export function createUnreachableGitHub(
   status = 403,
 ): RecordingGitHub {
   const github = createRecordingGitHub(members);
-  const isOrgMember: GitHubClient['isOrgMember'] = (installationId, org, login) => {
+  const isOrgMember: GitHubClient['isOrgMember'] = (installationId, org, user) => {
     if (unreachable.includes(org)) {
-      github.membershipChecks.push({ org, login });
+      github.membershipChecks.push({ org, login: user.login });
       return Promise.reject(new GitHubStatusError(status));
     }
-    return github.isOrgMember(installationId, org, login);
+    return github.isOrgMember(installationId, org, user);
   };
   return { ...github, isOrgMember };
 }

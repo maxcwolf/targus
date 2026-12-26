@@ -16,7 +16,7 @@ export const imageHash = (digit: string): string => digit.repeat(64);
 
 /** A project token whose hash is `token-hash-<key>`. */
 export function newToken(key: string, tokenHash = `token-hash-${key}`): NewProjectToken {
-  return { id: `token-${key}`, name: 'Default', tokenHash, hint: 'abcd' };
+  return { id: `token-${key}`, name: 'Default', tokenHash, hint: 'abcd', createdBy: null };
 }
 
 export function newProject(key: string, overrides: Partial<NewProject> = {}): NewProject {
@@ -25,6 +25,7 @@ export function newProject(key: string, overrides: Partial<NewProject> = {}): Ne
     newOrgId: `org-${key}`,
     githubOrg: `org-${key}`,
     installationId: null,
+    githubAccountId: null,
     repo: `org-${key}/app`,
     name: `App ${key}`,
     defaultBranch: 'main',

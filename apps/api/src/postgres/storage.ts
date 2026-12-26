@@ -6,6 +6,7 @@ import { createPostgresFileRepository } from './file.repository.ts';
 import { createPostgresImageRepository } from './image.repository.ts';
 import { createPostgresMembershipRepository } from './membership.repository.ts';
 import { createPostgresProjectRepository } from './project.repository.ts';
+import { createPostgresProjectTokenRepository } from './project-token.repository.ts';
 import { createPostgresSessionRepository } from './session.repository.ts';
 import { createPostgresStorybookRepository } from './storybook.repository.ts';
 import { createPostgresUserRepository } from './user.repository.ts';
@@ -17,6 +18,7 @@ export type PostgresRepositories = Omit<StorageDeps, 'imageStore' | 'fileStore'>
 export function createPostgresRepositories(db: PostgresDatabase): PostgresRepositories {
   return {
     projects: createPostgresProjectRepository(db),
+    projectTokens: createPostgresProjectTokenRepository(db),
     builds: new PostgresBuildRepository(db),
     approvals: createPostgresApprovalRepository(db),
     images: createPostgresImageRepository(db),

@@ -4,6 +4,7 @@ import type { AppEnv } from './app-env.ts';
 import { systemObservability, type AppDeps } from './composition.ts';
 import { errorHandler, notFoundHandler } from './errors.ts';
 import { requestLogger, type Observability } from './middleware/request-log.ts';
+import { securityHeaders } from './middleware/security-headers.ts';
 import { adminRoute } from './routes/admin.ts';
 import { authRoute } from './routes/auth.ts';
 import { buildStoriesRoute } from './routes/build-stories.ts';
@@ -13,6 +14,7 @@ import { healthRoute } from './routes/health.ts';
 import { imagesRoute } from './routes/images.ts';
 import { installationsRoute } from './routes/installations.ts';
 import { meRoute } from './routes/me.ts';
+import { projectSettingsRoute } from './routes/project-settings.ts';
 import { projectsRoute } from './routes/projects.ts';
 import { snapshotsRoute } from './routes/snapshots.ts';
 import { storybookFilesRoute } from './routes/storybook-files.ts';
@@ -34,6 +36,7 @@ export function createApp(
   app.onError(errorHandler);
   app.notFound(notFoundHandler);
   app.use(requestLogger(observe));
+  app.use(securityHeaders);
   app.use('/api/*', async (c, next) => {
     c.set('services', bindServices({ ...deps, log: c.var.log }));
     await next();
@@ -43,6 +46,7 @@ export function createApp(
   app.route('/api/auth', authRoute);
   app.route('/api/me', meRoute);
   app.route('/api/projects', projectsRoute);
+  app.route('/api/projects', projectSettingsRoute);
   app.route('/api/projects', projectStorybookRoute);
   app.route('/api/builds', buildsRoute);
   app.route('/api/builds', buildStoriesRoute);

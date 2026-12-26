@@ -80,7 +80,8 @@ async function publishBuild(app: Hono<AppEnv>, token: string, pngs: readonly Png
 }
 
 async function setup(): Promise<Flow> {
-  const stub = createGitHubStub(['octocat']);
+  const { cookie, user } = await signIn('octocat');
+  const stub = createGitHubStub(['octocat'], {}, { [user.githubId]: user.login });
   const github = new OctokitGitHubClient(
     { appId: '123', privateKey: await generatePrivateKeyPem() },
     stub.fetch,
@@ -89,7 +90,6 @@ async function setup(): Promise<Flow> {
   const { token } = await createTestProject(42);
   const pngs = await Promise.all(stories.map((_, index) => pngFixture(3, 3, 100 + index)));
   const buildId = await publishBuild(app, token, pngs);
-  const { cookie } = await signIn('octocat');
   const listed = await call(
     `/api/builds/${buildId}/snapshots`,
     { headers: withCookie(cookie) },

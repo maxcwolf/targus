@@ -40,6 +40,16 @@ export function safeReturnTo(returnTo: string | undefined): string {
   return `${url.pathname}${url.search}${url.hash}`;
 }
 
+/** Why a sign-in came to nothing, as the review UI reads it from `?signin=`. */
+export type SignInProblem = 'cancelled' | 'expired' | 'failed';
+
+/** `returnTo` (a safe path) with the reason the reviewer is back there without a session. */
+export function returnWithProblem(returnTo: string, problem: SignInProblem): string {
+  const url = new URL(returnTo, returnToBase);
+  url.searchParams.set('signin', problem);
+  return `${url.pathname}${url.search}${url.hash}`;
+}
+
 function redirectUri(deps: Pick<ServiceDeps, 'config'>): string {
   return `${deps.config.publicUrl}/api/auth/github/callback`;
 }
@@ -87,7 +97,7 @@ export interface NewLogin {
 
 type CompleteLoginDeps = Pick<
   ServiceDeps,
-  'clock' | 'config' | 'ids' | 'oauth' | 'sessions' | 'tokens' | 'users'
+  'clock' | 'config' | 'ids' | 'memberships' | 'oauth' | 'sessions' | 'tokens' | 'users'
 >;
 
 /**
@@ -98,6 +108,9 @@ type CompleteLoginDeps = Pick<
  * Each sign-in also deletes every expired session (ADR 0015). Sessions are only created here,
  * so an expired row lasts only until the next sign-in, and no Cron Trigger is needed; an
  * expired row is never accepted meanwhile, since `findActive` checks the expiry.
+ *
+ * It also forgets every org that turned the user away, so signing in again is all that someone who
+ * has just joined one needs to do.
  */
 export async function completeLogin(
   deps: CompleteLoginDeps,
@@ -120,6 +133,7 @@ export async function completeLogin(
   const idHash = await deps.tokens.hash(sessionId);
   await deps.sessions.create({ idHash, userId: user.id, createdAt: now, expiresAt });
   await deps.sessions.deleteExpired(now);
+  await deps.memberships.forgetRefusals(user.id);
   return { sessionId, expiresAt, user };
 }
 

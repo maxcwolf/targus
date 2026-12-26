@@ -11,6 +11,7 @@ import type { FileStore } from '../ports/file-store.ts';
 import type { ImageRepository } from '../ports/image-repository.ts';
 import type { MembershipRepository } from '../ports/membership-repository.ts';
 import type { ProjectRepository } from '../ports/project-repository.ts';
+import type { ProjectTokenRepository } from '../ports/project-token-repository.ts';
 import type { SessionRepository } from '../ports/session-repository.ts';
 import type { StorybookRepository } from '../ports/storybook-repository.ts';
 import type { UserRepository } from '../ports/user-repository.ts';
@@ -22,6 +23,7 @@ export interface ServiceDeps {
   readonly ids: IdGenerator;
   readonly tokens: Tokens;
   readonly projects: ProjectRepository;
+  readonly projectTokens: ProjectTokenRepository;
   readonly builds: ApiBuildRepository;
   readonly approvals: ApprovalRepository;
   readonly images: ImageRepository;

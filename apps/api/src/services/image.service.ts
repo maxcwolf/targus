@@ -2,6 +2,7 @@ import { ImageHash, TargusError, type UploadImageResponse } from '@targus/core';
 
 import { sha256Hex } from '../lib/sha256.ts';
 import { canAccessOrg, checkOrSkip, logUnchecked, type UncheckedOrg } from './access.service.ts';
+import type { UploaderOrg } from '../ports/image-repository.ts';
 import type { Project } from '../ports/project-repository.ts';
 import type { ServiceDeps } from './deps.ts';
 import type { Principal, Reviewer } from './principal.ts';
@@ -52,8 +53,8 @@ type ReadImageDeps = Pick<
 
 /**
  * Whether a project of an org the reviewer belongs to uploaded the image. One query finds every
- * such org with the reviewer's cached membership. Orgs with a cached answer go first, so GitHub
- * is usually asked only when the cache grants nothing. An org whose membership cannot be checked
+ * such org with the reviewer's cached membership. The orgs that had them as a member go first, so
+ * GitHub is usually asked only when the cache grants nothing. An org whose membership cannot be checked
  * grants nothing, and the next org is tried; when none grants, those orgs are logged once.
  */
 async function reviewerMayRead(
@@ -62,11 +63,10 @@ async function reviewerMayRead(
   hash: string,
 ): Promise<boolean> {
   const uploaders = await deps.images.uploaderOrgs(hash, reviewer.user.id);
-  const cachedFirst = [...uploaders].sort(
-    (a, b) => Number(a.membership === null) - Number(b.membership === null),
-  );
+  const wasMember = ({ membership }: UploaderOrg): boolean => membership?.member === true;
+  const membersFirst = [...uploaders].sort((a, b) => Number(wasMember(b)) - Number(wasMember(a)));
   const unchecked: UncheckedOrg[] = [];
-  for (const org of cachedFirst) {
+  for (const org of membersFirst) {
     const access = await checkOrSkip(org.githubOrg, () =>
       canAccessOrg(deps, reviewer, org, () => Promise.resolve(org.membership)),
     );

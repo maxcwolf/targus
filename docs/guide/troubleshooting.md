@@ -98,7 +98,9 @@ error: the targus API at https://<targus host> rejected TARGUS_TOKEN: export the
 The token is read only from `TARGUS_TOKEN`; there is no flag. In GitHub Actions, check that the
 secret exists and is passed to the step with `env: TARGUS_TOKEN: ${{ secrets.TARGUS_TOKEN }}`.
 Secrets are not passed to workflows triggered from forks. A rejected token is wrong, revoked, or
-belongs to a deleted project: ask your targus admin for a new one.
+belongs to a deleted project. Someone who can push to the repository can make a new one, and the
+targus admin can replace them all; see
+[Tokens](../../apps/api/README.md#tokens-and-deleting-a-project).
 
 ## The API is unreachable or is not targus
 
@@ -170,7 +172,7 @@ The last lines of `targus run` say what happened to the check run:
 | Line                                                                          | Meaning                                                                                                     |
 | ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
 | `check run: <id>`                                                             | Created. If it is not on the PR, it is on another commit: pass `--sha` with the PR's head commit (GitHub Actions `pull_request` runs). |
-| `check run: none (the project has no GitHub App installation)`                | Ask your targus admin to install the targus GitHub App on the repository's account or org and record the installation on the project. |
+| `check run: none (the project has no GitHub App installation)`                | Ask your targus admin to install the targus GitHub App on the repository's account or org and record the installation on the project ([how](quickstart.md#get-a-project-token)). Until then nobody can open its builds either. |
 | `check run: none (the server has no GitHub App configured)`                   | The targus service itself has no GitHub App set up. An admin issue.                                         |
 | `check run: still being created by an earlier attempt or a review`            | A retried submission or a review is creating it right now. Nothing to do: it appears on the PR shortly. |
 | `check run not created: GitHub failed; the next review of this build creates it` | GitHub was unavailable. Nothing to do: the first review decision on the build creates it.              |

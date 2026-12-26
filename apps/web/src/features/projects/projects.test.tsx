@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 
@@ -32,6 +32,25 @@ describe('ProjectsPage', () => {
     renderApp('/');
 
     expect(await screen.findByText(/No projects yet/)).toBeInTheDocument();
+  });
+
+  it('says when projects may be missing, until a check finds them all', async () => {
+    let checks = 0;
+    server.use(
+      http.get('*/api/projects', () => {
+        checks += 1;
+        return HttpResponse.json(
+          checks === 1 ? { projects: [], incomplete: true } : { projects: [project] },
+        );
+      }),
+    );
+    renderApp('/');
+
+    const notice = await screen.findByText(/Some projects may be missing/);
+    fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
+
+    expect(await screen.findByRole('link', { name: 'Mobile app' })).toBeInTheDocument();
+    expect(notice).not.toBeInTheDocument();
   });
 });
 

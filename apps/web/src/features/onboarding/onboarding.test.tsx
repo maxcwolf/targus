@@ -93,7 +93,46 @@ describe('NewProjectPage', () => {
   });
 });
 
+describe('NewProjectPage with more repositories than one answer lists', () => {
+  it('finds one by its name, and says when there is none', async () => {
+    apiState.installationReposTruncated = true;
+    renderApp('/new?installation=7');
+    const repos = await repoStep();
+    const box = await within(repos).findByRole('searchbox', { name: 'Repository name' });
+    expect(within(repos).getByText(/search for yours by name/)).toBeInTheDocument();
+
+    const search = (text: string) => {
+      fireEvent.change(box, { target: { value: text } });
+      fireEvent.click(within(repos).getByRole('button', { name: 'Search' }));
+    };
+    search(' web ');
+    expect(await within(repos).findByText('acme/web')).toBeInTheDocument();
+    expect(within(repos).queryByText('acme/mobile')).not.toBeInTheDocument();
+    search('nothing');
+    expect(await within(repos).findByText(/has “nothing” in its name/)).toBeInTheDocument();
+  });
+
+  it('has no search box when everything is listed', async () => {
+    renderApp('/new?installation=7');
+
+    expect(await screen.findByText('acme/web')).toBeInTheDocument();
+    expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
+  });
+});
+
 describe('NewProjectPage accounts', () => {
+  it('says when accounts may be missing, until a check finds them all', async () => {
+    apiState.installations = { ...apiState.installations, incomplete: true };
+    renderApp('/new');
+
+    const notice = await screen.findByText(/Some accounts may be missing/);
+    apiState.installations = { ...apiState.installations, incomplete: false };
+    fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
+    await waitFor(() => {
+      expect(notice).not.toBeInTheDocument();
+    });
+  });
+
   it('asks for an account when there are several, and none without an install link', async () => {
     apiState.installations = {
       installations: [
@@ -101,6 +140,7 @@ describe('NewProjectPage accounts', () => {
         { installationId: 8, account: 'zeta' },
       ],
       installUrl: null,
+      incomplete: false,
     };
     renderApp('/new');
 
@@ -115,7 +155,9 @@ describe('NewProjectPage accounts', () => {
     expect(within(accounts).getByText(/ask whoever runs this targus server/)).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: '2. Repository' })).not.toBeInTheDocument();
   });
+});
 
+describe('NewProjectPage for one installation', () => {
   it('opens on the installation GitHub sends back to /setup, even with no account listed', async () => {
     apiState.installations = { ...apiState.installations, installations: [] };
     apiState.installationRepos = [];
