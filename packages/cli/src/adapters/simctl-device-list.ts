@@ -6,6 +6,8 @@ export interface SimulatorInfo {
   readonly name: string;
   /** The system it runs, such as `iOS 26.0`; null when simctl names it in another way. */
   readonly runtime: string | null;
+  /** The kind of device, such as `iPhone-17`, whatever it is called; null when simctl does not say. */
+  readonly deviceType: string | null;
 }
 
 /** One simulator from `xcrun simctl list devices --json`, with the fields targus reads. */
@@ -24,6 +26,7 @@ const Device = z.object({
     .string()
     .nullish()
     .transform((value) => value ?? undefined),
+  deviceTypeIdentifier: z.string().nullish(),
 });
 const DeviceList = z.object({ devices: z.record(z.string(), z.array(z.unknown())) });
 
@@ -72,7 +75,12 @@ function runtimeName(identifier: string): string | null {
 function devicesOf(runtime: string, entries: readonly unknown[], output: string): ListedDevice[] {
   return entries.map((entry) => {
     const parsed = Device.safeParse(entry);
-    if (parsed.success) return { ...parsed.data, runtime: runtimeName(runtime) };
+    if (parsed.success) {
+      const { deviceTypeIdentifier, ...device } = parsed.data;
+      // `com.apple.CoreSimulator.SimDeviceType.iPhone-17`
+      const deviceType = deviceTypeIdentifier?.split('.').at(-1) ?? null;
+      return { ...device, runtime: runtimeName(runtime), deviceType };
+    }
     const reason = `a device under "${runtime}" has no string "udid" and "name"`;
     throw unreadable(reason, output, z.prettifyError(parsed.error));
   });

@@ -113,6 +113,27 @@ describe('targus run flags', () => {
   });
 });
 
+describe('targus run --only-changed', () => {
+  it.each([
+    [[], undefined],
+    [['--only-changed'], true],
+    [['--only-changed', 'always'], 'always'],
+    [['--only-changed=always'], 'always'],
+    [['--no-only-changed'], false],
+  ])('reads %j', async (flags, onlyChanged) => {
+    const { runs } = await parse(['run', ...flags, '--out', 'o']);
+
+    expect(runs[0]?.options.onlyChanged).toBe(onlyChanged);
+  });
+
+  it('refuses any other value', async () => {
+    const { error, output } = await parse(['run', '--only-changed=main']);
+
+    expect(error?.code).toBe('commander.invalidArgument');
+    expect(output).toContain('expected nothing, or always');
+  });
+});
+
 describe('targus run validation', () => {
   it('has no token flag', async () => {
     const { error } = await parse(['run', '--token', 'secret']);

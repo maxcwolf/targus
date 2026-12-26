@@ -63,6 +63,8 @@ const PlatformsConfig = z
 export const ProjectConfig = z
   .strictObject({
     $schema: z.string().optional(),
+    /** Leave out the stories a change cannot affect; `always` on the default branch too. */
+    onlyChanged: z.union([z.boolean(), z.literal('always')]).optional(),
     platforms: PlatformsConfig.optional(),
     publish: PublishConfig.optional(),
   })

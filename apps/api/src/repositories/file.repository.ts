@@ -9,7 +9,9 @@ import { inJson } from './json-rows.ts';
 function unusedFiles(projectId: string, before: Date, limit: number): SQL {
   const uploadedBefore = sql`${projectFiles.createdAt} < ${sql.param(before, projectFiles.createdAt)}`;
   const inStorybook = sql`SELECT file.value ->> 'hash' FROM ${storybooks} JOIN json_each(${storybooks.files}) AS file WHERE ${storybooks.projectId} = ${projectId}`;
-  const inBuild = sql`SELECT ${builds.storiesHash} FROM ${builds} WHERE ${builds.projectId} = ${projectId} AND ${builds.storiesHash} IS NOT NULL`;
+  const named = (hash: typeof builds.storiesHash | typeof builds.modulesHash) =>
+    sql`SELECT ${hash} FROM ${builds} WHERE ${builds.projectId} = ${projectId} AND ${hash} IS NOT NULL`;
+  const inBuild = sql`${named(builds.storiesHash)} UNION ALL ${named(builds.modulesHash)}`;
   return sql`(SELECT ${projectFiles.hash} FROM ${projectFiles} WHERE ${projectFiles.projectId} = ${projectId} AND ${uploadedBefore} AND ${projectFiles.hash} NOT IN (${inStorybook}) AND ${projectFiles.hash} NOT IN (${inBuild}) LIMIT ${limit})`;
 }
 

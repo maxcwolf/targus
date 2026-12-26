@@ -11,6 +11,7 @@ import {
 } from '@targus/core';
 
 import { sha256Hex } from '../capture/png.ts';
+import { modulesFileName } from '../storybook/list-vite-modules.ts';
 
 /** A file as it is published, and where it is on this machine. */
 export interface CollectedFile extends StorybookFile {
@@ -46,9 +47,13 @@ function isLinkable(root: string, file: string): boolean {
   return !path.isAbsolute(inside) && inside.split(path.sep).every(isPublished);
 }
 
-/** `parents` are the directories the walk is in, so that a link to one of them ends there. */
+/**
+ * The module list that the addon writes is for the run, and names every source file.
+ * `parents` are the directories the walk is in, so that a link to one of them ends there.
+ */
 async function walk(dir: string, prefix: string, parents: readonly string[], to: Walk) {
-  const entries = (await readdir(dir)).filter(isPublished);
+  const isOwn = (name: string) => prefix === '' && name === modulesFileName;
+  const entries = (await readdir(dir)).filter((name) => isPublished(name) && !isOwn(name));
   for (const name of entries) {
     const publishedPath = `${prefix}${name}`;
     const file = await realpath(path.join(dir, name)).catch(() => null);

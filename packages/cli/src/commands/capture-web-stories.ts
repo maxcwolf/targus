@@ -18,7 +18,7 @@ import {
 import { compareWithCore } from '../capture/compare-images.ts';
 import { inParallel } from '../capture/in-parallel.ts';
 import { sha256Hex } from '../capture/png.ts';
-import { notSelected, selectStories } from '../capture/select-stories.ts';
+import { selectStories, type StorySelection } from '../capture/select-stories.ts';
 import { progressLine } from './capture.ts';
 
 /**
@@ -48,7 +48,7 @@ const brokenPreviewLimit = 3;
 const slowStoryMs = 15_000;
 
 /** Which stories to capture, and how. */
-export interface WebStoriesOptions {
+export interface WebStoriesOptions extends StorySelection {
   readonly viewport: Viewport;
   readonly pixelRatio: number;
   readonly settle: number;
@@ -57,8 +57,6 @@ export interface WebStoriesOptions {
   readonly attempts: number;
   /** How many stories are captured at once. */
   readonly concurrency: number;
-  readonly filter?: string;
-  readonly limit?: number;
 }
 
 export interface WebStoriesInput {
@@ -96,7 +94,7 @@ class WebStoriesCapture {
     const { clock, options } = this.input;
     const startedAt = clock.now();
     const index = await this.openStorybook().getIndex();
-    const stories = selectStories(index, options);
+    const { stories, skipped } = selectStories(index, options);
     this.total = stories.length;
     const workers = Array.from({ length: Math.min(options.concurrency, stories.length) }, () =>
       this.openStorybook(),
@@ -108,7 +106,7 @@ class WebStoriesCapture {
     this.logUnsupported();
     return {
       stories: reports.flatMap((report) => report.stories),
-      skipped: [...notSelected(index, stories), ...reports.flatMap((report) => report.skipped)],
+      skipped: [...skipped, ...reports.flatMap((report) => report.skipped)],
       startedAt: startedAt.toISOString(),
       durationMs: clock.now().getTime() - startedAt.getTime(),
     };

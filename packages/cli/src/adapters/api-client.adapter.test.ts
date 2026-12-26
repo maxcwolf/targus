@@ -212,6 +212,37 @@ describe('TargusApiClient reading a build back and skipping one', () => {
   });
 });
 
+describe('TargusApiClient module lists', () => {
+  const place = {
+    ...{ platform: 'ios' as const, target: '', branch: 'feature/x', prNumber: 4 },
+    ...{ mergeBaseSha: sha, ancestors: [] },
+  };
+
+  it('POSTs where a build would go and reads its baseline', async () => {
+    const { fetch, calls } = stubFetch(() => Response.json({ baseline: null }));
+
+    expect(await client(fetch).findBaseline(place)).toEqual({ baseline: null });
+    expect(calls[0]?.url).toBe('https://targus.test/api/builds/baseline');
+    expect(calls[0]?.init).toMatchObject({ method: 'POST', body: JSON.stringify(place) });
+  });
+
+  it('PUTs and GETs the list as the bytes it is', async () => {
+    const packed = Uint8Array.of(31, 139, 8);
+    const { fetch, calls } = stubFetch(() => new Response(packed));
+    await client(fetch).putModules('b/1', packed);
+
+    expect(await client(fetch).getModules('b/1')).toEqual(packed);
+    expect(calls.map(({ url, init }) => [init.method, url])).toEqual([
+      ['PUT', 'https://targus.test/api/builds/b%2F1/modules'],
+      ['GET', 'https://targus.test/api/builds/b%2F1/modules'],
+    ]);
+    expect(calls[0]?.init).toMatchObject({
+      headers: { 'content-type': 'application/gzip' },
+      body: packed,
+    });
+  });
+});
+
 describe('TargusApiClient images', () => {
   it('PUTs a PNG with content type image/png', async () => {
     const png = new Uint8Array([1, 2, 3]);

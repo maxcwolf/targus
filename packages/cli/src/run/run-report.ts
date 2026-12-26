@@ -5,11 +5,12 @@ import { stripVTControlCharacters } from 'node:util';
 import { checkRunName, isReviewable, isSetAside, type Snapshot } from '@targus/core';
 
 import { cliVersion } from '../version.ts';
+import type { OnlyChangedReport } from '../only-changed/choose-stories.ts';
 import type { RunBuildOutput } from './run-build.ts';
 
 /** A published build with its stories as the server stored them. */
 export interface PublishedBuild {
-  readonly output: RunBuildOutput;
+  readonly output: RunBuildOutput & { readonly onlyChanged?: OnlyChangedReport | null };
   readonly snapshots: readonly Snapshot[];
 }
 
@@ -27,7 +28,7 @@ function storyReport(story: Snapshot) {
 }
 
 function buildReport({ output, snapshots }: PublishedBuild) {
-  const { build, request, response, baselineBuild, counts } = output;
+  const { build, request, response, baselineBuild, counts, onlyChanged = null } = output;
   const { status, pendingCount, deniedCount, errorCount } = response.summary;
   return {
     id: build.id,
@@ -45,6 +46,7 @@ function buildReport({ output, snapshots }: PublishedBuild) {
     check: response.checkRun === null ? null : checkRunName(request),
     baseline: baselineBuild,
     counts,
+    onlyChanged,
     stories: snapshots.map(storyReport),
   };
 }

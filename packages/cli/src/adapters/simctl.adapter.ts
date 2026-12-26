@@ -316,7 +316,9 @@ export class SimctlDriver implements DeviceDriver {
   /** The simulator's name and system, or null when simctl does not list the UDID. */
   async describe(): Promise<SimulatorInfo | null> {
     const device = await this.listed();
-    return device === undefined ? null : { name: device.name, runtime: device.runtime };
+    if (device === undefined) return null;
+    const { name, runtime, deviceType } = device;
+    return { name, runtime, deviceType };
   }
 
   async shutdown(): Promise<void> {

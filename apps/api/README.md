@@ -68,6 +68,9 @@ src/cloudflare/    the Worker edge: bindings, env -> deps (D1, R2 or S3), and th
 | `GET /api/builds/:id/snapshots`                      | session or project token | Snapshots of a build                                                                                                 |
 | `PUT /api/builds/:id/stories`                        | project token            | Keep the details of the build's stories (`BuildStories`, at most 1 MB)                                               |
 | `GET /api/builds/:id/stories`                        | session or project token | Read them; 404 when the build has none                                                                               |
+| `POST /api/builds/baseline`                          | project token            | The baseline such a build would get, and which of its stories may be left out (ADR 0064)                             |
+| `PUT /api/builds/:id/modules`                        | project token            | Keep what the build was bundled from (`SourceModules`, gzipped, at most 2 MB)                                        |
+| `GET /api/builds/:id/modules`                        | project token            | Read it; 404 when the build has none                                                                                 |
 | `POST /api/storybooks`                               | project token            | Open a commit's Storybook from its list of files; answers the hashes to send                                         |
 | `PUT /api/files/:hash`                               | project token            | Upload one of its files (at most 25 MB)                                                                              |
 | `POST /api/storybooks/:id/complete`                  | project token            | Show the Storybook; 400 while a file is missing                                                                      |

@@ -208,7 +208,13 @@ const IndexResponse = z.object({
   index: z.object({
     entries: z.record(
       z.string(),
-      z.object({ id: z.string(), title: z.string(), name: z.string(), type: z.string() }),
+      z.object({
+        id: z.string(),
+        title: z.string(),
+        name: z.string(),
+        type: z.string(),
+        importPath: z.string().optional(),
+      }),
     ),
   }),
 });
@@ -220,5 +226,5 @@ export function readStoryIndex(event: ChannelEvent): readonly StoryIndexEntry[] 
   if (!parsed.success) return null;
   return Object.values(parsed.data.index.entries)
     .filter((entry) => entry.type === 'story')
-    .map(({ id, title, name }) => ({ id, title, name }));
+    .map(({ id, title, name, importPath }) => ({ id, title, name, importPath }));
 }

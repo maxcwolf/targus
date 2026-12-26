@@ -33,6 +33,7 @@ async function setup() {
     completedAt: deps.clock.now(),
     resultsDigest: 'digest',
     partial: false,
+    unaffectedCount: 0,
     firstBuild: false,
     checkDueAt: null,
   });

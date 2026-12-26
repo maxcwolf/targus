@@ -139,6 +139,21 @@ function checkRunClaims(
   };
 }
 
+function documentHashes(
+  patch: Patch,
+): Pick<ApiBuildRepository, 'setStoriesHash' | 'setModulesHash'> {
+  return {
+    setStoriesHash(buildId, storiesHash) {
+      patch(buildId, { storiesHash });
+      return Promise.resolve();
+    },
+    setModulesHash(buildId, modulesHash) {
+      patch(buildId, { modulesHash });
+      return Promise.resolve();
+    },
+  };
+}
+
 /**
  * `create` of the builds double. The foreign key on project_id first, as D1 enforces it; then,
  * as the D1 upsert, a key the project already used returns its build, unchanged, before the id
@@ -158,7 +173,9 @@ function createBuild(
     if (replayed !== undefined) return replayed;
     if (builds.some((other) => other.id === build.id)) return uniqueViolation('builds.id');
     const number = builds.filter((other) => other.projectId === build.projectId).length + 1;
-    const created = { ...build, number, tally, storiesHash: null, checkDueAt: null };
+    const documents = { storiesHash: null, modulesHash: null };
+    const unset = { ...documents, unaffectedCount: 0, checkDueAt: null };
+    const created = { ...build, number, tally, ...unset };
     builds.push(created);
     if (key !== null) keys.set(key, build.id);
     return created;
@@ -196,10 +213,7 @@ export function createInMemoryBuilds(
     findById: (projectId, buildId) => find((b) => b.projectId === projectId && b.id === buildId),
     findAnyById: (buildId) => find((b) => b.id === buildId),
     ...buildQueries(builds),
-    setStoriesHash(buildId, storiesHash) {
-      patch(buildId, { storiesHash });
-      return Promise.resolve();
-    },
+    ...documentHashes(patch),
     ...buildLifetime({ builds, snapshots, patch, projects, approvals }),
     ...checkRunClaims(builds, patch),
     listSnapshots: (buildId) => Promise.resolve(storyOrder(snapshots.get(buildId) ?? [])),

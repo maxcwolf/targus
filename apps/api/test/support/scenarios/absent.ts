@@ -131,6 +131,46 @@ export const leftOut: readonly Scenario[] = [
     ],
   },
   {
+    name: 'an image outlives the builds that left its story out as not affected',
+    steps: [
+      firstBuild(kit),
+      {
+        name: 'pull request',
+        on: 'b',
+        from: 'a',
+        pr: 1,
+        stories: { button: 'blue' },
+        skipped: { card: 'unaffected' },
+        baseline: 'first',
+        status: 'pending',
+        check: '1 change awaiting review, 1 not affected',
+        states: { button: pending, card: 'skipped approved' },
+        approve: 'all',
+      },
+      {
+        name: 'merged',
+        on: 'c',
+        from: 'b',
+        stories: {},
+        skipped: { button: 'unaffected', card: 'unaffected' },
+        baseline: 'pull request',
+        ...noChange,
+        check: `${noChange.check}, 2 not affected`,
+        states: { button: 'skipped approved', card: 'skipped approved' },
+      },
+      {
+        name: 'after',
+        on: 'd',
+        from: 'c',
+        stories: { button: 'blue', card: 'bold' },
+        baseline: 'merged',
+        status: 'pending',
+        check: '1 change awaiting review',
+        states: { button: same, card: pending },
+      },
+    ],
+  },
+  {
     name: 'a partial run of the default branch is not its first build',
     steps: [
       {

@@ -84,6 +84,8 @@ export const builds = pgTable(
     skippedCount: integer('skipped_count').notNull().default(0),
     // Stories that would hold the check back but are quarantined; no other count has them.
     quarantinedCount: integer('quarantined_count').notNull().default(0),
+    // How many of the skipped ones --only-changed left out as not affected (ADR 0064).
+    unaffectedCount: integer('unaffected_count').notNull().default(0),
     // The build holds only some of the project's stories on purpose, the rest being `skipped`.
     partial: boolean('partial').notNull().default(false),
     // The first build of its platform and target on the default branch, whose stories became the
@@ -99,6 +101,8 @@ export const builds = pgTable(
     checkDueAt: time('check_due_at'),
     // SHA-256 of the build's story-details document in the file store; null when it sent none.
     storiesHash: text('stories_hash'),
+    // As `storiesHash`, for the gzipped list of the modules the stories were bundled from.
+    modulesHash: text('modules_hash'),
     // The CLI's key for this build, so a retried `POST /api/builds` returns this build instead
     // of opening another (ADR 0027). Null for a build opened without one.
     idempotencyKey: text('idempotency_key'),

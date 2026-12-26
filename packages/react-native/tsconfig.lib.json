@@ -15,5 +15,5 @@
     "tsBuildInfoFile": "${configDir}/.tsbuild/lib.tsbuildinfo"
   },
   "include": ["src"],
-  "exclude": ["src/**/*.test.ts"]
+  "exclude": ["src/**/*.test.ts", "src/metro"]
 }

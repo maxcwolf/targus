@@ -1,10 +1,18 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-import { Appearance, BuildRuntime, Platform, SkippedStory, TargusError } from '@targus/core';
+import {
+  Appearance,
+  BuildRuntime,
+  Platform,
+  SkippedStory,
+  TargusError,
+  type SourceModules,
+} from '@targus/core';
 import { z } from 'zod';
 
 import { summarizeIssues } from '../errors/zod-summary.ts';
+import { packModules } from '../only-changed/module-list.ts';
 import type { CaptureReport, CaptureResult } from './capture-stories.ts';
 import { StoryDiff } from './story-diff.ts';
 import { defaultVariant, fileStem, variantLabel } from './variant.ts';
@@ -80,6 +88,10 @@ const Summary = z.object({
   blank: z.array(z.string()),
   /** Stories left out on purpose, and why. Absent, or the ids alone, in older manifests. */
   skipped: z.array(z.union([SkippedStory, SkippedId])).default([]),
+  /** The build that keeps the images of the `unaffected` stories (ADR 0064). */
+  baselineBuildId: z.string().min(1).nullable().default(null),
+  /** Whether `modulesFileName` holds what the stories were bundled from. */
+  hasModules: z.boolean().default(false),
   /** Groups of story ids whose captures are byte-identical (plan.md 5.1 capture hygiene). */
   duplicateHashes: z.array(z.array(z.string())),
   startedAt: z.iso.datetime(),
@@ -96,6 +108,8 @@ export const CaptureManifest = z.object({
 export type CaptureManifest = z.infer<typeof CaptureManifest>;
 
 export const manifestFileName = 'manifest.json';
+/** Beside the manifest: the gzipped module list of the app or the Storybook (ADR 0064). */
+export const modulesFileName = 'modules.json.gz';
 
 /** A simulator capture: the device and app. */
 export interface NativeRunInfo {
@@ -124,6 +138,8 @@ export interface WebRunInfo {
 export type CaptureRunInfo = (NativeRunInfo | WebRunInfo) & {
   readonly settleMs: number;
   readonly stabilityGapMs: number;
+  readonly baselineBuildId?: string | null;
+  readonly modules?: SourceModules | null;
 };
 
 type Target = Pick<
@@ -209,6 +225,8 @@ export function buildManifest(report: CaptureReport, run: CaptureRunInfo): Captu
       unstable: captured.filter((story) => !story.stable).map(labelOf),
       blank: captured.filter((story) => story.blank === true).map(labelOf),
       skipped: [...report.skipped],
+      baselineBuildId: run.baselineBuildId ?? null,
+      hasModules: run.modules != null,
       duplicateHashes: duplicateGroups(captured),
       startedAt: report.startedAt,
       durationMs: report.durationMs,
@@ -229,6 +247,13 @@ export async function writeCaptureOutput(
   for (const story of report.stories) {
     if (story.png === null) continue;
     await writeFile(path.join(dir, pngFileName(story.id, story.variant)), story.png);
+  }
+  if (run.modules != null) {
+    const skippedStories = report.skipped
+      .filter(({ reason }) => reason === 'parameter')
+      .map(({ storyId }) => storyId);
+    const packed = packModules({ ...run.modules, skippedStories });
+    await writeFile(path.join(dir, modulesFileName), packed);
   }
   await writeFile(path.join(dir, manifestFileName), `${JSON.stringify(manifest, null, 2)}\n`);
   return manifest;

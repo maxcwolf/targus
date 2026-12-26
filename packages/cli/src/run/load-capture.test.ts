@@ -8,6 +8,8 @@ import type { CaptureResult } from '../capture/capture-stories.ts';
 import { writeCaptureOutput } from '../capture/manifest.ts';
 import { sha256Hex } from '../capture/png.ts';
 import { encodeSolidPng } from '../capture/solid-png.fake.ts';
+import { unpackModules } from '../only-changed/module-list.ts';
+import { fakeModules } from '../only-changed/modules.fake.ts';
 import { loadCapture } from './load-capture.ts';
 
 const png = encodeSolidPng(2, 2, [1, 2, 3, 255]);
@@ -65,6 +67,29 @@ describe('loadCapture', () => {
       deviceName: null,
       runtime: null,
       pixelRatio: null,
+      baselineBuildId: null,
+      modules: null,
+    });
+  });
+
+  it('reads back the module list, with the stories their own parameters skipped', async () => {
+    const report = {
+      stories: [base],
+      skipped: [
+        { storyId: 'b--skipped', reason: 'parameter' as const },
+        { storyId: 'c--same', reason: 'unaffected' as const },
+      ],
+      startedAt: '2026-11-04T10:00:00.000Z',
+      durationMs: 9,
+    };
+    const list = { modules: fakeModules(), baselineBuildId: 'build-41' };
+    await writeCaptureOutput(dir, report, { ...run, ...list });
+    const { modules, baselineBuildId } = await loadCapture(dir);
+
+    expect(baselineBuildId).toBe('build-41');
+    expect(unpackModules(modules ?? new Uint8Array())).toEqual({
+      ...fakeModules(),
+      skippedStories: ['b--skipped'],
     });
   });
 

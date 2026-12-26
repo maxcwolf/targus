@@ -53,8 +53,9 @@ async function needsAProject({ repository }: FileHarness): Promise<void> {
 async function forgetsUnused(harness: FileHarness): Promise<void> {
   const { repository, storybooks, builds, seedProject } = harness;
   const [projectId, other] = [await seedProject('fc-old'), await seedProject('fc-old-other')];
-  const named = ['fc-shown', 'fc-stories', 'fc-again'].map(tagged) as [string, string, string];
-  const [shown, stories, again] = named;
+  const [shown, stories] = [tagged('fc-shown'), tagged('fc-stories')];
+  const [modules, again] = [tagged('fc-modules'), tagged('fc-again')];
+  const named = [shown, stories, modules, again];
   const unused = ['fc-u1', 'fc-u2', 'fc-u3'].map(tagged);
   const later = new Date(at.getTime() + 1000);
   for (const hash of [...named, ...unused]) {
@@ -79,6 +80,7 @@ async function forgetsUnused(harness: FileHarness): Promise<void> {
   await builds.create(newBuild('fc-build', projectId));
   await builds.create(newBuild('fc-build-2', projectId));
   await builds.setStoriesHash('fc-build', stories);
+  await builds.setModulesHash('fc-build-2', modules);
 
   expect(await repository.forgetUnused(projectId, at, 10)).toEqual([]);
   const first = await repository.forgetUnused(projectId, later, 2);

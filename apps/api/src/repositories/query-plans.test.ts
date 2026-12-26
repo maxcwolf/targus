@@ -175,6 +175,8 @@ const build = {
   number: 1,
   tally: emptyTally,
   storiesHash: null,
+  modulesHash: null,
+  unaffectedCount: 0,
   checkDueAt: null,
 };
 

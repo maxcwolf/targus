@@ -36,7 +36,10 @@ describe('WsStorybookChannel', () => {
     app.send('targus/storyParameters', { storyId: 'button--primary' });
 
     expect(await indexPromise).toEqual([
-      { id: 'button--primary', title: 'Button', name: 'Primary' },
+      {
+        ...{ id: 'button--primary', title: 'Button', name: 'Primary' },
+        importPath: './src/Button.stories.tsx',
+      },
       { id: 'chat--mine', title: 'Chat', name: 'Mine' },
     ]);
   });

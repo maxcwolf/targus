@@ -6,6 +6,7 @@ import {
   type BaselineEntry,
   type Clock,
   type CreateBuildResponse,
+  type FindBaselineRequest,
   type IdGenerator,
   type SkippedStory,
   type StoryResult,
@@ -14,8 +15,9 @@ import {
 import { z } from 'zod';
 
 import type { CaptureReport } from '../capture/capture-stories.ts';
-import { emptyCaptureMessage } from '../capture/empty-capture.ts';
+import { emptyCaptureMessage, isEmptyCapture } from '../capture/empty-capture.ts';
 import type { CapturePlatform } from '../capture/manifest.ts';
+import { fitsUpload } from '../only-changed/module-list.ts';
 import type { CiContext } from './ci-context.ts';
 import {
   errorResult,
@@ -61,6 +63,12 @@ export interface RunBuildInput extends Omit<StoryJudge, 'api' | 'maxDiffPixels'>
   readonly ids: IdGenerator;
   /** `--auto-accept-changes`: have the server approve what changed as it stores it (ADR 0058). */
   readonly autoAccept?: boolean;
+  /** The build that keeps the images of the stories left out as not affected (ADR 0064). */
+  readonly leftOutAgainst?: string | null;
+  /** The gzipped list of what the stories were bundled from; null when there is none. */
+  readonly modules?: Uint8Array | null;
+  /** Told what went wrong without stopping the run. */
+  readonly warn?: (message: string) => void;
 }
 
 export type StateCounts = Record<SnapshotState, number>;
@@ -85,30 +93,39 @@ export interface RunBuildOutput {
   readonly uploaded: readonly string[];
 }
 
+/** Where a build goes: what decides its baseline and its check. */
+export function placeOf(
+  input: Pick<RunBuildInput, 'git' | 'ci' | 'target' | 'appearance' | 'platform'>,
+): FindBaselineRequest {
+  const { branch, prNumber } = input.ci;
+  if (branch === null) {
+    throw new TargusError('bad_request', 'cannot tell the branch: pass --branch');
+  }
+  return {
+    platform: input.platform ?? 'ios',
+    target: input.target ?? (input.appearance === 'dark' ? 'dark' : ''),
+    branch,
+    prNumber,
+    mergeBaseSha: input.git.mergeBaseSha,
+    ancestors: input.git.ancestors.slice(0, maxAncestors),
+  };
+}
+
 /**
  * The `POST /api/builds` body. Errored stories have no image, so they are not snapshots. Each
  * call takes a new idempotency key: the client resends this body as it is, so every attempt of
  * one run names the same build (ADR 0027).
  */
 export function createBuildRequest(input: RunBuildInput): CreateBuildRequest {
-  const { branch, prNumber, trigger } = input.ci;
-  if (branch === null) {
-    throw new TargusError('bad_request', 'cannot tell the branch: pass --branch');
-  }
   const parsed = CreateBuildRequest.safeParse({
     sha: input.git.sha,
-    branch,
-    prNumber,
-    mergeBaseSha: input.git.mergeBaseSha,
-    ancestors: input.git.ancestors.slice(0, maxAncestors),
-    trigger,
+    ...placeOf(input),
+    trigger: input.ci.trigger,
     device: input.device,
     appearance: input.appearance,
-    platform: input.platform ?? 'ios',
     runtime: input.runtime ?? null,
     ciUrl: input.ciUrl ?? null,
     cliVersion: input.cliVersion ?? null,
-    target: input.target ?? (input.appearance === 'dark' ? 'dark' : ''),
     pixelRatio: input.pixelRatio ?? null,
     snapshots: input.report.stories.filter(isCaptured).map((story) => ({
       storyId: story.id,
@@ -118,6 +135,7 @@ export function createBuildRequest(input: RunBuildInput): CreateBuildRequest {
       height: story.height,
     })),
     idempotencyKey: input.ids.next(),
+    ...(input.leftOutAgainst == null ? {} : { baselineBuildId: input.leftOutAgainst }),
   });
   if (!parsed.success) {
     throw new TargusError('bad_request', `invalid build:\n${z.prettifyError(parsed.error)}`);
@@ -208,12 +226,28 @@ function absentCounts(input: RunBuildInput, baselines: readonly BaselineEntry[])
 
 /**
  * Refuse a capture with no stories before a build is opened. A build that opens no story on purpose
- * is a mistake in a filter or a glob, and says nothing worth a check (ADR 0022). The server refuses
- * a submission that names no story at all too.
+ * is a mistake in a filter or a glob, and says nothing worth a check (ADR 0022), unless it opened
+ * none because the change affects none. The server refuses a submission that names no story too.
  */
 function requireStories(report: CaptureReport): void {
-  if (report.stories.length > 0) return;
+  if (!isEmptyCapture(report)) return;
   throw new TargusError('bad_request', emptyCaptureMessage(report));
+}
+
+/**
+ * Store what the stories were bundled from, for the runs that compare with this build. Without it
+ * they capture everything, which is no reason to fail this one.
+ */
+async function uploadModules(input: RunBuildInput, buildId: string): Promise<void> {
+  const { modules = null, api, warn } = input;
+  if (modules === null) return;
+  try {
+    if (!fitsUpload(modules)) throw new Error('it is too large');
+    await api.putModules(buildId, modules);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    warn?.(`warning: the module list was not stored, so --only-changed cannot use it: ${reason}`);
+  }
 }
 
 /**
@@ -228,6 +262,7 @@ export async function runBuild(input: RunBuildInput): Promise<RunBuildOutput> {
   const started = input.clock.now();
   const request = createBuildRequest(input);
   const created = await input.api.createBuild(request);
+  await uploadModules(input, created.build.id);
   const { results, diffs } = await judgeAll(input, created);
   const captured = input.report.stories.filter(isCaptured);
   const uploaded = await uploadImages(input.api, captured, created.missingImageHashes, diffs);

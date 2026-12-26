@@ -4,6 +4,7 @@ import {
   CompleteStorybookResponse,
   CreateBuildResponse,
   CurrentProjectResponse,
+  FindBaselineResponse,
   isTargusError,
   ListSnapshotsResponse,
   PublishStorybookResponse,
@@ -12,6 +13,7 @@ import {
   UploadFileResponse,
   UploadImageResponse,
   type CreateBuildRequest,
+  type FindBaselineRequest,
   type PublishStorybookRequest,
   type SkipReviewRequest,
   type SubmitResultsRequest,
@@ -67,6 +69,12 @@ interface ApiRequest {
   readonly idempotent: boolean;
 }
 
+const modulesRoute = (buildId: string): string =>
+  `/api/builds/${encodeURIComponent(buildId)}/modules`;
+
+const bytesOf = async (response: Response): Promise<Uint8Array> =>
+  new Uint8Array(await response.arrayBuffer());
+
 /**
  * `TargusApi` over HTTP with global `fetch`. Every JSON response is checked with its core schema.
  * Every request has a timeout; idempotent ones are retried with backoff (`retry`).
@@ -108,6 +116,23 @@ export class TargusApiClient implements TargusApi {
     return this.json(send, request, CreateBuildResponse);
   }
 
+  /** Retried: it stores nothing. */
+  async findBaseline(request: FindBaselineRequest): Promise<FindBaselineResponse> {
+    const send = { method: 'POST', route: '/api/builds/baseline', idempotent: true };
+    return this.json(send, request, FindBaselineResponse);
+  }
+
+  async getModules(buildId: string): Promise<Uint8Array> {
+    const request = { method: 'GET', route: modulesRoute(buildId), idempotent: true };
+    return this.send(request, bytesOf);
+  }
+
+  async putModules(buildId: string, modules: Uint8Array): Promise<void> {
+    const body = new Uint8Array(modules);
+    const request = { method: 'PUT', route: modulesRoute(buildId), body, idempotent: true };
+    await this.send({ ...request, contentType: 'application/gzip' }, bytesOf);
+  }
+
   async uploadImage(hash: string, png: Uint8Array): Promise<UploadImageResponse> {
     const request = {
       method: 'PUT',
@@ -121,7 +146,7 @@ export class TargusApiClient implements TargusApi {
 
   async getImage(hash: string): Promise<Uint8Array> {
     const request = { method: 'GET', route: `/api/images/${hash}`, idempotent: true };
-    return this.send(request, async (response) => new Uint8Array(await response.arrayBuffer()));
+    return this.send(request, bytesOf);
   }
 
   /**

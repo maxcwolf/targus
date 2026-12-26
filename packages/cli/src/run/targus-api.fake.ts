@@ -7,6 +7,8 @@ import {
   type CreateBuildRequest,
   type CreateBuildResponse,
   type CurrentProjectResponse,
+  type FindBaselineRequest,
+  type FindBaselineResponse,
   type SkipReviewRequest,
   type SkipReviewResponse,
   type Snapshot,
@@ -18,6 +20,9 @@ import type { TargusApi } from './targus-api.ts';
 
 export type FakeApiCall =
   | { readonly method: 'currentProject' }
+  | { readonly method: 'findBaseline'; readonly request: FindBaselineRequest }
+  | { readonly method: 'getModules'; readonly buildId: string }
+  | { readonly method: 'putModules'; readonly buildId: string; readonly modules: Uint8Array }
   | { readonly method: 'createBuild'; readonly request: CreateBuildRequest }
   | { readonly method: 'uploadImage'; readonly hash: string }
   | { readonly method: 'getImage'; readonly hash: string }
@@ -57,6 +62,15 @@ export interface FakeTargusApiOptions {
   readonly defaultBranch?: string;
   /** The commit of the baseline build; one of `ancestors` or another. Default: the merge base. */
   readonly baselineSha?: string;
+  /**
+   * What `findBaseline` answers; null, for no baseline, if unset, and `old` for a server that does
+   * not have the route.
+   */
+  readonly baseline?: FindBaselineResponse['baseline'] | 'old';
+  /** What `getModules` answers, or the error it rejects with; `not_found` if unset. */
+  readonly modules?: Uint8Array | Error;
+  /** What `putModules` rejects with; it stores the list if unset. */
+  readonly putModulesError?: Error;
   /** What `listSnapshots` answers; nothing if unset. */
   readonly snapshots?: readonly Snapshot[];
   /** Why `skipReview` posts no check; it posts one if unset. */
@@ -139,6 +153,32 @@ function answers(
   };
 }
 
+/** The calls about module lists (ADR 0064). */
+function moduleCalls(
+  options: FakeTargusApiOptions,
+  calls: FakeApiCall[],
+): Pick<TargusApi, 'findBaseline' | 'getModules' | 'putModules'> {
+  const missing = () => Promise.reject(new TargusError('not_found', 'Not found'));
+  return {
+    findBaseline: (request) => {
+      calls.push({ method: 'findBaseline', request });
+      const { baseline = null } = options;
+      return baseline === 'old' ? missing() : Promise.resolve({ baseline });
+    },
+    getModules: (buildId) => {
+      calls.push({ method: 'getModules', buildId });
+      const { modules } = options;
+      if (modules instanceof Error) return Promise.reject(modules);
+      return modules === undefined ? missing() : Promise.resolve(modules);
+    },
+    putModules: (buildId, modules) => {
+      calls.push({ method: 'putModules', buildId, modules });
+      const { putModulesError: error } = options;
+      return error === undefined ? Promise.resolve() : Promise.reject(error);
+    },
+  };
+}
+
 /** Publishing a Storybook: only a complete one has a page, as on the real server. */
 function storybookCalls(
   { sentFiles = [], publishStorybookError, uploadFileError }: FakeTargusApiOptions,
@@ -212,6 +252,7 @@ export function createFakeTargusApi(options: FakeTargusApiOptions = {}): FakeTar
     callsOf: <M extends FakeApiCall['method']>(method: M) =>
       calls.filter((call): call is Extract<FakeApiCall, { method: M }> => call.method === method),
     ...answers(options, calls),
+    ...moduleCalls(options, calls),
     ...storybookCalls(options, calls),
     createBuild: (request): Promise<CreateBuildResponse> => {
       calls.push({ method: 'createBuild', request });

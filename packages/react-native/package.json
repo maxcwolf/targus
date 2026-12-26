@@ -10,6 +10,11 @@
       "development": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./metro": {
+      "development": "./src/metro/index.ts",
+      "types": "./dist/metro/index.d.ts",
+      "default": "./dist/metro/index.js"
     }
   },
   "main": "./dist/index.js",
@@ -22,6 +27,10 @@
       ".": {
         "types": "./dist/index.d.ts",
         "default": "./dist/index.js"
+      },
+      "./metro": {
+        "types": "./dist/metro/index.d.ts",
+        "default": "./dist/metro/index.js"
       }
     }
   },

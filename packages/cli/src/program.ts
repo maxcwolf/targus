@@ -18,6 +18,7 @@ import {
   buildTarget,
   gitSha,
   integer,
+  onlyChanged,
 } from './program-flags.ts';
 import {
   loadProjectConfig,
@@ -259,6 +260,12 @@ function addRunCommand(
       'also publish this built Storybook, as `targus publish` does (default: publish.storybook ' +
         'in the config)',
     )
+    .option(
+      '--only-changed [when]',
+      'leave out the stories a change cannot affect; `always` on the default branch too',
+      onlyChanged,
+    )
+    .option('--no-only-changed', 'capture every story, whatever the project config says')
     // Refused with a plain message rather than "unknown option": the server owns it (ADR 0028).
     .addOption(new Option('--max-diff-pixels <n>').hideHelp());
   addOutcomeFlags(addCaptureFlags(addApiFlag(command))).action(report(run));

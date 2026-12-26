@@ -8,7 +8,9 @@ import { builds, projectFiles, storybooks } from './schema.ts';
 function unusedFiles(projectId: string, before: Date, limit: number): SQL {
   const uploadedBefore = sql`${projectFiles.createdAt} < ${sql.param(before, projectFiles.createdAt)}`;
   const inStorybook = sql`SELECT json_array_elements(${storybooks.files}::json) ->> 'hash' FROM ${storybooks} WHERE ${storybooks.projectId} = ${projectId}`;
-  const inBuild = sql`SELECT ${builds.storiesHash} FROM ${builds} WHERE ${builds.projectId} = ${projectId} AND ${builds.storiesHash} IS NOT NULL`;
+  const named = (hash: typeof builds.storiesHash | typeof builds.modulesHash) =>
+    sql`SELECT ${hash} FROM ${builds} WHERE ${builds.projectId} = ${projectId} AND ${hash} IS NOT NULL`;
+  const inBuild = sql`${named(builds.storiesHash)} UNION ALL ${named(builds.modulesHash)}`;
   return sql`(SELECT ${projectFiles.hash} FROM ${projectFiles} WHERE ${projectFiles.projectId} = ${projectId} AND ${uploadedBefore} AND ${projectFiles.hash} NOT IN (${inStorybook}) AND ${projectFiles.hash} NOT IN (${inBuild}) LIMIT ${limit})`;
 }
 

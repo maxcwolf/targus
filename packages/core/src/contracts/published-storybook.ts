@@ -128,6 +128,7 @@ export const StorybookIndex = z.object({
       title: z.string(),
       name: z.string(),
       type: z.string().optional(),
+      importPath: z.string().optional(),
     }),
   ),
 });

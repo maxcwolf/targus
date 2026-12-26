@@ -60,6 +60,8 @@ describe('fixture capture', () => {
       deviceName: null,
       runtime: null,
       pixelRatio: null,
+      baselineBuildId: null,
+      modules: null,
     });
   });
 });

@@ -49,7 +49,7 @@ export async function pruneBuilds(
   const [marked] = await db.batch([
     db
       .update(builds)
-      .set({ prunedAt: at, storiesHash: null })
+      .set({ prunedAt: at, storiesHash: null, modulesHash: null })
       .where(sql`${builds.id} IN ${toPrune(request)}`)
       .returning({ projectId: builds.projectId }),
     db.delete(snapshots).where(isCleared(at)),

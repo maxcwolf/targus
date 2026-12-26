@@ -3,6 +3,8 @@ import type {
   CreateBuildRequest,
   CreateBuildResponse,
   CurrentProjectResponse,
+  FindBaselineRequest,
+  FindBaselineResponse,
   ListSnapshotsResponse,
   PublishStorybookRequest,
   PublishStorybookResponse,
@@ -20,6 +22,11 @@ import type {
 export interface TargusApi {
   /** The token's project; a 401 means the token is wrong or revoked. Asked before capturing. */
   currentProject(): Promise<CurrentProjectResponse>;
+  /** The baseline such a build would get; `not_found` from a server before ADR 0064. */
+  findBaseline(request: FindBaselineRequest): Promise<FindBaselineResponse>;
+  /** What the stories of a build were bundled from, gzipped; `not_found` when it is not kept. */
+  getModules(buildId: string): Promise<Uint8Array>;
+  putModules(buildId: string, modules: Uint8Array): Promise<void>;
   createBuild(request: CreateBuildRequest): Promise<CreateBuildResponse>;
   uploadImage(hash: string, png: Uint8Array): Promise<UploadImageResponse>;
   getImage(hash: string): Promise<Uint8Array>;

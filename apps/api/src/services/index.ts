@@ -3,6 +3,8 @@ import type {
   CreateBuildRequest,
   CreateBuildResponse,
   CurrentProjectResponse,
+  FindBaselineRequest,
+  FindBaselineResponse,
   GetBuildResponse,
   GetLibraryQuery,
   GetLibraryResponse,
@@ -32,6 +34,7 @@ import {
   authenticateProjectToken,
   authenticateSession,
 } from './auth.service.ts';
+import { findBaseline } from './baseline.service.ts';
 import { createBuild, getBuild, listBranches, listBuilds, listSnapshots } from './build.service.ts';
 import type { ServiceDeps } from './deps.ts';
 import { getHealth } from './health.service.ts';
@@ -102,6 +105,7 @@ export interface Services
     projectId: string,
     query: GetStoryHistoryQuery,
   ): Promise<GetStoryHistoryResponse>;
+  findBaseline(project: Project, request: FindBaselineRequest): Promise<FindBaselineResponse>;
   createBuild(project: Project, request: CreateBuildRequest): Promise<CreateBuildResponse>;
   getBuild(principal: Principal, buildId: string): Promise<GetBuildResponse>;
   listSnapshots(principal: Principal, buildId: string): Promise<ListSnapshotsResponse>;
@@ -155,6 +159,7 @@ export function bindServices(deps: ServiceDeps): Services {
     getLibrary: (reviewer, projectId, query) => getLibrary(deps, reviewer, projectId, query),
     getStoryHistory: (reviewer, projectId, query) =>
       getStoryHistory(deps, reviewer, projectId, query),
+    findBaseline: (project, request) => findBaseline(deps, project, request),
     createBuild: (project, request) => createBuild(deps, project, request),
     getBuild: (principal, buildId) => getBuild(deps, principal, buildId),
     listSnapshots: (principal, buildId) => listSnapshots(deps, principal, buildId),

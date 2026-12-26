@@ -75,6 +75,13 @@ A flag always wins over the config: `--app`, `--udid`, `--storybook` and the res
 value in the file for that run. `--device-name` names one device, so a run of both platforms
 refuses it: set `deviceName` for each platform in the file instead.
 
+## `onlyChanged`
+
+`true` leaves out the stories a change cannot affect, as `--only-changed` does; `'always'` does so on
+the default branch too. `--no-only-changed` captures everything for one run. It is ignored with
+`--from-capture`, whose stories are already captured. See
+[Capture only what changed](../guide/only-changed.md), which has the setup it needs.
+
 ## `platforms.ios`
 
 | Key          | Flag            | Meaning                                                           |

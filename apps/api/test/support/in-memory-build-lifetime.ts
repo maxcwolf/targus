@@ -108,7 +108,7 @@ async function prune(
   for (const { id, projectId, tally } of prunable) {
     if (total >= maxSnapshots) break;
     total += tally.counts.unchanged + tally.counts.skipped;
-    patch(id, { prunedAt: at.toISOString(), storiesHash: null });
+    patch(id, { prunedAt: at.toISOString(), storiesHash: null, modulesHash: null });
     const kept = (snapshots.get(id) ?? []).filter(
       ({ state }) => state !== 'unchanged' && state !== 'skipped',
     );

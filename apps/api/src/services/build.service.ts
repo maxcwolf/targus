@@ -1,5 +1,4 @@
 import {
-  baselineShaOrder,
   defaultBuildsPageLimit,
   emptyTally,
   TargusError,
@@ -19,6 +18,7 @@ import type { Project } from '../ports/project-repository.ts';
 import { approvedImages, baselineEntries } from './accepted-images.ts';
 import { requireBuildAccess } from './access.service.ts';
 import type { AnnounceDeps } from './announce.ts';
+import { baselineOf } from './baseline.service.ts';
 import { asSeenAt, summaryOf } from './build-lifetime.ts';
 import { repairCheck } from './check-repair.ts';
 import { reportCheck } from './check-run.ts';
@@ -71,23 +71,6 @@ function refuseAnotherBuild(build: BuildRecord, request: CreateBuildRequest): vo
 }
 
 /**
- * The baseline of the build `request` asks for (plan.md section 6, rule 1): the one its commit was
- * branched from, found by the shas the CLI sent, or, when none of those was ever built, the latest
- * of the same branch or pull request, so that what was approved there is not asked for again.
- */
-async function findBaseline(
-  deps: Pick<ServiceDeps, 'builds'>,
-  project: Project,
-  request: CreateBuildRequest,
-): Promise<BuildRecord | null> {
-  const shas = baselineShaOrder(request.mergeBaseSha, request.ancestors);
-  return (
-    (await deps.builds.findBaselineForShas(project.id, request, shas)) ??
-    (await deps.builds.findLatestBaselineOnLine(project.id, request, request))
-  );
-}
-
-/**
  * The build `request` opens: a new `in_progress` one, or the build the project already opened
  * under its `idempotencyKey`, in which case it must be the same build (ADR 0027).
  */
@@ -97,7 +80,7 @@ async function openBuild(
   request: CreateBuildRequest,
   now: Date,
 ): Promise<BuildRecord> {
-  const baseline = await findBaseline(deps, project, request);
+  const baseline = await baselineOf(deps, project, request);
   const id = deps.ids.next();
   const build = await deps.builds.create(
     {
@@ -182,7 +165,7 @@ export async function createBuild(
   };
 }
 
-/** The wire `Build`, without the storage-only tally, stories hash and due check. */
+/** The wire `Build`, without the storage-only tally, document hashes and due check. */
 function toWireBuild(record: BuildRecord): Build {
   return {
     id: record.id,

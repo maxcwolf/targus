@@ -30,8 +30,10 @@ export interface FileUsers {
 const keysNamed = ({ storybooks, builds }: FileUsers, projectId: string): ReadonlySet<string> => {
   const manifests = storybooks.rows.filter(({ record }) => record.projectId === projectId);
   const files = manifests.flatMap(({ manifest }) => decodeManifest(manifest));
-  const stories = builds.builds.filter((build) => build.projectId === projectId);
-  const hashes = [...files.map((file) => file.hash), ...stories.map((build) => build.storiesHash)];
+  const documents = builds.builds
+    .filter((build) => build.projectId === projectId)
+    .flatMap(({ storiesHash, modulesHash }) => [storiesHash, modulesHash]);
+  const hashes = [...files.map((file) => file.hash), ...documents];
   return new Set(hashes.map((hash) => fileKey(projectId, String(hash))));
 };
 

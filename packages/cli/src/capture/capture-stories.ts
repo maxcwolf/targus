@@ -7,14 +7,14 @@ import {
   type CaptureResult,
   type CaptureStoryInput,
 } from './capture-story.ts';
-import { notSelected, selectStories } from './select-stories.ts';
+import { selectStories } from './select-stories.ts';
 
 export { noErrorMessage, storyErrorMessage } from './capture-story.ts';
 export type { CaptureDevice, CaptureOptions, CaptureResult } from './capture-story.ts';
 
 export interface CaptureReport {
   readonly stories: readonly CaptureResult[];
-  /** Stories left out on purpose, by their own parameters or by `filter` and `limit`. */
+  /** Stories left out on purpose, by their own parameters, `filter`, `limit` or `leaveOut`. */
   readonly skipped: readonly SkippedStory[];
   readonly startedAt: string;
   readonly durationMs: number;
@@ -45,9 +45,9 @@ export async function captureStories(input: CaptureStoriesInput): Promise<Captur
   const { channel, clock, options } = input;
   const startedAt = clock.now();
   const index = input.stories ?? (await channel.getIndex());
-  const stories = selectStories(index, options);
+  const { stories, skipped: notSelected } = selectStories(index, options);
   const results: CaptureResult[] = [];
-  const skipped = notSelected(index, stories);
+  const skipped = [...notSelected];
   for (const [position, story] of stories.entries()) {
     const outcome = await captureStory(input, story);
     input.signal?.throwIfAborted();

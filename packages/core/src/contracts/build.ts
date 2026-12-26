@@ -101,7 +101,7 @@ export const Build = z.object({
   checkRunId: z.number().int().positive().nullable(),
   /**
    * `--filter` or `--limit` left stories out, which are `skipped`, not `removed`. Leaving out the
-   * ones a change cannot have affected does not make a build partial.
+   * ones a change cannot have affected does not make a build partial (ADR 0064).
    */
   partial: z.boolean().default(false),
   /** The first build of its platform and target, whose stories became the baseline unreviewed. */

@@ -49,7 +49,7 @@ export function pruneBuilds(
   return db.transaction(async (tx) => {
     const marked = await tx
       .update(builds)
-      .set({ prunedAt: at, storiesHash: null })
+      .set({ prunedAt: at, storiesHash: null, modulesHash: null })
       .where(sql`${builds.id} IN ${toPrune(request)}`)
       .returning({ projectId: builds.projectId });
     await tx.delete(snapshots).where(isCleared(at));

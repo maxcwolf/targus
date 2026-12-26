@@ -8,6 +8,7 @@ import { requestServices } from './middleware/request-services.ts';
 import { securityHeaders } from './middleware/security-headers.ts';
 import { adminRoute } from './routes/admin.ts';
 import { authRoute } from './routes/auth.ts';
+import { buildModulesRoute } from './routes/build-modules.ts';
 import { buildStoriesRoute } from './routes/build-stories.ts';
 import { buildsRoute } from './routes/builds.ts';
 import { buildCommentsRoute, commentsRoute, snapshotCommentsRoute } from './routes/comments.ts';
@@ -52,6 +53,7 @@ export function createApp(
   app.route('/api/projects', projectQuarantineRoute);
   app.route('/api/builds', buildsRoute);
   app.route('/api/builds', buildStoriesRoute);
+  app.route('/api/builds', buildModulesRoute);
   app.route('/api/builds', buildCommentsRoute);
   app.route('/api/snapshots', snapshotsRoute);
   app.route('/api/snapshots', snapshotCommentsRoute);

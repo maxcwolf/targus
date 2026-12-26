@@ -19,7 +19,10 @@ describe('parseDeviceList', () => {
     const output = JSON.stringify({
       devices: {
         'com.apple.CoreSimulator.SimRuntime.iOS-18-0': [
-          { udid: 'A', name: 'iPhone 16', state: 'Shutdown' },
+          {
+            ...{ udid: 'A', name: 'CI phone', state: 'Shutdown' },
+            deviceTypeIdentifier: 'com.apple.CoreSimulator.SimDeviceType.iPhone-16',
+          },
         ],
         'com.apple.CoreSimulator.SimRuntime.iOS-17-5': [{ udid: 'B', name: 'iPhone SE' }],
         'com.apple.CoreSimulator.SimRuntime.watchOS-11-0': [],
@@ -27,8 +30,8 @@ describe('parseDeviceList', () => {
     });
 
     expect(parseDeviceList(output)).toEqual([
-      { udid: 'A', name: 'iPhone 16', runtime: 'iOS 18.0' },
-      { udid: 'B', name: 'iPhone SE', runtime: 'iOS 17.5' },
+      { udid: 'A', name: 'CI phone', runtime: 'iOS 18.0', deviceType: 'iPhone-16' },
+      { udid: 'B', name: 'iPhone SE', runtime: 'iOS 17.5', deviceType: null },
     ]);
   });
 

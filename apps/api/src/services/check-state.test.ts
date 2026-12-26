@@ -7,7 +7,9 @@ import { buildToOpen, checkState } from './check-state.ts';
 
 function build(tally: SnapshotTally, overrides: Partial<BuildRecord> = {}): BuildRecord {
   const compared = newBuild('b1', 'project', { baselineBuildId: 'b0', status: 'passed' });
-  return { ...compared, number: 1, storiesHash: null, checkDueAt: null, tally, ...overrides };
+  const documents = { storiesHash: null, modulesHash: null };
+  const stored = { number: 1, ...documents, unaffectedCount: 0, checkDueAt: null };
+  return { ...compared, ...stored, tally, ...overrides };
 }
 
 const pending = (counts: Partial<SnapshotTally['counts']>, pendingCount: number) =>
@@ -24,7 +26,15 @@ const died = { status: 'failed', abandonedAt: '2026-01-01T02:00:00.000Z' } as co
 const texts: readonly [string, string | null, BuildRecord][] = [
   ['1 change awaiting review', null, build(pending({ changed: 1 }, 1))],
   ['3 changes awaiting review', null, build(pending({ changed: 2, new: 1 }, 3))],
-  ['No visual changes', 'success', build(tallyOf({ unchanged: 4, unstable: 1, skipped: 2 }))],
+  ['No visual changes', 'success', build(tallyOf({ unchanged: 4, unstable: 1 }))],
+  // Left out by its own `skip` parameter, which is how the project wants it: nothing to mention.
+  ['No visual changes', 'success', build(tallyOf({ unchanged: 4, skipped: 2 }))],
+  // Left out by --only-changed: a success all the same, but the text does not claim a look.
+  [
+    'No visual changes, 2 not affected',
+    'success',
+    build(tallyOf({ unchanged: 4, skipped: 3 }), { unaffectedCount: 2 }),
+  ],
   ['All visual changes approved', 'success', build(tallyOf({ changed: 1 }))],
   ['2 changes denied', 'failure', build(denied(2))],
   ['1 story failed to render', 'failure', build(tallyOf({ error: 1, changed: 1 }))],
@@ -100,11 +110,12 @@ describe('checkState', () => {
   it('fits in the description of a commit status, which has 140 characters', () => {
     const many = 1_000_000;
     const counts = { new: many, removed: many, quarantined: many };
+    const left = { unaffectedCount: many };
 
     for (const record of [
-      build(pending(counts, many), { ...noBaseline, partial: true }),
-      build(tallyOf(counts), first),
-      build(tallyOf({ ...counts, error: many })),
+      build(pending(counts, many), { ...noBaseline, ...left, partial: true }),
+      build(tallyOf(counts), { ...first, ...left }),
+      build(tallyOf({ ...counts, error: many }), left),
     ]) {
       expect(checkState([record]).summary.length).toBeLessThanOrEqual(140);
     }

@@ -99,9 +99,17 @@ function skippedLine({ skipped }: RunBuildOutput): string[] {
   return ids.length === 0 ? [] : [`skipped by their parameters (${ids.length}): ${ids.join(', ')}`];
 }
 
+/** The stories nothing in the change can have affected (ADR 0064). */
+function unaffectedLine({ skipped }: RunBuildOutput): string[] {
+  const left = skipped.filter(({ reason }) => reason === 'unaffected').length;
+  if (left === 0) return [];
+  const stories = plural(left, 'story, which keeps its image', 'stories, which keep their images');
+  return [`not affected by what changed: ${stories}`];
+}
+
 /** Says that a build of some stories is not a build of all of them. */
 function partialLine({ skipped }: RunBuildOutput): string[] {
-  const left = skipped.filter(({ reason }) => reason !== 'parameter').length;
+  const left = skipped.filter(({ reason }) => reason === 'filter').length;
   return left === 0
     ? []
     : [
@@ -122,6 +130,7 @@ export function formatRunSummary(output: RunBuildOutput): string[] {
     `build: ${build.id}`,
     ...countLines(output),
     ...skippedLine(output),
+    ...unaffectedLine(output),
     ...partialLine(output),
     ...(baseline === null ? [] : [baseline]),
     '',

@@ -112,6 +112,8 @@ export function toBuildRecord(row: BuildRow): BuildRecord {
     abandonedAt: row.abandonedAt === null ? null : row.abandonedAt.toISOString(),
     prunedAt: row.prunedAt === null ? null : row.prunedAt.toISOString(),
     storiesHash: row.storiesHash,
+    modulesHash: row.modulesHash,
+    unaffectedCount: row.unaffectedCount,
     checkDueAt: row.checkDueAt === null ? null : row.checkDueAt.toISOString(),
     tally: toTally(row),
   };

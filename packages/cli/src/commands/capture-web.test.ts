@@ -166,11 +166,14 @@ describe('runWebCapture when things go wrong', () => {
 
   it('stops at once when the browser crashes, and still closes everything', async () => {
     const { deps, browser, events } = harness();
-    const slow = { ...deps, sleep: () => new Promise<void>((resolve) => setTimeout(resolve, 5)) };
-    const run = runWebCapture(options({ settle: 1, filter: 'a--one' }), slow);
-    setTimeout(() => {
-      browser.crash();
-    }, 1);
+    const crashing = {
+      ...deps,
+      sleep: () => {
+        browser.crash();
+        return new Promise<void>((resolve) => setTimeout(resolve, 5));
+      },
+    };
+    const run = runWebCapture(options({ settle: 1, filter: 'a--one' }), crashing);
     await expect(run).rejects.toBeInstanceOf(BrowserGoneError);
     await expect(run).rejects.toThrow(
       'the browser crashed or closed with 0 of 1 stories done; the partial capture was discarded',
@@ -267,7 +270,11 @@ describe('runWebCapture with a slow story', () => {
           finish = resolve;
         }),
     };
-    const run = runWebCapture(options({ stabilityGap: 1 }), stuck);
+    const run = runWebCapture(
+      // At an address, so that reading files, which no fake timer waits for, is not part of it.
+      options({ stabilityGap: 1, storybook: 'http://localhost:6006' }),
+      stuck,
+    );
     await vi.advanceTimersByTimeAsync(31_000);
     expect(lines.filter((line) => line === 'still capturing a--1')).toHaveLength(2);
     vi.useRealTimers();

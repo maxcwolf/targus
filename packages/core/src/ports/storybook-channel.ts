@@ -7,6 +7,8 @@ export interface StoryIndexEntry {
   readonly id: string;
   readonly title: string;
   readonly name: string;
+  /** The story file, relative to the folder the bundler ran in. */
+  readonly importPath?: string | undefined;
 }
 
 /** A viewport size in CSS pixels; a `null` side keeps the run's. */

@@ -78,7 +78,14 @@ Step 2, make these changes and nothing else:
    (bare apps: npx react-native bundle with the same flags), then copy main.jsbundle into
    build/<Name>.app/ and the assets folder's contents into build/<Name>.app/. Fail with a clear
    message if build/<Name>.app does not exist yet.
-6. Ignore the app folder's visual/ and build/ in .gitignore if they are not ignored already.
+6. In metro.config.js, wrap what is exported, outside withStorybook and any other wrapper, with
+   withTargusMetro from '@targus/react-native/metro'. It lists the bundled files inside a release
+   bundle that has Storybook in it, for `targus run --only-changed`, and leaves every other bundle
+   as it is. Do not turn --only-changed on. If App.tsx or the entry file imports both the app and
+   Storybook, tell me that --only-changed will then capture everything, and that
+   https://github.com/maxcwolf/targus/blob/main/docs/guide/only-changed.md says how to keep the
+   app out of the Storybook bundle; do not change it in this task.
+7. Ignore the app folder's visual/ and build/ in .gitignore if they are not ignored already.
 
 Step 3, find stories that will not render the same twice. Do not change them; list each one with
 the file, the reason and a proposed fix:

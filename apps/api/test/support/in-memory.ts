@@ -180,6 +180,7 @@ export function completion(status: BuildStatus, completedAt: Date): BuildComplet
     completedAt,
     resultsDigest: `digest-${status}`,
     partial: false,
+    unaffectedCount: 0,
     firstBuild: false,
     checkDueAt: null,
   };

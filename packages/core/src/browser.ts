@@ -55,6 +55,7 @@ export {
   type CompareSnapshotInput,
   type MeasuredDiff,
 } from './snapshots/compare-snapshot.ts';
+export { carriesOver } from './snapshots/carries-over.ts';
 export { isMassRemoval } from './snapshots/mass-removal.ts';
 export {
   capturedStories,
@@ -68,3 +69,10 @@ export {
   type StoryCapture,
 } from './snapshots/story-flakiness.ts';
 export { pinnedDiff, type PinnedDiff } from './snapshots/pinned-diff.ts';
+export {
+  compareModules,
+  type ChangedModule,
+  type ChangedPart,
+  type ModulesComparison,
+  type SharedChange,
+} from './source-modules/compare-modules.ts';

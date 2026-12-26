@@ -1,4 +1,5 @@
 import {
+  carriesOver,
   compareSnapshot,
   isMassRemoval,
   libraryStories,
@@ -7,6 +8,7 @@ import {
   TargusError,
   type AcceptedStory,
   type Build,
+  type SkippedStory,
   type SnapshotOutcome,
   type StoryResult,
   type SubmitResultsRequest,
@@ -26,6 +28,8 @@ export interface Comparison {
   readonly baselines: ReadonlyMap<string, AcceptedStory>;
   /** Only of the stories an approval can matter to (`changesOf`). */
   readonly approvals: ApprovalsByStory;
+  /** The baseline's stories that a build with the same code may leave out, by id (ADR 0064). */
+  readonly carriedStories: ReadonlySet<string>;
   readonly maxDiffPixels: number;
 }
 
@@ -46,6 +50,14 @@ function changesOf(
   return [...captured, ...removed];
 }
 
+/** The stories every variant of which carries over (ADR 0064). */
+function carriedStoriesOf(snapshots: readonly SnapshotRecord[]): ReadonlySet<string> {
+  const present = snapshots.filter(({ state }) => state !== 'removed');
+  const carried = new Set(present.map(({ storyId }) => storyId));
+  for (const snapshot of present) if (!carriesOver(snapshot)) carried.delete(snapshot.storyId);
+  return carried;
+}
+
 export async function loadComparison(
   deps: Pick<ServiceDeps, 'approvals' | 'builds'>,
   build: Build,
@@ -53,13 +65,11 @@ export async function loadComparison(
   maxDiffPixels: number,
 ): Promise<Comparison> {
   const { baselineBuildId } = build;
-  const stories =
-    baselineBuildId === null
-      ? []
-      : libraryStories(await deps.builds.listSnapshots(baselineBuildId));
-  const baselines = new Map(stories.map((story) => [storyKey(story), story]));
+  const snapshots =
+    baselineBuildId === null ? [] : await deps.builds.listSnapshots(baselineBuildId);
+  const baselines = new Map(libraryStories(snapshots).map((story) => [storyKey(story), story]));
   const approvals = await loadApprovals(deps, build.projectId, changesOf(request, baselines));
-  return { baselines, approvals, maxDiffPixels };
+  return { baselines, approvals, carriedStories: carriedStoriesOf(snapshots), maxDiffPixels };
 }
 
 /** What one result is compared with, and whether it was judged at all. */
@@ -231,6 +241,22 @@ function warnIfBaselineMoved(
   if (moved.length > 0) deps.log.warn('baseline_moved', { buildId, stories: moved.length });
 }
 
+/**
+ * A story is left out as `unaffected` because its baseline shows what this commit's code draws. A
+ * reviewer may have undone or denied that since the run asked, and then nothing says so.
+ */
+function refuseUnproven(skipped: readonly SkippedStory[], { carriedStories }: Comparison): void {
+  const unproven = skipped.find(
+    ({ storyId, reason }) => reason === 'unaffected' && !carriedStories.has(storyId),
+  );
+  if (unproven === undefined) return;
+  throw new TargusError(
+    'conflict',
+    `${unproven.storyId} was left out as not affected, but its baseline is not accepted: a review ` +
+      'changed the baseline during the run. Run `targus run` again',
+  );
+}
+
 /** The snapshots to store for the results of `buildId`. */
 export function classifyResults(
   deps: Pick<ServiceDeps, 'ids' | 'log'>,
@@ -238,7 +264,8 @@ export function classifyResults(
   request: SubmitResultsRequest,
   comparison: Comparison,
 ): SnapshotRecord[] {
-  const { results } = request;
+  const { results, skipped } = request;
+  refuseUnproven(skipped, comparison);
   const seen = new Set<string>();
   const records = results.map((result) => {
     const key = storyKey(result);

@@ -31,6 +31,7 @@ describe('loadProjectConfig', () => {
       read: reader({
         '/repo/targus.config.json': JSON.stringify({
           $schema: 'https://example.com/schema.json',
+          onlyChanged: 'always',
           platforms: {
             ios: { app: 'build/App.app', deviceName: 'iPhone 16', appearance: 'dark' },
             web: { storybook: 'storybook-static', viewport: '1280x720', pixelRatio: 2 },
@@ -38,6 +39,7 @@ describe('loadProjectConfig', () => {
         }),
       }),
     });
+    expect(config?.onlyChanged).toBe('always');
     expect(config?.platforms).toEqual({
       ios: {
         app: path.resolve('/repo/build/App.app'),
@@ -129,6 +131,7 @@ describe('loadProjectConfig errors', () => {
       ['{"platforms":{},"publish":{"storybook":"sb"}}', 'platforms: name at least one platform'],
       ['{"platforms":{"android":{}}}', 'platforms: Unrecognized key: "android"'],
       ['{"platforms":{"web":{"viewport":"big"}}}', 'platforms.web.viewport: expected WIDTHxHEIGHT'],
+      ['{"onlyChanged":"main","platforms":{"ios":{}}}', 'onlyChanged'],
       ['{"platforms":{"ios":{"appearance":"blue"}}}', 'platforms.ios.appearance'],
       ['{"platforms":{"ios":{"appearances":["blue"]}}}', 'platforms.ios.appearances.0'],
       ['{"platforms":{"ios":{"contentSizes":["ax9"]}}}', 'platforms.ios.contentSizes.0'],

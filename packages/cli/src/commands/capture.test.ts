@@ -63,7 +63,8 @@ function deps(plutilOutput = 'co.example.app\n'): CaptureCommandDeps {
     log: (line) => lines.push(line),
     openChannel: () => Promise.resolve(channel),
     createDriver: () => driver,
-    describeSimulator: () => Promise.resolve({ name: 'iPhone 17', runtime: 'iOS 26.0' }),
+    describeSimulator: () =>
+      Promise.resolve({ name: 'iPhone 17', runtime: 'iOS 26.0', deviceType: 'iPhone-17' }),
     appPollMs: 5,
   };
 }

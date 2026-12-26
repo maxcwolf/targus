@@ -58,7 +58,10 @@ export async function connectApp(port: number) {
 export const index = {
   v: 5,
   entries: {
-    'button--primary': { type: 'story', id: 'button--primary', title: 'Button', name: 'Primary' },
+    'button--primary': {
+      ...{ type: 'story', id: 'button--primary', title: 'Button', name: 'Primary' },
+      importPath: './src/Button.stories.tsx',
+    },
     'button--docs': { type: 'docs', id: 'button--docs', title: 'Button', name: 'Docs' },
     'chat--mine': { type: 'story', id: 'chat--mine', title: 'Chat', name: 'Mine', tags: [] },
   },

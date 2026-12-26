@@ -16,5 +16,5 @@ export function parseStorybookIndex(body: unknown, source: string): readonly Sto
   }
   return Object.values(parsed.data.entries)
     .filter((entry) => entry.type === undefined || entry.type === 'story')
-    .map(({ id, title, name }) => ({ id, title, name }));
+    .map(({ id, title, name, importPath }) => ({ id, title, name, importPath }));
 }

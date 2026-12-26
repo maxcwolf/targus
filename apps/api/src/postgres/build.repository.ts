@@ -222,6 +222,10 @@ export class PostgresBuildRepository implements ApiBuildRepository {
     await this.db.update(builds).set({ storiesHash }).where(eq(builds.id, buildId));
   }
 
+  async setModulesHash(buildId: string, modulesHash: string): Promise<void> {
+    await this.db.update(builds).set({ modulesHash }).where(eq(builds.id, buildId));
+  }
+
   /** The claim lives in `check_run_id` as minus its time in ms; see `checkRunClaim`. */
   async claimCheckRun(buildId: string, claimedAt: Date, staleBefore: Date): Promise<boolean> {
     const free = or(

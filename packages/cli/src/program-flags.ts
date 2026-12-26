@@ -52,6 +52,11 @@ export function buildTarget(value: string): string {
   return parsed.data;
 }
 
+export function onlyChanged(value: string): 'always' {
+  if (value !== 'always') throw new InvalidArgumentError('expected nothing, or always');
+  return value;
+}
+
 function platformList(value: string): CapturePlatformName[] {
   try {
     return parsePlatformList(value);

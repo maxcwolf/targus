@@ -195,6 +195,10 @@ Options:
   --publish-storybook <dir>       also publish this built Storybook, as `targus
                                   publish` does (default: publish.storybook in
                                   the config)
+  --only-changed [when]           leave out the stories a change cannot affect;
+                                  `always` on the default branch too
+  --no-only-changed               capture every story, whatever the project
+                                  config says
   --api-url <url>                 targus API base URL (default: env
                                   TARGUS_API_URL, else http://localhost:8787)
   --platform <list>               ios, web, or ios,web for both (default: the
@@ -257,6 +261,12 @@ With `--filter` or `--limit` the build is partial: the stories left out are `ski
 baseline. The run says how many there are, and the check says `partial build`.
 Use it to try targus, not for the baseline build.
 
+With `--only-changed` the run captures the stories a change can affect, and the others keep their
+image. It needs a small setup in the bundler, and it captures everything when it has nothing to
+compare with: see [Capture only what changed](../guide/only-changed.md). The default branch is
+captured whole unless the value is `always`. The flag is refused with `--from-capture`, but a capture
+that `targus run --only-changed --out <dir>` wrote can be published again with it.
+
 There is no `--max-diff-pixels`: the server owns the number of pixels an unchanged story may differ
 by, sends it when the build opens, and refuses results judged with any other one.
 
@@ -298,8 +308,11 @@ most CI services show as test results, with one test per story:
 The JSON has a `version` (now `1`), the `cliVersion`, the `exitCode`, the `error` that kept a
 platform from being published (else `null`) and a list of `builds`, one per platform. Each has its
 `id`, `number`, `platform`, `target`, `sha`, `branch`, `prNumber`, `status`,
-`pendingCount`, `deniedCount`, `errorCount`, `reviewUrl`, `check`, `baseline`, `counts` per state, and
-`stories` with the `storyId`, `variant`, `state`, `review`, `diffPixels`, `error` and `quarantined` of each. A run
+`pendingCount`, `deniedCount`, `errorCount`, `reviewUrl`, `check`, `baseline`, `counts` per state,
+`onlyChanged`, and `stories` with the `storyId`, `variant`, `state`, `review`, `diffPixels`, `error` and
+`quarantined` of each. `onlyChanged` is `null` without `--only-changed`, else what it compared:
+`capturedEverything` with the reason or `null`, `comparedWith`, `changedModules`, and `withoutImage`, the
+stories captured only because the build compared with has no accepted image of them. A run
 that published nothing writes no report. One that cannot write a report prints a warning; its exit code
 stays that of the builds.
 

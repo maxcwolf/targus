@@ -9,6 +9,7 @@ import type {
 } from '@targus/core';
 
 import type { Project } from '../ports/project-repository.ts';
+import { getBuildModules, putBuildModules } from './build-modules.service.ts';
 import { getBuildStories, putBuildStories } from './build-stories.service.ts';
 import type { ServiceDeps } from './deps.ts';
 import { uploadFile } from './file.service.ts';
@@ -21,7 +22,7 @@ import {
   storybookPageOf,
 } from './storybook.service.ts';
 
-/** The use-cases of published Storybooks and story details, part of `Services`. */
+/** The use-cases of published Storybooks and of a build's documents, part of `Services`. */
 export interface StorybookServices {
   uploadFile(project: Project, hash: string, bytes: Uint8Array): Promise<UploadFileResponse>;
   publishStorybook(
@@ -44,6 +45,12 @@ export interface StorybookServices {
     stories: BuildStories,
   ): Promise<UploadFileResponse>;
   getBuildStories(principal: Principal, buildId: string): Promise<ReadableStream<Uint8Array>>;
+  putBuildModules(
+    project: Project,
+    buildId: string,
+    bytes: Uint8Array,
+  ): Promise<UploadFileResponse>;
+  getBuildModules(project: Project, buildId: string): Promise<ReadableStream<Uint8Array>>;
 }
 
 export function bindStorybookServices(deps: ServiceDeps): StorybookServices {
@@ -57,5 +64,7 @@ export function bindStorybookServices(deps: ServiceDeps): StorybookServices {
     putBuildStories: (project, buildId, stories) =>
       putBuildStories(deps, project, buildId, stories),
     getBuildStories: (principal, buildId) => getBuildStories(deps, principal, buildId),
+    putBuildModules: (project, buildId, bytes) => putBuildModules(deps, project, buildId, bytes),
+    getBuildModules: (project, buildId) => getBuildModules(deps, project, buildId),
   };
 }

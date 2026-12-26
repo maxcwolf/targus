@@ -87,6 +87,7 @@ export {
   ResolveThreadRequest,
   SnapshotCommentCounts,
 } from './comment.ts';
+export { FindBaselineRequest, FindBaselineResponse } from './find-baseline.ts';
 export { HealthResponse } from './health.ts';
 export {
   CreateInstallationProjectRequest,
@@ -175,6 +176,12 @@ export {
   storyParametersEvent,
   type ParsedStoryParameters,
 } from './story-parameters.ts';
+export {
+  maxModulesBytes,
+  maxSourceModules,
+  maxUnpackedModulesBytes,
+  SourceModules,
+} from './source-modules.ts';
 export { SkipReviewRequest, SkipReviewResponse } from './skip-review.ts';
 export { SkippedStory, StoryResult, SubmitResultsRequest } from './submit-results.ts';
 export { maxStoryErrorLength, shortened } from './text.ts';

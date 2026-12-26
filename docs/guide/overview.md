@@ -75,7 +75,7 @@ The first build on `main` has nothing to be compared with, so it becomes the bas
 | `removed`     | the baseline had the story and this build does not: counted in the check, and needs review only when most stories are gone |
 | `unstable`    | the story never held still, and nothing else in it changed: shown, never blocks the check, never becomes the baseline |
 | `error`       | the story threw while rendering: fails the build until a later build renders it                            |
-| `skipped`     | the story asked to be left out with [`parameters.targus.skip`](../reference/story-parameters.md): not captured, and it keeps its baseline |
+| `skipped`     | the story asked to be left out with [`parameters.targus.skip`](../reference/story-parameters.md): not captured, and it keeps its baseline. Also a story that [`--only-changed`](only-changed.md), `--filter` or `--limit` left out |
 | **check**     | `targus/ios` on the commit, a commit status that links to the build: pending while the run captures and while changes await review, green when all are approved, red on a denial or an error |
 
 ## Next

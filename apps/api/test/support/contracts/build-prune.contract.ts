@@ -193,6 +193,7 @@ async function keepsWhatHappened(harness: BuildHarness): Promise<void> {
     status: 'denied',
     tally,
     partial: false,
+    unaffectedCount: 0,
     firstBuild: false,
     checkDueAt: null,
   } as const;
@@ -202,6 +203,7 @@ async function keepsWhatHappened(harness: BuildHarness): Promise<void> {
     resultsDigest: 'digest',
   });
   await repository.setStoriesHash(id, imageHash('d'));
+  await repository.setModulesHash(id, imageHash('e'));
 
   expect(await repository.prune({ createdBefore, maxSnapshots: 1000 }, at)).toEqual([projectId]);
 
@@ -212,6 +214,7 @@ async function keepsWhatHappened(harness: BuildHarness): Promise<void> {
     status: 'denied',
     tally,
     storiesHash: null,
+    modulesHash: null,
     prunedAt: at.toISOString(),
   });
 }

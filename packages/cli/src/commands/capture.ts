@@ -30,11 +30,14 @@ import {
   type CaptureReport,
 } from '../capture/capture-stories.ts';
 import { compareWithCore } from '../capture/compare-images.ts';
-import { emptyCaptureMessage } from '../capture/empty-capture.ts';
+import { emptyCaptureMessage, isEmptyCapture } from '../capture/empty-capture.ts';
 import { interruptible, type SignalSource } from '../capture/interrupt.ts';
 import { writeCaptureOutput, type CaptureManifest } from '../capture/manifest.ts';
 import { sha256Hex } from '../capture/png.ts';
 import { variantLabel } from '../capture/variant.ts';
+import { leftOutReport, modulesInfo } from '../only-changed/capture-modules.ts';
+import type { ChooseStories, StoryChoice } from '../only-changed/choose-stories.ts';
+import { findAppModules } from '../only-changed/find-app-modules.ts';
 
 export interface CaptureCommandOptions {
   readonly udid: string;
@@ -56,6 +59,8 @@ export interface CaptureCommandOptions {
   readonly connectTimeout: number;
   readonly filter?: string;
   readonly limit?: number;
+  /** Leaves out the stories a change cannot have affected (`targus run --only-changed`). */
+  readonly choose?: ChooseStories;
 }
 
 /** Where the channel listens, and how long it waits for the app. */
@@ -68,7 +73,7 @@ export interface CaptureCommandDeps {
   readonly log: (line: string) => void;
   readonly openChannel: (options: ChannelOptions) => Promise<StorybookChannel>;
   readonly createDriver: (udid: string, exec: Exec) => DeviceDriver;
-  /** The simulator's name and system for the manifest; null when simctl does not say. */
+  /** What the simulator is and runs, for the manifest; null when simctl does not say. */
   readonly describeSimulator: (udid: string, exec: Exec) => Promise<SimulatorInfo | null>;
   /** How often the app process is checked during a capture; `defaultAppPollMs` if unset. */
   readonly appPollMs?: number;
@@ -123,10 +128,10 @@ export function formatCaptureSummary(manifest: CaptureManifest): string[] {
   return lines;
 }
 
-/** The stories their parameters skip, by name, and how many a flag left out. */
+/** The stories their parameters skip, by name, and how many --filter or --limit left out. */
 export function skippedLines(skipped: readonly SkippedStory[]): string[] {
   const own = skipped.filter(({ reason }) => reason === 'parameter');
-  const rest = skipped.length - own.length;
+  const rest = skipped.filter(({ reason }) => reason === 'filter').length;
   return [
     ...(own.length === 0
       ? []
@@ -144,8 +149,8 @@ const noDecoratorWarning =
   'a picture of an error box: add withTargus to `decorators` in .rnstorybook/preview.tsx';
 
 /** Whether stories rendered and none of them reported through `withTargus`. */
-function lacksDecorator(channel: StorybookChannel, manifest: CaptureManifest): boolean {
-  return channel.decorated === false && manifest.summary.captured > 0;
+function lacksDecorator(channel: StorybookChannel, { stories }: CaptureReport): boolean {
+  return channel.decorated === false && stories.some(({ png }) => png !== null);
 }
 
 interface DeviceSetup {
@@ -180,6 +185,7 @@ interface CaptureRun {
   readonly driver: DeviceDriver;
   readonly channel: StorybookChannel;
   readonly bundleId: string;
+  readonly choice: StoryChoice | undefined;
   /** Aborted when the capture is to stop before it is done. */
   readonly stop: AbortSignal;
 }
@@ -189,7 +195,7 @@ interface CaptureRun {
  * once with an `AppExitedError`, and nothing is written (ADR 0021).
  */
 function captureWhileAppRuns(run: CaptureRun): Promise<CaptureReport> {
-  const { options, deps, driver, channel, bundleId, stop } = run;
+  const { options, deps, driver, channel, bundleId, choice, stop } = run;
   const pollMs = deps.appPollMs ?? defaultAppPollMs;
   return whileAppRuns({ driver, channel, bundleId, pollMs }, ({ signal, onProgress }) =>
     captureStories({
@@ -212,6 +218,7 @@ function captureWhileAppRuns(run: CaptureRun): Promise<CaptureReport> {
         maxAttempts: options.attempts,
         ...(options.filter === undefined ? {} : { filter: options.filter }),
         ...(options.limit === undefined ? {} : { limit: options.limit }),
+        ...(choice === undefined ? {} : { leaveOut: choice.leaveOut }),
       },
       clock: deps.clock,
       sleep: deps.sleep,
@@ -229,43 +236,31 @@ function captureWhileAppRuns(run: CaptureRun): Promise<CaptureReport> {
   );
 }
 
-/** Everything between the first and the last touch of the simulator, and the output. */
-async function captureApp(run: CaptureRun, appPath: string): Promise<CaptureManifest> {
+interface Captured {
+  readonly report: CaptureReport;
+  /** The app runs `withTargus`, as far as the capture could tell. */
+  readonly decorated: boolean;
+}
+
+/** Everything between the first and the last touch of the simulator. */
+async function captureApp(run: CaptureRun, appPath: string): Promise<Captured> {
   const { options, deps, driver, channel, bundleId } = run;
   const { udid, appearance } = options;
   deps.log(`installing ${appPath} (${bundleId}) on ${udid} in ${appearance} mode`);
   await prepareDevice(driver, { appPath, bundleId, appearance });
   const report = await captureWhileAppRuns(run);
-  const manifest = await writeCaptureOutput(path.resolve(options.out), report, {
-    platform: 'ios',
-    udid,
-    ...(await deps.describeSimulator(udid, deps.exec)),
-    appearance,
-    bundleId,
-    appPath,
-    settleMs: options.settle,
-    stabilityGapMs: options.stabilityGap,
-  });
-  for (const line of formatCaptureSummary(manifest)) deps.log(line);
-  if (manifest.stories.length === 0) deps.log(`warning: ${emptyCaptureMessage(report)}`);
-  if (lacksDecorator(channel, manifest)) deps.log(noDecoratorWarning);
-  return manifest;
+  return { report, decorated: !lacksDecorator(channel, report) };
 }
 
 /**
- * `targus capture`: boot the simulator, install and launch the app, drive every story over the
- * channel and write `<out>/<storyId>.png` plus `manifest.json`. The simulator is then put back as
- * it was, also after a failure or Ctrl-C.
+ * Drive every story that `choice` does not leave out. The simulator is then put back as it was, also
+ * after a failure or Ctrl-C.
  */
-export async function runCapture(
-  options: CaptureCommandOptions,
-  deps: CaptureCommandDeps = defaultCaptureDeps,
-): Promise<CaptureManifest> {
-  const appPath = path.resolve(options.app);
-  const bundleId = await checkAppBundle(options.app, {
-    exec: deps.exec,
-    bundleId: options.bundleId,
-  });
+async function captureOnSimulator(
+  run: Pick<CaptureRun, 'options' | 'deps' | 'bundleId' | 'choice'>,
+  appPath: string,
+): Promise<Captured> {
+  const { options, deps } = run;
   const driver = deps.createDriver(options.udid, deps.exec);
   // Listen before launching so the app finds the server on its first connection attempt.
   const channel = await deps.openChannel({
@@ -279,6 +274,46 @@ export async function runCapture(
       deps.log('stopping: putting the simulator back as it was (press Ctrl-C again to stop now)');
     },
     cleanUp: () => Promise.allSettled([channel.close(), driver.restore()]),
-    work: (stop) => captureApp({ options, deps, driver, channel, bundleId, stop }, appPath),
+    work: (stop) => captureApp({ ...run, driver, channel, stop }, appPath),
   });
+}
+
+/**
+ * `targus capture`: boot the simulator, install and launch the app, drive every story over the
+ * channel and write `<out>/<storyId>.png` plus `manifest.json`. When `choose` leaves out every
+ * story, the simulator is not started.
+ */
+export async function runCapture(
+  options: CaptureCommandOptions,
+  deps: CaptureCommandDeps = defaultCaptureDeps,
+): Promise<CaptureManifest> {
+  const appPath = path.resolve(options.app);
+  const bundleId = await checkAppBundle(options.app, {
+    exec: deps.exec,
+    bundleId: options.bundleId,
+  });
+  const simulator = await deps.describeSimulator(options.udid, deps.exec);
+  const found = await findAppModules(options, appPath, simulator, deps.exec);
+  const choice = await options.choose?.(found);
+  const allLeftOut = choice?.allLeftOut ?? null;
+  if (allLeftOut !== null) deps.log('no story to capture, so the simulator is not started');
+  const { report, decorated } =
+    allLeftOut === null
+      ? await captureOnSimulator({ options, deps, bundleId, choice }, appPath)
+      : { report: leftOutReport(allLeftOut, deps.clock), decorated: true };
+  const manifest = await writeCaptureOutput(path.resolve(options.out), report, {
+    platform: 'ios',
+    udid: options.udid,
+    ...simulator,
+    appearance: options.appearance,
+    bundleId,
+    appPath,
+    settleMs: options.settle,
+    stabilityGapMs: options.stabilityGap,
+    ...modulesInfo(found, choice),
+  });
+  for (const line of formatCaptureSummary(manifest)) deps.log(line);
+  if (isEmptyCapture(report)) deps.log(`warning: ${emptyCaptureMessage(report)}`);
+  if (!decorated) deps.log(noDecoratorWarning);
+  return manifest;
 }

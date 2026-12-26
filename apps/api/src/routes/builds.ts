@@ -1,5 +1,6 @@
 import {
   CreateBuildRequest,
+  FindBaselineRequest,
   ReviewSnapshotsRequest,
   SkipReviewRequest,
   SubmitResultsRequest,
@@ -19,6 +20,10 @@ export const buildsRoute = new Hono<AppEnv>()
   .post('/', projectAuth, async (c) => {
     const request = await jsonBody(c, CreateBuildRequest, buildLimit);
     return c.json(await c.var.services.createBuild(c.var.project, request), 201);
+  })
+  .post('/baseline', projectAuth, async (c) => {
+    const request = await jsonBody(c, FindBaselineRequest);
+    return c.json(await c.var.services.findBaseline(c.var.project, request));
   })
   .post('/skip', projectAuth, async (c) => {
     const request = await jsonBody(c, SkipReviewRequest);

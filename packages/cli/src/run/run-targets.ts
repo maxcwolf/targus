@@ -192,6 +192,17 @@ export function resolveCaptureTarget(
   return platform === 'ios' ? iosTarget(flags, config, '') : webTarget(flags, config);
 }
 
+/** A `--from-capture` directory must hold the platform `--platform` asked for. */
+export function checkCapturePlatform(target: RunTarget, dir: string, platform: string): void {
+  if (target.kind !== 'dir' || target.platform === undefined || target.platform === platform) {
+    return;
+  }
+  throw new TargusError(
+    'bad_request',
+    `${dir} holds a ${platform} capture, not ${target.platform}: check --platform`,
+  );
+}
+
 /** A check a run would report under: its platform, and the target that keeps it apart. */
 export interface CheckScope {
   readonly platform: CapturePlatformName;

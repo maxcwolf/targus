@@ -220,11 +220,10 @@ export class D1BuildRepository implements ApiBuildRepository {
   }
 
   async findResultsDigest(buildId: string): Promise<string | null> {
-    const row = await this.db
+    const [row] = await this.db
       .select({ resultsDigest: builds.resultsDigest })
       .from(builds)
-      .where(eq(builds.id, buildId))
-      .get();
+      .where(eq(builds.id, buildId));
     return row?.resultsDigest ?? null;
   }
 
@@ -234,6 +233,10 @@ export class D1BuildRepository implements ApiBuildRepository {
 
   async setStoriesHash(buildId: string, storiesHash: string): Promise<void> {
     await this.db.update(builds).set({ storiesHash }).where(eq(builds.id, buildId));
+  }
+
+  async setModulesHash(buildId: string, modulesHash: string): Promise<void> {
+    await this.db.update(builds).set({ modulesHash }).where(eq(builds.id, buildId));
   }
 
   /** The claim lives in `check_run_id` as minus its time in ms; see `checkRunClaim`. */
@@ -288,13 +291,16 @@ export class D1BuildRepository implements ApiBuildRepository {
       .where(and(eq(builds.id, buildId), eq(builds.checkDueAt, new Date(seen))));
   }
 
-  async listSnapshots(buildId: string): Promise<SnapshotRecord[]> {
-    const rows = await this.db
+  private snapshotsOf(buildId: string) {
+    return this.db
       .select()
       .from(snapshots)
       .where(eq(snapshots.buildId, buildId))
       .orderBy(asc(snapshots.storyId), asc(snapshots.variant));
-    return rows.map(toSnapshotRecord);
+  }
+
+  async listSnapshots(buildId: string): Promise<SnapshotRecord[]> {
+    return (await this.snapshotsOf(buildId)).map(toSnapshotRecord);
   }
 
   /**
@@ -333,11 +339,7 @@ export class D1BuildRepository implements ApiBuildRepository {
   async readForReview(buildId: string): Promise<BuildReviewRead> {
     const [versions, rows] = await this.db.batch([
       this.db.select({ version: builds.reviewVersion }).from(builds).where(eq(builds.id, buildId)),
-      this.db
-        .select()
-        .from(snapshots)
-        .where(eq(snapshots.buildId, buildId))
-        .orderBy(asc(snapshots.storyId), asc(snapshots.variant)),
+      this.snapshotsOf(buildId),
     ]);
     return { version: versions[0]?.version ?? 0, snapshots: rows.map(toSnapshotRecord) };
   }

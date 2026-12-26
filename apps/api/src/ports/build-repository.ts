@@ -24,6 +24,10 @@ export interface BuildRecord extends Build {
   readonly tally: SnapshotTally;
   /** SHA-256 of its story-details document; null when it has none. */
   readonly storiesHash: string | null;
+  /** SHA-256 of its module list, gzipped as the CLI sent it (ADR 0064); null when it has none. */
+  readonly modulesHash: string | null;
+  /** How many of its skipped stories a change could not affect (ADR 0064). */
+  readonly unaffectedCount: number;
   /**
    * Since when GitHub may show an older state of the build's check than the stored one, or when it
    * last could not be told; null once it has been (ADR 0059).
@@ -62,6 +66,8 @@ export interface BuildCompletion {
   readonly resultsDigest: string;
   /** See `Build.partial`. */
   readonly partial: boolean;
+  /** See `BuildRecord.unaffectedCount`. */
+  readonly unaffectedCount: number;
   /**
    * See `Build.firstBuild`. The new stories the server approved are then also recorded as
    * approvals, in the same transaction, so that a branch older than this build does not have the
@@ -286,6 +292,8 @@ export interface ApiBuildRepository extends BuildRepository {
   setCheckRunId(buildId: string, checkRunId: number): Promise<void>;
   /** Name the build's story-details document (`storiesHash`), replacing the one it had. */
   setStoriesHash(buildId: string, storiesHash: string): Promise<void>;
+  /** Name the build's module list (`modulesHash`), replacing the one it had. */
+  setModulesHash(buildId: string, modulesHash: string): Promise<void>;
   /**
    * Claim the creation of the build's check run, so two requests that both see none do not
    * both create one. True when the build has no check run and no claim made at or after

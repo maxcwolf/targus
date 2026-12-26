@@ -1,8 +1,18 @@
 import type { CaptureReport } from './capture-stories.ts';
 
+type CapturedAndSkipped = { readonly stories: readonly unknown[] } & Pick<CaptureReport, 'skipped'>;
+
 const indexHint =
   'check the `stories` glob in .rnstorybook/main and that the app was built with Storybook and ' +
   'its regenerated storybook.requires';
+
+/**
+ * Whether a capture says nothing about any story. One that opened no story because the change cannot
+ * have affected any says that all of them are as they were (ADR 0064).
+ */
+export function isEmptyCapture({ stories, skipped }: CapturedAndSkipped): boolean {
+  return stories.length === 0 && !skipped.some(({ reason }) => reason === 'unaffected');
+}
 
 /** Why a capture has no story in it, as far as its report says. */
 export function emptyCaptureMessage({ skipped }: Pick<CaptureReport, 'skipped'>): string {

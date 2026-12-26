@@ -2,13 +2,14 @@ import {
   createFakeClock,
   createFakeDeviceDriver,
   createFakeStorybookChannel,
+  type SkippedStory,
   type StoryIndexEntry,
 } from '@targus/core';
 import { describe, expect, it } from 'vitest';
 
 import { captureStories, type CaptureOptions, type CaptureProgress } from './capture-stories.ts';
 import type { CompareImages } from './compare-images.ts';
-import { selectStories } from './select-stories.ts';
+import { selectStories, type StorySelection } from './select-stories.ts';
 import { encodeSolidPng } from './solid-png.fake.ts';
 import { defaultStoryDiff } from './story-diff.ts';
 
@@ -230,14 +231,24 @@ describe('captureStories abort', () => {
 
 describe('selectStories', () => {
   it('matches the filter against id or title and then applies the limit', () => {
-    expect(selectStories(index, { filter: 'chat' }).map((story) => story.id)).toEqual([
-      'chat--mine',
-    ]);
-    expect(selectStories(index, { filter: 'UI/' }).map((story) => story.id)).toEqual([
-      'button--primary',
-      'button--loading',
-    ]);
-    expect(selectStories(index, { limit: 2 })).toHaveLength(2);
-    expect(selectStories(index, {})).toBe(index);
+    const idsOf = (selection: StorySelection) =>
+      selectStories(index, selection).stories.map((story) => story.id);
+    expect(idsOf({ filter: 'chat' })).toEqual(['chat--mine']);
+    expect(idsOf({ filter: 'UI/' })).toEqual(['button--primary', 'button--loading']);
+    expect(idsOf({ limit: 2 })).toHaveLength(2);
+    expect(selectStories(index, {})).toEqual({ stories: index, skipped: [] });
+  });
+
+  it('leaves out what needs no capture, and says why a story is not selected', () => {
+    const leaveOut = (all: readonly StoryIndexEntry[]): SkippedStory[] =>
+      all.slice(1).map(({ id }) => ({ storyId: id, reason: 'unaffected' }));
+
+    expect(selectStories(index, { filter: 'UI/', leaveOut })).toEqual({
+      stories: [index[0]],
+      skipped: [
+        { storyId: 'chat--mine', reason: 'filter' },
+        { storyId: 'button--loading', reason: 'unaffected' },
+      ],
+    });
   });
 });

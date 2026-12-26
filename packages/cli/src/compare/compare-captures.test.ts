@@ -41,6 +41,8 @@ function manifest(stories: StoryRecord[], skipped: string[] = []): CaptureManife
       unstable: [],
       blank: [],
       skipped: skipped.map((storyId) => ({ storyId, reason: 'filter' })),
+      baselineBuildId: null,
+      hasModules: false,
       duplicateHashes: [],
       startedAt: '2026-11-04T10:00:00.000Z',
       durationMs: 1,

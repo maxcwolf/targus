@@ -9,7 +9,8 @@ One job, on every pull request and every push to `main`:
 
 The job builds the native simulator app only when native code changes, and otherwise just
 re-bundles the JavaScript into a cached copy. Expect roughly a second per story, plus a few minutes
-of setup.
+of setup. To capture only the stories a pull request can affect, see
+[Capture only what changed](only-changed.md).
 
 **Before you start:** [prepare your app](prepare-your-app.md) (the decorator, the Storybook switch
 and the two build scripts), and have a project token. The [CI prompt](../prompts/add-github-actions.md)

@@ -89,6 +89,8 @@ describe('buildManifest', () => {
       failed: 1,
       unstable: ['b'],
       blank: ['d'],
+      baselineBuildId: null,
+      hasModules: false,
       skipped: [{ storyId: 'e', reason: 'parameter' }],
       duplicateHashes: [['a', 'd']],
       startedAt: '2026-11-04T10:00:00.000Z',

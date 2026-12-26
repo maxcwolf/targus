@@ -9,6 +9,11 @@
       "development": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./preset": {
+      "development": "./src/storybook/preset.ts",
+      "types": "./dist/storybook/preset.d.ts",
+      "default": "./dist/storybook/preset.js"
     }
   },
   "main": "./dist/index.js",
@@ -24,6 +29,10 @@
       ".": {
         "types": "./dist/index.d.ts",
         "default": "./dist/index.js"
+      },
+      "./preset": {
+        "types": "./dist/storybook/preset.d.ts",
+        "default": "./dist/storybook/preset.js"
       }
     }
   },

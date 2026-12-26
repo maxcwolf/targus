@@ -141,7 +141,8 @@ Every decision updates the check at once:
 Stories that are gone, and quarantined ones that would otherwise hold the check back, do not decide
 it. They are counted at the end of its text: "No visual changes, 2 removed".
 A run with `--filter` or `--limit` looked at some of the stories only, so its check ends in "partial
-build".
+build". The stories that [`--only-changed`](only-changed.md) left out are not missing in that sense:
+nothing they use has changed. The check says how many: "No visual changes, 75 not affected".
 
 A commit has one check per platform and target. When it was captured more than once, on two devices
 for example, the check adds up the newest build of each device, and opens the one that needs somebody

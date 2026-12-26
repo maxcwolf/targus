@@ -88,7 +88,8 @@ awaiting review".
 
 - **Skipped.** `SubmitResultsRequest.skipped` lists each story left out on purpose and why:
   `parameter`, `filter` or `unaffected`. It is stored as `skipped` with its baseline. A reason other
-  than `parameter` makes the build `partial`. Skipped stories do not count as removed.
+  than `parameter` makes the build `partial` (since ADR 0064, only `filter` does). Skipped stories do
+  not count as removed.
 - **Removed.** Still needs no review, but the check says how many: "No visual changes, 2 removed".
 - **Mass removal.** When a build loses more than 5 stories and more than half of the baseline's, the
   removed ones are `pending` and a reviewer decides. Denied or undecided, they stay in the baseline.

@@ -78,3 +78,4 @@ the same change.
 | [0061](0061-a-quarantined-story-does-not-hold-the-check-back.md) | A quarantined story does not hold the check back | accepted |
 | [0062](0062-a-device-capture-holds-the-simulator-still.md) | A device capture holds the simulator still, varies it, and puts it back | accepted |
 | [0063](0063-what-each-channel-was-last-told.md) | Notifications remember what each channel was last told | accepted |
+| [0064](0064-the-bundler-says-what-changed.md) | The bundler says what changed, and only that is captured | accepted |

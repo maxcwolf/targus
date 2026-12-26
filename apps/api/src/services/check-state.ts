@@ -42,8 +42,8 @@ function headline(
 /**
  * The state of the check of `builds`: `in_progress` while one of them has no results yet or a change
  * waits for a reviewer, else completed. A build whose run died fails it. Removed and quarantined
- * stories do not decide it, so the text says how many there are, and whether a build left stories out
- * on purpose, which its success says nothing about.
+ * stories do not decide it, so the text says how many there are, how many the change could not affect,
+ * and whether a filter left stories out, which its success says nothing about.
  */
 export function checkState(builds: readonly BuildRecord[]): CheckRunState {
   if (builds.some((build) => build.status === 'in_progress')) {
@@ -52,10 +52,12 @@ export function checkState(builds: readonly BuildRecord[]): CheckRunState {
   const tally = sumTallies(builds.map((build) => build.tally));
   const result = buildStatusFromTally(tally);
   const { removed, quarantined } = tally.counts;
+  const unaffected = builds.reduce((sum, build) => sum + build.unaffectedCount, 0);
   const summary = [
     headline(builds, tally, result),
     ...(removed > 0 ? [`${removed} removed`] : []),
     ...(quarantined > 0 ? [`${quarantined} quarantined`] : []),
+    ...(unaffected > 0 ? [`${unaffected} not affected`] : []),
     ...(builds.some((build) => build.partial) ? ['partial build'] : []),
   ].join(', ');
   const hasDied = builds.some((build) => build.abandonedAt !== null);

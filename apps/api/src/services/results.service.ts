@@ -113,7 +113,7 @@ async function storeResults(
   const now = deps.clock.now();
   const comparison = await loadComparison(deps, build, request, maxDiffPixelsOf(deps, project));
   const classified = classifyResults(deps, build.id, request, comparison);
-  // Only a filter leaves out stories that may have changed.
+  // Only a filter leaves out stories that may have changed (ADR 0064).
   const partial = request.skipped.some(({ reason }) => reason === 'filter');
   const isFirst = await isFirstBuild(deps, project, build, partial);
   const records = isFirst ? approveNew(classified, now) : classified;
@@ -124,6 +124,7 @@ async function storeResults(
     completedAt: now,
     resultsDigest: digest,
     partial,
+    unaffectedCount: records.filter(({ skipReason }) => skipReason === 'unaffected').length,
     firstBuild: isFirst && records.some(({ state }) => state === 'new'),
     checkDueAt: checkDueNow(deps, project),
   });

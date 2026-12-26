@@ -36,6 +36,20 @@ describe('collectFiles', () => {
     expect(leftOut).toEqual([]);
   });
 
+  it('leaves out the module list of --only-changed, which names the source files', async () => {
+    const dir = await writeBuiltStorybook(parent, {
+      'targus-modules.json': '{}',
+      'data/targus-modules.json': '{}',
+    });
+
+    expect(await pathsOf(dir)).toEqual([
+      'assets/iframe-1.js',
+      'data/targus-modules.json',
+      'iframe.html',
+      'index.json',
+    ]);
+  });
+
   it('leaves out source maps, dotfiles and what is in a dot directory', async () => {
     const dir = await writeBuiltStorybook(parent, {
       'assets/iframe-1.js.map': '{}',
