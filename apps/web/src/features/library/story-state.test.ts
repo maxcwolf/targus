@@ -63,6 +63,10 @@ describe('noteOf what a build captured', () => {
     ],
     [{ state: 'skipped' }, `This story was left out of build 11 on purpose. ${older}`],
     [
+      { state: 'skipped', error: 'no theme' },
+      `This story failed to render in build 11 in another variant. ${older}`,
+    ],
+    [
       { state: 'changed', review: 'pending' },
       'This story changed in build 11, and nobody has reviewed that yet.',
     ],

@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { Appearance, BuildTarget, TargusError } from '@targus/core';
+import { Appearance, BuildTarget, ContentSize, TargusError } from '@targus/core';
 import { z } from 'zod';
 
 import { isStorybookUrl } from './capture/storybook-dir.ts';
@@ -26,6 +26,9 @@ const IosConfig = z.strictObject({
   udid: z.string().min(1).optional(),
   deviceName: z.string().min(1).optional(),
   appearance: Appearance.optional(),
+  /** What every story is also captured in, unless it sets its own list (ADR 0062). */
+  appearances: z.array(Appearance).optional(),
+  contentSizes: z.array(ContentSize).optional(),
   bundleId: z.string().min(1).optional(),
   target: BuildTarget.min(1).optional(),
 });

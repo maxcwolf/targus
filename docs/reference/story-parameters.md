@@ -1,8 +1,8 @@
 # Story parameters
 
 A story can tell targus to leave it out, to wait longer before its screenshot, how to compare it, or
-to capture it at other system text sizes, with `parameters.targus`. The CLI reads them from
-Storybook before the story renders.
+to capture it in dark mode or at other system text sizes, with `parameters.targus`. The CLI reads
+them from Storybook before the story renders.
 
 ```tsx
 export const Loading: Story = {
@@ -32,8 +32,9 @@ const targus: TargusParameters = { delay: 500 };
 | `delay`   | milliseconds, 0 to 10000     | `--settle` (300)   | Replaces the settle wait for this story. A stability retry doubles it, as it doubles `--settle`.                               |
 | `diffThreshold` | number, 0 to 1         | `0.063`            | How far apart two colours may be and still be the same. See [How a story is compared](#how-a-story-is-compared). |
 | `diffIncludeAntiAliasing` | boolean      | `false`            | Count pixels that differ only by anti-aliasing.                                                                               |
-| `modes`   | object of named modes        | none               | Web only: the story is captured once per mode, each its own snapshot. Native captures ignore it for now. See [Modes](#modes). |
-| `contentSizes` | list of sizes           | none               | Device only: the story is captured again at each system text size, each its own snapshot. See [Content sizes](#content-sizes). |
+| `modes`   | object of named modes        | none               | The story is captured once per mode, each its own snapshot. See [Modes](#modes). |
+| `appearances` | list of `light`, `dark`  | [the project's](config-file.md#platformsios) | Device only: the story is captured in the other appearance too, as its own snapshot. See [Appearances](#appearances). |
+| `contentSizes` | list of sizes           | [the project's](config-file.md#platformsios) | Device only: the story is captured again at each system text size, each its own snapshot. See [Content sizes](#content-sizes). |
 
 A value of the wrong type or out of range makes the story an `error` that names the field, so a
 typo cannot silently change what is captured. A story with `skip: true` is skipped whatever its other
@@ -82,7 +83,8 @@ on the web, so stories written for Chromatic work unchanged:
 A key that `parameters.targus` sets too is not looked at, so set it there to use another value for
 targus only, or `modes: {}` for none.
 
-`modes`, `viewports` and `ignoreSelectors` count on the web only, for now.
+`modes`, `viewports` and `ignoreSelectors` count on the web only: they name globals, sizes and elements
+of the web Storybook. A device captures the modes of `parameters.targus`.
 
 targus ignores other keys. A web run ends with a warning that names those that ask for something it
 does not do, and how many stories set them.
@@ -125,6 +127,45 @@ export default {
 
 A story without modes is captured once, as before, with the default globals.
 
+On a device a mode is its globals, and the project declares them in `.rnstorybook/preview`:
+
+- targus changes the globals of the running app, draws the story again from the start, runs its
+  [play function](../guide/play-functions.md) again, and puts the globals back before the next
+  story.
+- `viewport` is ignored: a phone has one. Modes that differ in nothing else are captured once, under
+  the first name, and a story whose modes only name viewports has no modes there.
+- A mode's globals are what your own decorators read. To see the app in the system's dark mode, use
+  [`appearances`](#appearances).
+
+## Appearances
+
+On a device, `appearances` captures a story in the system's light and dark mode within one run. The
+app follows as it does for a user, through `useColorScheme()`.
+
+```tsx
+export default {
+  component: TodoList,
+  parameters: { targus: { appearances: ['light', 'dark'] } },
+};
+```
+
+- The story is captured in the appearance of the run first (`--appearance`, default `light`), as
+  before. The other one adds a snapshot named after it: `todolist--default@dark`. Listing the run's
+  own appearance adds nothing.
+- To capture every story in both, set
+  [`platforms.ios.appearances`](config-file.md#platformsios) once instead. A story's own list takes
+  its place, and `appearances: []` leaves that story at one.
+- An app whose `Info.plist` sets `UIUserInterfaceStyle` (`userInterfaceStyle` in Expo's `app.json`)
+  to `Light` or `Dark` does not follow the system. Its dark capture is the same picture, which the
+  summary lists under `identical images`. Set it to `Automatic`.
+- A web capture ignores `appearances`: use a [mode](#modes) that sets your theme's global.
+
+A story with several of these is captured in every combination: each mode, in each appearance, at
+each text size. The snapshot's name joins whatever is not the default, in that order: `dark`, `ax5`,
+`dark-ax5`, `compact-dark-ax5` for the mode `compact`. If a mode's own name makes two of them equal,
+such as a mode named `dark` beside the dark appearance, that snapshot is an error until you rename
+the mode.
+
 ## Content sizes
 
 On a device, `contentSizes` captures a story again with the system text size changed: the
@@ -158,6 +199,8 @@ export default {
 - The story is still captured as before, at the default size. Each size in the list adds a
   snapshot named `<story id>@<size>` (`todolist--default@ax5`), reviewed and approved on its own.
 - `l` in the list adds nothing, and a size listed twice is captured once.
+- [`platforms.ios.contentSizes`](config-file.md#platformsios) sets the sizes for every story. A
+  story's own list takes its place, and `contentSizes: []` leaves that story at the default size.
 - A component that caps its own scaling (`maxFontSizeMultiplier`) shows that cap in the capture.
 - A web capture ignores `contentSizes`: a browser has no such setting. To capture a web story at
   another font scale, use a [mode](#modes) that sets the global your decorator reads.

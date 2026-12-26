@@ -75,8 +75,8 @@ Options:
                           only)
   --settle <ms>           wait after storyRendered before the first screenshot
                           (default: 300)
-  --stability-gap <ms>    gap between the two stability screenshots (default:
-                          150)
+  --stability-gap <ms>    gap between the first two stability screenshots
+                          (default: 150)
   --render-timeout <ms>   how long to wait for storyRendered (default: 10000)
   --connect-timeout <ms>  how long to wait for the app to connect (default:
                           60000)
@@ -90,9 +90,13 @@ Options:
 
 Before the first story, the CLI boots the simulator (an already booted one is fine), switches off
 the simulator services that post system notices such as "Ready for Apple Intelligence", puts the
-simulator in light or dark mode (`--appearance`, default `light`), and sets the status bar to 9:41
-with full battery and signal. A simulator that has never booted is booted twice, about 15 to 30
-seconds extra once, because its first boot queues that notice before the CLI can stop it. Leave
+simulator in light or dark mode (`--appearance`, default `light`), turns on Reduce Motion and a caret
+that does not blink, and sets the status bar to 9:41 with full battery and signal. The app is launched
+in `en-US` and UTC. When the capture ends, fails or is stopped, the CLI stops the app and puts the
+simulator back as it was, except that the notices stay off and the status bar is cleared of any
+override. Ctrl-C ends with exit code 130 once that is done; a second Ctrl-C does not wait for it.
+
+A simulator that has never booted is booted twice, about 15 to 30 seconds extra once, because its first boot queues that notice before the CLI can stop it. Leave
 the simulator shut down before targus runs, so it can tell a first boot.
 
 The appearance is set before the app is installed and launched, so the app starts in that mode
@@ -108,8 +112,8 @@ another address instead, where anything that can reach that address can connect.
 The CLI starts once the app has opened a story by itself. For each story it then selects it over
 the Storybook channel, waits until the story reports that it is on screen (at most
 `--render-timeout`), waits `--settle` milliseconds, then takes two screenshots `--stability-gap`
-apart. When they differ it tries again with the settle time doubled, up to `--attempts` times; a
-story that never holds still is recorded as `unstable` instead of failing the run, with the places
+apart and a third a little later. When they differ, or a spinner is on screen, it tries
+again with the settle time doubled, up to `--attempts` times; a story that never holds still is recorded as `unstable` instead of failing the run, with the places
 it moved in, which the diff leaves out. A story can set its own wait or be left out with
 [story parameters](story-parameters.md).
 
@@ -215,8 +219,8 @@ Options:
                                   machine only)
   --settle <ms>                   wait after storyRendered before the first
                                   screenshot (default: 300)
-  --stability-gap <ms>            gap between the two stability screenshots
-                                  (default: 150)
+  --stability-gap <ms>            gap between the first two stability
+                                  screenshots (default: 150)
   --render-timeout <ms>           how long to wait for storyRendered (default:
                                   10000)
   --connect-timeout <ms>          how long to wait for the app to connect
@@ -539,6 +543,7 @@ targus. Set `TARGUS_DEBUG=1` to append the stack of the error and of every cause
 | `1`  | the command failed: invalid arguments or environment, capture failure, API or network error. For `run` also: a story failed to render, though the build is published |
 | `2`  | the command is not implemented                                                                                                                      |
 | `3`  | the API rejected the project token (`TARGUS_TOKEN` missing, wrong, or not allowed)                                                                  |
+| `130`, `143` | the capture was stopped by Ctrl-C or by `SIGTERM`, such as a cancelled CI job. Nothing is published for that platform |
 
 Two flags of `targus run` change that once the build is published: `--exit-code-on-changes` exits `1`
 while a change is not approved, for a project without the GitHub App, and `--exit-zero` always exits

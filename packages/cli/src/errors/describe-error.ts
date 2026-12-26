@@ -1,6 +1,7 @@
 import { isTargusError } from '@targus/core';
 
 import { ExecError } from '../adapters/exec.adapter.ts';
+import { InterruptedError } from '../capture/interrupt.ts';
 import { exitCodeFor, failureExitCode } from './exit-codes.ts';
 import { explainSystemError, type Explanation } from './system-error.ts';
 import { summarizeIssues, zodIssues } from './zod-summary.ts';
@@ -63,7 +64,7 @@ function describe(error: unknown): ErrorReport {
     const cause = explainChain(error.cause);
     return {
       message: lines(error.message, cause?.summary, cause?.hint),
-      exitCode: exitCodeFor(error.code),
+      exitCode: error instanceof InterruptedError ? error.exitCode : exitCodeFor(error.code),
       code: `targus.${error.code}`,
     };
   }

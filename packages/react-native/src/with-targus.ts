@@ -6,8 +6,9 @@ import {
   type ReactNode,
 } from 'react';
 
+import { beforeReport, globalsKey, supportCapture } from './capture-support.ts';
 import { TargusErrorBoundary, type StoryErrorReport } from './error-boundary.ts';
-import { StoryTree } from './on-device.ts';
+import { StoryTree } from './story-tree.ts';
 
 /** Channel event the CLI listens for to record a story as an error (ADR 0008). */
 export const storyErrorEvent = 'targus/storyError';
@@ -44,6 +45,8 @@ export interface TargusStoryContext {
   readonly id: string;
   /** The story's merged Storybook parameters. */
   readonly parameters?: unknown;
+  /** The Storybook globals the story is rendered with. */
+  readonly globals?: unknown;
 }
 
 interface ParametersReporterProps {
@@ -57,12 +60,23 @@ interface ParametersReporterProps {
  * Reports the story's parameters after it commits. Storybook RN emits `storyRendered` before
  * React renders the story, so this effect is the first signal that the story is on screen. It
  * sits inside the error boundary: a story that throws while rendering never commits it, so the
- * app sends only `targus/storyError` for that story.
+ * app sends only `targus/storyError` for that story. During a capture the report waits for the
+ * story's remote images.
  */
 function ParametersReporter({ storyId, parameters, emit, children }: ParametersReporterProps) {
   const { targus, chromatic } = rawParameters(parameters);
   useEffect(() => {
-    emit(storyParametersEvent, { storyId, ...rawParameters({ targus, chromatic }) });
+    let isMounted = true;
+    const report = (): void => {
+      if (isMounted)
+        emit(storyParametersEvent, { storyId, ...rawParameters({ targus, chromatic }) });
+    };
+    const wait = beforeReport(storyId);
+    if (wait === null) report();
+    else void wait.then(report);
+    return () => {
+      isMounted = false;
+    };
   }, [emit, storyId, targus, chromatic]);
   return children;
 }
@@ -89,12 +103,12 @@ export interface WithTargusOptions {
  * reports render errors as `targus/storyError`, and reports the capture parameters as
  * `targus/storyParameters` once the story commits without a render error. The error carries them
  * too, so a story that cannot render can still be skipped. The story sits in a
- * `StoryTree`, where a play function's `onDevice` actions find it (ADR 0047). Reduced motion
- * and the locked date land with plan.md section 7.
+ * `StoryTree`, where a play function's `onDevice` actions find it (ADR 0047).
  */
 export function createWithTargus({ emit }: WithTargusOptions): TargusDecorator {
   return (Story, context) =>
     createElement(TargusErrorBoundary, {
+      key: globalsKey(context.globals),
       storyId: context.id,
       report: (report) => {
         emit(storyErrorEvent, { ...report, ...rawParameters(context.parameters) });
@@ -114,6 +128,8 @@ export function createWithTargus({ emit }: WithTargusOptions): TargusDecorator {
 /** The subset of a Storybook channel the decorator uses. */
 export interface TargusChannel {
   emit(event: string, ...args: unknown[]): void;
+  /** During a capture the decorator also answers the CLI's questions. */
+  on?(event: string, listener: (payload?: unknown) => void): void;
 }
 
 /** Returns the live Storybook channel, or `undefined` when Storybook is not running. */
@@ -141,8 +157,13 @@ export function createChannelEmit(resolve: ChannelResolver = resolveStorybookCha
   };
 }
 
+const decorate = createWithTargus({ emit: createChannelEmit() });
+
 /** The decorator projects register. It reports through Storybook's own channel. */
-export const withTargus: TargusDecorator = createWithTargus({ emit: createChannelEmit() });
+export const withTargus: TargusDecorator = (Story, context) => {
+  supportCapture(context.id, resolveStorybookChannel);
+  return decorate(Story, context);
+};
 
 function hasMethod<K extends string>(
   value: unknown,

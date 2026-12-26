@@ -98,13 +98,16 @@ const preview: Preview = {
 export default preview;
 ```
 
-The decorator does two things:
+The decorator does three things:
 
 - It catches a story that throws while rendering, renders nothing in its place and reports the
   error, so the story is recorded as `error` with its message instead of a screenshot of an
   error screen.
 - It tells the CLI that the story is on screen, so a slow story is never photographed while the
-  one before it is still showing.
+  one before it is still showing. During a capture it first waits for the story's remote images, for
+  5 seconds at most.
+- During a capture it tells the CLI what no screenshot shows: that a spinner is turning, or that the
+  app opened a native alert, action sheet or share sheet.
 
 Last means outermost in Storybook, so `withTargus` also catches an error thrown by one of your
 other decorators, such as a theme or a query client. If one of them renders nothing until it has
@@ -161,10 +164,9 @@ a change nobody made. The usual causes, and their fixes:
 | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | "Today", "3 days ago", the current time       | Freeze the clock under targus, for example with [`mockdate`](https://www.npmjs.com/package/mockdate) (below)             |
 | Random data (`Math.random`, faker, UUIDs)     | Seed it, or pass fixed props in the story                                                                               |
-| Remote images or data                         | Use local fixtures; a network request may not finish before the screenshot                                               |
+| Remote images or data                         | Use local fixtures. A React Native `Image` is waited for, but the network may still fail, and data that is fetched is not waited for |
 | An animation that runs forever (spinners)     | `parameters: { targus: { skip: true } }`, or render a still frame under targus                                         |
 | An animation that runs in, then stops         | `parameters: { targus: { delay: <ms> } }` a little longer than the animation                                             |
-| A blinking text cursor in a focused input     | Do not autofocus inputs in stories, or hide the caret (`caretHidden`) under targus                                       |
 
 `isTargus()` from `@targus/react-native` says whether targus launched the app to capture it. Use it
 anywhere in the app, at the top of a file or in a component: it answers at once, and is false in
@@ -181,19 +183,27 @@ if (isTargus()) {
 }
 ```
 
-Format dates in a fixed time zone (or UTC) in those components, so the result does not depend on
-the time zone of the Mac running the capture.
+targus already takes care of the rest. During a capture:
 
-targus already takes care of the rest: it overrides the simulator's status bar, puts the simulator
-in light mode before the app launches, and screenshots each story twice to make sure it holds
-still, retrying with a longer wait before it calls a story `unstable`.
+- the app runs in English (`en-US`) and in UTC, whatever the Mac is set to;
+- the simulator is in light mode, at the default text size, with a fixed status bar;
+- Reduce Motion is on, and the caret of a focused input does not blink;
+- a story that opens a native alert, action sheet or share sheet is captured with it, and the app is
+  started again before the next one;
+- each story is photographed three times to make sure it holds still, with a longer wait before a new
+  attempt, before it is called `unstable`. A story that shows a spinner always is.
+
+Afterwards the simulator is put back as it was, also when the capture fails or you press Ctrl-C.
+The exceptions: a status bar override of your own is cleared, and the
+[notice services](../reference/cli.md#targus-capture) stay off.
 
 A theme that follows the system (`useColorScheme()`, or a Storybook decorator that falls back to
 `system`) therefore renders light under targus on every machine, whatever the simulator was last
-set to. `--appearance dark` captures everything in dark mode instead. To review both, run targus once
-for each: the dark build has its own baselines and its own check, `targus/ios (dark)`
-([`targus run`](../reference/cli.md#targus-run)). For a few stories, add ones that pin the dark theme:
-a story that pins its own theme is not affected by the setting.
+set to. To review both, set `appearances: ['light', 'dark']` in the
+[config file](../reference/config-file.md#platformsios), or for some stories only in
+[`parameters.targus.appearances`](../reference/story-parameters.md#appearances): each story then has
+a light and a dark snapshot in the same build. `--appearance dark` captures everything in dark mode
+instead, as a build with its own baselines and its own check, `targus/ios (dark)`.
 
 ## 5. Build the simulator app
 

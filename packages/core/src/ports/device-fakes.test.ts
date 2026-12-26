@@ -10,25 +10,31 @@ describe('createFakeDeviceDriver', () => {
 
     await driver.boot();
     await driver.silenceSystemNotices();
+    await driver.reduceMotion();
     await driver.setAppearance('dark');
     await driver.setContentSize('xl');
     await driver.install('/apps/ExampleApp.app');
     await driver.launch('co.example', { A: '1' });
     await driver.setStatusBar(overrides);
+    await driver.restore();
     await driver.shutdown();
 
     expect(driver.calls).toEqual([
       { method: 'boot' },
       { method: 'silenceSystemNotices' },
+      { method: 'reduceMotion' },
       { method: 'setAppearance', appearance: 'dark' },
       { method: 'setContentSize', contentSize: 'xl' },
       { method: 'install', appPath: '/apps/ExampleApp.app' },
       { method: 'launch', bundleId: 'co.example', env: { A: '1' } },
       { method: 'setStatusBar', overrides },
+      { method: 'restore' },
       { method: 'shutdown' },
     ]);
   });
+});
 
+describe('createFakeDeviceDriver answers', () => {
   it('returns queued screenshots in order and then repeats the last one', async () => {
     const driver = createFakeDeviceDriver();
     const first = Uint8Array.of(1);
@@ -96,6 +102,30 @@ describe('createFakeStorybookChannel', () => {
     expect(channel.shownStory?.('a')).toEqual({ kind: 'shown' });
     expect(channel.decorated).toBe(true);
     expect(createFakeStorybookChannel(index, { decorated: false }).decorated).toBe(false);
+  });
+});
+
+describe('createFakeStorybookChannel leftovers', () => {
+  it('says which story animates', async () => {
+    const channel = createFakeStorybookChannel();
+    channel.setAnimating('spinner');
+
+    expect(await channel.isAnimating?.()).toBe(false);
+    await channel.selectStory('spinner', 100);
+    expect(await channel.isAnimating?.()).toBe(true);
+  });
+
+  it('has a dialog open from the story that opens it until a relaunch', async () => {
+    const channel = createFakeStorybookChannel();
+    channel.setOpensDialog('alert');
+    let launched = 0;
+
+    await channel.selectStory('alert', 100);
+    await channel.selectStory('next', 100);
+    expect(channel.dialogOpened).toBe(true);
+    await channel.relaunch?.(() => Promise.resolve(void (launched += 1)));
+    expect(channel.dialogOpened).toBe(false);
+    expect(launched).toBe(1);
   });
 });
 

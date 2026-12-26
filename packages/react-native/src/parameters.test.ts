@@ -1,6 +1,8 @@
+import * as core from '@targus/core';
 import { maxStoryDelayMs, StoryParameters, storyParametersEvent } from '@targus/core';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 
+import * as events from './capture-support.ts';
 import type { TargusParameters } from './parameters.ts';
 import { storyParametersEvent as decoratorEvent } from './with-targus.ts';
 
@@ -20,5 +22,11 @@ describe('TargusParameters', () => {
 describe('storyParametersEvent', () => {
   it('is the event name the CLI listens for', () => {
     expect(decoratorEvent).toBe(storyParametersEvent);
+  });
+
+  it('is so for the events of a capture too', () => {
+    expect(events.nativeDialogEvent).toBe(core.nativeDialogEvent);
+    expect(events.animatingQueryEvent).toBe(core.animatingQueryEvent);
+    expect(events.animatingEvent).toBe(core.animatingEvent);
   });
 });

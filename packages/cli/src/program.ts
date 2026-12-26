@@ -24,7 +24,12 @@ import {
   type CapturePlatformName,
   type ProjectConfig,
 } from './project-config.ts';
-import { resolveCaptureTarget, webCaptureSettings, type TargetFlags } from './run/run-targets.ts';
+import {
+  iosCaptureSettings,
+  resolveCaptureTarget,
+  webCaptureSettings,
+  type TargetFlags,
+} from './run/run-targets.ts';
 import { cliVersion } from './version.ts';
 
 /** What each command does once its options are parsed. Tests swap these out. */
@@ -124,9 +129,7 @@ function captureAction(load: LoadProject, runners: CommandRunners) {
     }
     return runners.capture({
       ...tuning,
-      udid: target.udid,
-      app: target.app,
-      appearance: target.appearance,
+      ...iosCaptureSettings(target),
       port: flags.port,
       ...(flags.host === undefined ? {} : { host: flags.host }),
       connectTimeout: flags.connectTimeout,

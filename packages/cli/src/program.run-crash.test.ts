@@ -134,6 +134,7 @@ function scriptedApp(crashOn: string | null): AppScript {
         send('storySpecified', { storyId: 'a--one' });
         send('targus/storyParameters', { storyId: 'a--one' });
       }
+      if (type === 'targus/isAnimating') send('targus/animating', { animating: false });
       if (type !== 'setCurrentStory') return;
       const storyId = args[0]?.storyId;
       if (storyId !== crashOn) {

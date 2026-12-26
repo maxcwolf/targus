@@ -1,7 +1,15 @@
-import type { StoryIndexEntry } from '@targus/core';
+import {
+  AnimatingPayload,
+  animatingEvent,
+  animatingQueryEvent,
+  captureReadyEvent,
+  nativeDialogEvent,
+  type StoryIndexEntry,
+} from '@targus/core';
 import { WebSocket, type RawData } from 'ws';
 
 import { ChannelEvent, readStoryEvent, readStoryIndex } from './channel-events.ts';
+import { StoryGlobals } from './story-globals.ts';
 import { StoryTracker } from './story-tracker.ts';
 
 /**
@@ -17,12 +25,19 @@ const ping = JSON.stringify({ type: 'ping' });
 /** One app on the channel: its socket, its heartbeat and what it has said about its stories. */
 export class AppConnection {
   readonly tracker = new StoryTracker();
+  readonly globals = new StoryGlobals();
   /** The stories of the last index the app sent. */
   index: readonly StoryIndexEntry[] | undefined;
   /** Pings sent since the app last said anything. */
   silentPings = 0;
   /** The story that was selected when the app last said anything. */
   heardDuring: string | null = null;
+  /** Whether the app has opened a native dialog, which stays until it is launched again. */
+  dialogOpened = false;
+  /** The app's answer to the last `askAnimating`, once it has come. */
+  animating: boolean | undefined;
+  /** Whether its `withTargus` does more for a capture than report stories; an older one does not. */
+  supportsCapture = false;
   private selected: string | null = null;
   private pings = 0;
   private pongs = 0;
@@ -49,6 +64,19 @@ export class AppConnection {
     });
   }
 
+  /** Whether the app is known to run `withTargus`. */
+  get decorated(): boolean {
+    return this.supportsCapture || this.tracker.decorated;
+  }
+
+  /**
+   * Whether `storyId` is on screen because it was selected: the app may have opened it by itself,
+   * or drawn another one since.
+   */
+  shows(storyId: string): boolean {
+    return this.selected === storyId && this.tracker.shown(storyId).kind !== 'replaced';
+  }
+
   requestIndex(): void {
     this.send('RN_GET_INDEX', []);
   }
@@ -57,6 +85,23 @@ export class AppConnection {
     this.selected = storyId;
     this.tracker.select(storyId);
     this.send('setCurrentStory', [{ storyId }]);
+  }
+
+  /** Change Storybook globals. It renders the story on screen again, without its play function. */
+  updateGlobals(globals: Readonly<Record<string, unknown>>): void {
+    if (this.tracker.onScreen !== null) this.tracker.rerender(this.tracker.onScreen);
+    this.send('updateGlobals', [{ globals }]);
+  }
+
+  /** Render the story on screen from the start, play function included. */
+  replay(storyId: string): void {
+    this.tracker.rerender(storyId);
+    this.send('forceRemount', [{ storyId }]);
+  }
+
+  askAnimating(): void {
+    this.animating = undefined;
+    this.send(animatingQueryEvent, []);
   }
 
   /**
@@ -84,6 +129,12 @@ export class AppConnection {
     const event = parseEvent(data);
     if (event === null) return;
     if (event.type === 'pong') this.pongs += 1;
+    if (event.type === captureReadyEvent) this.supportsCapture = true;
+    if (event.type === nativeDialogEvent) this.dialogOpened = true;
+    if (event.type === animatingEvent) {
+      this.animating = AnimatingPayload.safeParse(event.args[0]).data?.animating;
+    }
+    this.globals.observe(event);
     this.index = readStoryIndex(event) ?? this.index;
     const storyEvent = readStoryEvent(event);
     if (storyEvent !== null) this.tracker.observe(storyEvent);

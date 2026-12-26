@@ -176,23 +176,20 @@ describe('WsStorybookChannel parameters as Storybook sends them', () => {
     expect(await circular).toMatchObject({ parameters: { delay: 40 } });
   });
 
-  it('takes a mode that names a viewport of the Storybook', async () => {
+  it('leaves the modes and viewports of a web Storybook alone', async () => {
     const { app, selection } = await selecting('chat--mine');
-    const phone = { name: 'Phone', styles: { width: '390px', height: '844px' } };
     app.send('storyPrepared', {
       id: 'chat--mine',
       parameters: {
-        viewport: { options: { phone } },
+        targus: { modes: { small: { viewport: 'phone' } } },
         chromatic: { diffThreshold: 0.2, modes: { small: { viewport: 'phone' } } },
       },
     });
     app.send('targus/storyParameters', { storyId: 'chat--mine' });
 
-    expect(await selection).toMatchObject({
-      parameters: {
-        diffThreshold: 0.2,
-        modes: [{ name: 'small', viewport: { width: 390, height: 844 } }],
-      },
+    expect(await selection).toEqual({
+      kind: 'rendered',
+      parameters: { delay: null, diffThreshold: 0.2, skip: false },
     });
   });
 

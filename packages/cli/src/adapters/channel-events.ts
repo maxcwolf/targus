@@ -8,6 +8,8 @@ import {
 } from '@targus/core';
 import { z } from 'zod';
 
+import { withDeviceModes, withoutWebKeys } from './device-parameters.ts';
+
 /** One message on the Storybook channel: plain JSON `{ type, args }` (ADR 0008). */
 export const ChannelEvent = z.object({ type: z.string(), args: z.array(z.unknown()).default([]) });
 export type ChannelEvent = z.infer<typeof ChannelEvent>;
@@ -50,12 +52,8 @@ export type StoryEvent =
 const StoryIdPayload = z.object({ storyId: z.string() });
 const PreparedPayload = z.object({
   id: z.string(),
-  parameters: z
-    .object({ targus: z.unknown(), chromatic: z.unknown(), viewport: z.unknown() })
-    .partial(),
+  parameters: z.object({ targus: z.unknown(), chromatic: z.unknown() }).partial(),
 });
-/** Storybook's `parameters.viewport`, whose sizes a mode can name. */
-const ViewportParameter = z.object({ options: z.unknown() }).partial();
 const StoryErrorPayload = StoryParametersPayload.extend({ message: z.string() });
 const RenderPhasePayload = z.object({ storyId: z.string(), newPhase: z.string() });
 const ThrownPayload = z.object({ message: z.string().min(1) });
@@ -66,7 +64,7 @@ const ErroredPayload = z.object({ title: z.string(), description: z.string().opt
  * string instead (an app on an older decorator sends `targus: undefined` for every story that
  * sets no parameters). Put the value back before validating.
  */
-const telejsonUndefined = '_undefined_';
+export const telejsonUndefined = '_undefined_';
 
 /**
  * What telejson sends for an object or array it has sent before in the same message, such as a
@@ -106,12 +104,16 @@ function fromTelejson(value: unknown, payload: unknown, references = 0): unknown
   return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, decode(item)]));
 }
 
+/** The first argument of a message, as it was before Storybook serialised it. */
+export function decodedPayload({ args: [payload] }: ChannelEvent): unknown {
+  return fromTelejson(payload, payload);
+}
+
 /** The capture parameters in `raw`, which was read from `payload`. */
 function parametersOf(raw: RawCaptureParameters, payload: unknown): ParsedStoryParameters {
   return parseCaptureParameters({
-    targus: fromTelejson(raw.targus, payload),
-    chromatic: fromTelejson(raw.chromatic, payload),
-    viewports: fromTelejson(raw.viewports, payload),
+    targus: withDeviceModes(fromTelejson(raw.targus, payload)),
+    chromatic: withoutWebKeys(fromTelejson(raw.chromatic, payload)),
   });
 }
 
@@ -136,12 +138,11 @@ function readPrepared(payload: unknown): StoryEvent | null {
   const story = PreparedPayload.safeParse(payload);
   if (!story.success) return null;
   const { id, parameters } = story.data;
-  const { targus, chromatic, viewport } = parameters;
-  const viewports = ViewportParameter.safeParse(fromTelejson(viewport, payload)).data?.options;
+  const { targus, chromatic } = parameters;
   return {
     kind: 'prepared',
     storyId: id,
-    parameters: parametersOf({ targus, chromatic, viewports }, payload),
+    parameters: parametersOf({ targus, chromatic }, payload),
   };
 }
 

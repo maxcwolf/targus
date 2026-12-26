@@ -4,7 +4,10 @@ import type { DeviceDriver, StatusBarOverrides } from './device-driver.ts';
 
 /** One call a `FakeDeviceDriver` received, in the order it was made. */
 export type DeviceDriverCall =
-  | { readonly method: 'boot' | 'silenceSystemNotices' | 'screenshot' | 'shutdown' }
+  | {
+      readonly method:
+        'boot' | 'silenceSystemNotices' | 'reduceMotion' | 'restore' | 'screenshot' | 'shutdown';
+    }
   | { readonly method: 'install'; readonly appPath: string }
   | {
       readonly method: 'launch';
@@ -56,6 +59,8 @@ export function createFakeDeviceDriver(): FakeDeviceDriver {
     setAppearance: (appearance) => record({ method: 'setAppearance', appearance }),
     setContentSize: (contentSize) => record({ method: 'setContentSize', contentSize }),
     setStatusBar: (overrides) => record({ method: 'setStatusBar', overrides: { ...overrides } }),
+    reduceMotion: () => record({ method: 'reduceMotion' }),
+    restore: () => record({ method: 'restore' }),
     shutdown: () => record({ method: 'shutdown' }),
     screenshot: () => {
       calls.push({ method: 'screenshot' });

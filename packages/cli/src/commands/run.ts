@@ -1,4 +1,4 @@
-import { mkdtemp } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -13,6 +13,7 @@ import { systemClock } from '../adapters/system-clock.adapter.ts';
 import { checkAppBundle } from '../capture/app-bundle.ts';
 import { checkStorybook } from '../capture/storybook-dir.ts';
 import { compareWithCore } from '../capture/compare-images.ts';
+import { InterruptedError } from '../capture/interrupt.ts';
 import { sha256Hex } from '../capture/png.ts';
 import { requireToken, type CliConfig } from '../config.ts';
 import { exitCodeOf } from '../errors/describe-error.ts';
@@ -35,9 +36,12 @@ import { formatRunSummary } from '../run/run-summary.ts';
 import type { TargusApi } from '../run/targus-api.ts';
 import { loadProjectConfig, type ProjectConfig } from '../project-config.ts';
 import {
+  iosCaptureSettings,
   resolveTargets,
   webCaptureSettings,
+  type IosTarget,
   type RunTarget,
+  type WebTarget,
   type TargetFlags,
 } from '../run/run-targets.ts';
 import { cliVersion } from '../version.ts';
@@ -110,6 +114,29 @@ function captureFlags(options: RunCommandOptions) {
   };
 }
 
+/** Capture the target into `dir`. */
+async function captureInto(
+  dir: string,
+  target: IosTarget | WebTarget,
+  { bundleId }: PreparedTarget,
+  options: RunCommandOptions,
+  deps: RunCommandDeps,
+): Promise<void> {
+  if (target.kind === 'web') {
+    await deps.captureWeb({ ...captureFlags(options), ...webCaptureSettings(target), out: dir });
+    return;
+  }
+  await deps.capture({
+    ...captureFlags(options),
+    ...iosCaptureSettings(target),
+    out: dir,
+    port: options.port,
+    ...(options.host === undefined ? {} : { host: options.host }),
+    connectTimeout: options.connectTimeout,
+    ...(bundleId === undefined ? {} : { bundleId }),
+  });
+}
+
 /** The capture directory: a `--from-capture` one as given, or a fresh capture of the target. */
 async function captureDir(
   prepared: PreparedTarget,
@@ -120,21 +147,13 @@ async function captureDir(
   const { target } = prepared;
   if (target.kind === 'dir') return path.resolve(target.dir);
   const dir = out ?? (await deps.makeTempDir());
-  if (target.kind === 'web') {
-    await deps.captureWeb({ ...captureFlags(options), ...webCaptureSettings(target), out: dir });
-    return path.resolve(dir);
+  try {
+    await captureInto(dir, target, prepared, options, deps);
+  } catch (error) {
+    // A capture that failed or was stopped has nothing in it, and nobody knows of this directory.
+    if (out === undefined) await rm(dir, { recursive: true, force: true });
+    throw error;
   }
-  await deps.capture({
-    ...captureFlags(options),
-    udid: target.udid,
-    app: target.app,
-    out: dir,
-    appearance: target.appearance,
-    port: options.port,
-    ...(options.host === undefined ? {} : { host: options.host }),
-    connectTimeout: options.connectTimeout,
-    ...(prepared.bundleId === undefined ? {} : { bundleId: prepared.bundleId }),
-  });
   return path.resolve(dir);
 }
 
@@ -212,6 +231,8 @@ async function publishAll(
       builds.push(await publishTarget(target, shared));
     } catch (caught) {
       const error = caught instanceof Error ? caught : new Error(String(caught));
+      // Ctrl-C ends the run, not one platform of it.
+      if (error instanceof InterruptedError) return { builds, error };
       if (several) deps.log(`${platform} failed: ${error.message}`);
       firstError ??= error;
     }

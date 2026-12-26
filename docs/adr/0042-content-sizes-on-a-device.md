@@ -2,7 +2,12 @@
 
 ## Status
 
-accepted
+accepted, amended by [0062](0062-a-device-capture-holds-the-simulator-still.md)
+
+## Amended by
+
+`platforms.ios.contentSizes` in the config file is the list of a story that sets none, sizes combine
+with appearances and modes, and a device captures the globals of `parameters.targus.modes`.
 
 ## Date
 

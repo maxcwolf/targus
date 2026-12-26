@@ -130,6 +130,13 @@ export {
   ReviewSnapshotsRequest,
   ReviewSnapshotsResponse,
 } from './review.ts';
+export {
+  AnimatingPayload,
+  animatingEvent,
+  animatingQueryEvent,
+  captureReadyEvent,
+  nativeDialogEvent,
+} from './capture-events.ts';
 export { Modes, toCaptureModes } from './capture-modes.ts';
 export { ContentSize, defaultContentSize, extraContentSizes } from './content-size.ts';
 export {

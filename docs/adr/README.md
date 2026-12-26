@@ -35,7 +35,7 @@ the same change.
 | [0018](0018-squash-merges-only.md) | Squash merges only, so every commit on main is a Conventional Commit | accepted |
 | [0019](0019-web-features-meet-through-their-index.md) | Web features meet only through their index.ts | accepted |
 | [0020](0020-one-structured-log-line-per-request.md) | One structured log line per request, with a request id and no secrets | accepted |
-| [0021](0021-stop-the-capture-when-the-app-dies.md) | Stop the capture as soon as the app dies | accepted |
+| [0021](0021-stop-the-capture-when-the-app-dies.md) | Stop the capture as soon as the app dies | accepted, amended by [0062](0062-a-device-capture-holds-the-simulator-still.md) |
 | [0022](0022-story-parameters-reported-by-the-decorator.md) | The decorator reports `parameters.targus` over the channel | accepted, amended 2026-11-06, 2026-11-07 and by [0056](0056-baselines-are-decided-story-by-story.md) and [0057](0057-an-image-is-saved-only-under-the-story-on-screen.md) |
 | [0023](0023-api-built-from-plain-dependencies.md) | The API is built from plain dependencies behind a thin Worker entry | accepted |
 | [0024](0024-personal-account-owner-by-github-account-id.md) | The owner of a personal account is recognised by GitHub account id | accepted, amended by [0050](0050-one-data-model-for-the-first-release.md) and [0053](0053-access-follows-the-github-account.md) |
@@ -47,16 +47,16 @@ the same change.
 | [0030](0030-an-unstable-capture-never-becomes-the-baseline.md) | An unstable capture never becomes the baseline | accepted, amended by [0055](0055-a-few-pixels-not-a-share-of-the-image.md) and [0056](0056-baselines-are-decided-story-by-story.md) |
 | [0031](0031-replayable-results-submission.md) | A digest of the request makes submitting results safe to replay | accepted, amended 2026-11-07 |
 | [0032](0032-results-name-the-baseline-they-were-diffed-against.md) | Results name the baseline they were diffed against | accepted |
-| [0033](0033-the-cli-silences-system-notices-before-capture.md) | The CLI silences system notices before capture | accepted |
+| [0033](0033-the-cli-silences-system-notices-before-capture.md) | The CLI silences system notices before capture | accepted, amended by [0062](0062-a-device-capture-holds-the-simulator-still.md) |
 | [0034](0034-published-declarations-name-the-js-file.md) | Published declaration files name the `.js` file | accepted |
-| [0035](0035-the-cli-pins-the-simulator-appearance.md) | The CLI pins the simulator appearance | accepted, amended by [0056](0056-baselines-are-decided-story-by-story.md) |
+| [0035](0035-the-cli-pins-the-simulator-appearance.md) | The CLI pins the simulator appearance | accepted, amended by [0056](0056-baselines-are-decided-story-by-story.md) and [0062](0062-a-device-capture-holds-the-simulator-still.md) |
 | [0036](0036-builds-belong-to-a-platform.md) | Builds belong to a platform | accepted, amended by [0056](0056-baselines-are-decided-story-by-story.md) |
 | [0037](0037-web-capture-with-playwright-on-the-runner.md) | Web capture with Playwright on the runner | accepted, amended by [0054](0054-each-web-story-has-a-page-of-its-own.md) and [0055](0055-a-few-pixels-not-a-share-of-the-image.md) |
 | [0038](0038-a-config-file-chooses-the-platforms.md) | A config file chooses the platforms a run captures | accepted, amended by [0039](0039-a-typed-typescript-config-file.md) |
 | [0039](0039-a-typed-typescript-config-file.md) | A typed TypeScript config file | accepted |
 | [0040](0040-the-build-check-is-a-commit-status.md) | The build's check is a commit status | accepted |
 | [0041](0041-the-image-store-is-chosen-by-config.md) | The image store is chosen by config | accepted |
-| [0042](0042-content-sizes-on-a-device.md) | A device captures a story at the content sizes it lists | accepted |
+| [0042](0042-content-sizes-on-a-device.md) | A device captures a story at the content sizes it lists | accepted, amended by [0062](0062-a-device-capture-holds-the-simulator-still.md) |
 | [0043](0043-api-repository-ports.md) | The API's repository interfaces live in a ports directory | accepted |
 | [0044](0044-postgres-beside-d1.md) | Postgres is a second storage implementation, beside D1 | accepted |
 | [0045](0045-postgres-tests-on-pglite-in-node.md) | The Postgres repositories are tested in Node, on PGlite by default | accepted |
@@ -76,3 +76,4 @@ the same change.
 | [0059](0059-a-review-reaches-later-builds-and-its-check-is-owed.md) | A review reaches later builds, can be undone, and its check is owed until sent | accepted, amended by [0060](0060-what-a-build-costs-and-how-long-it-is-kept.md) |
 | [0060](0060-what-a-build-costs-and-how-long-it-is-kept.md) | What a build costs, and how long it is kept | accepted |
 | [0061](0061-a-quarantined-story-does-not-hold-the-check-back.md) | A quarantined story does not hold the check back | accepted |
+| [0062](0062-a-device-capture-holds-the-simulator-still.md) | A device capture holds the simulator still, varies it, and puts it back | accepted |

@@ -1,4 +1,4 @@
-import { TargusError, type Appearance } from '@targus/core';
+import { TargusError, type Appearance, type ContentSize } from '@targus/core';
 
 import type { Viewport } from '../adapters/chromium.adapter.ts';
 import {
@@ -33,9 +33,24 @@ export interface IosTarget {
   readonly udid: string;
   readonly app: string;
   readonly appearance: Appearance;
+  /** What every story is also captured in; only the project config can say (ADR 0062). */
+  readonly appearances?: readonly Appearance[];
+  readonly contentSizes?: readonly ContentSize[];
   readonly bundleId?: string;
   readonly deviceName?: string;
   readonly buildTarget?: string;
+}
+
+/** What a simulator capture takes from its target, the bundle id apart. */
+export function iosCaptureSettings(target: IosTarget) {
+  const { udid, app, appearance, appearances, contentSizes } = target;
+  return {
+    udid,
+    app,
+    appearance,
+    ...optional('appearances', appearances),
+    ...optional('contentSizes', contentSizes),
+  };
 }
 
 /** A web capture of a built or running Storybook (ADR 0037). */
@@ -101,6 +116,8 @@ function iosTarget(flags: TargetFlags, config: ProjectConfig | null, instead: st
 function iosSettings(flags: TargetFlags, settings: IosConfig) {
   return {
     appearance: flags.appearance ?? settings.appearance ?? 'light',
+    ...optional('appearances', settings.appearances),
+    ...optional('contentSizes', settings.contentSizes),
     ...optional('bundleId', flags.bundleId ?? settings.bundleId),
     ...names(flags, settings),
   };

@@ -102,10 +102,13 @@ describe('SimctlDriver launch and status bar', () => {
 
     expect(fake.argv()).toEqual([
       ['xcrun', 'simctl', 'terminate', udid, 'co.example'],
-      ['xcrun', 'simctl', 'launch', udid, 'co.example', '-targus', '1'],
+      [
+        ...['xcrun', 'simctl', 'launch', udid, 'co.example', '-targus', '1'],
+        ...['-AppleLanguages', '(en-US)', '-AppleLocale', 'en_US'],
+      ],
     ]);
     expect(fake.calls[1]?.options).toEqual({
-      env: { SIMCTL_CHILD_MODE: 'targus' },
+      env: { SIMCTL_CHILD_TZ: 'UTC', SIMCTL_CHILD_MODE: 'targus' },
       timeoutMs: simctlTimeoutsMs.launch,
     });
   });
@@ -145,37 +148,6 @@ describe('SimctlDriver launch and status bar', () => {
   });
 });
 
-describe('SimctlDriver setContentSize', () => {
-  it('sets the content size category of a size with simctl ui', async () => {
-    const fake = fakeExec();
-    const driver = new SimctlDriver({ udid, exec: fake.exec });
-
-    await driver.setContentSize('ax5');
-    await driver.setContentSize('l');
-
-    expect(fake.argv()).toEqual([
-      ['xcrun', 'simctl', 'ui', udid, 'content_size', 'accessibility-extra-extra-extra-large'],
-      ['xcrun', 'simctl', 'ui', udid, 'content_size', 'large'],
-    ]);
-  });
-});
-
-describe('SimctlDriver setAppearance', () => {
-  it('sets the appearance with simctl ui', async () => {
-    const fake = fakeExec();
-    const driver = new SimctlDriver({ udid, exec: fake.exec });
-
-    await driver.setAppearance('dark');
-    await driver.setAppearance('light');
-
-    expect(fake.argv()).toEqual([
-      ['xcrun', 'simctl', 'ui', udid, 'appearance', 'dark'],
-      ['xcrun', 'simctl', 'ui', udid, 'appearance', 'light'],
-    ]);
-    expect(fake.calls[0]?.options?.timeoutMs).toBe(30_000);
-  });
-});
-
 describe('SimctlDriver isAppRunning', () => {
   it('checks the pid simctl launch printed', async () => {
     const fake = fakeExec({}, Buffer.from('co.example: 4242\n'));
@@ -195,6 +167,20 @@ describe('SimctlDriver isAppRunning', () => {
     alive = false;
     expect(await driver.isAppRunning('co.example')).toBe(false);
     expect(checked).toEqual([4242, 4242]);
+  });
+
+  it('forgets the pid while it launches the app again, so that is no crash', async () => {
+    const seen: Promise<boolean>[] = [];
+    const exec: Exec = (_file, args) => {
+      if (args[1] === 'terminate') seen.push(driver.isAppRunning('co.example'));
+      return Promise.resolve({ stdout: Buffer.from('co.example: 4242\n'), stderr: '' });
+    };
+    const driver = new SimctlDriver({ udid, exec, isAlive: () => false });
+
+    await driver.launch('co.example', {});
+    await driver.launch('co.example', {});
+
+    expect(await Promise.all(seen)).toEqual([true, true]);
   });
 
   it('answers true when no pid is known', async () => {

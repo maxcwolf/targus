@@ -28,6 +28,7 @@ function setup(contentSizes: readonly ContentSize[]) {
   const input = {
     channel,
     driver,
+    device: { driver, appearance: 'light', launch: () => Promise.resolve() } as const,
     options: { settleMs: 300, stabilityGapMs: 150, renderTimeoutMs: 10000, maxAttempts: 3 },
     clock,
     sleep: (ms: number) => {
@@ -75,7 +76,9 @@ describe('captureStories on a device, with content sizes', () => {
     expect(methods).toEqual([
       'screenshot',
       'screenshot',
+      'screenshot',
       'setContentSize',
+      'screenshot',
       'screenshot',
       'screenshot',
       'setContentSize',
@@ -97,12 +100,16 @@ describe('captureStories on a device, when a size is not captured', () => {
   it("records a size the device refuses as that variant's error, and still resets", async () => {
     const { driver, input } = setup(['ax5', 's']);
     const refusing = {
-      ...driver,
+      setAppearance: driver.setAppearance.bind(driver),
       setContentSize: (size: ContentSize) =>
         size === 's' ? Promise.reject(new Error('simctl said no')) : driver.setContentSize(size),
     };
 
-    const report = await captureStories({ ...input, driver: refusing, stories: index.slice(0, 1) });
+    const report = await captureStories({
+      ...input,
+      device: { ...input.device, driver: refusing },
+      stories: index.slice(0, 1),
+    });
 
     expect(report.stories.map((story) => [story.variant, story.error])).toEqual([
       ['default', null],
@@ -124,12 +131,12 @@ describe('captureStories on a device, when a size is not captured', () => {
     expect(sizesSet(driver.calls)).toEqual([]);
   });
 
-  it('captures no size with a driver that cannot set it, as on the web', async () => {
-    const { driver, input } = setup(['ax5']);
+  it('captures no size where there is no device, as on the web', async () => {
+    const { input } = setup(['ax5']);
+    const { channel, driver, options, clock, sleep, hash, compareImages } = input;
 
     const report = await captureStories({
-      ...input,
-      driver: { screenshot: () => driver.screenshot() },
+      ...{ channel, driver, options, clock, sleep, hash, compareImages },
     });
 
     expect(report.stories.map((story) => story.variant)).toEqual(['default', 'default']);

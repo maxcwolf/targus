@@ -1,4 +1,9 @@
-import type { ParsedStoryParameters, ShownStory, StorySelection } from '@targus/core';
+import type {
+  ParsedStoryParameters,
+  ShownStory,
+  StoryCaptureParameters,
+  StorySelection,
+} from '@targus/core';
 
 import type { RenderSignal, StoryEvent } from './channel-events.ts';
 
@@ -31,6 +36,8 @@ export class StoryTracker {
   /** The story the app opened by itself at start-up, or null until it has. */
   opened: string | null = null;
   private readonly states = new Map<string, StoryState>();
+  /** Stories seen running a play function. */
+  private readonly players = new Set<string>();
   /** Each story's state before its last selection, for a `storyUnchanged` answer. */
   private readonly earlier = new Map<string, StoryState>();
   /** The story Storybook last switched to, and the one last said to be rendered. */
@@ -53,6 +60,39 @@ export class StoryTracker {
     this.acknowledged = false;
   }
 
+  /** The story Storybook last switched to. */
+  get onScreen(): string | null {
+    return this.selected;
+  }
+
+  /** Whether `storyId` has a play function, which it was seen running. */
+  hasPlay(storyId: string): boolean {
+    return this.players.has(storyId);
+  }
+
+  /** The parameters the app has reported for `storyId`, when they are valid. */
+  parametersOf(storyId: string): StoryCaptureParameters | undefined {
+    const parsed = this.states.get(storyId)?.parameters;
+    return parsed?.ok === true ? parsed.parameters : undefined;
+  }
+
+  /** What `storyId`, on screen, has come to by now: an error, or it is rendered. */
+  outcomeOf(storyId: string): StorySelection {
+    const answer = this.answer(storyId);
+    return answer?.kind === 'error' ? answer : this.renderedStory(storyId);
+  }
+
+  /** Start afresh for a story that Storybook will render again where it is. */
+  rerender(storyId: string): void {
+    const parameters = this.states.get(storyId)?.parameters;
+    this.states.set(storyId, { ...freshState(), ...(parameters ? { parameters } : {}) });
+  }
+
+  /** Whether Storybook is done with rendering `storyId`, or it has failed. */
+  isRendered(storyId: string): boolean {
+    return this.hasSignal(storyId) || (this.states.get(storyId)?.error ?? null) !== null;
+  }
+
   /**
    * The outcome of selecting `storyId`, or undefined while it is open. `skip` answers first, so a
    * story that cannot render on a device can be skipped. A story with a play function mounts
@@ -71,10 +111,8 @@ export class StoryTracker {
 
   /** `rendered`, with the parameters the app reported for the story, if any. */
   renderedStory(storyId: string): StorySelection {
-    const parsed = this.states.get(storyId)?.parameters;
-    return parsed?.ok === true
-      ? { kind: 'rendered', parameters: parsed.parameters }
-      : { kind: 'rendered' };
+    const parameters = this.parametersOf(storyId);
+    return parameters === undefined ? { kind: 'rendered' } : { kind: 'rendered', parameters };
   }
 
   /** Whether Storybook said it rendered `storyId`, which it says before React has drawn it. */
@@ -162,6 +200,7 @@ export class StoryTracker {
     } else if (event.kind === 'playThrew') {
       this.fail(this.erroredStory ?? this.wanted, `play function: ${event.message}`);
     } else if (event.phase === 'playing') {
+      this.players.add(event.storyId);
       this.state(event.storyId).playing = true;
     } else if (event.phase === 'errored') {
       this.erroredStory = event.storyId;

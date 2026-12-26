@@ -88,8 +88,8 @@ the file, the reason and a proposed fix:
 - random values, generated ids, faker data: propose fixed values;
 - remote images or network data: propose local fixtures;
 - a theme that follows the device's light or dark setting needs no fix, since targus captures
-  in light mode; if the app has a dark theme, say that stories which pin it are how to review
-  it next to the light one;
+  in light mode; if the app follows the system's dark mode, say that
+  platforms.ios.appearances: ['light', 'dark'] in targus.config captures every story in both;
 - animations that loop forever (spinners, shimmers): propose
   parameters: { targus: { skip: true } } on the story; if the repository already marks such
   stories (for example a tag such as 'skip-visual'), say so and propose the same stories;

@@ -20,7 +20,10 @@ export async function connectApp(port: number) {
   socket.on('message', (data: Buffer) => {
     const message = JSON.parse(data.toString('utf8')) as AppMessage;
     if (message.type === 'ping') {
-      if (!hangs) socket.send(JSON.stringify({ type: 'pong' }));
+      // After what the test does with the messages before it: Storybook takes them one at a time.
+      setImmediate(() => {
+        if (!hangs) socket.send(JSON.stringify({ type: 'pong' }));
+      });
       return;
     }
     const waiter = waiters.shift();

@@ -70,11 +70,13 @@ describe('captureStories when a story throws after it rendered', () => {
   });
 
   it('records it for the content size it threw at', async () => {
-    const { channel, input } = setup();
+    const { channel, driver, input } = setup();
     channel.setOutcome(story.id, withSizes);
     channel.queueShown(story.id, own, own, crash);
 
-    const report = await captureStories(input);
+    const device = { driver, appearance: 'light', launch: () => Promise.resolve() } as const;
+
+    const report = await captureStories({ ...input, device });
 
     expect(report.stories.map(({ variant, error }) => [variant, error])).toEqual([
       ['default', null],

@@ -21,6 +21,10 @@ const notices: Partial<Record<SnapshotState, string>> = {
   unchanged: 'Matches the baseline. Nothing to review.',
 };
 
+const failedElsewhere =
+  'The story failed to render in another variant, so this one was not captured. It keeps its ' +
+  'baseline. Nothing to review.';
+
 const unconfirmedRemoval =
   'This build lost most of the stories of its baseline, this one among them. Approve if it is ' +
   'meant to be gone. Until then, or when you deny, it stays in the baseline.';
@@ -31,11 +35,16 @@ const skipReasons: Record<SkipReason, string> = {
   unaffected: 'The change cannot have affected it.',
 };
 
+function noticeOf(snapshot: Snapshot): string | undefined {
+  const { state, error } = snapshot;
+  if (state === 'removed' && isReviewable(snapshot)) return unconfirmedRemoval;
+  return state === 'skipped' && error !== null ? failedElsewhere : notices[state];
+}
+
 /** Why a snapshot has no Approve/Deny, and what is odd about its capture. */
 export function StateNotice({ snapshot }: { readonly snapshot: Snapshot }): ReactElement {
   const { state, skipReason, error, blank } = snapshot;
-  const isUnconfirmed = state === 'removed' && isReviewable(snapshot);
-  const text = isUnconfirmed ? unconfirmedRemoval : notices[state];
+  const text = noticeOf(snapshot);
   return (
     <>
       {text ? (

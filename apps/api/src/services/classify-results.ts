@@ -7,7 +7,6 @@ import {
   TargusError,
   type AcceptedStory,
   type Build,
-  type SkippedStory,
   type SnapshotOutcome,
   type StoryResult,
   type SubmitResultsRequest,
@@ -153,7 +152,7 @@ function absentRecord(
   buildId: string,
   story: AcceptedStory,
   outcome: SnapshotOutcome,
-  skipReason: SkippedStory['reason'] | null,
+  { skipReason = null, error = null }: Pick<Partial<SnapshotRecord>, 'skipReason' | 'error'>,
 ): SnapshotRecord {
   return {
     id,
@@ -175,33 +174,43 @@ function absentRecord(
     ...outcome,
     ...undecided,
     blank: false,
-    error: null,
+    error,
     skipReason,
   };
 }
 
 /**
  * The baseline stories without a result (plan.md section 6, rule 2): `skipped` when the run says it
- * left the story out, else `removed`. When most of the baseline is gone, a reviewer has to confirm.
+ * left the story out, or when another variant of the story failed, else `removed`. When most of the
+ * baseline is gone, a reviewer has to confirm.
+ *
+ * A story that fails is not captured in its other variants, or not in all of them, so that they are
+ * missing does not say that they are gone (ADR 0062). They keep their baselines, with the error to
+ * say why; the variant that failed is the one that holds the check back, if any does (ADR 0061).
  */
 function absentRecords(
   deps: Pick<ServiceDeps, 'ids'>,
   buildId: string,
   absent: readonly AcceptedStory[],
-  skipped: readonly SkippedStory[],
+  { results, skipped }: SubmitResultsRequest,
   comparison: Comparison,
 ): SnapshotRecord[] {
   const reasons = new Map(skipped.map(({ storyId, reason }) => [storyId, reason]));
-  const removedCount = absent.filter((story) => !reasons.has(story.storyId)).length;
-  const mass = isMassRemoval(removedCount, comparison.baselines.size);
+  const errors = new Map(
+    results.flatMap(({ storyId, error }) => (error === null ? [] : [[storyId, error]])),
+  );
+  const isRemoved = ({ storyId }: AcceptedStory) => !reasons.has(storyId) && !errors.has(storyId);
+  const mass = isMassRemoval(absent.filter(isRemoved).length, comparison.baselines.size);
   return absent.map((story) => {
-    const reason = reasons.get(story.storyId) ?? null;
+    const record = (outcome: SnapshotOutcome, why: Parameters<typeof absentRecord>[4] = {}) =>
+      absentRecord(deps.ids.next(), buildId, story, outcome, why);
+    if (!isRemoved(story)) {
+      const skipReason = reasons.get(story.storyId) ?? null;
+      const error = skipReason === null ? (errors.get(story.storyId) ?? null) : null;
+      return record({ state: 'skipped', review: 'approved' }, { skipReason, error });
+    }
     const approvals = comparison.approvals.get(storyKey(story)) ?? [];
-    const outcome: SnapshotOutcome =
-      reason === null
-        ? removedOutcome(story.imageHash, mass, approvals)
-        : { state: 'skipped', review: 'approved' };
-    return absentRecord(deps.ids.next(), buildId, story, outcome, reason);
+    return record(removedOutcome(story.imageHash, mass, approvals));
   });
 }
 
@@ -226,9 +235,10 @@ function warnIfBaselineMoved(
 export function classifyResults(
   deps: Pick<ServiceDeps, 'ids' | 'log'>,
   buildId: string,
-  { results, skipped }: SubmitResultsRequest,
+  request: SubmitResultsRequest,
   comparison: Comparison,
 ): SnapshotRecord[] {
+  const { results } = request;
   const seen = new Set<string>();
   const records = results.map((result) => {
     const key = storyKey(result);
@@ -241,5 +251,5 @@ export function classifyResults(
   });
   warnIfBaselineMoved(deps, buildId, results, comparison);
   const absent = [...comparison.baselines].filter(([key]) => !seen.has(key)).map(([, s]) => s);
-  return [...records, ...absentRecords(deps, buildId, absent, skipped, comparison)];
+  return [...records, ...absentRecords(deps, buildId, absent, request, comparison)];
 }

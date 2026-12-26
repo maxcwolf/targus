@@ -23,9 +23,15 @@ export interface TargusParameters {
   readonly diffIncludeAntiAliasing?: boolean | undefined;
   /**
    * Named modes, each captured as its own variant, as Chromatic writes them: globals to set,
-   * an optional `viewport`, and `disable`. Web captures only for now; native ignores them.
+   * an optional `viewport`, and `disable`. A device has no viewport to set: it captures the modes
+   * that set a global.
    */
   readonly modes?: Record<string, TargusMode> | undefined;
+  /**
+   * Light and dark mode, to capture the story in on a device beside the run's own appearance:
+   * each is its own snapshot, named after it (`<story id>@dark`). A web capture ignores it.
+   */
+  readonly appearances?: TargusAppearance[] | undefined;
   /**
    * System text sizes to capture the story at on a device, beside its default capture: each is
    * its own snapshot, named after the size (`<story id>@ax5`). A web capture ignores it.
@@ -56,6 +62,9 @@ export type TargusMode = Flatten<
     viewport?: TargusModeViewport | undefined;
   }
 >;
+
+/** A device's light or dark mode. */
+export type TargusAppearance = 'light' | 'dark';
 
 /**
  * A device's system text size, as Settings > Accessibility > Larger Text sets it: the seven

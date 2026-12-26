@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -6,6 +6,7 @@ import { createFakeClock, createFakeIdGenerator, isTargusError } from '@targus/c
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { GitMetadata } from '../adapters/git.adapter.ts';
+import { InterruptedError } from '../capture/interrupt.ts';
 import { writeCaptureOutput } from '../capture/manifest.ts';
 import { loadConfig, type CliConfig } from '../config.ts';
 import { fixtureCaptureReport, writeFixtureCapture } from '../fixtures/fixture-capture.ts';
@@ -198,6 +199,33 @@ describe('runRun with both platforms', () => {
     );
     expect(webCaptures).toEqual([]);
     expect(api.callsOf('createBuild')).toEqual([]);
+  });
+});
+
+describe('runRun when a capture is stopped', () => {
+  it('captures no other platform after Ctrl-C', async () => {
+    const stopped = new InterruptedError('SIGINT');
+    const stoppedIos = deps(both, { capture: () => Promise.reject(stopped) });
+
+    await expect(runRun(options(), config, stoppedIos)).rejects.toBe(stopped);
+    expect(webCaptures).toEqual([]);
+    expect(api.callsOf('createBuild')).toEqual([]);
+  });
+
+  it('leaves no temp directory behind when a capture fails, but never touches --out', async () => {
+    const fail = async ({ out }: { out: string }): Promise<never> => {
+      await mkdir(out);
+      throw new InterruptedError('SIGTERM');
+    };
+    const stoppedIos = deps(both, { capture: fail });
+    const kept = path.join(dir, 'kept');
+
+    await expect(runRun(options(), config, stoppedIos)).rejects.toThrow('SIGTERM');
+    expect(await readdir(dir)).toEqual([]);
+
+    await mkdir(kept);
+    await expect(runRun(options({ out: kept }), config, stoppedIos)).rejects.toThrow('SIGTERM');
+    expect(await readdir(kept)).toEqual(['ios']);
   });
 });
 

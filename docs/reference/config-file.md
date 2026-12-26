@@ -83,8 +83,12 @@ refuses it: set `deviceName` for each platform in the file instead.
 | `udid`       | `--udid`        | The simulator to capture on.                                      |
 | `deviceName` | `--device-name` | The device recorded on the build; default: the simulator's name.  |
 | `appearance` | `--appearance`  | `light` or `dark`, pinned for the capture; default `light`.       |
+| `appearances` | none           | Capture every story in these appearances, `["light", "dark"]`, in one run; see [Appearances](story-parameters.md#appearances). |
+| `contentSizes` | none          | Capture every story at these text sizes too, `["ax5"]`; see [Content sizes](story-parameters.md#content-sizes). |
 | `bundleId`   | `--bundle-id`   | The app's bundle id; default: read from the `.app`.               |
 | `target`     | `--target`      | Keeps the baselines and the check of this capture apart from the platform's others; default: `dark` for a dark capture, else none. |
+
+A story's own `appearances` or `contentSizes` takes the place of the list here.
 
 ## `platforms.web`
 

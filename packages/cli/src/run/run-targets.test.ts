@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import type { ProjectConfig } from '../project-config.ts';
-import { resolveCaptureTarget, resolveChecks, resolveTargets } from './run-targets.ts';
+import {
+  iosCaptureSettings,
+  resolveCaptureTarget,
+  resolveChecks,
+  resolveTargets,
+} from './run-targets.ts';
 
 const both: ProjectConfig = {
   platforms: {
@@ -56,6 +61,28 @@ describe('resolveTargets', () => {
     expect(resolveTargets({ platforms: ['ios'], bundleId: 'co.x' }, both)).toEqual([
       expect.objectContaining({ kind: 'ios', bundleId: 'co.x' }),
     ]);
+  });
+});
+
+describe('resolveTargets variants of every story', () => {
+  it('takes them from the config, and hands them to the capture', () => {
+    const variants = { appearances: ['light', 'dark'], contentSizes: ['ax5'] } as const;
+    const ios = { app: 'A.app', udid: 'SIM' };
+    const target = resolveCaptureTarget(
+      {},
+      {
+        platforms: {
+          ios: {
+            ...ios,
+            appearances: [...variants.appearances],
+            contentSizes: [...variants.contentSizes],
+          },
+        },
+      },
+    );
+
+    if (target.kind !== 'ios') throw new Error('expected an iOS target');
+    expect(iosCaptureSettings(target)).toEqual({ ...ios, appearance: 'light', ...variants });
   });
 });
 

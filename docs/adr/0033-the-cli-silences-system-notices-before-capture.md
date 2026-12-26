@@ -2,7 +2,12 @@
 
 ## Status
 
-accepted
+accepted, amended by [0062](0062-a-device-capture-holds-the-simulator-still.md)
+
+## Amended by
+
+A capture puts the simulator settings it changed back when it ends. The notice services are the
+exception and stay off, as decided here.
 
 ## Date
 

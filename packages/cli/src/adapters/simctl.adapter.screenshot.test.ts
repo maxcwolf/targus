@@ -51,7 +51,15 @@ describe('SimctlDriver screenshot', () => {
 
     expect(Buffer.from(png)).toEqual(pngBytes);
     const [call] = fake.argv;
-    expect(call?.slice(0, -1)).toEqual(['xcrun', 'simctl', 'io', udid, 'screenshot', '--type=png']);
+    expect(call?.slice(0, -1)).toEqual([
+      'xcrun',
+      'simctl',
+      'io',
+      udid,
+      'screenshot',
+      '--type=png',
+      '--mask=black',
+    ]);
     const out = call?.at(-1) ?? '';
     expect(path.dirname(path.dirname(out))).toBe(tempRoot);
     expect(path.basename(out)).toBe('screenshot.png');

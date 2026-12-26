@@ -33,6 +33,7 @@ const index = [
 const preparedDevice = [
   { method: 'boot' },
   { method: 'silenceSystemNotices' },
+  { method: 'reduceMotion' },
   { method: 'setAppearance', appearance: 'light' },
   { method: 'setContentSize', contentSize: 'l' },
   { method: 'setStatusBar', overrides: { time: '9:41', batteryLevel: 100, cellularBars: 4 } },
@@ -100,7 +101,7 @@ describe('runCapture', () => {
   it('prepares the device, captures every story and writes the output', async () => {
     channel.setOutcome('c--three', { kind: 'error', message: 'No QueryClient set' });
     // a: stable white. b: never settles (white/black twice).
-    driver.queueScreenshots(white, white, white, black, black, white);
+    driver.queueScreenshots(white, white, white, white, black, black, white);
 
     const manifest = await runCapture(options(), deps());
 
@@ -130,9 +131,10 @@ describe('runCapture', () => {
       'b--two.png',
       'manifest.json',
     ]);
-    expect(lines).toContain('1/3 a--one render=0ms total=450ms');
+    expect(lines).toContain('1/3 a--one render=0ms total=675ms');
     expect(lines.some((line) => line.startsWith('3/3 c--three ERROR No QueryClient'))).toBe(true);
     expect(lines).toContain('unstable (1): b--two');
+    expect(driver.calls.at(-1)).toEqual({ method: 'restore' });
     expect(channel.closed).toBe(true);
   });
 
@@ -164,7 +166,7 @@ describe('runCapture with parameters.targus', () => {
   it('lists a skipped story without capturing it or counting it as failed', async () => {
     channel.setOutcome('a--one', { kind: 'rendered', parameters: { delay: null, skip: true } });
     channel.setOutcome('b--two', { kind: 'rendered', parameters: { delay: 1000, skip: false } });
-    driver.queueScreenshots(white, white, black, black);
+    driver.queueScreenshots(white, white, white, black);
 
     const manifest = await runCapture(options(), deps());
 
@@ -176,7 +178,7 @@ describe('runCapture with parameters.targus', () => {
     });
     expect(manifest.stories.map((story) => story.id)).toEqual(['b--two', 'c--three']);
     expect(lines).toContain('1/3 a--one SKIPPED (by its parameters)');
-    expect(lines).toContain('2/3 b--two render=0ms total=1150ms');
+    expect(lines).toContain('2/3 b--two render=0ms total=1375ms');
     expect(lines).toContain('skipped (1): a--one');
   });
 });
@@ -193,6 +195,7 @@ describe('runCapture failures', () => {
     driver.boot = () => Promise.reject(new Error('boot failed'));
 
     await expect(runCapture(options(), deps())).rejects.toThrow('boot failed');
+    expect(driver.calls).toEqual([{ method: 'restore' }]);
     expect(channel.closed).toBe(true);
   });
 });
@@ -224,7 +227,7 @@ describe('runCapture when the app crashes', () => {
     );
     expect(channel.selected).toEqual(['a--one', 'b--two']);
     expect(lines.filter((line) => /^\d\/3 /.test(line))).toEqual([
-      '1/3 a--one render=0ms total=450ms',
+      '1/3 a--one render=0ms total=675ms',
     ]);
     await expect(readdir(path.join(dir, 'out'))).rejects.toThrow('ENOENT');
     expect(channel.closed).toBe(true);
@@ -265,14 +268,14 @@ describe('what runCapture prints', () => {
 
     await runCapture(options({ limit: 1 }), deps());
 
-    expect(lines).toContain('1/1 a--one render=0ms total=450ms');
+    expect(lines).toContain('1/1 a--one render=0ms total=675ms');
     expect(lines).toContain('1/1 a--one@ax5 ERROR too big');
     expect(lines).toContain('error a--one@ax5: too big');
     expect(lines.some((line) => line.startsWith('captured 1/2 snapshots in '))).toBe(true);
   });
 
   it('lists the snapshots whose images are identical', async () => {
-    driver.queueScreenshots(white, white, black, black, white, white);
+    driver.queueScreenshots(white, white, white, black, black, black, white);
 
     await runCapture(options(), deps());
 
@@ -301,19 +304,5 @@ describe('defaultCaptureDeps', () => {
 
     expect(real.constructor.name).toBe('SimctlDriver');
     expect(defaultCaptureDeps.clock.now().getTime()).toBeGreaterThanOrEqual(before);
-  });
-});
-
-describe('runCapture --appearance', () => {
-  it('pins the --appearance before the app launches and records it', async () => {
-    driver.queueScreenshots(white);
-
-    const manifest = await runCapture(options({ appearance: 'dark', limit: 1 }), deps());
-
-    const methods = driver.calls.map((call) => call.method);
-    expect(driver.calls).toContainEqual({ method: 'setAppearance', appearance: 'dark' });
-    expect(methods.indexOf('setAppearance')).toBeLessThan(methods.indexOf('launch'));
-    expect(manifest.summary.device.appearance).toBe('dark');
-    expect(lines[0]).toMatch(/ in dark mode$/);
   });
 });

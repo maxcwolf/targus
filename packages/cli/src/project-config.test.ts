@@ -130,6 +130,8 @@ describe('loadProjectConfig errors', () => {
       ['{"platforms":{"android":{}}}', 'platforms: Unrecognized key: "android"'],
       ['{"platforms":{"web":{"viewport":"big"}}}', 'platforms.web.viewport: expected WIDTHxHEIGHT'],
       ['{"platforms":{"ios":{"appearance":"blue"}}}', 'platforms.ios.appearance'],
+      ['{"platforms":{"ios":{"appearances":["blue"]}}}', 'platforms.ios.appearances.0'],
+      ['{"platforms":{"ios":{"contentSizes":["ax9"]}}}', 'platforms.ios.contentSizes.0'],
     ] as const) {
       await expect(loadProjectConfig({ cwd, read: reader({ [file]: text }) })).rejects.toThrow(
         issue,

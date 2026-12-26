@@ -8,6 +8,7 @@ import {
   movingRegions,
   type Appearance,
   type Clock,
+  type ContentSize,
   type DeviceDriver,
   type SkippedStory,
   type StorybookChannel,
@@ -30,6 +31,7 @@ import {
 } from '../capture/capture-stories.ts';
 import { compareWithCore } from '../capture/compare-images.ts';
 import { emptyCaptureMessage } from '../capture/empty-capture.ts';
+import { interruptible, type SignalSource } from '../capture/interrupt.ts';
 import { writeCaptureOutput, type CaptureManifest } from '../capture/manifest.ts';
 import { sha256Hex } from '../capture/png.ts';
 import { variantLabel } from '../capture/variant.ts';
@@ -40,6 +42,9 @@ export interface CaptureCommandOptions {
   readonly out: string;
   /** Light or dark mode, pinned on the simulator before the app launches (ADR 0035). */
   readonly appearance: Appearance;
+  /** What a story is also captured in unless it says so itself (ADR 0062). */
+  readonly appearances?: readonly Appearance[];
+  readonly contentSizes?: readonly ContentSize[];
   readonly bundleId?: string;
   readonly port: number;
   /** Address the channel listens on; only this machine can connect when it is left out. */
@@ -67,6 +72,8 @@ export interface CaptureCommandDeps {
   readonly describeSimulator: (udid: string, exec: Exec) => Promise<SimulatorInfo | null>;
   /** How often the app process is checked during a capture; `defaultAppPollMs` if unset. */
   readonly appPollMs?: number;
+  /** Where Ctrl-C and a cancelled CI job are heard of; this process if unset. */
+  readonly signals?: SignalSource;
 }
 
 export const defaultCaptureDeps: CaptureCommandDeps = {
@@ -148,9 +155,9 @@ interface DeviceSetup {
 }
 
 /**
- * Boot, then pin everything the system draws or decides for the app: notices, appearance, text
- * size and status bar. The appearance is set before launch, so the app starts in it with no
- * cross-fade.
+ * Boot, then pin everything the system draws or decides for the app: notices, movement,
+ * appearance, text size and status bar. The appearance is set before launch, so the app starts in
+ * it with no cross-fade.
  */
 async function prepareDevice(
   driver: DeviceDriver,
@@ -158,6 +165,7 @@ async function prepareDevice(
 ): Promise<void> {
   await driver.boot();
   await driver.silenceSystemNotices();
+  await driver.reduceMotion();
   await driver.setAppearance(appearance);
   await driver.setContentSize(defaultContentSize);
   await driver.setStatusBar({ time: '9:41', batteryLevel: 100, cellularBars: 4 });
@@ -172,6 +180,8 @@ interface CaptureRun {
   readonly driver: DeviceDriver;
   readonly channel: StorybookChannel;
   readonly bundleId: string;
+  /** Aborted when the capture is to stop before it is done. */
+  readonly stop: AbortSignal;
 }
 
 /**
@@ -179,12 +189,22 @@ interface CaptureRun {
  * once with an `AppExitedError`, and nothing is written (ADR 0021).
  */
 function captureWhileAppRuns(run: CaptureRun): Promise<CaptureReport> {
-  const { options, deps, driver, channel, bundleId } = run;
+  const { options, deps, driver, channel, bundleId, stop } = run;
   const pollMs = deps.appPollMs ?? defaultAppPollMs;
   return whileAppRuns({ driver, channel, bundleId, pollMs }, ({ signal, onProgress }) =>
     captureStories({
       channel,
       driver,
+      device: {
+        driver,
+        appearance: options.appearance,
+        appearances: options.appearances,
+        contentSizes: options.contentSizes,
+        launch: () => {
+          deps.log('starting the app again, to close the native dialog the last story opened');
+          return driver.launch(bundleId, {});
+        },
+      },
       options: {
         settleMs: options.settle,
         stabilityGapMs: options.stabilityGap,
@@ -200,7 +220,7 @@ function captureWhileAppRuns(run: CaptureRun): Promise<CaptureReport> {
       systemRegions: homeIndicatorRegions,
       movingRegions,
       isBlank: isBlankScreen,
-      signal,
+      signal: AbortSignal.any([signal, stop]),
       onProgress: (progress) => {
         onProgress(progress);
         deps.log(progressLine(progress));
@@ -209,16 +229,39 @@ function captureWhileAppRuns(run: CaptureRun): Promise<CaptureReport> {
   );
 }
 
+/** Everything between the first and the last touch of the simulator, and the output. */
+async function captureApp(run: CaptureRun, appPath: string): Promise<CaptureManifest> {
+  const { options, deps, driver, channel, bundleId } = run;
+  const { udid, appearance } = options;
+  deps.log(`installing ${appPath} (${bundleId}) on ${udid} in ${appearance} mode`);
+  await prepareDevice(driver, { appPath, bundleId, appearance });
+  const report = await captureWhileAppRuns(run);
+  const manifest = await writeCaptureOutput(path.resolve(options.out), report, {
+    platform: 'ios',
+    udid,
+    ...(await deps.describeSimulator(udid, deps.exec)),
+    appearance,
+    bundleId,
+    appPath,
+    settleMs: options.settle,
+    stabilityGapMs: options.stabilityGap,
+  });
+  for (const line of formatCaptureSummary(manifest)) deps.log(line);
+  if (manifest.stories.length === 0) deps.log(`warning: ${emptyCaptureMessage(report)}`);
+  if (lacksDecorator(channel, manifest)) deps.log(noDecoratorWarning);
+  return manifest;
+}
+
 /**
  * `targus capture`: boot the simulator, install and launch the app, drive every story over the
- * channel and write `<out>/<storyId>.png` plus `manifest.json`.
+ * channel and write `<out>/<storyId>.png` plus `manifest.json`. The simulator is then put back as
+ * it was, also after a failure or Ctrl-C.
  */
 export async function runCapture(
   options: CaptureCommandOptions,
   deps: CaptureCommandDeps = defaultCaptureDeps,
 ): Promise<CaptureManifest> {
   const appPath = path.resolve(options.app);
-  const outDir = path.resolve(options.out);
   const bundleId = await checkAppBundle(options.app, {
     exec: deps.exec,
     bundleId: options.bundleId,
@@ -230,27 +273,12 @@ export async function runCapture(
     host: options.host,
     connectTimeoutMs: options.connectTimeout,
   });
-  try {
-    deps.log(
-      `installing ${appPath} (${bundleId}) on ${options.udid} in ${options.appearance} mode`,
-    );
-    await prepareDevice(driver, { appPath, bundleId, appearance: options.appearance });
-    const report = await captureWhileAppRuns({ options, deps, driver, channel, bundleId });
-    const manifest = await writeCaptureOutput(outDir, report, {
-      platform: 'ios',
-      udid: options.udid,
-      ...(await deps.describeSimulator(options.udid, deps.exec)),
-      appearance: options.appearance,
-      bundleId,
-      appPath,
-      settleMs: options.settle,
-      stabilityGapMs: options.stabilityGap,
-    });
-    for (const line of formatCaptureSummary(manifest)) deps.log(line);
-    if (manifest.stories.length === 0) deps.log(`warning: ${emptyCaptureMessage(report)}`);
-    if (lacksDecorator(channel, manifest)) deps.log(noDecoratorWarning);
-    return manifest;
-  } finally {
-    await channel.close();
-  }
+  return interruptible({
+    ...(deps.signals === undefined ? {} : { signals: deps.signals }),
+    onStop: () => {
+      deps.log('stopping: putting the simulator back as it was (press Ctrl-C again to stop now)');
+    },
+    cleanUp: () => Promise.allSettled([channel.close(), driver.restore()]),
+    work: (stop) => captureApp({ options, deps, driver, channel, bundleId, stop }, appPath),
+  });
 }

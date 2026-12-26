@@ -52,7 +52,7 @@ function changeNote({ state, review }: LibraryStory, build: string): string | nu
 }
 
 function capturedNote(story: LibraryStory, build: string): string | null {
-  const { state, imageHash } = story;
+  const { state, imageHash, error } = story;
   switch (state) {
     case 'changed':
     case 'new':
@@ -64,7 +64,9 @@ function capturedNote(story: LibraryStory, build: string): string | null {
     case 'unstable':
       return `Captures of this story differed between attempts in ${build}. This is one of them.`;
     case 'skipped':
-      return `This story was left out of ${build} on purpose. ${lastAccepted}`;
+      return error === null
+        ? `This story was left out of ${build} on purpose. ${lastAccepted}`
+        : `This story failed to render in ${build} in another variant. ${lastAccepted}`;
     default:
       return null;
   }

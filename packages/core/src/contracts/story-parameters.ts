@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import type { StoryCaptureParameters } from '../ports/storybook-channel.ts';
+import { Appearance } from './build.ts';
 import { Modes, modesParameter } from './capture-modes.ts';
 import { ContentSize, extraContentSizes } from './content-size.ts';
 import { DiffThreshold } from './snapshot.ts';
@@ -22,8 +23,12 @@ export const StoryParameters = z.object({
   diffThreshold: DiffThreshold.optional(),
   /** Count pixels that differ only by anti-aliasing (ADR 0055). */
   diffIncludeAntiAliasing: z.boolean().optional(),
-  /** Web only for now: a channel without `supportsModes` captures the default globals once. */
   modes: Modes.optional(),
+  /**
+   * Device only: light and dark mode to capture the story in, beside the run's own (ADR 0062). A
+   * web capture ignores it.
+   */
+  appearances: z.array(Appearance).max(Appearance.options.length).optional(),
   /**
    * Device only: system text sizes to capture the story at, each its own variant named after
    * the size, beside the default capture (ADR 0042). A web capture ignores it.
@@ -83,7 +88,7 @@ export function parseStoryParameters(targus: unknown): ParsedStoryParameters {
     );
     return { ok: false, message: `invalid parameters.targus: ${issues.join('; ')}` };
   }
-  const { delay, skip, modes, contentSizes } = parsed.data;
+  const { delay, skip, modes, appearances, contentSizes } = parsed.data;
   return {
     ok: true,
     parameters: {
@@ -91,6 +96,7 @@ export function parseStoryParameters(targus: unknown): ParsedStoryParameters {
       skip: skip ?? false,
       ...diffParameters(parsed.data),
       ...modesParameter(modes),
+      ...(appearances === undefined ? {} : { appearances }),
       ...(contentSizes === undefined ? {} : { contentSizes: extraContentSizes(contentSizes) }),
     },
   };

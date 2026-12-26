@@ -1,0 +1,91 @@
+import {
+  defaultContentSize,
+  extraContentSizes,
+  type Appearance,
+  type ContentSize,
+  type DeviceDriver,
+  type StoryCaptureParameters,
+} from '@targus/core';
+
+import { defaultVariant } from './variant.ts';
+
+/** What the device itself is set to while a story is captured. */
+export interface DeviceSettings {
+  readonly appearance: Appearance;
+  readonly contentSize: ContentSize;
+}
+
+/** How a run captures every story, and the variants of a story that asks for none itself. */
+export interface DeviceRunSettings {
+  /** The appearance of the default captures. */
+  readonly appearance: Appearance;
+  /** `platforms.ios.appearances` and `contentSizes` of the targus config. */
+  readonly appearances?: readonly Appearance[] | undefined;
+  readonly contentSizes?: readonly ContentSize[] | undefined;
+}
+
+/** The settings of the default captures. */
+export function defaultSettings({ appearance }: DeviceRunSettings): DeviceSettings {
+  return { appearance, contentSize: defaultContentSize };
+}
+
+/**
+ * The settings to capture a story in after its default capture: every appearance with every size
+ * (ADR 0062). A list the story sets, an empty one too, takes the place of the project's.
+ */
+export function extraSettings(
+  parameters: StoryCaptureParameters | undefined,
+  run: DeviceRunSettings,
+): DeviceSettings[] {
+  const base = defaultSettings(run);
+  const appearances = parameters?.appearances ?? run.appearances ?? [];
+  const contentSizes = parameters?.contentSizes ?? run.contentSizes ?? [];
+  const sizes = [base.contentSize, ...extraContentSizes(contentSizes)];
+  return [...new Set([base.appearance, ...appearances])]
+    .flatMap((appearance) => sizes.map((contentSize) => ({ appearance, contentSize })))
+    .slice(1);
+}
+
+/** The parts that are not the default, joined: `dark`, `ax5`, `compact-dark-ax5`; else `default`. */
+export function variantName(
+  mode: string | null,
+  { appearance, contentSize }: DeviceSettings,
+  run: DeviceRunSettings,
+): string {
+  const parts = [
+    ...(mode === null ? [] : [mode]),
+    ...(appearance === run.appearance ? [] : [appearance]),
+    ...(contentSize === defaultContentSize ? [] : [contentSize]),
+  ];
+  return parts.length === 0 ? defaultVariant : parts.join('-');
+}
+
+/**
+ * Sets the device from one variant to the next, touching only what differs. What a failed call
+ * left behind is not known, so that setting is set again the next time.
+ */
+export class DeviceSwitch {
+  private appearance: Appearance | null;
+  private contentSize: ContentSize | null;
+
+  constructor(
+    private readonly driver: Pick<DeviceDriver, 'setAppearance' | 'setContentSize'>,
+    current: DeviceSettings,
+  ) {
+    this.appearance = current.appearance;
+    this.contentSize = current.contentSize;
+  }
+
+  async to({ appearance, contentSize }: DeviceSettings): Promise<void> {
+    if (this.appearance !== appearance) {
+      this.appearance = null;
+      await this.driver.setAppearance(appearance);
+      this.appearance = appearance;
+    }
+    if (this.contentSize !== contentSize) {
+      this.contentSize = null;
+      await this.driver.setContentSize(contentSize);
+      this.contentSize = contentSize;
+    }
+  }
+}

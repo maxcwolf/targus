@@ -2,7 +2,12 @@
 
 ## Status
 
-accepted
+accepted, amended by [0062](0062-a-device-capture-holds-the-simulator-still.md)
+
+## Amended by
+
+When a story opened a native dialog the CLI ends the app and launches it again. That disconnect is
+not a crash.
 
 ## Date
 

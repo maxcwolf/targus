@@ -28,6 +28,10 @@ export interface FakeStorybookChannel extends StorybookChannel {
    * After those, and by default, it shows the story.
    */
   queueShown(storyId: string, ...shown: readonly ShownStory[]): void;
+  /** Script whether something in the story selected last never holds still. Default false. */
+  setAnimating(storyId: string): void;
+  /** Make selecting `storyId` open a native dialog: `dialogOpened` until the next `relaunch`. */
+  setOpensDialog(storyId: string): void;
   /** Drop the app's connection: `whenDisconnected()` resolves. */
   disconnect(): void;
 }
@@ -52,19 +56,54 @@ function createShownQueue(): Pick<FakeStorybookChannel, 'queueShown'> & {
   };
 }
 
+/** Which stories animate, which open a dialog, and whether one is open. */
+function createLeftovers(selected: readonly string[]) {
+  const animating = new Set<string>();
+  const openers = new Set<string>();
+  /** Selections made before the last relaunch, whose dialogs are gone. */
+  let closed = 0;
+  return {
+    setAnimating: (storyId: string) => {
+      animating.add(storyId);
+    },
+    setOpensDialog: (storyId: string) => {
+      openers.add(storyId);
+    },
+    isAnimating: () => Promise.resolve(animating.has(selected.at(-1) ?? '')),
+    get dialogOpened() {
+      return selected.slice(closed).some((storyId) => openers.has(storyId));
+    },
+    relaunch: async (launch: () => Promise<void>) => {
+      await launch();
+      closed = selected.length;
+    },
+  };
+}
+
+function createConnection(): Pick<FakeStorybookChannel, 'disconnect' | 'whenDisconnected'> {
+  let disconnect = (): void => undefined;
+  const disconnected = new Promise<void>((resolve) => {
+    disconnect = resolve;
+  });
+  return {
+    disconnect: () => {
+      disconnect();
+    },
+    whenDisconnected: () => disconnected,
+  };
+}
+
 export function createFakeStorybookChannel(
   index: readonly StoryIndexEntry[] = [],
   options: FakeStorybookChannelOptions = {},
 ): FakeStorybookChannel {
   const selected: string[] = [];
   const selectedModes: (string | null)[] = [];
+  const leftovers = createLeftovers(selected);
   const outcomes = new Map<string, FakeStoryOutcome>();
   const unanswered: ((error: Error) => void)[] = [];
+  const connection = createConnection();
   let closed = false;
-  let disconnect = (): void => undefined;
-  const disconnected = new Promise<void>((resolve) => {
-    disconnect = resolve;
-  });
 
   return {
     supportsModes: options.supportsModes ?? false,
@@ -78,10 +117,11 @@ export function createFakeStorybookChannel(
       outcomes.set(storyId, outcome);
     },
     ...createShownQueue(),
-    disconnect: () => {
-      disconnect();
+    ...leftovers,
+    get dialogOpened() {
+      return leftovers.dialogOpened;
     },
-    whenDisconnected: () => disconnected,
+    ...connection,
     getIndex: () => Promise.resolve(index.map((entry) => ({ ...entry }))),
     selectStory: (storyId, timeoutMs, mode?: CaptureMode) => {
       selected.push(storyId);
@@ -91,7 +131,7 @@ export function createFakeStorybookChannel(
         return Promise.reject(new Error(`timeout after ${timeoutMs}ms waiting for ${storyId}`));
       }
       if (outcome.kind === 'disconnect') {
-        disconnect();
+        connection.disconnect();
         // Like the real channel: nothing answers, and close() rejects the wait.
         return new Promise<StorySelection>((_resolve, reject) => unanswered.push(reject));
       }

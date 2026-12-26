@@ -2,12 +2,17 @@
 
 ## Status
 
-accepted, amended by [0056](0056-baselines-are-decided-story-by-story.md)
+accepted, amended by [0056](0056-baselines-are-decided-story-by-story.md) and
+[0062](0062-a-device-capture-holds-the-simulator-still.md)
 
 ## Amended by
 
 Baselines can be kept apart by `target` ([ADR 0056](0056-baselines-are-decided-story-by-story.md)), so the two appearances no longer
 need a project each: the CLI gives a dark capture the target `dark`.
+
+One build can also hold both appearances: `appearances`, in a story's parameters or in the config
+file, captures the other one as a variant ([ADR 0062](0062-a-device-capture-holds-the-simulator-still.md)). The simulator's own appearance is put back
+afterwards.
 
 ## Date
 

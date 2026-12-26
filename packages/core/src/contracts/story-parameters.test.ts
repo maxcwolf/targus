@@ -90,3 +90,20 @@ describe('parseStoryParameters with contentSizes', () => {
     expect(messageOf(parsed)).toMatch(/contentSizes\.0/);
   });
 });
+
+describe('parseStoryParameters appearances', () => {
+  it('keeps the list, an empty one too, which turns the project default off', () => {
+    for (const appearances of [['light', 'dark'], ['dark'], []]) {
+      expect(parseStoryParameters({ appearances })).toEqual({
+        ok: true,
+        parameters: { delay: null, skip: false, appearances },
+      });
+    }
+  });
+
+  it('rejects one that iOS does not have', () => {
+    expect(messageOf(parseStoryParameters({ appearances: ['sepia'] }))).toMatch(
+      /^invalid parameters\.targus: appearances\.0: /,
+    );
+  });
+});

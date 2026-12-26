@@ -1,3 +1,4 @@
+import type { Appearance } from '../contracts/build.ts';
 import type { ContentSize } from '../contracts/content-size.ts';
 import type { IgnoredRegion } from '../contracts/snapshot.ts';
 
@@ -37,8 +38,9 @@ export interface CaptureMode {
  * A story's validated `parameters.targus`, as the app reported it after the story committed
  * (ADR 0022). `delay` is `null` when the story set none, so the capture uses `--settle`.
  * `modes`, when set, replaces the single default capture with one capture per mode; an empty
- * list (every mode disabled) captures nothing. `contentSizes`, on a device, adds one capture per
- * size to the default one (ADR 0042); the default size is never in the list. `ignoreSelectors`, on
+ * list (every mode disabled) captures nothing. `appearances` and `contentSizes`, on a device, add
+ * captures in light or dark mode and at other text sizes (ADR 0042, ADR 0062); the default size is
+ * never in the list, and an empty one turns the project's own off. `ignoreSelectors`, on
  * the web, names elements whose area is not compared. `diffThreshold` and
  * `diffIncludeAntiAliasing` say how the story is diffed (ADR 0055).
  */
@@ -46,6 +48,7 @@ export interface StoryCaptureParameters {
   readonly delay: number | null;
   readonly skip: boolean;
   readonly modes?: readonly CaptureMode[];
+  readonly appearances?: readonly Appearance[];
   readonly contentSizes?: readonly ContentSize[];
   readonly diffThreshold?: number;
   readonly diffIncludeAntiAliasing?: boolean;
@@ -98,7 +101,8 @@ export interface StorybookChannel {
   readonly decorated?: boolean;
   /**
    * Whether `selectStory` can apply a `CaptureMode`. A channel without it captures each story
-   * once, in its default globals, whatever modes the story sets.
+   * once, in its default globals, whatever modes the story sets. A selection without a mode has
+   * the project's own globals again.
    */
   readonly supportsModes?: boolean;
   /**
@@ -107,6 +111,22 @@ export interface StorybookChannel {
    * each attempt. A channel without it ignores nothing.
    */
   ignoredRegions?(): Promise<readonly IgnoredRegion[]>;
+  /**
+   * Whether something in the story on screen never holds still, such as a native spinner, so that
+   * two equal screenshots of it are chance (ADR 0062). Asked for once they are equal. A channel
+   * without it cannot tell.
+   */
+  isAnimating?(): Promise<boolean>;
+  /**
+   * Whether the app has opened a native dialog since it was launched: an alert, an action sheet or
+   * a share sheet. It lies over every story from then on, and only a relaunch closes it.
+   */
+  readonly dialogOpened?: boolean;
+  /**
+   * Run `launch`, which starts the app anew, without taking the lost connection for a crash.
+   * Resolves once the app has connected again and opened its first story, as for `getIndex`.
+   */
+  relaunch?(launch: () => Promise<void>): Promise<void>;
   /**
    * Resolve when the app, having connected, drops its last connection (ADR 0021). Never resolves
    * if the app never connects or when the CLI itself calls `close`.

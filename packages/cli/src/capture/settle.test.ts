@@ -1,4 +1,5 @@
 import {
+  createFakeClock,
   createFakeDeviceDriver,
   createFakeStorybookChannel,
   maxIgnoredRegions,
@@ -31,6 +32,7 @@ function setup(shots: readonly Uint8Array[], overrides: Partial<SettleInput> = {
     channel: createFakeStorybookChannel(),
     options: { settleMs: 300, stabilityGapMs: 150, maxAttempts: 2 },
     sleep: () => Promise.resolve(),
+    clock: createFakeClock(),
     hash: sha256Hex,
     compareImages: compareWithCore,
     movingRegions,
@@ -96,6 +98,94 @@ describe('settle', () => {
     const settled = await settle(input, undefined);
 
     expect(settled).toMatchObject({ stable: false, diff: defaultStoryDiff });
+  });
+});
+
+/** A device whose screenshots are `shots`; an error stands for one that fails. */
+function onDevice(shots: readonly (Uint8Array | Error)[], overrides: Partial<SettleInput> = {}) {
+  const queue = [...shots];
+  let taken = 0;
+  const driver = {
+    screenshot: () => {
+      taken += 1;
+      const shot = queue.shift() ?? screen();
+      return shot instanceof Error ? Promise.reject(shot) : Promise.resolve(shot);
+    },
+  };
+  return { input: setup([], { driver, isDevice: true, ...overrides }), taken: () => taken };
+}
+
+describe('settle on a device, when the story says that it animates', () => {
+  const channel = { isAnimating: () => Promise.resolve(true) };
+
+  it('is unstable when the story animates, however equal the screenshots of an attempt', async () => {
+    const shots = [4, 4, 4, 8, 8, 8].map(screen);
+    const { input, taken } = onDevice(shots, { channel });
+
+    expect(await settle(input, undefined)).toMatchObject({ stable: false, attempts: 2 });
+    expect(taken()).toBe(6);
+  });
+
+  it('is unstable when it animates and there is no second attempt to tell', async () => {
+    const options = { settleMs: 300, stabilityGapMs: 150, maxAttempts: 1 };
+    const { input } = onDevice([], { channel, options });
+
+    expect(await settle(input, undefined)).toMatchObject({ stable: false, attempts: 1 });
+  });
+
+  it('is stable when no attempt shows a spinner, which is then out of sight', async () => {
+    const { input } = onDevice([], { channel });
+
+    expect(await settle(input, undefined)).toMatchObject({ stable: true, attempts: 2 });
+  });
+});
+
+describe('settle on a device', () => {
+  it('wants a third screenshot to agree, after another gap', async () => {
+    const gaps: number[] = [];
+    const sleep = (ms: number) => Promise.resolve(void gaps.push(ms));
+    const { input } = onDevice([screen(4), screen(4), screen(8)], { sleep });
+
+    const settled = await settle(input, undefined);
+
+    expect(settled).toMatchObject({ stable: true, attempts: 2, png: screen() });
+    expect(gaps).toEqual([300, 150, 225, 600, 150, 225]);
+  });
+
+  it('takes a failed screenshot again, and the story is as stable as any', async () => {
+    const { input } = onDevice([screen(4), new Error('Timeout waiting for screen surfaces')]);
+
+    expect(await settle(input, undefined)).toMatchObject({ stable: true, attempts: 2 });
+  });
+
+  it('fails when every attempt fails, or when failing has taken too long', async () => {
+    const failing = [new Error('one'), new Error('two')];
+    await expect(settle(onDevice(failing).input, undefined)).rejects.toThrow('two');
+
+    const clock = createFakeClock();
+    const sleep = () => {
+      clock.advance(61_000);
+      return Promise.resolve();
+    };
+    const { input, taken } = onDevice(failing, { clock, sleep });
+    await expect(settle(input, undefined)).rejects.toThrow('one');
+    expect(taken()).toBe(1);
+  });
+
+  it('does not take one again where a story can be the reason, on the web', async () => {
+    const { input, taken } = onDevice([new Error('late error')], { isDevice: false });
+
+    await expect(settle(input, undefined)).rejects.toThrow('late error');
+    expect(taken()).toBe(1);
+  });
+
+  it('stops before the next attempt when the capture was stopped', async () => {
+    const stop = new AbortController();
+    const { input, taken } = onDevice([new Error('killed')], { signal: stop.signal });
+    stop.abort(new Error('stopped'));
+
+    await expect(settle(input, undefined)).rejects.toThrow('stopped');
+    expect(taken()).toBe(0);
   });
 });
 

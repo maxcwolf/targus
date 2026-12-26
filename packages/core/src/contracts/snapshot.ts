@@ -101,9 +101,12 @@ export const Snapshot = z.object({
   reviewedAt: z.iso.datetime().nullable(),
   /** Every pixel is the same colour, usually a capture taken before the story rendered. */
   blank: z.boolean().default(false),
-  /** The render error of an `error` snapshot, else null. */
+  /**
+   * The render error of an `error` snapshot, or of the variant whose failure left this `skipped` one
+   * without a capture; else null.
+   */
   error: z.string().nullable().default(null),
-  /** Why a `skipped` snapshot was not captured, else null. */
+  /** Why the run left a `skipped` snapshot out, else null. */
   skipReason: SkipReason.nullable().default(null),
   /**
    * Set while the story is quarantined, and only by `GET /api/builds/:id/snapshots`: it belongs to

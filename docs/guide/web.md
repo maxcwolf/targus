@@ -96,7 +96,8 @@ size.
 
 A story can be captured in several sets of globals, a dark theme or a narrow viewport for
 instance, each as its own snapshot with its own baseline. See
-[Modes](../reference/story-parameters.md#modes). Native captures ignore modes for now.
+[Modes](../reference/story-parameters.md#modes). A device captures
+the modes of `parameters.targus` too, with their globals only.
 
 ## Run it in GitHub Actions
 

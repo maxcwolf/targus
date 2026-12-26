@@ -119,7 +119,7 @@ export function addCaptureFlags(command: Command): Command {
     .option('--port <n>', 'Storybook channel port the app connects to', port, 7007)
     .option('--host <address>', 'address the channel listens on (default: this machine only)')
     .option('--settle <ms>', 'wait after storyRendered before the first screenshot', integer, 300)
-    .option('--stability-gap <ms>', 'gap between the two stability screenshots', integer, 150)
+    .option('--stability-gap <ms>', 'gap between the first two stability screenshots', integer, 150)
     .option('--render-timeout <ms>', 'how long to wait for storyRendered', integer, 10000)
     .option('--connect-timeout <ms>', 'how long to wait for the app to connect', integer, 60000)
     .option('--attempts <n>', 'stability attempts, settle doubling each time', integer, 3)

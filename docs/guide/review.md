@@ -292,7 +292,7 @@ These rules decide what each build is compared with, and when you are asked to r
    without an approval stays pending there, so it still gets reviewed. This holds for a merge
    commit, a squash merge and a rebase merge alike ([below](#squash-and-rebase-merges)).
 6. **A story that errors keeps its old baseline.** It fails the build until a later build renders
-   it again.
+   it again. Its other variants, such as `dark`, are then `skipped` and keep theirs.
 7. **A removed story needs no review, unless most of them are gone.** The check says how many a build
    lost. When it lost more than 5 and more than half of all stories, a `stories` glob that no longer
    matches is as likely as a clean-up, so the check waits. Approve the removed stories, or

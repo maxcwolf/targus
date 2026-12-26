@@ -95,15 +95,19 @@ and the `--filter` you passed. If every story is skipped, remove `skip` from at 
 | `blank (3): ...` in the summary, single-colour images      | The app drew nothing: the screenshot was taken before the story did, or the story renders nothing. On iOS the status bar and the home indicator do not count. Give those stories a [`delay`](../reference/story-parameters.md), or raise `--settle`.       |
 | A system notification over the app                         | targus silences the "Ready for Apple Intelligence" notice when it boots the simulator. If it still shows, the simulator was booted before targus ran: shut it down and run again. Any other notice is not handled yet. |
 | Every story changed, by a little                           | The capture environment moved: another Xcode, iOS runtime or device. Pin them; see [Review](review.md#when-everything-changed-at-once). Compare the device and appearance on the two builds: a baseline captured in the other light or dark mode changes every story whose theme follows the system. |
+| Every story changed, only at the screen's corners and the Dynamic Island | The baselines come from a CLI that did not draw them black. Approve that one build; it does not happen again. |
+| The dark snapshot looks like the light one                 | The app does not follow the system: see [Appearances](../reference/story-parameters.md#appearances). |
+| A native dialog over later stories                         | A dialog the app opens with `Alert`, `ActionSheetIOS` or `Share` is closed by starting the app again. That needs `withTargus`, and does not see one that another native module opens: leave such a story out with `parameters.targus.skip`. |
 | A story differs on every run                               | The story is not deterministic: the current date, random data, a remote image, an animation. See [Make stories deterministic](prepare-your-app.md#4-make-stories-deterministic). |
 
 ## A story is `unstable`, `error` or `skipped`
 
 The capture prints one line per story and a summary at the end.
 
-- **`UNSTABLE after 3 attempts`**: two screenshots taken `--stability-gap` apart never matched,
-  even after doubling the wait. Usually a looping animation. Use `parameters.targus.skip`, a
-  `delay`, or a still frame under targus. Unstable stories never block the check, and their
+- **`UNSTABLE after 3 attempts`**: the screenshots of an attempt never matched, even after
+  doubling the wait, or a spinner (`ActivityIndicator`, a refreshing `RefreshControl`) was on screen.
+  Reduce Motion is on during a capture, so an animation that respects it holds still. For others
+  use `parameters.targus.skip`, a `delay`, or a still frame under targus. Unstable stories never block the check, and their
   capture never replaces the baseline. Only what kept moving is left out: when the rest of the
   story differs from its baseline, the story is `changed` and asks for review.
 - **`ERROR <message>`**: the story threw while rendering, and the message is the app's own error
@@ -118,6 +122,11 @@ The capture prints one line per story and a summary at the end.
   reports the error; see [Add the decorator](prepare-your-app.md#2-add-the-withtargus-decorator).
 - **`ERROR the app keeps showing <other story> in place of this story`**: something in the story
   makes Storybook open another one, for example a link that runs when the story mounts.
+- **`ERROR the mode dark sets a global the app's Storybook does not have (theme)`**: declare it in
+  `initialGlobals` or `globalTypes` of `.rnstorybook/preview`. See
+  [Modes](../reference/story-parameters.md#modes).
+- **`ERROR two variants of this story are named dark`**: a mode has the name of an appearance or a text
+  size that the story is captured in too. Rename the mode.
 - **`ERROR invalid parameters.targus: delay: Too big: expected number to be <=10000`**: a story
   parameter has the wrong type or is out of range. See [Story parameters](../reference/story-parameters.md).
 - **`SKIPPED (by its parameters)`**: the story asked to be left out, with `parameters.targus.skip` or
