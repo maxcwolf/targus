@@ -1,5 +1,7 @@
 import { useEffect } from 'react';
 
+import { singleKeysOn } from './single-keys.ts';
+
 /** Handlers by `KeyboardEvent.key`, e.g. `{ j: next, ArrowRight: next, Escape: back }`. */
 export type Hotkeys = Readonly<Record<string, () => void>>;
 
@@ -35,8 +37,9 @@ function belongsToControl(target: EventTarget | null, key: string): boolean {
   return ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
 }
 
-/** The shortcut an event is for. With Caps Lock on, the letter keys send `A` for `a`. */
+/** The shortcut an event is for, if any. With Caps Lock on, the letter keys send `A` for `a`. */
 function shortcutOf({ key, shiftKey }: KeyboardEvent, keys: Hotkeys): string | undefined {
+  if (key.length === 1 && !singleKeysOn()) return undefined;
   return [key, shiftKey ? key : key.toLowerCase()].find((name) => name in keys);
 }
 
@@ -45,7 +48,7 @@ const noKeys: readonly string[] = [];
 /**
  * Single-key shortcuts on the window. Ignored when the focused control owns the key (see
  * `belongsToControl`), when a modifier is held (so browser shortcuts keep working), and while a
- * dialog covers the page.
+ * dialog covers the page. Arrows and Escape work even with single-key shortcuts turned off.
  *
  * A held key repeats its keydown. The keys in `noRepeat` act once per press and ignore the
  * repeats (still claiming them), so holding `a` approves one snapshot, not each one that

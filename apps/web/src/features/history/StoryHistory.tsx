@@ -1,6 +1,6 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import type { StoryHistoryEntry } from '@targus/core/browser';
+import { isReviewable, type StoryHistoryEntry } from '@targus/core/browser';
 import type { ReactElement } from 'react';
 
 import { getStoryHistory, imageUrl, queryKeys, type StoryRef } from '../../api-client/index.ts';
@@ -15,11 +15,6 @@ export interface StoryHistoryProps {
   readonly story: StoryRef;
   /** The snapshot on screen, marked in the list; absent where none is (the library). */
   readonly currentSnapshotId?: string | undefined;
-}
-
-/** Only a changed or new snapshot waits on a reviewer, so only those show a decision. */
-function reviewed({ snapshot }: StoryHistoryEntry): boolean {
-  return snapshot.state === 'changed' || snapshot.state === 'new';
 }
 
 function Entry(props: {
@@ -57,7 +52,7 @@ function Entry(props: {
         </span>
         <span className="history-badges">
           <StateBadge state={snapshot.state} />
-          {reviewed(props.entry) ? <ReviewPill review={snapshot.review} /> : null}
+          {isReviewable(snapshot) ? <ReviewPill review={snapshot.review} /> : null}
         </span>
         <span className="history-date lighter">{formatDateTime(build.createdAt)}</span>
       </Link>

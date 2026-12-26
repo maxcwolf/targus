@@ -2,8 +2,10 @@ import { Link } from '@tanstack/react-router';
 import type { Build, Snapshot } from '@targus/core/browser';
 import type { ReactElement } from 'react';
 
-import { formatPercent, plural, shortSha } from '../../components/format.ts';
-import type { Baseline } from '../build/index.ts';
+import { useIsPhone } from '../../components/breakpoints.ts';
+import { formatPercent, plural, reviewLabel, shortSha } from '../../components/format.ts';
+import { type Baseline, isReviewable } from '../build/index.ts';
+import { ReviewedBy } from './SnapshotBar.tsx';
 
 const numbers = new Intl.NumberFormat();
 
@@ -41,13 +43,14 @@ function BaselineFact(props: { readonly build: Build; readonly baseline: Baselin
   );
 }
 
-/** What was compared with what, and how much of it differs. */
+/** What was compared with what, how much of it differs, and on a phone who reviewed it. */
 export function SnapshotFacts(props: {
   readonly build: Build;
   readonly snapshot: Snapshot;
   readonly baseline: Baseline;
 }): ReactElement {
   const { build, snapshot, baseline } = props;
+  const phone = useIsPhone();
   const difference = differenceText(snapshot);
   const ignored = snapshot.ignoredRegions.length;
   return (
@@ -57,6 +60,11 @@ export function SnapshotFacts(props: {
         <BaselineFact build={build} baseline={baseline} />
       </p>
       {difference === null ? null : <p className="muted">Difference: {difference}</p>}
+      {phone && snapshot.reviewedBy !== null && isReviewable(snapshot) ? (
+        <p className="muted">
+          {reviewLabel(snapshot.review)} <ReviewedBy snapshot={snapshot} />
+        </p>
+      ) : null}
       {ignored === 0 ? null : (
         <p className="muted">
           The diff leaves out {plural(ignored, 'area')}, hatched in the images above.

@@ -60,7 +60,8 @@ const listing = ({ id, title, name }: StorybookEntry): StoryListing => ({
   variants: [],
 });
 
-const storiesOf = (nodes: readonly TreeNode[]): StoryListing[] =>
+/** Every story of some trees, in the sidebar's order. */
+export const storiesOf = (nodes: readonly TreeNode[]): StoryListing[] =>
   componentsOf(nodes).flatMap(({ stories }) => stories);
 
 /** The stories of the page: the captured ones, and what the published Storybook adds to them. */

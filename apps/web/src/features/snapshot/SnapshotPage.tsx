@@ -7,6 +7,8 @@ import {
 } from '@targus/core/browser';
 import type { ReactElement } from 'react';
 
+import { useAnnounce } from '../../components/Announcer.tsx';
+import { reviewLabel, stateLabel } from '../../components/format.ts';
 import { PageTitle } from '../../components/PageTitle.tsx';
 import { SidebarLayout } from '../../components/SidebarLayout.tsx';
 import { Skeleton } from '../../components/Skeleton.tsx';
@@ -74,7 +76,12 @@ function viewerLabels(item: BuildWithSummary, baseline: Baseline): ViewerLabels 
   };
 }
 
+/**
+ * The bar and the comparison, then what is known about it. On a phone the first two together are as
+ * tall as the screen (`.snapshot-fold`), so that no decision is made on a capture half out of sight.
+ */
 function SnapshotContent(props: {
+  readonly bar: ReactElement;
   readonly detail: DetailProps;
   readonly viewer: ViewerState;
   readonly finished: boolean;
@@ -83,31 +90,52 @@ function SnapshotContent(props: {
   const { build } = item;
   const baseline = useBaseline(build.baselineBuildId);
   return (
-    <div className="snapshot-content">
-      <FailedDecisions buildId={build.id} snapshots={snapshots} />
-      {props.finished ? (
-        <ReviewDone buildId={build.id} buildNumber={build.number} snapshots={snapshots} />
-      ) : null}
-      <StateNotice snapshot={snapshot} />
-      <SnapshotViewer
-        snapshot={snapshot}
-        viewer={props.viewer}
-        labels={viewerLabels(item, baseline)}
-        pixelRatio={displayPixelRatio(build)}
-      />
-      <SnapshotFacts build={build} snapshot={snapshot} baseline={baseline} />
-      <StoryHistory
-        projectId={build.projectId}
-        story={{
-          storyId: snapshot.storyId,
-          variant: snapshot.variant,
-          platform: build.platform,
-        }}
-        currentSnapshotId={snapshot.id}
-      />
-    </div>
+    <>
+      <div className="snapshot-fold">
+        {props.bar}
+        <div className="snapshot-content">
+          <FailedDecisions buildId={build.id} snapshots={snapshots} />
+          {props.finished ? (
+            <ReviewDone buildId={build.id} buildNumber={build.number} snapshots={snapshots} />
+          ) : null}
+          <StateNotice snapshot={snapshot} />
+          <SnapshotViewer
+            snapshot={snapshot}
+            viewer={props.viewer}
+            labels={viewerLabels(item, baseline)}
+            pixelRatio={displayPixelRatio(build)}
+          />
+        </div>
+      </div>
+      <div className="snapshot-more">
+        <SnapshotFacts build={build} snapshot={snapshot} baseline={baseline} />
+        <StoryHistory
+          projectId={build.projectId}
+          story={{
+            storyId: snapshot.storyId,
+            variant: snapshot.variant,
+            platform: build.platform,
+          }}
+          currentSnapshotId={snapshot.id}
+        />
+      </div>
+    </>
   );
 }
+
+/** "Button : Primary, Changed, Unreviewed, 3 of 12", for who cannot see that the page moved on. */
+function announcement(snapshot: Snapshot, position: string): string {
+  const review = isReviewable(snapshot) ? [reviewLabel(snapshot.review)] : [];
+  return [
+    `${componentTitle(snapshot)} : ${storyNameWithVariant(snapshot)}`,
+    stateLabel(snapshot.state),
+    ...review,
+    position,
+  ].join(', ');
+}
+
+const positionIn = ({ index, list }: ReviewQueue): string =>
+  `${String(index + 1)} of ${String(list.length)}`;
 
 /** The title of the tab: the story, its build and the project. */
 function DetailTitle({ item, project, snapshot }: DetailProps): ReactElement {
@@ -133,7 +161,7 @@ function DetailBar(props: {
       viewer={props.viewer}
       previous={review.previous}
       next={review.next}
-      position={`${queue.index + 1} of ${queue.list.length}`}
+      position={positionIn(queue)}
       storiesButton={props.storiesButton}
       variants={<VariantLinks snapshots={snapshots} snapshot={snapshot} filter={queue.filter} />}
       actions={
@@ -160,6 +188,7 @@ function SnapshotDetail(props: DetailProps): ReactElement {
     snapshots,
     currentId: snapshot.id,
   });
+  useAnnounce(snapshot.id, announcement(snapshot, positionIn(queue)));
   const viewer = useViewer(snapshot, displayPixelRatio(item.build), toast.show);
   const review = useSnapshotReview({
     item,
@@ -187,14 +216,12 @@ function SnapshotDetail(props: DetailProps): ReactElement {
         <section className="snapshot-main">
           <DetailTitle {...props} />
           <RefetchNotice error={props.refetchError} />
-          <DetailBar
+          <SnapshotContent
+            bar={<DetailBar {...{ viewer, queue, review, storiesButton }} detail={props} />}
             detail={props}
             viewer={viewer}
-            queue={queue}
-            review={review}
-            storiesButton={storiesButton}
+            finished={queue.finished}
           />
-          <SnapshotContent detail={props} viewer={viewer} finished={queue.finished} />
           <Toast message={toast.message} id={toast.id} />
         </section>
       )}

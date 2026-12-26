@@ -12,6 +12,8 @@ export interface LibraryLinkProps {
   readonly place: LibraryPlace;
   /** The `storyKey` to open; undefined is the overview. */
   readonly story: string | undefined;
+  /** For the overview: the story whose card it opens at. */
+  readonly at?: string | undefined;
   /** The page on screen is the one linked to. */
   readonly current?: boolean;
   readonly className?: string;
@@ -22,12 +24,13 @@ export interface LibraryLinkProps {
 
 /** A link to a story of the library, or to its overview. */
 export function LibraryLink(props: LibraryLinkProps): ReactElement {
-  const { place, story, current = false, children, ...rest } = props;
+  const { place, story, at, current = false, children, ...rest } = props;
   return (
     <Link
       to="/projects/$projectId/library"
       params={{ projectId: place.projectId }}
       search={librarySearch({ ...place, story })}
+      hash={at ?? ''}
       // Or the router marks the overview as the current page on every story, whose address has all
       // of the overview's search params and more.
       activeOptions={{ exact: true, includeSearch: true }}

@@ -54,7 +54,7 @@ describe('matchesSearch', () => {
 describe('storyTitle', () => {
   it('names the variant when it is not the default, and falls back to the id', () => {
     expect(storyTitle(story('a--b'))).toBe('Forms/Card : Open');
-    expect(storyTitle(story('a--b', 'dark', null))).toBe('a : Open (dark)');
+    expect(storyTitle(story('a--b', 'dark', null))).toBe('a : Open (Dark)');
   });
 });
 

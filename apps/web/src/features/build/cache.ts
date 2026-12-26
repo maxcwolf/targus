@@ -1,7 +1,48 @@
 import type { QueryClient } from '@tanstack/react-query';
-import type { BuildWithSummary, GetBuildResponse } from '@targus/core/browser';
+import type {
+  BuildWithSummary,
+  GetBuildResponse,
+  ListSnapshotsResponse,
+  MeResponse,
+  ReviewDecision,
+  Snapshot,
+} from '@targus/core/browser';
 
 import { queryKeys } from '../../api-client/index.ts';
+
+/** The review each decision gives a snapshot. */
+export const reviewAfter: Record<ReviewDecision, Snapshot['review']> = {
+  approve: 'approved',
+  deny: 'denied',
+  undo: 'pending',
+};
+
+/** Changes the build's snapshots as they are cached, if they are, so that the page shows it now. */
+export function updateSnapshots(
+  queryClient: QueryClient,
+  buildId: string,
+  update: (snapshot: Snapshot) => Snapshot,
+): void {
+  queryClient.setQueryData<ListSnapshotsResponse>(queryKeys.snapshots(buildId), (list) =>
+    list ? { snapshots: list.snapshots.map(update) } : list,
+  );
+}
+
+/** Shows a decision the API has stored, without waiting for the snapshots to be read again. */
+export function showDecision(
+  queryClient: QueryClient,
+  buildId: string,
+  snapshotIds: readonly string[],
+  decision: ReviewDecision,
+): void {
+  const ids = new Set(snapshotIds);
+  const me = queryClient.getQueryData<MeResponse>(queryKeys.me);
+  const reviewedBy = decision === 'undo' ? null : (me?.user.login ?? null);
+  const decided = { review: reviewAfter[decision], reviewedBy };
+  updateSnapshots(queryClient, buildId, (snapshot) =>
+    ids.has(snapshot.id) ? { ...snapshot, ...decided } : snapshot,
+  );
+}
 
 /**
  * After a review decision: store the build the API answered with (synchronously, so the page

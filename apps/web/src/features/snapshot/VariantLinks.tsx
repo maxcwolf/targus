@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router';
 import type { Snapshot } from '@targus/core/browser';
 import type { ReactElement } from 'react';
 
+import { variantLabel } from '../../components/variant-label.ts';
 import type { SnapshotFilter } from '../build/index.ts';
 
 /** The other captures of the same story in this build (dark, larger text), when it has several. */
@@ -25,7 +26,7 @@ export function VariantLinks(props: {
           className="variant-link"
           aria-current={id === snapshot.id ? 'page' : undefined}
         >
-          {variant}
+          {variantLabel(variant)}
         </Link>
       ))}
     </nav>

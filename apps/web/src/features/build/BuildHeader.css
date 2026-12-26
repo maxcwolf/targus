@@ -89,7 +89,8 @@
     align-items: flex-start;
     gap: var(--space-3);
   }
-  /* The card below repeats the two big numbers. */
+  /* The counters over the table say these numbers too, and the list is not to be pushed down. */
+  .info-cell.counted,
   .stats {
     display: none;
   }

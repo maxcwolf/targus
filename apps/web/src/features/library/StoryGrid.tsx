@@ -1,8 +1,10 @@
+import { useRouterState } from '@tanstack/react-router';
 import type { ReactElement } from 'react';
 
 import { EmptyState } from '../../components/EmptyState.tsx';
 import { plural } from '../../components/format.ts';
 import { PathText } from '../../components/PathText.tsx';
+import { useReturnTo } from '../../components/useReturnTo.ts';
 import { LibraryLink, type LibraryPlace } from './LibraryLink.tsx';
 import { entryTitle, type StoryEntry } from './stories.ts';
 import { StoryImage } from './StoryImage.tsx';
@@ -26,7 +28,7 @@ function StoryCard(props: {
   const more = others > 0 ? `+${plural(others, 'variant')}` : null;
   const title = entryTitle(entry);
   return (
-    <li>
+    <li id={entry.storyId}>
       <LibraryLink
         place={place}
         story={entry.storyId}
@@ -43,8 +45,12 @@ function StoryCard(props: {
   );
 }
 
-/** Every story as a thumbnail, under its component: the library's overview. */
+/**
+ * Every story as a thumbnail, under its component: the library's overview. Coming back from a story,
+ * the address ends in `#<its id>`, and it opens at that card.
+ */
 export function StoryGrid({ place, components, wide }: StoryGridProps): ReactElement {
+  useReturnTo(useRouterState({ select: (state) => state.location.hash }));
   if (components.length === 0) return <EmptyState title="No stories match your search" />;
   return (
     <>

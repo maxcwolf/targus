@@ -1,18 +1,18 @@
 import { Link } from '@tanstack/react-router';
 import type { Snapshot, SkipReason } from '@targus/core/browser';
-import type { ReactElement } from 'react';
+import { memo, type ReactElement } from 'react';
 
 import { ReviewPill, StateBadge } from '../../components/Badges.tsx';
 import { formatPercent } from '../../components/format.ts';
 import { OpenIcon } from '../../components/icons.tsx';
 import { Initial } from '../../components/StatusCircle.tsx';
 import { Tooltip } from '../../components/Tooltip.tsx';
-import { decisionNames } from './decisions.ts';
+import { variantLabel } from '../../components/variant-label.ts';
 import { isReviewable, matchesFilter, type SnapshotFilter } from './filters.ts';
 import { ReviewButtons } from './ReviewButtons.tsx';
 import { componentTitle, fullStoryName, storyName, storyNameWithVariant } from './stories.ts';
 import { Thumbnail } from './Thumbnail.tsx';
-import type { TableReview } from './useTableReview.ts';
+import type { Decide, TableReview } from './useTableReview.ts';
 
 const skipReasons: Record<SkipReason, string> = {
   parameter: 'Skipped by its own story parameters',
@@ -30,17 +30,14 @@ function noteOf(snapshot: Snapshot): string | null {
   return blank ? 'The capture is blank' : null;
 }
 
-function Notes(props: { readonly snapshot: Snapshot; readonly review: TableReview }): ReactElement {
+function Notes(props: Pick<StoryRowProps, 'snapshot' | 'failure'>): ReactElement {
   const note = noteOf(props.snapshot);
-  const failure = props.review.failureOf(props.snapshot.id);
   return (
     <>
       {note === null ? null : <span className="story-note">{note}</span>}
-      {failure ? (
-        <span className="story-note error-text">
-          {decisionNames[failure.decision]} failed. {failure.error.message}
-        </span>
-      ) : null}
+      {props.failure === null ? null : (
+        <span className="story-note error-text">{props.failure}</span>
+      )}
     </>
   );
 }
@@ -61,49 +58,56 @@ export interface StoryRowProps {
   readonly buildId: string;
   readonly snapshot: Snapshot;
   readonly filter: SnapshotFilter;
-  readonly review: TableReview;
+  /** A decision on it is in flight. */
+  readonly busy: boolean;
+  /** Why its latest decision was not saved. */
+  readonly failure: string | null;
+  readonly decide: Decide;
   /** The row above names the story, so this one only says which variant it is. */
   readonly underStory: boolean;
 }
 
-/** One snapshot: its picture and name, which open it, its status, and the decision on it. */
-export function StoryRow(props: StoryRowProps): ReactElement {
-  const { buildId, snapshot, filter, review, underStory } = props;
-  const to = '/builds/$buildId/snapshots/$snapshotId';
-  const params = { buildId, snapshotId: snapshot.id };
+/**
+ * One snapshot: its picture and name, which open it, its status, and the decision on it. Drawn again
+ * only when one of these changes: a build can have thousands, and a decision is about one.
+ */
+export const StoryRow = memo(function StoryRow(props: StoryRowProps): ReactElement {
+  const { buildId, snapshot, filter, underStory } = props;
+  const link = {
+    to: '/builds/$buildId/snapshots/$snapshotId',
+    params: { buildId, snapshotId: snapshot.id },
+    search: { filter },
+  } as const;
   const name = storyNameWithVariant(snapshot);
   return (
     <tr id={snapshot.id} className={underStory ? 'story-row under-story' : 'story-row'}>
       <td className="story-cell">
-        <Link
-          to={to}
-          params={params}
-          search={{ filter }}
-          className="story-link"
-          aria-label={underStory ? name : undefined}
-        >
+        <Link {...link} className="story-link" aria-label={underStory ? name : undefined}>
           <Thumbnail snapshot={snapshot} />
-          <span>{underStory ? snapshot.variant : name}</span>
+          <span>{underStory ? variantLabel(snapshot.variant) : name}</span>
         </Link>
         {underStory ? null : <span className="story-id">{snapshot.storyId}</span>}
         {snapshot.diffRatio === null ? null : (
           <span className="diff-ratio">{formatPercent(snapshot.diffRatio)}</span>
         )}
-        <Notes snapshot={snapshot} review={review} />
+        <Notes snapshot={snapshot} failure={props.failure} />
       </td>
       <td>
         <Status snapshot={snapshot} />
       </td>
       <td className="actions-cell">
         {isReviewable(snapshot) ? (
-          <ReviewButtons snapshots={[snapshot]} name={fullStoryName(snapshot)} review={review} />
+          <ReviewButtons
+            snapshots={[snapshot]}
+            name={fullStoryName(snapshot)}
+            busy={props.busy}
+            decide={props.decide}
+          />
         ) : null}
         <Tooltip text="Open snapshot">
           {() => (
             <Link
-              to={to}
-              params={params}
-              search={{ filter }}
+              {...link}
               className="icon-button open-snapshot"
               aria-label={`Open ${fullStoryName(snapshot)}`}
             >
@@ -114,7 +118,7 @@ export function StoryRow(props: StoryRowProps): ReactElement {
       </td>
     </tr>
   );
-}
+});
 
 /** The heading over the variants of one story, with a decision on all of them at once. */
 export function VariantsRow(props: {
@@ -136,7 +140,8 @@ export function VariantsRow(props: {
           <ReviewButtons
             snapshots={unreviewed}
             name={`every variant of ${componentTitle(first)} / ${storyName(first)}`}
-            review={review}
+            busy={unreviewed.some(({ id }) => review.inFlight.has(id))}
+            decide={review.decide}
             counted
           />
         ) : null}

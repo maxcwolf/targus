@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router';
-import type { BuildWithSummary, ProjectSummary } from '@targus/core/browser';
+import type { BuildWithSummary, ProjectSummary, Snapshot } from '@targus/core/browser';
 import type { ReactElement, ReactNode } from 'react';
 
 import {
@@ -9,7 +9,7 @@ import {
   formatDateTime,
   pullRequestUrl,
   shortSha,
-  storyCount,
+  snapshotCount,
 } from '../../components/format.ts';
 import { StatusChip } from '../../components/StatusChip.tsx';
 import { StatusCircle } from '../../components/StatusCircle.tsx';
@@ -20,6 +20,7 @@ import './BuildHeader.css';
 export interface BuildHeaderProps {
   readonly item: BuildWithSummary;
   readonly project: ProjectSummary | undefined;
+  readonly snapshots: readonly Snapshot[];
 }
 
 function Stat({ value, caption }: { readonly value: number; readonly caption: string }) {
@@ -31,11 +32,16 @@ function Stat({ value, caption }: { readonly value: number; readonly caption: st
   );
 }
 
-function InfoCell({ label, children }: { readonly label: string; readonly children: ReactNode }) {
+function InfoCell(props: {
+  readonly label: string;
+  /** The counters over the table say it too, so a phone leaves the cell out. */
+  readonly counted?: boolean;
+  readonly children: ReactNode;
+}): ReactElement {
   return (
-    <div className="info-cell">
-      <span className="info-label">{label}</span>
-      <span className="info-value">{children}</span>
+    <div className={props.counted ? 'info-cell counted' : 'info-cell'}>
+      <span className="info-label">{props.label}</span>
+      <span className="info-value">{props.children}</span>
     </div>
   );
 }
@@ -54,13 +60,17 @@ function Baseline({ buildId }: { readonly buildId: string | null }): ReactNode {
   );
 }
 
-function InfoCard({ item, project }: BuildHeaderProps): ReactElement {
+function InfoCard({ item, project }: Omit<BuildHeaderProps, 'snapshots'>): ReactElement {
   const { build, counts } = item;
   const repo = project?.repo;
   return (
     <div className="card info-card">
-      <InfoCell label="Stories">{storyCount(counts)}</InfoCell>
-      <InfoCell label="Changes">{changeCount(counts)}</InfoCell>
+      <InfoCell label="Snapshots" counted>
+        {snapshotCount(counts)}
+      </InfoCell>
+      <InfoCell label="Changes" counted>
+        {changeCount(counts)}
+      </InfoCell>
       <InfoCell label="Device">{deviceLabel(build)}</InfoCell>
       <InfoCell label={build.prNumber === null ? 'Branch' : 'PR'}>
         {repo && build.prNumber !== null ? (
@@ -86,8 +96,8 @@ function InfoCard({ item, project }: BuildHeaderProps): ReactElement {
 }
 
 /** The state of the build in words; the stories that failed to render are one click away. */
-function Summary({ item }: { readonly item: BuildWithSummary }): ReactElement {
-  const { errors, text } = summaryLine(item);
+function Summary({ item, snapshots }: BuildHeaderProps): ReactElement {
+  const { errors, text } = summaryLine(item, snapshots);
   return (
     <p className="summary-line">
       {errors === null ? null : (
@@ -107,7 +117,8 @@ function Summary({ item }: { readonly item: BuildWithSummary }): ReactElement {
 }
 
 /** Status circle, build number, when and where it ran, the big stats, and the info card. */
-export function BuildHeader({ item, project }: BuildHeaderProps): ReactElement {
+export function BuildHeader(props: BuildHeaderProps): ReactElement {
+  const { item, project } = props;
   const { build, summary, counts } = item;
   return (
     <>
@@ -120,11 +131,11 @@ export function BuildHeader({ item, project }: BuildHeaderProps): ReactElement {
           <p className="subline">
             Started {formatDateTime(build.createdAt)} · {deviceLabel(build)}
           </p>
-          <Summary item={item} />
+          <Summary {...props} />
         </div>
         <div className="stats">
           <Stat value={changeCount(counts)} caption="Changes" />
-          <Stat value={storyCount(counts)} caption="Stories" />
+          <Stat value={snapshotCount(counts)} caption="Snapshots" />
         </div>
       </div>
       <InfoCard item={item} project={project} />

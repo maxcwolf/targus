@@ -5,7 +5,7 @@ import { imageUrl } from '../../api-client/index.ts';
 import { isPhone } from '../../components/breakpoints.ts';
 import { type StageSizes, stageSizes } from './stage-sizes.ts';
 import { type Changes, useChanges } from './useChanges.ts';
-import { useHotkeys } from './useHotkeys.ts';
+import { useHotkeys } from '../../components/useHotkeys.ts';
 import { useImages, type ViewerImages } from './useImages.ts';
 import { usePerSnapshot } from './usePerSnapshot.ts';
 import { useZoom, type Zoom } from './useZoom.ts';
@@ -99,9 +99,9 @@ function useDiff(snapshot: Snapshot) {
   };
 }
 
-/** `1` 1 up, `2` 2 up, `3` Diff, `s` the other capture in 1 up, `+` `-` `0` the zoom. */
+/** `1` 1 up, and in 1 up the other capture as `s` does, `2` 2 up, `3` Diff, `+` `-` `0` the zoom. */
 function useViewerKeys(
-  viewer: Pick<ViewerState, 'setMode' | 'toggleDiff' | 'zoom'> & {
+  viewer: Pick<ViewerState, 'mode' | 'setMode' | 'toggleDiff' | 'zoom'> & {
     readonly flip: () => void;
   },
 ): void {
@@ -110,7 +110,8 @@ function useViewerKeys(
   };
   useHotkeys({
     '1': () => {
-      viewer.setMode('one-up');
+      if (viewer.mode === 'one-up') viewer.flip();
+      else viewer.setMode('one-up');
     },
     '2': () => {
       viewer.setMode('two-up');
@@ -152,9 +153,15 @@ export function useViewer(
   const flip = (): void => {
     if (mode === 'one-up') setSide(side === 'current' ? 'baseline' : 'current');
   };
-  useViewerKeys({ setMode, toggleDiff: diff.toggleDiff, zoom, flip });
+  const toggleDiff = (): void => {
+    // The changes are marked on the new capture: with the baseline up, nothing would be seen of it.
+    if (!diff.diff && diff.diffAvailable) setSide('current');
+    diff.toggleDiff();
+  };
+  useViewerKeys({ mode, setMode, toggleDiff, zoom, flip });
   return {
     ...diff,
+    toggleDiff,
     mode,
     side,
     images: imagesState(snapshot, { mode, side, diff: diff.diff }, images),

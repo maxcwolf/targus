@@ -54,7 +54,7 @@ describe('StoryPage captures', () => {
       'Forms/Card : Default',
     );
     expect(captureLabels()).toEqual(['Default', 'Dark', 'Text size AX5']);
-    expect(screen.getByRole('img', { name: 'Forms/Card : Default (dark)' })).toHaveAttribute(
+    expect(screen.getByRole('img', { name: 'Forms/Card : Default (Dark)' })).toHaveAttribute(
       'src',
       `/api/images/${hash('5')}`,
     );
@@ -66,7 +66,7 @@ describe('StoryPage captures', () => {
     await screen.findByRole('heading', { level: 1 });
 
     loadAt('Forms/Card : Default', 1179, 2556);
-    loadAt('Forms/Card : Default (dark)', 2460, 3540);
+    loadAt('Forms/Card : Default (Dark)', 2460, 3540);
 
     const [phone, tablet] = document.querySelectorAll<HTMLElement>('.capture');
     expect(phone?.style.getPropertyValue('--w')).toBe('393');

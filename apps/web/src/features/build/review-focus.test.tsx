@@ -155,7 +155,7 @@ describe('a decision that failed', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Deny Button' }));
 
     expect(await screen.findByRole('alert', { name: 'Failed decisions' })).toHaveTextContent(
-      'Button (2 stories): Deny failed. busy',
+      'Button (2 snapshots): Deny failed. busy',
     );
   });
 });

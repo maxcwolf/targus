@@ -74,7 +74,7 @@ describe('BuildsPage', () => {
       'https://github.com/acme/mobile/commit/abcdef1234567890abcdef1234567890abcdef12',
     );
     expect(cells.getByText('3 changes · 1 new · 1 removed')).toBeInTheDocument();
-    expect(cells.getByText('4 stories')).toBeInTheDocument();
+    expect(cells.getByText('4 snapshots')).toBeInTheDocument();
     expect(row).toHaveTextContent('2026');
     expect(cells.getByText('iOS')).toBeInTheDocument();
   });
@@ -85,7 +85,7 @@ describe('BuildsPage', () => {
     const row = buildRow(await screen.findByRole('link', { name: 'Build 11' }));
     expect(within(row).getByRole('status', { name: 'Build status' })).toHaveTextContent('Failed');
     expect(within(row).getByText('0 changes · 1 unstable · 1 error')).toHaveClass('has-error');
-    expect(within(row).getByText('2 stories')).toBeInTheDocument();
+    expect(within(row).getByText('2 snapshots')).toBeInTheDocument();
     expect(within(row).queryByRole('link', { name: /PR/ })).not.toBeInTheDocument();
   });
 });

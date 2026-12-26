@@ -10,6 +10,11 @@ import { publishMainBuild, publishNewStories, publishPrBuild } from './support/b
 import { mergeBaseSha, repoCheckout } from './support/cli.ts';
 import { blockedByCsp } from './support/csp.ts';
 import { checkRunsFor, signInNextAs } from './support/github.ts';
+import {
+  expectWholeCaptureAboveDecision,
+  expectZoomToChange,
+  isOnTop,
+} from './support/on-screen.ts';
 
 // The review flow of docs/engineering-standards.md section 3.3: builds published by the CLI,
 // sign-in through the stubbed GitHub OAuth, the first main build as the baseline, then one changed
@@ -53,35 +58,6 @@ async function expectLibraryOfThreeStories(page: Page): Promise<void> {
   await expect(drawer.getByRole('link', { name: 'Red' })).toBeInViewport({ ratio: 1 });
   await page.keyboard.press('Escape');
   if (wide) await page.setViewportSize(wide);
-}
-
-/** What only a real browser can show: the change is found in the pixels of the diff image. */
-async function expectZoomToChange(page: Page): Promise<void> {
-  const pane = page.locator('.viewer-pane');
-  const width = async (): Promise<number> =>
-    (await page.locator('.stage').last().boundingBox())?.width ?? 0;
-  const fitted = await width();
-  await page.keyboard.press('c');
-  await expect(page.getByRole('button', { name: 'Go to change' })).toHaveText('1 of 1');
-  for (let step = 0; step < 9; step += 1) await page.keyboard.press('+');
-  await expect(pane).toHaveAttribute('data-zoom', '8');
-  expect(await width()).toBeGreaterThan(fitted);
-
-  // Ctrl and the wheel zoom the capture, not the page.
-  await page.locator('.frame').last().hover();
-  await page.keyboard.down('Control');
-  await page.mouse.wheel(0, 20);
-  await page.keyboard.up('Control');
-  await expect(pane).toHaveAttribute('data-zoom', /^6\.5/);
-  await page.keyboard.press('0');
-  await expect(pane).toHaveAttribute('data-zoom', 'fit');
-  expect(await width()).toBe(fitted);
-}
-
-/** Whether the middle of an element is what a click there would reach: nothing covers it. */
-function isOnTop(element: Element): boolean {
-  const { x, y, width, height } = element.getBoundingClientRect();
-  return element.contains(document.elementFromPoint(x + width / 2, y + height / 2));
 }
 
 let dir: string;
@@ -241,7 +217,9 @@ test('a phone reviews without scrolling sideways, with the decision in reach', a
   // What was just decided is said above the buttons, which the next story needs at once.
   const approve = page.getByRole('button', { name: 'Approve' });
   await approve.click();
-  const said = await page.getByText(/^Approved /).boundingBox();
+  const toast = page.locator('.toast');
+  await expect(toast).toHaveText(/^Approved /);
+  const said = await toast.boundingBox();
   const buttons = await approve.boundingBox();
   expect(said && said.y + said.height).toBeLessThan(buttons?.y ?? 0);
 
@@ -258,11 +236,40 @@ test('a phone reviews without scrolling sideways, with the decision in reach', a
   await expect.poll(async () => (await capture.boundingBox())?.height).toBe(upright?.height);
   await page.setViewportSize({ width: 390, height: 844 });
 
+  // The bar of the app is not there while a story is reviewed: its place goes to the capture.
+  const rail = page.getByRole('navigation', { name: 'App' });
+  await expect(rail).toBeHidden();
+  await page.getByRole('link', { name: 'Back to build' }).click();
   for (const name of ['Builds', 'Library', 'Projects']) {
-    await page.getByRole('navigation', { name: 'App' }).getByRole('link', { name }).click();
+    await rail.getByRole('link', { name }).click();
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await fits();
   }
+});
+
+test('a phone shows a whole screen above the decision, and goes back to its row', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  // The stories of the fixtures are small. These are as tall as the phone.
+  const body = await page.screenshot();
+  await page.route('**/api/images/**', (route) =>
+    route.fulfill({ body, contentType: 'image/png' }),
+  );
+  await openFirstStory(page, request);
+  for (const height of [844, 659, 568]) {
+    await page.setViewportSize({ width: 390, height });
+    await expectWholeCaptureAboveDecision(page);
+  }
+
+  // Low enough that the row has to be scrolled to.
+  await page.setViewportSize({ width: 390, height: 420 });
+  await page.keyboard.press('Escape');
+  const row = page.locator('.story-link').first();
+  await expect(row).toBeFocused();
+  expect(await row.evaluate(isOnTop)).toBe(true);
 });
 
 test('the chosen theme is there before the app starts, and a dialog keeps focus', async ({

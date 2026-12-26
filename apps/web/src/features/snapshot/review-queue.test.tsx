@@ -300,14 +300,14 @@ describe('what the page says about a comparison', () => {
     await openSnapshot('/builds/build-12/snapshots/snap-new?filter=all');
 
     const variants = screen.getByRole('navigation', { name: 'Variants' });
-    expect(within(variants).getByRole('link', { name: 'default' })).toHaveAttribute(
+    expect(within(variants).getByRole('link', { name: 'Default' })).toHaveAttribute(
       'aria-current',
       'page',
     );
-    fireEvent.click(within(variants).getByRole('link', { name: 'dark' }));
-    await isOn('Avatar : Large (dark)');
+    fireEvent.click(within(variants).getByRole('link', { name: 'Dark' }));
+    await isOn('Avatar : Large (Dark)');
     loadImages();
     press('a');
-    expect(await screen.findByText('Approved Avatar / Large (dark)')).toBeInTheDocument();
+    expect(await screen.findByText('Approved Avatar / Large (Dark)')).toBeInTheDocument();
   });
 });

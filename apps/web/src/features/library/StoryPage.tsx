@@ -15,7 +15,7 @@ import type { CanvasSettings } from './useCanvasSettings.ts';
 import { useCapturesView } from './useCapturesView.tsx';
 import { useFullScreen } from './useFullScreen.ts';
 import { useLiveViews } from './useLiveViews.tsx';
-import { variantLabel } from './variant-label.ts';
+import { variantLabel } from '../../components/variant-label.ts';
 import './StoryPage.css';
 
 export interface StoryPageProps {

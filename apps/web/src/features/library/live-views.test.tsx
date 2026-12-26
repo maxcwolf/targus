@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { emptyLibrary, initialLibrary, project, publishedStorybook } from '../../test/fixtures.ts';
 import { apiError, apiState, server } from '../../test/msw.ts';
 import { liveFrame } from '../../test/preview.ts';
+import { mediaQuery } from '../../test/media.ts';
 import { renderApp } from '../../test/render.tsx';
 
 const library = `/projects/${project.id}/library`;
@@ -210,7 +211,7 @@ describe('the live story without a screen of its own', () => {
   });
 
   it('is the phone itself on a phone, with the controls put away', async () => {
-    vi.stubGlobal('matchMedia', (media: string) => ({ media, matches: true }));
+    vi.stubGlobal('matchMedia', (media: string) => mediaQuery(media, true));
     renderApp(page);
 
     expect(screenOf(await liveFrame())).toBe(' ');

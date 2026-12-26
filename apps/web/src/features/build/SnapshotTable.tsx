@@ -3,6 +3,7 @@ import { type ReactElement, useRef, useState } from 'react';
 
 import { CaretIcon } from '../../components/icons.tsx';
 import { PathText } from '../../components/PathText.tsx';
+import { decisionNames, type FailedDecision } from './decisions.ts';
 import { matchesFilter, type SnapshotFilter } from './filters.ts';
 import { LazyRows } from './LazyRows.tsx';
 import { NothingHere } from './NothingHere.tsx';
@@ -36,20 +37,32 @@ interface GroupProps {
   readonly target: string | undefined;
 }
 
-function Chunk({
-  chunk,
-  target,
-  ...rest
-}: { chunk: RowChunk } & Omit<GroupProps, 'chunks' | 'group'>) {
+/** Why the latest decision of a snapshot was not saved, in a line of its row. */
+function failureText(failure: FailedDecision | undefined): string | null {
+  if (!failure) return null;
+  return `${decisionNames[failure.decision]} failed. ${failure.error.message}`;
+}
+
+function Chunk(props: { chunk: RowChunk } & Omit<GroupProps, 'chunks' | 'group'>) {
+  const { chunk, target, buildId, filter, review } = props;
   const hasTarget = chunk.rows.some((row) => row.kind === 'snapshot' && row.snapshot.id === target);
   return (
     <LazyRows count={chunk.rows.length} eager={chunk.nearTop || hasTarget}>
       {() =>
         chunk.rows.map((row) =>
           row.kind === 'variants' ? (
-            <VariantsRow key={row.key} variants={row.variants} review={rest.review} />
+            <VariantsRow key={row.key} variants={row.variants} review={review} />
           ) : (
-            <StoryRow key={row.key} snapshot={row.snapshot} underStory={row.underStory} {...rest} />
+            <StoryRow
+              key={row.key}
+              buildId={buildId}
+              snapshot={row.snapshot}
+              filter={filter}
+              busy={review.inFlight.has(row.snapshot.id)}
+              failure={failureText(review.failureOf(row.snapshot.id))}
+              decide={review.decide}
+              underStory={row.underStory}
+            />
           ),
         )
       }
@@ -81,8 +94,15 @@ function Group({ group, chunks, ...rest }: GroupProps): ReactElement {
           <ReviewProgress snapshots={group.snapshots} compact />
         </td>
         <td className="actions-cell">
-          {unreviewed.length > 0 ? (
-            <ReviewButtons snapshots={unreviewed} name={group.title} review={rest.review} counted />
+          {/* For one, the buttons on its own row do. */}
+          {unreviewed.length > 1 ? (
+            <ReviewButtons
+              snapshots={unreviewed}
+              name={group.title}
+              busy={unreviewed.some(({ id }) => rest.review.inFlight.has(id))}
+              decide={rest.review.decide}
+              counted
+            />
           ) : null}
         </td>
       </tr>

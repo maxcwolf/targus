@@ -43,7 +43,7 @@ function Counter({
 }
 
 /**
- * "355 Stories · 6 Changes · 2 Approved · 1 Denied · 3 Unreviewed": the counters are the
+ * "355 Snapshots · 6 Changes · 2 Approved · 1 Denied · 3 Unreviewed": the counters are the
  * filters. New, Removed, Changed and the like sit under them as smaller ones.
  */
 export function BuildCounters({ snapshots, active, onSelect }: BuildCountersProps): ReactElement {

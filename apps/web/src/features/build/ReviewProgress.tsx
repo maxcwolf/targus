@@ -24,7 +24,7 @@ export function reviewTally(snapshots: readonly Snapshot[]): ReviewTally {
 }
 
 function describe({ approved, denied, total }: ReviewTally): string {
-  const reviewed = `${approved + denied} of ${total} ${total === 1 ? 'change' : 'changes'} reviewed`;
+  const reviewed = `${approved + denied} of ${total} reviewed`;
   return denied > 0 ? `${reviewed}, ${denied} denied` : reviewed;
 }
 

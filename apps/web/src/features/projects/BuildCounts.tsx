@@ -1,7 +1,7 @@
 import type { BuildWithSummary, SnapshotCounts } from '@targus/core/browser';
 import type { ReactElement } from 'react';
 
-import { changeCount, plural, storyCount, storyLabel } from '../../components/format.ts';
+import { changeCount, plural, snapshotCount } from '../../components/format.ts';
 
 /**
  * "6 changes · 1 new · 1 removed": changes are changed plus new, as on the build page. A line
@@ -22,7 +22,7 @@ function countsLine(counts: SnapshotCounts): string {
   return [plural(changeCount(counts), 'change'), ...some].join(' · ');
 }
 
-/** What the build found, then how many stories it captured. One without results says why. */
+/** What the build found, then how many snapshots it took. One without results says why. */
 export function BuildCounts({ item }: { readonly item: BuildWithSummary }): ReactElement {
   const { build, counts } = item;
   if (build.abandonedAt !== null) {
@@ -37,7 +37,7 @@ export function BuildCounts({ item }: { readonly item: BuildWithSummary }): Reac
       </span>
       <span className="lighter">
         {build.firstBuild ? 'First build · ' : null}
-        {storyLabel(storyCount(counts))}
+        {plural(snapshotCount(counts), 'snapshot')}
       </span>
     </span>
   );

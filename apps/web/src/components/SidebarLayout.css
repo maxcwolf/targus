@@ -78,9 +78,6 @@
   .sidebar-layout {
     grid-template-columns: minmax(0, 1fr);
   }
-  .sidebar-layout > .sidebar {
-    display: none;
-  }
   .sidebar-toggle {
     display: inline-flex;
   }

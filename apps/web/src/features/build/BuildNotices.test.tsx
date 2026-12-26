@@ -72,7 +72,7 @@ describe('notices about a build', () => {
     withBuild({ firstBuild: true, baselineBuildId: null });
     renderApp('/builds/build-12');
     expect(
-      await screen.findByText('First build: 3 stories are now the baseline'),
+      await screen.findByText('First build: 3 snapshots are now the baseline'),
     ).toBeInTheDocument();
     expect(screen.getByText(/^This is the first build/)).toBeInTheDocument();
   });

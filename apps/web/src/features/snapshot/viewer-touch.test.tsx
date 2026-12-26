@@ -1,6 +1,7 @@
 import { fireEvent, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { mediaQuery } from '../../test/media.ts';
 import { renderApp } from '../../test/render.tsx';
 
 const frame = (): HTMLElement => {
@@ -27,9 +28,7 @@ function touch(x = 0, y = 0, target: Element = frame()): void {
 
 /** The page as a phone opens it. */
 async function openOnPhone(id: string): Promise<void> {
-  vi.spyOn(window, 'matchMedia').mockImplementation(
-    (media) => ({ media, matches: true }) as MediaQueryList,
-  );
+  vi.spyOn(window, 'matchMedia').mockImplementation((media) => mediaQuery(media, true));
   renderApp(`/builds/build-12/snapshots/${id}?filter=all`);
   await screen.findByRole('group', { name: 'Viewer mode' });
 }

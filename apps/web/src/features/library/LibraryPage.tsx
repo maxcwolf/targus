@@ -3,7 +3,9 @@ import type { GetLibraryResponse, ProjectSummary } from '@targus/core/browser';
 import { type ReactElement, useState } from 'react';
 
 import { getLibrary, queryKeys } from '../../api-client/index.ts';
+import { useAnnounce } from '../../components/Announcer.tsx';
 import { Banner } from '../../components/Banner.tsx';
+import { storyLabel } from '../../components/format.ts';
 import { PageTitle } from '../../components/PageTitle.tsx';
 import { SidebarLayout } from '../../components/SidebarLayout.tsx';
 import { Skeleton } from '../../components/Skeleton.tsx';
@@ -15,7 +17,7 @@ import { LibrarySidebar } from './LibrarySidebar.tsx';
 import { entryTitle, type LibrarySearch } from './stories.ts';
 import { StoryPage } from './StoryPage.tsx';
 import { type CanvasSettings, useCanvasSettings } from './useCanvasSettings.ts';
-import { type LibraryStories, useLibraryStories } from './useLibraryStories.ts';
+import { type LibraryStories, storiesOf, useLibraryStories } from './useLibraryStories.ts';
 import { useOpenNodes } from './useOpenNodes.ts';
 import './library.css';
 
@@ -102,6 +104,7 @@ function LibraryContent({ view, query, onQuery }: LibraryContentProps): ReactEle
   const stories = useLibraryStories(project, library, { place, story, query });
   const settings = useCanvasSettings();
   const { published, selected, tree, webOnly } = stories;
+  useAnnounce(query, `${storyLabel(storiesOf([...tree, ...webOnly]).length)} found`);
   const openNodes = useOpenNodes(selected?.entry);
   if (mustWait(view, stories)) return <Skeleton label="Loading library…" variant="viewer" />;
   const notices = (

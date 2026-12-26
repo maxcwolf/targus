@@ -1,4 +1,4 @@
-import type { Platform } from '@targus/core/browser';
+import type { Platform, ReviewState, SnapshotState } from '@targus/core/browser';
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
@@ -8,6 +8,32 @@ export function formatDateTime(iso: string): string {
 }
 
 const platformLabels: Record<Platform, string> = { ios: 'iOS', android: 'Android', web: 'Web' };
+
+const stateLabels: Record<SnapshotState, string> = {
+  unchanged: 'Unchanged',
+  changed: 'Changed',
+  new: 'New',
+  removed: 'Removed',
+  unstable: 'Unstable',
+  error: 'Error',
+  skipped: 'Skipped',
+};
+
+/** What comparing a snapshot with its baseline found, in a word. */
+export function stateLabel(state: SnapshotState): string {
+  return stateLabels[state];
+}
+
+const reviewLabels: Record<ReviewState, string> = {
+  pending: 'Unreviewed',
+  approved: 'Approved',
+  denied: 'Denied',
+};
+
+/** A reviewer's decision on a snapshot, in a word. */
+export function reviewLabel(review: ReviewState): string {
+  return reviewLabels[review];
+}
 
 /** A platform as people write it: `iOS`, `Android`, `Web`. */
 export function platformLabel(platform: Platform): string {
@@ -71,13 +97,19 @@ interface StateCounts {
   readonly quarantined: number;
 }
 
-/** Stories captured in the build: every snapshot except the removed and skipped ones. */
-export function storyCount(counts: StateCounts): number {
+/**
+ * The snapshots the build captured: all but the removed and skipped ones. A story captured in
+ * several variants has as many, so this is not the number of stories.
+ */
+export function snapshotCount(counts: StateCounts): number {
   const { unchanged, changed, unstable, error, quarantined } = counts;
   return unchanged + changed + counts.new + unstable + error + quarantined;
 }
 
-/** Visual changes a reviewer decides on: changed and new stories. */
+/**
+ * What the app calls changes, everywhere: changed and new. A removed story is counted as removed,
+ * also in a build that lost so many that a reviewer has to confirm it.
+ */
 export function changeCount(counts: StateCounts): number {
   return counts.changed + counts.new;
 }

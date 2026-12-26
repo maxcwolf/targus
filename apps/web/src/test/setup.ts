@@ -3,6 +3,7 @@ import '@testing-library/jest-dom/vitest';
 import { cleanup, configure } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll } from 'vitest';
 
+import { mediaQuery } from './media.ts';
 import { resetApiState, server } from './msw.ts';
 
 // jsdom has no layout; the router restores scroll positions on navigation.
@@ -10,7 +11,7 @@ window.scrollTo = (): void => undefined;
 Element.prototype.scrollIntoView = (): void => undefined;
 
 // Nor media queries: the tests see a wide screen. One about a phone stubs its own.
-window.matchMedia = (media) => ({ media, matches: false }) as MediaQueryList;
+window.matchMedia = (media) => mediaQuery(media, false);
 // Nor sizes, so nothing is ever resized.
 window.ResizeObserver = class {
   observe = (): void => undefined;

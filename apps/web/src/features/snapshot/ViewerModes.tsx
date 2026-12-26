@@ -83,7 +83,7 @@ function Slider(props: ViewerBodyProps): ReactElement {
         layers={[...cut('current'), ...cut('baseline'), ...overlay]}
         onImageLoad={viewer.onImageLoad}
         onImageError={viewer.onImageError}
-        pannable={viewer.zoom.level !== 'fit'}
+        zoomed={viewer.zoom.level !== 'fit'}
         title={overlay.length > 0 ? diffTitle : undefined}
       >
         <StageMarks snapshot={snapshot} viewer={viewer} />

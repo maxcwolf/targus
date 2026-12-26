@@ -1,5 +1,7 @@
 import type { Snapshot } from '@targus/core/browser';
 
+import { variantLabel } from '../../components/variant-label.ts';
+
 /** What names a story, on a snapshot and in the library alike. */
 type StoryNames = Pick<Snapshot, 'title' | 'name' | 'storyId' | 'variant'>;
 
@@ -18,22 +20,26 @@ export function storyName(story: Pick<StoryNames, 'name' | 'storyId'>): string {
   return story.name ?? story.storyId;
 }
 
-/** The story name, with the variant when it is not the default one: "Primary (ax5)". */
+/** The story name, with the variant when it is not the default one: "Primary (Dark)". */
 export function storyNameWithVariant(
   story: Pick<StoryNames, 'name' | 'storyId' | 'variant'>,
 ): string {
   const name = storyName(story);
-  return story.variant === 'default' ? name : `${name} (${story.variant})`;
+  return story.variant === 'default' ? name : `${name} (${variantLabel(story.variant)})`;
 }
 
-/** What to call a story away from its component: "Button / Primary (ax5)". */
+/** What to call a story away from its component: "Button / Primary (Dark)". */
 export function fullStoryName(story: StoryNames): string {
   return `${componentTitle(story)} / ${storyNameWithVariant(story)}`;
 }
 
-/** Whether every word of `query` is in the title, name, id or variant, whatever the case. */
+/**
+ * Whether every word of `query` is in the title, name, id or variant, whatever the case. The variant
+ * is found by what it is called here ("Text size AX5") and by its name in a capture (`ax5`).
+ */
 export function matchesQuery(story: StoryNames, query: string): boolean {
-  const text = [componentTitle(story), storyName(story), story.storyId, story.variant]
+  const { storyId, variant } = story;
+  const text = [componentTitle(story), storyName(story), storyId, variant, variantLabel(variant)]
     .join(' ')
     .toLowerCase();
   return query
@@ -55,6 +61,17 @@ export function withSiblingTitles(snapshots: readonly Snapshot[]): readonly Snap
     const title = snapshot.title ?? titles.get(idPrefix(snapshot.storyId)) ?? null;
     return title === snapshot.title ? snapshot : { ...snapshot, title };
   });
+}
+
+/**
+ * The snapshots with each story's variants together where its first one is, `default` before the
+ * others, as the library shows them.
+ */
+export function defaultVariantFirst(snapshots: readonly Snapshot[]): readonly Snapshot[] {
+  return groupByStory(snapshots).flatMap((variants) => [
+    ...variants.filter(({ variant }) => variant === 'default'),
+    ...variants.filter(({ variant }) => variant !== 'default'),
+  ]);
 }
 
 function groupBy(

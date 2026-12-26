@@ -1,13 +1,15 @@
 import { Outlet, useRouterState } from '@tanstack/react-router';
 import { type ReactElement, useRef } from 'react';
 
+import { Announcer } from '../components/Announcer.tsx';
 import { isSessionExpired, useMe } from '../features/auth/index.ts';
 import { AppRail, TopBar, useProjectContext } from '../features/shell/index.ts';
 import { AuthGate } from './AuthGate.tsx';
 import { useRouteFocus } from './useRouteFocus.ts';
 import './layout.css';
 
-const wideRoutes = ['/builds/$buildId/snapshots/$snapshotId', '/projects/$projectId/library'];
+const snapshotRoute = '/builds/$buildId/snapshots/$snapshotId';
+const wideRoutes = [snapshotRoute, '/projects/$projectId/library'];
 
 /** Top bar, icon rail and the auth gate around every page. */
 export function RootLayout(): ReactElement {
@@ -19,12 +21,16 @@ export function RootLayout(): ReactElement {
     select: (state) =>
       state.matches.some((match) => wideRoutes.some((routeId) => routeId === match.routeId)),
   });
+  // On a phone a snapshot needs the room the rail takes; the arrow on it leads back to the build.
+  const focused = useRouterState({
+    select: (state) => state.matches.some(({ routeId }) => routeId === snapshotRoute),
+  });
   const main = useRef<HTMLElement>(null);
   useRouteFocus(main);
   return (
-    <>
+    <Announcer>
       <TopBar project={project} user={expired ? undefined : me.data?.user} />
-      <div className="shell">
+      <div className={focused ? 'shell focused' : 'shell'}>
         {me.data ? <AppRail project={project} /> : null}
         <main ref={main} className={wide ? 'page page-wide' : 'page'}>
           <AuthGate>
@@ -32,6 +38,6 @@ export function RootLayout(): ReactElement {
           </AuthGate>
         </main>
       </div>
-    </>
+    </Announcer>
   );
 }

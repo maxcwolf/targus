@@ -23,6 +23,10 @@
   color: inherit;
   text-decoration: underline;
 }
+.banner-warning {
+  background: var(--gold-tint);
+  color: var(--gold-text);
+}
 .banner-success {
   background: var(--positive-tint);
   color: var(--positive-text);

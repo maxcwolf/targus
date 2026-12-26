@@ -43,9 +43,9 @@ describe('filterTabs', () => {
       ({ count, label }) => `${String(count)} ${label}`,
     );
 
-  it('counts the captured stories, and leaves the removed ones to their own filter', () => {
+  it('counts what was captured, and leaves the removed ones to their own filter', () => {
     expect(labels(ofPrBuild())).toEqual([
-      '4 Stories',
+      '4 Snapshots',
       '3 Changes',
       '1 Approved',
       '0 Denied',

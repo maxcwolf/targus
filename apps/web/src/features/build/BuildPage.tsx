@@ -1,7 +1,9 @@
 import { useNavigate } from '@tanstack/react-router';
-import { type ReactElement, useEffect } from 'react';
+import { type ReactElement, useDeferredValue, useEffect } from 'react';
 
+import { useAnnounce } from '../../components/Announcer.tsx';
 import { EmptyState } from '../../components/EmptyState.tsx';
+import { plural } from '../../components/format.ts';
 import { PageTitle } from '../../components/PageTitle.tsx';
 import { Skeleton } from '../../components/Skeleton.tsx';
 import { ErrorView, RefetchNotice } from '../errors/index.ts';
@@ -84,7 +86,10 @@ function Snapshots(props: {
 }): ReactElement {
   const { data, active } = props;
   const { snapshots } = data;
-  const query = useStoryQuery();
+  // The box answers to each key at once; the table follows when there is time for it.
+  const query = useDeferredValue(useStoryQuery());
+  const shown = snapshots.filter((s) => matchesFilter(s, active) && matchesQuery(s, query));
+  useAnnounce(query, `${plural(shown.length, 'snapshot')} found`);
   if (data.build.build.status === 'in_progress') {
     return (
       <EmptyState title="Capturing">
@@ -99,7 +104,7 @@ function Snapshots(props: {
     <SnapshotTable
       buildId={data.build.build.id}
       snapshots={snapshots}
-      shown={snapshots.filter((s) => matchesFilter(s, active) && matchesQuery(s, query))}
+      shown={shown}
       filter={active}
       query={query}
     />
@@ -121,8 +126,8 @@ function LoadedBuild(props: {
       <PageTitle parts={[`Build ${String(build.build.number)}`, project?.name]} />
       <RefetchNotice error={refetchError} />
       <FailedDecisions buildId={buildId} snapshots={snapshots} />
-      <BuildNotices item={build} project={project} />
-      <BuildHeader item={build} project={project} />
+      <BuildNotices item={build} project={project} snapshots={snapshots} />
+      <BuildHeader item={build} project={project} snapshots={snapshots} />
       <p className="section-label">Snapshots</p>
       <div className="card snapshots-card">
         <Toolbar data={data} active={active} />

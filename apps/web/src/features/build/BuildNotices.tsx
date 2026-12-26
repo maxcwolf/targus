@@ -1,9 +1,11 @@
 import { Link } from '@tanstack/react-router';
-import type { Build, GetBuildResponse, ProjectSummary } from '@targus/core/browser';
+import type { Build, GetBuildResponse, ProjectSummary, Snapshot } from '@targus/core/browser';
 import type { ReactElement } from 'react';
 
 import { Banner } from '../../components/Banner.tsx';
 import { buttonClass } from '../../components/button-class.ts';
+import { plural } from '../../components/format.ts';
+import { unconfirmedRemovals } from './removals.ts';
 import { useBaseline } from './useBaseline.ts';
 
 function NewerBuild({ newer }: { readonly newer: GetBuildResponse['newerBuild'] }) {
@@ -69,6 +71,25 @@ function BaselineNotice(props: {
   );
 }
 
+/**
+ * A build that lost most of its stories waits for a reviewer, since more often than not the run
+ * stopped early (ADR 0056).
+ */
+function RemovalNotice({ snapshots }: { readonly snapshots: readonly Snapshot[] }) {
+  const missing = unconfirmedRemovals(snapshots).length;
+  if (missing === 0) return null;
+  const before = snapshots.filter((snapshot) => snapshot.baselineHash !== null).length;
+  return (
+    <Banner tone="warning">
+      <strong>
+        {missing} of {plural(before, 'snapshot')} are missing from this build.
+      </strong>{' '}
+      If the run stopped early, run it again. Approve only if the stories were deleted: that takes
+      them out of the baseline.
+    </Banner>
+  );
+}
+
 /** Reading the build makes the API try again, so the notice goes once that worked (ADR 0059). */
 function OutdatedCheck({ outdated }: { readonly outdated: boolean }): ReactElement | null {
   if (!outdated) return null;
@@ -84,12 +105,14 @@ function OutdatedCheck({ outdated }: { readonly outdated: boolean }): ReactEleme
 export function BuildNotices(props: {
   readonly item: GetBuildResponse;
   readonly project: ProjectSummary | undefined;
+  readonly snapshots: readonly Snapshot[];
 }): ReactElement {
   return (
     <>
       <NewerBuild newer={props.item.newerBuild} />
       <OutdatedCheck outdated={props.item.checkOutdated ?? false} />
       <BaselineNotice {...props} />
+      <RemovalNotice snapshots={props.snapshots} />
     </>
   );
 }

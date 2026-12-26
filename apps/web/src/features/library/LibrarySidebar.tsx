@@ -128,6 +128,7 @@ export function LibrarySidebar(props: LibrarySidebarProps): ReactElement {
       <LibraryLink
         place={place}
         story={undefined}
+        at={currentId}
         current={overview}
         className={overview ? 'sidebar-link current' : 'sidebar-link'}
       >

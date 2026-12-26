@@ -3,7 +3,7 @@ import type { Snapshot } from '@targus/core/browser';
 import { imageUrl } from '../../api-client/index.ts';
 import { changedRegions, type Region } from './changed-regions.ts';
 import { readPixels } from './read-pixels.ts';
-import { useHotkeys } from './useHotkeys.ts';
+import { useHotkeys } from '../../components/useHotkeys.ts';
 import { usePerSnapshot } from './usePerSnapshot.ts';
 import { useShownId } from './useShownId.ts';
 import type { Zoom } from './useZoom.ts';

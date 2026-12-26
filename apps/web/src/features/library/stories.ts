@@ -1,5 +1,6 @@
 import { GitSha, Platform, type LibraryStory } from '@targus/core/browser';
 
+import { variantLabel } from '../../components/variant-label.ts';
 import { componentTitle, matchesQuery, storyName } from '../build/index.ts';
 
 /** What the story page can show, in the order of its tabs. */
@@ -128,7 +129,7 @@ export function entryTitle(entry: Pick<StoryListing, 'title' | 'name'>): string 
 /** "Button : Primary", with the variant when it is not the default one. */
 export function storyTitle(story: LibraryStory): string {
   const label = entryTitle({ title: componentTitle(story), name: storyName(story) });
-  return story.variant === 'default' ? label : `${label} (${story.variant})`;
+  return story.variant === 'default' ? label : `${label} (${variantLabel(story.variant)})`;
 }
 
 /** Whether the story, or one of the variants it was captured in, matches the search. */

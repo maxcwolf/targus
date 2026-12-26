@@ -1,7 +1,8 @@
-import type { ReactElement } from 'react';
+import { type ReactElement, useState } from 'react';
 
 import { Dialog } from '../../components/Dialog.tsx';
 import { Kbd } from '../../components/Kbd.tsx';
+import { setSingleKeys, singleKeysOn } from '../../components/single-keys.ts';
 
 interface Shortcut {
   readonly keys: readonly string[];
@@ -17,7 +18,7 @@ const groups: readonly { readonly title: string; readonly shortcuts: readonly Sh
       { keys: ['u'], does: 'Undo the decision on this story, or else the last one' },
       { keys: ['j', '→'], does: 'Next snapshot' },
       { keys: ['k', '←'], does: 'Previous snapshot' },
-      { keys: ['1'], does: 'One image at a time' },
+      { keys: ['1'], does: 'One image at a time; again, the other one' },
       { keys: ['2'], does: 'Baseline and new side by side' },
       { keys: ['3'], does: 'Mark the changed pixels' },
       { keys: ['s'], does: 'Switch between baseline and new, in 1 up' },
@@ -37,6 +38,30 @@ const groups: readonly { readonly title: string; readonly shortcuts: readonly Sh
   },
   { title: 'Anywhere', shortcuts: [{ keys: ['?'], does: 'Show this list' }] },
 ];
+
+/** Turns off the shortcuts that are a key alone, for this browser. */
+function SingleKeysSwitch(): ReactElement {
+  const [on, setOn] = useState(singleKeysOn);
+  return (
+    <label className="single-keys">
+      <input
+        type="checkbox"
+        checked={on}
+        onChange={(event) => {
+          setSingleKeys(event.target.checked);
+          setOn(event.target.checked);
+        }}
+      />
+      <span>
+        <strong>Single-key shortcuts</strong>
+        <span className="muted">
+          Turn off if you speak to your computer, or press keys by accident. The arrows and Esc keep
+          working, and this list stays in the menu under your name.
+        </span>
+      </span>
+    </label>
+  );
+}
 
 /** Every keyboard shortcut of the app, by where it works. */
 export function ShortcutsDialog({ onClose }: { readonly onClose: () => void }): ReactElement {
@@ -59,6 +84,7 @@ export function ShortcutsDialog({ onClose }: { readonly onClose: () => void }): 
           </dl>
         </section>
       ))}
+      <SingleKeysSwitch />
     </Dialog>
   );
 }

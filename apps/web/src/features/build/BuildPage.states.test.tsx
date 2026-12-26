@@ -1,9 +1,8 @@
-import type { Snapshot } from '@targus/core/browser';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { hash, initialSnapshots } from '../../test/fixtures.ts';
+import { fixture, hash } from '../../test/fixtures.ts';
 import { apiState, server } from '../../test/msw.ts';
 import { renderApp } from '../../test/render.tsx';
 
@@ -20,12 +19,6 @@ const noDecisions = { conclusion: null, pendingCount: 0, deniedCount: 0, errorCo
 
 function rowNames(): string[] {
   return [...document.querySelectorAll('.story-link')].map((link) => link.textContent);
-}
-
-function fixture(id: string): Snapshot {
-  const found = initialSnapshots().find((snapshot) => snapshot.id === id);
-  if (!found) throw new Error(`no fixture ${id}`);
-  return found;
 }
 
 /** Answers `GET /api/builds/build-12` as a build that is still uploading, until `finish`. */
@@ -181,9 +174,9 @@ describe('rows', () => {
 
     const button = await screen.findByRole('rowgroup', { name: 'Button' });
     expect(within(button).getByRole('row', { name: /2 variants/ })).toHaveTextContent('Primary');
-    expect(within(button).getByRole('link', { name: 'Primary' })).toHaveTextContent('default');
-    expect(within(button).getByRole('link', { name: 'Primary (dark)' })).toHaveTextContent('dark');
-    fireEvent.click(within(button).getByRole('button', { name: 'Deny Button / Primary (dark)' }));
+    expect(within(button).getByRole('link', { name: 'Primary' })).toHaveTextContent('Default');
+    expect(within(button).getByRole('link', { name: 'Primary (Dark)' })).toHaveTextContent('Dark');
+    fireEvent.click(within(button).getByRole('button', { name: 'Deny Button / Primary (Dark)' }));
     await waitFor(() => {
       expect(apiState.snapshots.find((s) => s.id === 'snap-dark')?.review).toBe('denied');
     });

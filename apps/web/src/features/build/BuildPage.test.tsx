@@ -33,7 +33,7 @@ describe('BuildPage header', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('2 changes awaiting review, 1 removed')).toBeInTheDocument();
     const stats = document.querySelector('.stats');
-    expect(stats).toHaveTextContent('3Changes4Stories');
+    expect(stats).toHaveTextContent('3Changes4Snapshots');
     const info = document.querySelector('.info-card');
     if (!(info instanceof HTMLElement)) throw new Error('info card missing');
     expect(within(info).getByRole('link', { name: 'PR #34' })).toHaveAttribute(
@@ -85,7 +85,7 @@ describe('BuildPage counters', () => {
   it('shows Chromatic-style counts for every filter', async () => {
     renderApp('/builds/build-12?filter=all');
 
-    await screen.findByRole('button', { name: '4 Stories', pressed: true });
+    await screen.findByRole('button', { name: '4 Snapshots', pressed: true });
     for (const name of [
       '3 Changes',
       '1 Approved',
@@ -118,7 +118,7 @@ describe('BuildPage counter filters', () => {
     await pick(/Denied/);
     expect(screen.getByText('No denied changes')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('link', { name: 'Show all stories' }));
-    await screen.findByRole('button', { name: /Stories/, pressed: true });
+    await screen.findByRole('button', { name: /Snapshots/, pressed: true });
     expect(rowNames()).toHaveLength(4);
   });
 
@@ -162,7 +162,7 @@ describe('BuildPage actions', () => {
     expect(apiState.calls).toEqual(['POST /api/builds/build-12/approve-all']);
     expect(screen.getByRole('status', { name: 'Build status' })).toHaveTextContent('Accepted');
     expect(await screen.findByRole('button', { name: '3 Approved' })).toBeInTheDocument();
-    expect(screen.getByRole('img', { name: '3 of 3 changes reviewed' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: '3 of 3 reviewed' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Approve all' })).toHaveAttribute(
       'aria-disabled',
       'true',

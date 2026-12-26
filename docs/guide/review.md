@@ -15,30 +15,37 @@ reviews.
 
 The menu under your name in the top right has the **Theme** (light, dark, or the one your system
 uses, which is the default), the keyboard shortcuts and **Sign out**. The theme is kept in this
-browser. Captures are shown on the same neutral background in both.
+browser. Captures are shown on the same neutral background in both. The list of keyboard shortcuts
+has a switch, **Single-key shortcuts**, that turns off those that are a letter, digit or sign alone.
+Turn it off if you speak to your computer. The arrows and `Esc` keep working.
 
 ## The build page
 
-The counters across the top are also filters: **Stories**, **Changes**, **Approved**,
-**Denied** and **Unreviewed**, with **New**, **Removed** and **Changed** under **More**. When a
-build has them, **Errors**, **Unstable** and **Skipped** are there too. The page opens on
-**Unreviewed**, or on **Errors** when a story failed to render: that is what keeps the check red.
-**Find stories** narrows any filter to the stories with those words in their component, name, id
-or variant. The filter and the search are part of the address, so a copied link shows the same
-stories.
+The counters across the top are also filters: **Snapshots**, **Changes**, **Approved**, **Denied**
+and **Unreviewed**, with **New**, **Removed** and **Changed** under **More**. When a build has them,
+**Errors**, **Unstable** and **Skipped** are there too. A snapshot is one capture: a story with a
+dark variant has two. **Changes** are the changed and the new ones; removed snapshots are counted
+apart. The page opens on **Unreviewed**, or on **Errors** when a story failed to render: that is
+what keeps the check red. **Find stories** narrows any filter to the stories with those words in
+their component, name, id or variant. The filter and the search are part of the address, so a copied
+link shows the same stories.
 
 The header shows the platform and device, the PR, the commit with its CI job, and the baseline
 build the build was compared with. A line above it says when a newer build of the branch is the one
 to review, when there was nothing to compare with (in a project's first build, or on a pull
 request whose starting point has no build yet), and when the build was compared with an earlier one
 of the same pull request. While a run is still capturing, the page refreshes
-by itself.
+by itself. When a build lost most of its snapshots, a notice says how many are missing: if the run
+stopped early, run it again instead of approving that.
 
-Each row has a small picture of the story. The variants of one story, such as `dark`, are listed
-under its name. Opening a story and coming back, with `Esc` or the arrow, returns to its row.
+Each row has a small picture of the story. The variants of one story, such as **Dark** or **Text
+size AX5**, are listed under its name. Opening a story and coming back, with `Esc` or the arrow,
+returns to its row.
 
-**Approve all** approves every change still pending in the build, whatever the filter shows. If someone else decides one of
-them while it runs, their decision stands and the result says how many were left that way.
+**Approve all** approves every change still pending in the build, whatever the filter shows. It asks
+first, and says how many changes it approves and how many missing snapshots it takes out of the
+baseline. If someone else decides one of them while it runs, their decision stands and the result
+says how many were left that way.
 
 You can also decide from the table without opening a snapshot. Each changed or new story has a
 **Deny** and an **Approve** button on its row; the one it already has is shown pressed, and the
@@ -55,13 +62,14 @@ Open a story to compare it with its baseline. The title names the variant when i
 one, and **Variants** links the story's other captures in the build (dark, larger text).
 
 - **1 up**: one image at a time. `s` switches between the new image and the baseline; on a touch
-  screen, tap the image, or swipe to either side. Each story opens on its new image.
+  screen, tap the image, or swipe to either side. `1` switches too when you are in 1 up already.
+  Each story opens on its new image.
 - **2 up**: baseline and new side by side. They zoom and scroll as one.
 - **Slider**: drag across the image to wipe from one to the other.
-- **Diff**: marks the changed pixels on top of the new image, in every mode. Once it is on,
-  choose how: **Highlight** tints them, **Focus** dims everything else and leaves them as
-  captured, **Strobe** blinks the tint so a small change is easy to find. The opacity slider sets
-  how strong the mark is.
+- **Diff**: marks the changed pixels on top of the new image, in every mode. In 1 up, turning it on
+  shows the new image. Once it is on, choose how: **Highlight** tints them, **Focus** dims
+  everything else and leaves them as captured, **Strobe** blinks the tint so a small change is easy
+  to find. The opacity slider sets how strong the mark is.
 - **Go to change** (the target icon): zooms to the first area that changed, and to the next one each
   time after that.
 - **Zoom**: `+` and `-`, up to 800%. A pinch, or the wheel with Ctrl or Cmd held, zooms around the
@@ -84,7 +92,7 @@ differ. For a story that failed to render, the viewer shows what it threw, with 
 | `a`       | approve                                  |
 | `d`       | deny                                     |
 | `u`       | undo                                     |
-| `1`       | 1 up                                     |
+| `1`       | 1 up; again, the other image             |
 | `2`       | 2 up                                     |
 | `3`       | toggle the diff                          |
 | `s`       | in 1 up, switch between new and baseline |
@@ -106,9 +114,11 @@ decision and goes back to that story.
 
 A decision waits until the images on screen have loaded. If one fails, **Retry** asks for it again.
 
-On a phone the viewer opens in **1 up**, with **Undo**, **Deny** and **Approve** at the bottom of the
-screen.
-There and on a tablet, **Stories** opens the list that a wide screen shows on the left.
+On a phone the viewer opens in **1 up**, with **Undo**, **Deny** and **Approve** at the bottom of
+the screen, and the whole capture above them. Pinch to zoom; **Fit** shows all of it again. How the
+diff is drawn is in a menu next to **Diff**. The bar with **Builds** and **Library** comes back when
+you go back to the build. There and on a tablet, **Stories** opens the list that a wide screen shows
+on the left.
 
 Every decision updates the check at once:
 
@@ -161,7 +171,8 @@ so a tablet is larger than a phone. Pick a variant to see its history and to get
 - **Fit** and **100%** work as in the snapshot viewer. A web capture is only fitted to the width.
 - **Frame** draws a device around the screens of a phone or tablet. It is only a drawing: nothing
   but the corners of the capture is covered.
-- `j` / `→` and `k` / `←` go to the next and previous story, `Esc` back to all of them.
+- `j` / `→` and `k` / `←` go to the next and previous story, `Esc` back to all of them, at the one
+  you were on.
 
 On a phone or tablet, **Stories** opens the list, and the captures are a strip to swipe through.
 

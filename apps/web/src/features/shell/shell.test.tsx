@@ -1,8 +1,9 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { setSingleKeys } from '../../components/single-keys.ts';
 import { apiState } from '../../test/msw.ts';
-import { renderApp } from '../../test/render.tsx';
+import { loadImages, renderApp } from '../../test/render.tsx';
 
 const root = document.documentElement;
 
@@ -107,6 +108,63 @@ describe('the keyboard shortcuts', () => {
     fireEvent.keyDown(document.body, { key: 'j' });
 
     expect(router.state.location.pathname).toBe('/builds/build-12/snapshots/snap-changed');
+  });
+});
+
+describe('single-key shortcuts', () => {
+  const page = '/builds/build-12/snapshots/snap-changed?filter=all';
+  const singleKeys = async (): Promise<HTMLElement> => {
+    const menu = await openMenu();
+    fireEvent.click(within(menu).getByRole('menuitem', { name: /Keyboard shortcuts/ }));
+    return screen.getByRole('checkbox', { name: /^Single-key shortcuts/ });
+  };
+  afterEach(() => {
+    setSingleKeys(true);
+  });
+
+  it('can be turned off, so that a letter decides nothing, and arrows and Esc still work', async () => {
+    const { router } = renderApp(page);
+    await screen.findByRole('group', { name: 'Viewer mode' });
+    loadImages();
+    fireEvent.click(await singleKeys());
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(localStorage.getItem('targus-single-keys')).toBe('off');
+
+    fireEvent.keyDown(window, { key: 'a' });
+    fireEvent.keyDown(window, { key: '?' });
+    expect(apiState.calls).toEqual([]);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: 'ArrowLeft' });
+    expect(await screen.findByRole('heading', { name: 'Avatar : Large' })).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/builds/build-12');
+    });
+
+    expect(await singleKeys()).not.toBeChecked();
+    fireEvent.click(screen.getByRole('checkbox'));
+    expect(localStorage.getItem('targus-single-keys')).toBeNull();
+  });
+
+  it('are off from the start in a browser where they were turned off', async () => {
+    localStorage.setItem('targus-single-keys', 'off');
+    vi.resetModules();
+    const fresh = await import('../../components/single-keys.ts');
+    expect(fresh.singleKeysOn()).toBe(false);
+  });
+
+  it('keep the choice for the visit when the browser blocks storage', async () => {
+    const blocked = (): never => {
+      throw new DOMException('blocked', 'SecurityError');
+    };
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(blocked);
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(blocked);
+    vi.resetModules();
+    const fresh = await import('../../components/single-keys.ts');
+    expect(fresh.singleKeysOn()).toBe(true);
+    fresh.setSingleKeys(false);
+    expect(fresh.singleKeysOn()).toBe(false);
   });
 });
 

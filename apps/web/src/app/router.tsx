@@ -150,7 +150,13 @@ const routeTree = rootRoute.addChildren([
  * throws while rendering shows `RouteCrash` in its place; the layout above it stays.
  */
 export function createAppRouter(history?: RouterHistory) {
-  const options = { routeTree, defaultErrorComponent: RouteCrash, ...plainSearch };
+  const options = {
+    routeTree,
+    defaultErrorComponent: RouteCrash,
+    // The router's own way to an address's `#<id>` would put it under the bar that stays on top.
+    defaultHashScrollIntoView: { block: 'center' },
+    ...plainSearch,
+  } as const;
   return history ? createRouter({ ...options, history }) : createRouter(options);
 }
 

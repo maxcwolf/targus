@@ -25,7 +25,7 @@ describe('names', () => {
   it('names a story by its component, name and variant', () => {
     expect(fullStoryName(story('button--primary'))).toBe('Button / primary');
     expect(fullStoryName(story('button--primary', { variant: 'dark-ax5' }))).toBe(
-      'Button / primary (dark-ax5)',
+      'Button / primary (Dark · Text size AX5)',
     );
     expect(componentTitle(story('plain', { title: null }))).toBe('plain');
   });

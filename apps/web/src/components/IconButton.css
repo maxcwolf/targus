@@ -15,10 +15,16 @@
   font-weight: 700;
   cursor: pointer;
 }
-.icon-button:hover:not(:disabled, [aria-pressed='true']) {
-  background: var(--fill);
-  color: var(--text);
+/* A link that looks like a button. */
+.icon-button:hover {
   text-decoration: none;
+}
+/* A finger leaves its hover behind on what it tapped. */
+@media (hover: hover) {
+  .icon-button:hover:not(:disabled, [aria-pressed='true']) {
+    background: var(--fill);
+    color: var(--text);
+  }
 }
 .icon-button[aria-pressed='true'] {
   color: var(--primary-text);

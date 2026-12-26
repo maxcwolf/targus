@@ -5,7 +5,7 @@ import { Button } from '../../components/Button.tsx';
 import { IconButton } from '../../components/IconButton.tsx';
 import { CheckIcon, CloseIcon } from '../../components/icons.tsx';
 import { decisionNames } from './decisions.ts';
-import type { TableReview } from './useTableReview.ts';
+import type { Decide } from './useTableReview.ts';
 import './ReviewButtons.css';
 
 export interface ReviewButtonsProps {
@@ -13,7 +13,9 @@ export interface ReviewButtonsProps {
   readonly snapshots: readonly Snapshot[];
   /** What they are, for the buttons' names: "Button / Primary (dark)", or "Button". */
   readonly name: string;
-  readonly review: TableReview;
+  /** A decision on one of them is in flight. */
+  readonly busy: boolean;
+  readonly decide: Decide;
   /** Show how many snapshots each button decides ("Approve 3"), for a component's row. */
   readonly counted?: boolean;
 }
@@ -24,9 +26,8 @@ const reviewOf = { approve: 'approved', deny: 'denied' } as const;
 function DecisionButton(
   props: ReviewButtonsProps & { readonly decision: keyof typeof reviewOf },
 ): ReactElement {
-  const { decision, snapshots, name, review, counted = false } = props;
+  const { decision, snapshots, name, busy, decide, counted = false } = props;
   const done = snapshots.every((snapshot) => snapshot.review === reviewOf[decision]);
-  const busy = snapshots.some((snapshot) => review.inFlight.has(snapshot.id));
   const verb = decisionNames[decision];
   const shared = {
     className: decision,
@@ -37,7 +38,7 @@ function DecisionButton(
     'aria-disabled': done || busy ? true : undefined,
     onClick: (event: MouseEvent<HTMLButtonElement>) => {
       // "Approve 3" is about what is unreviewed; the button of one story says what it is to be.
-      if (!done) review.decide(event.currentTarget, decision, snapshots, counted);
+      if (!done) decide(event.currentTarget, decision, snapshots, counted);
     },
   };
   if (!counted) {

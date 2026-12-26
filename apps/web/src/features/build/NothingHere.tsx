@@ -3,7 +3,7 @@ import type { Snapshot } from '@targus/core/browser';
 import type { ReactElement } from 'react';
 
 import { EmptyState } from '../../components/EmptyState.tsx';
-import { matchesFilter, type SnapshotFilter } from './filters.ts';
+import { isReviewable, type SnapshotFilter } from './filters.ts';
 
 const titles: Record<SnapshotFilter, string> = {
   all: 'No stories in this build',
@@ -21,7 +21,7 @@ const titles: Record<SnapshotFilter, string> = {
 
 function titleOf(filter: SnapshotFilter, query: string, snapshots: readonly Snapshot[]): string {
   if (query !== '') return `No stories here match “${query}”`;
-  const reviewed = snapshots.some((snapshot) => matchesFilter(snapshot, 'changes'));
+  const reviewed = snapshots.some(isReviewable);
   return filter === 'unreviewed' && reviewed ? 'All changes reviewed' : titles[filter];
 }
 

@@ -1,5 +1,6 @@
 import { type ReactElement, type ReactNode, useState } from 'react';
 
+import { useIsNarrow } from './breakpoints.ts';
 import { Button } from './Button.tsx';
 import { Drawer } from './Dialog.tsx';
 import { ListIcon } from './icons.tsx';
@@ -19,6 +20,8 @@ export interface SidebarLayoutProps {
  */
 export function SidebarLayout({ label, sidebar, children }: SidebarLayoutProps): ReactElement {
   const [open, setOpen] = useState(false);
+  // Not only out of sight: a long list would be drawn again with every change of the page.
+  const isNarrow = useIsNarrow();
   const toggle = (
     <Button
       size="small"
@@ -35,7 +38,7 @@ export function SidebarLayout({ label, sidebar, children }: SidebarLayoutProps):
   );
   return (
     <div className="sidebar-layout">
-      {sidebar}
+      {isNarrow ? null : sidebar}
       {children(toggle)}
       {open ? (
         <Drawer

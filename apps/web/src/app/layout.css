@@ -20,4 +20,10 @@
   .shell {
     padding-bottom: var(--rail-h);
   }
+  .shell.focused {
+    --rail-h: 0px;
+  }
+  .shell.focused > .rail {
+    display: none;
+  }
 }

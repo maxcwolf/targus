@@ -2,19 +2,21 @@ import {
   emptyTally,
   type Build,
   type BuildWithSummary,
+  type Snapshot,
   type SnapshotCounts,
 } from '@targus/core/browser';
 import { describe, expect, it } from 'vitest';
 
-import { prBuild } from '../../test/fixtures.ts';
+import { fixture, prBuild } from '../../test/fixtures.ts';
 import { summaryLine } from './summary.ts';
 
 function line(
   summary: Partial<BuildWithSummary['summary']>,
   counts: Partial<SnapshotCounts> = {},
   build: Partial<Build> = {},
+  snapshots: readonly Snapshot[] = [],
 ): string {
-  const { errors, text } = summaryLine({
+  const item = {
     build: { ...prBuild, ...build },
     summary: {
       status: 'pending',
@@ -25,7 +27,8 @@ function line(
       ...summary,
     },
     counts: { ...emptyTally.counts, ...counts },
-  });
+  } as const;
+  const { errors, text } = summaryLine(item, snapshots);
   return [errors ?? '-', text].join(' | ');
 }
 
@@ -54,13 +57,25 @@ describe('summaryLine', () => {
     );
   });
 
+  it('tells the changes that wait from the removals that do', () => {
+    const removed = { ...fixture('snap-removed'), review: 'pending' } as const;
+    const pending = [removed, { ...removed, id: 'gone-too' }, fixture('snap-new')];
+    expect(line({ pendingCount: 3 }, { new: 1, removed: 2 }, {}, pending)).toBe(
+      '- | 1 change and 2 removed snapshots awaiting review',
+    );
+    const denied = [{ ...removed, review: 'denied' } as const];
+    expect(line({ status: 'denied', deniedCount: 1 }, { removed: 1 }, {}, denied)).toBe(
+      '- | 1 removed snapshot denied',
+    );
+  });
+
   it('knows a first build and a run that died', () => {
     const first = { firstBuild: true };
     expect(line({ status: 'accepted' }, { new: 12 }, first)).toBe(
-      '- | First build: 12 stories are now the baseline',
+      '- | First build: 12 snapshots are now the baseline',
     );
     expect(line({ status: 'accepted' }, { new: 1 }, first)).toBe(
-      '- | First build: 1 story is now the baseline',
+      '- | First build: 1 snapshot is now the baseline',
     );
     expect(line({ status: 'failed' }, {}, { abandonedAt: '2026-11-02T12:00:00Z' })).toBe(
       '- | The run did not finish',

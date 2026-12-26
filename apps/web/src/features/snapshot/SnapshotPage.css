@@ -36,8 +36,16 @@
   align-items: center;
   gap: var(--space-2) var(--space-3);
 }
+/* Around the bar and the comparison. Only on a phone is it a box, or the bar would stop sticking to
+   the top at the end of it. */
+.snapshot-fold {
+  display: contents;
+}
 .snapshot-content {
-  padding: var(--space-4) clamp(var(--space-4), 2vw, var(--space-5)) var(--space-8);
+  padding: var(--space-4) clamp(var(--space-4), 2vw, var(--space-5)) 0;
+}
+.snapshot-more {
+  padding: 0 clamp(var(--space-4), 2vw, var(--space-5)) var(--space-8);
 }
 .variant-links {
   display: flex;
@@ -106,14 +114,66 @@
 }
 @media (width < 640px) {
   .snapshot-main {
-    --stuck-bottom: 64px;
+    /* The decision and its padding and border, below. */
+    --stuck-bottom: 61px;
   }
   .review-actions * {
     scroll-margin-block: 0;
   }
+  /* What is left of the screen between the top bar and the decision. The capture takes what the rest
+     leaves of it (viewer.css). `svh`: the size the browser's own bars leave while they are shown. */
+  .snapshot-fold {
+    display: flex;
+    flex-direction: column;
+    min-height: calc(100svh - var(--topbar-h) - var(--rail-h) - var(--stuck-bottom));
+  }
   /* The decision has to stay in reach, not the whole bar, which would cover the capture. */
   .snapshot-bar {
     position: static;
+    gap: 6px var(--space-3);
+    padding: 6px var(--space-4);
+  }
+  .bar-title {
+    align-items: center;
+  }
+  /* The title on one line, and under it the build and the badges on another. */
+  .bar-title-text {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 var(--space-2);
+  }
+  .bar-title-text > :is(.snapshot-title, .variant-links) {
+    flex: 1 0 100%;
+  }
+  .snapshot-bar .snapshot-title {
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  /* Read out, but not shown. */
+  .title-folders {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .snapshot-bar .subline {
+    flex: 1 1 80px;
+    min-width: 0;
+  }
+  .snapshot-bar .meta {
+    gap: 0 var(--space-1);
+    margin: 0;
+  }
+  .variant-links {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    white-space: nowrap;
+  }
+  .snapshot-bar .sidebar-toggle span {
+    display: none;
   }
   .review-actions {
     position: fixed;
@@ -133,6 +193,12 @@
     bottom: calc(76px + var(--rail-h));
   }
   .snapshot-content {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    padding: 6px var(--space-4) var(--space-2);
+  }
+  .snapshot-more {
     padding-bottom: 88px;
   }
 }

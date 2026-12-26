@@ -4,7 +4,7 @@ import type { ReactElement } from 'react';
 
 import { Banner } from '../../components/Banner.tsx';
 import { Button } from '../../components/Button.tsx';
-import { storyLabel } from '../../components/format.ts';
+import { plural } from '../../components/format.ts';
 import { decisionNames, type FailedDecision, useFailedDecisions } from './decisions.ts';
 import { componentTitle, fullStoryName } from './stories.ts';
 
@@ -13,14 +13,14 @@ export interface FailedDecisionsProps {
   readonly snapshots: readonly Snapshot[];
 }
 
-/** The story a decision was about, or for several: "Button (3 stories)". */
+/** The story a decision was about, or for several: "Button (3 snapshots)". */
 function nameOf({ snapshotIds }: FailedDecision, snapshots: readonly Snapshot[]): string {
   const stories = snapshots.filter(({ id }) => snapshotIds.includes(id));
   const [first] = stories;
-  if (!first) return storyLabel(snapshotIds.length);
+  if (!first) return plural(snapshotIds.length, 'snapshot');
   if (stories.length === 1) return fullStoryName(first);
   const title = componentTitle(first);
-  const count = storyLabel(stories.length);
+  const count = plural(stories.length, 'snapshot');
   return stories.every((story) => componentTitle(story) === title) ? `${title} (${count})` : count;
 }
 
@@ -50,7 +50,7 @@ function Subject(props: {
  * story itself still reads as before the decision, since only a success updates the cache.
  */
 export function FailedDecisions({ buildId, snapshots }: FailedDecisionsProps): ReactElement | null {
-  const { failures, dismiss } = useFailedDecisions(buildId);
+  const { failures, dismiss } = useFailedDecisions(buildId, snapshots);
   if (failures.length === 0) return null;
   return (
     <Banner tone="error" role="alert" label="Failed decisions">

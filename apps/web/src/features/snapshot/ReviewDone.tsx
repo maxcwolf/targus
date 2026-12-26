@@ -4,7 +4,7 @@ import type { ReactElement } from 'react';
 
 import { Banner } from '../../components/Banner.tsx';
 import { buttonClass } from '../../components/button-class.ts';
-import { isReviewable } from '../build/index.ts';
+import { isReviewable, reviewedFilter } from '../build/index.ts';
 
 /** The end of a review: how the build's changes were decided, and the way back to it. */
 export function ReviewDone(props: {
@@ -22,7 +22,7 @@ export function ReviewDone(props: {
         <Link
           to="/builds/$buildId"
           params={{ buildId: props.buildId }}
-          search={{ filter: 'changes' }}
+          search={{ filter: reviewedFilter(props.snapshots) }}
           className={buttonClass({ size: 'small' })}
         >
           Go to build {props.buildNumber}

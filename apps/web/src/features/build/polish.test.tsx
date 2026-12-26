@@ -12,7 +12,7 @@ describe('build page progress', () => {
     );
     renderApp('/builds/build-12?filter=all');
 
-    const bar = await screen.findByRole('img', { name: '2 of 3 changes reviewed, 1 denied' });
+    const bar = await screen.findByRole('img', { name: '2 of 3 reviewed, 1 denied' });
     const width = (selector: string): string | undefined =>
       bar.querySelector<HTMLElement>(selector)?.style.width;
     expect(width('.progress-approved')).toMatch(/^33\.33/);
@@ -24,9 +24,7 @@ describe('build page progress', () => {
     renderApp('/builds/build-12?filter=all');
 
     const group = await screen.findByRole('rowgroup', { name: 'Button' });
-    expect(within(group).getByRole('img', { name: '0 of 1 change reviewed' })).toHaveClass(
-      'compact',
-    );
+    expect(within(group).getByRole('img', { name: '0 of 1 reviewed' })).toHaveClass('compact');
     expect(
       within(screen.getByRole('rowgroup', { name: 'Text' })).queryByRole('img'),
     ).not.toBeInTheDocument();

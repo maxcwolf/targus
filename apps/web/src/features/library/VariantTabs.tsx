@@ -5,7 +5,7 @@ import type { ReactElement } from 'react';
 import { Tabs } from '../../components/Tabs.tsx';
 import type { LibraryPlace } from './LibraryLink.tsx';
 import { librarySearch, type StoryListing, storyKey } from './stories.ts';
-import { variantLabel } from './variant-label.ts';
+import { variantLabel } from '../../components/variant-label.ts';
 
 /** Picks one of the variants a story was captured in; nothing when there is no choice. */
 export function VariantTabs(props: {

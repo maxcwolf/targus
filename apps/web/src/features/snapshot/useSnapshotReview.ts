@@ -1,8 +1,13 @@
 import { useNavigate } from '@tanstack/react-router';
 import type { BuildWithSummary, Snapshot } from '@targus/core/browser';
 
-import { fullStoryName, isReviewable, type SnapshotFilter } from '../build/index.ts';
-import { useHotkeys } from './useHotkeys.ts';
+import {
+  fullStoryName,
+  isReviewable,
+  reviewedFilter,
+  type SnapshotFilter,
+} from '../build/index.ts';
+import { useHotkeys } from '../../components/useHotkeys.ts';
 import { type SnapshotReviewState, useReview } from './useReview.ts';
 import type { ReviewQueue } from './useReviewQueue.ts';
 import { useShownId } from './useShownId.ts';
@@ -151,7 +156,7 @@ export function useSnapshotReview(input: SnapshotReviewInput) {
     );
   };
   // Nothing is unreviewed once finished: show what was decided instead of an empty list.
-  const backFilter = queue.finished && filter === 'unreviewed' ? 'changes' : filter;
+  const backFilter = queue.finished && filter === 'unreviewed' ? reviewedFilter(snapshots) : filter;
   useShortcuts({
     next: () => {
       goTo(next);

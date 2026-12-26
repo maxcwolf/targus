@@ -1,6 +1,8 @@
 import { useRouterState } from '@tanstack/react-router';
 import type { Snapshot } from '@targus/core/browser';
-import { useLayoutEffect, useState } from 'react';
+import { useState } from 'react';
+
+import { useReturnTo } from '../../components/useReturnTo.ts';
 
 /** The shown snapshot nearest to `id` in the build's order: itself, else the next, else the last. */
 function nearestShown(
@@ -28,11 +30,6 @@ export function useReturnToRow(
   const hash = useRouterState({ select: (state) => state.location.hash });
   // Only on arrival: later changes of the list must not move the page.
   const [target] = useState(() => nearestShown(hash, snapshots, shown));
-  useLayoutEffect(() => {
-    const row = target === undefined ? null : document.getElementById(target);
-    if (row === null) return;
-    row.scrollIntoView({ block: 'center' });
-    row.querySelector<HTMLElement>('.story-link')?.focus({ preventScroll: true });
-  }, [target]);
+  useReturnTo(target);
   return target;
 }

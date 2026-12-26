@@ -3,8 +3,9 @@ import type { BuildWithSummary, Snapshot } from '@targus/core/browser';
 import type { ReactElement, ReactNode } from 'react';
 
 import { ReviewBadge, StateBadge } from '../../components/Badges.tsx';
+import { useIsPhone } from '../../components/breakpoints.ts';
 import { deviceLabel, formatDateTime } from '../../components/format.ts';
-import { ChevronLeftIcon, ChevronRightIcon } from '../../components/icons.tsx';
+import { ChevronLeftIcon } from '../../components/icons.tsx';
 import { PathText } from '../../components/PathText.tsx';
 import { StepNav } from '../../components/StepNav.tsx';
 import { StatusCircle } from '../../components/StatusCircle.tsx';
@@ -41,43 +42,42 @@ export interface SnapshotBarProps {
   readonly storiesButton: ReactNode;
 }
 
-function StepLink(props: {
-  readonly item: BuildWithSummary;
-  readonly filter: SnapshotFilter;
-  readonly target: Snapshot | undefined;
-  readonly label: 'Previous' | 'Next';
-  readonly title: string;
-}): ReactElement {
-  const icon = props.label === 'Previous' ? <ChevronLeftIcon /> : <ChevronRightIcon />;
-  const { target, title } = props;
+/**
+ * "Buttons/Icon Button : Primary". On a phone only what follows the last "/" is seen, so that the
+ * title is one line and the story's own name is on it.
+ */
+function Title({ snapshot }: { readonly snapshot: Snapshot }): ReactElement {
+  const component = componentTitle(snapshot);
+  const folders = component.slice(0, component.lastIndexOf('/') + 1);
+  const name = `${component.slice(folders.length)} : ${storyNameWithVariant(snapshot)}`;
   return (
-    <Tooltip text={title}>
-      {(describedBy) =>
-        target ? (
-          <Link
-            className="icon-button"
-            to="/builds/$buildId/snapshots/$snapshotId"
-            params={{ buildId: props.item.build.id, snapshotId: target.id }}
-            search={{ filter: props.filter }}
-            aria-label={props.label}
-            aria-describedby={describedBy}
-          >
-            {icon}
-          </Link>
-        ) : (
-          <span className="icon-button disabled" aria-disabled="true">
-            {icon}
-          </span>
-        )
-      }
-    </Tooltip>
+    <h1 className="snapshot-title" title={`${folders}${name}`}>
+      {folders === '' ? null : (
+        <span className="title-folders">
+          <PathText text={folders} />
+        </span>
+      )}
+      {name}
+    </h1>
+  );
+}
+
+/** "by octocat on 2 Nov 2026, 11:00"; nothing until somebody has decided. */
+export function ReviewedBy({ snapshot }: { readonly snapshot: Snapshot }): ReactElement | null {
+  const { reviewedBy, reviewedAt } = snapshot;
+  if (!reviewedBy || !reviewedAt) return null;
+  return (
+    <span className="lighter">
+      by {reviewedBy} on {formatDateTime(reviewedAt)}
+    </span>
   );
 }
 
 function TitleBlock(props: SnapshotBarProps): ReactElement {
   const { item, snapshot, storiesButton } = props;
   const { build, summary } = item;
-  const title = `${componentTitle(snapshot)} : ${storyNameWithVariant(snapshot)}`;
+  // A line more would take from the capture there; SnapshotFacts has it, below.
+  const phone = useIsPhone();
   return (
     <div className="bar-title">
       <Tooltip text="Back to the build (Esc)">
@@ -98,9 +98,7 @@ function TitleBlock(props: SnapshotBarProps): ReactElement {
         )}
       </Tooltip>
       <div className="bar-title-text">
-        <h1 className="snapshot-title" title={title}>
-          <PathText text={title} />
-        </h1>
+        <Title snapshot={snapshot} />
         <p className="subline" title={`Build ${build.number} on ${build.branch}`}>
           <StatusCircle status={summary.status} size={8} />
           Build {build.number} on <span className="mono">{build.branch}</span> ·{' '}
@@ -109,11 +107,7 @@ function TitleBlock(props: SnapshotBarProps): ReactElement {
         <p className="meta">
           <StateBadge state={snapshot.state} />
           {isReviewable(snapshot) ? <ReviewBadge review={snapshot.review} /> : null}
-          {snapshot.reviewedBy && snapshot.reviewedAt ? (
-            <span className="lighter">
-              by {snapshot.reviewedBy} on {formatDateTime(snapshot.reviewedAt)}
-            </span>
-          ) : null}
+          {phone ? null : <ReviewedBy snapshot={snapshot} />}
         </p>
         {props.variants}
       </div>
@@ -139,24 +133,16 @@ export function SnapshotBar(props: SnapshotBarProps): ReactElement {
         <StepNav
           label="Snapshots"
           position={props.position}
-          previous={
-            <StepLink
-              item={props.item}
-              filter={props.filter}
-              target={props.previous}
-              label="Previous"
-              title="Previous (k or ←)"
+          previous={props.previous}
+          next={props.next}
+          link={(target, link) => (
+            <Link
+              {...link}
+              to="/builds/$buildId/snapshots/$snapshotId"
+              params={{ buildId: props.item.build.id, snapshotId: target.id }}
+              search={{ filter: props.filter }}
             />
-          }
-          next={
-            <StepLink
-              item={props.item}
-              filter={props.filter}
-              target={props.next}
-              label="Next"
-              title="Next (j or →)"
-            />
-          }
+          )}
         />
         {props.actions}
       </div>

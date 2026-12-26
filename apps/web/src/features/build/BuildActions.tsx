@@ -7,9 +7,9 @@ import { approveAll } from '../../api-client/index.ts';
 import { buttonClass } from '../../components/button-class.ts';
 import { Button } from '../../components/Button.tsx';
 import { ConfirmButton } from '../../components/ConfirmButton.tsx';
-import { plural } from '../../components/format.ts';
-import { applyBuildUpdate } from './cache.ts';
+import { applyBuildUpdate, showDecision } from './cache.ts';
 import { forgetFailuresOf } from './decisions.ts';
+import { approvalOf } from './removals.ts';
 import { SkippedNote } from './SkippedNote.tsx';
 
 export interface BuildActionsProps {
@@ -61,7 +61,11 @@ export function BuildActions({ buildId, pending, uploading }: BuildActionsProps)
     mutationFn: () => approveAll(buildId),
     onSuccess: (response, snapshotIds) => {
       forgetFailuresOf(queryClient, buildId, snapshotIds);
-      return applyBuildUpdate(queryClient, response);
+      const isAll = response.skippedCount === 0;
+      if (isAll) showDecision(queryClient, buildId, snapshotIds, 'approve');
+      const refetched = applyBuildUpdate(queryClient, response);
+      // Which ones another review had decided first, only the API knows.
+      return isAll ? undefined : refetched;
     },
   });
   return (
@@ -70,7 +74,7 @@ export function BuildActions({ buildId, pending, uploading }: BuildActionsProps)
       <ConfirmButton
         label={pending.length === 0 ? 'Approve all' : `Approve all (${String(pending.length)})`}
         tooltip="Approve every unreviewed change at once"
-        confirmLabel={`Confirm: approve ${plural(pending.length, 'change')}`}
+        confirmLabel={`Confirm: ${approvalOf(pending)}`}
         variant="secondary"
         disabled={uploading || pending.length === 0}
         busy={mutation.isPending}

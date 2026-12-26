@@ -1,4 +1,4 @@
-import { isReviewable, type Snapshot } from '@targus/core/browser';
+import { isReviewable, needsReview, type Snapshot } from '@targus/core/browser';
 
 import { matchesQuery } from './stories.ts';
 
@@ -29,7 +29,7 @@ export interface FilterSearch {
 
 /** Captions of the filters in the build page's counter rows. */
 const labels: Record<SnapshotFilter, string> = {
-  all: 'Stories',
+  all: 'Snapshots',
   changes: 'Changes',
   approved: 'Approved',
   denied: 'Denied',
@@ -57,7 +57,7 @@ export const moreFilters = ['new', 'removed', 'changed', 'unstable', 'skipped'] 
 const rareFilters: readonly SnapshotFilter[] = ['error', 'unstable', 'skipped'];
 
 const predicates: Record<SnapshotFilter, (snapshot: Snapshot) => boolean> = {
-  changes: isReviewable,
+  changes: (s) => needsReview(s.state),
   unreviewed: (s) => isReviewable(s) && s.review === 'pending',
   approved: (s) => isReviewable(s) && s.review === 'approved',
   denied: (s) => isReviewable(s) && s.review === 'denied',
@@ -67,7 +67,7 @@ const predicates: Record<SnapshotFilter, (snapshot: Snapshot) => boolean> = {
   changed: (s) => s.state === 'changed',
   unstable: (s) => s.state === 'unstable',
   skipped: (s) => s.state === 'skipped',
-  // The stories this build captured, as `storyCount` counts them; the others have their own filter.
+  // What this build captured, as `snapshotCount` counts it; the others have their own filter.
   all: (s) => s.state !== 'removed' && s.state !== 'skipped',
 };
 
@@ -102,6 +102,15 @@ export function effectiveFilter(
   if (filter) return filter;
   if (snapshots.some(predicates.error)) return 'error';
   return snapshots.some(predicates.unreviewed) ? 'unreviewed' : 'all';
+}
+
+/**
+ * The filter that shows what a finished review decided: the changes, or the removed stories where a
+ * reviewer had to confirm those, which are most of such a build.
+ */
+export function reviewedFilter(snapshots: readonly Snapshot[]): SnapshotFilter {
+  const removals = snapshots.some((s) => predicates.removed(s) && isReviewable(s));
+  return removals ? 'removed' : 'changes';
 }
 
 export interface FilterTab {

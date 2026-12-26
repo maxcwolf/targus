@@ -6,10 +6,15 @@ import {
   useMutationState,
   useQueryClient,
 } from '@tanstack/react-query';
-import type { ReviewDecision } from '@targus/core/browser';
+import type {
+  BuildWithSummary,
+  ReviewDecision,
+  ReviewSnapshotsResponse,
+  Snapshot,
+} from '@targus/core/browser';
 
 import { reviewSnapshots } from '../../api-client/index.ts';
-import { applyBuildUpdate, refetchBuild } from './cache.ts';
+import { applyBuildUpdate, refetchBuild, reviewAfter, showDecision } from './cache.ts';
 
 /** What one decision on a story from its own page sends. */
 export interface ReviewVariables {
@@ -152,29 +157,60 @@ export interface Skipped {
 }
 
 /**
- * Approve or deny snapshots from the build's table. The page shows the result once the build has
- * been read again, and until then the decision counts as in flight. `FailedDecisions` lists it when
- * it fails, and `skipped` is what the last one left alone.
+ * A review of the build's snapshots, from its table or from a snapshot's page. `send` asks the API and
+ * `show` puts its answer on the page; everything that shows the review is then read again, which is
+ * not waited for. An answer that does not say which snapshots it decided makes `show` return false:
+ * the decision then counts as in flight until the build has been read. `FailedDecisions` lists it
+ * when it fails.
  */
+export function useReviewMutation<
+  Variables extends AnyReviewVariables,
+  Response extends BuildWithSummary,
+>(
+  buildId: string,
+  review: {
+    readonly send: (variables: Variables) => Promise<Response>;
+    readonly show: (response: Response, variables: Variables) => boolean;
+  },
+) {
+  const queryClient = useQueryClient();
+  return useMutation<Response, Error, Variables>({
+    mutationKey: reviewMutationKey(buildId),
+    // Never collected: a failure stays listed until it is dismissed or the story decided again.
+    gcTime: Infinity,
+    mutationFn: review.send,
+    onSuccess: (response, variables) => {
+      const isShown = review.show(response, variables);
+      const refetched = applyBuildUpdate(queryClient, response);
+      return isShown ? undefined : refetched;
+    },
+    // The answer may be all that was lost, or somebody else may have decided.
+    onError: () => {
+      refetchBuild(queryClient, buildId);
+    },
+    // This decision supersedes the snapshots' earlier ones, so the cache keeps one of each.
+    onSettled: (_data, _error, variables) => {
+      forgetSupersededDecisions(queryClient, buildId, variables);
+    },
+  });
+}
+
+/** Approve or deny snapshots from the build's table; `skipped` is what the last one left alone. */
 export function useBulkReview(buildId: string): {
   readonly review: (variables: BulkReviewVariables) => void;
   readonly skipped: Skipped | null;
 } {
   const queryClient = useQueryClient();
-  const { mutate, data, variables } = useMutation({
-    mutationKey: reviewMutationKey(buildId),
-    // Never collected: a failure stays listed until it is dismissed or the story decided again.
-    gcTime: Infinity,
-    mutationFn: ({ decision, snapshotIds, onlyPending }: BulkReviewVariables) =>
+  const { mutate, data, variables } = useReviewMutation<
+    BulkReviewVariables,
+    ReviewSnapshotsResponse
+  >(buildId, {
+    send: ({ decision, snapshotIds, onlyPending }) =>
       reviewSnapshots(buildId, decision, snapshotIds, onlyPending),
-    onSuccess: (response) => applyBuildUpdate(queryClient, response),
-    // Some of them may have been decided all the same, here or by someone else. Not awaited, so the
-    // failure shows at once.
-    onError: () => {
-      refetchBuild(queryClient, buildId);
-    },
-    onSettled: (_data, _error, settled) => {
-      forgetSupersededDecisions(queryClient, buildId, settled);
+    show: ({ skippedCount }, { decision, snapshotIds }) => {
+      if (skippedCount > 0) return false;
+      showDecision(queryClient, buildId, snapshotIds, decision);
+      return true;
     },
   });
   const count = data?.skippedCount ?? 0;
@@ -205,8 +241,15 @@ export function useDecisionInFlight(buildId: string, snapshotId: string): boolea
   return pending > 0;
 }
 
-/** The build's failed decisions, oldest first, and a way to dismiss one. */
-export function useFailedDecisions(buildId: string): {
+/**
+ * The build's failed decisions, oldest first, and a way to dismiss one. `snapshots` are those of the
+ * build that are on the page: one that has the review that was asked for was decided after all, and
+ * only the answer was lost.
+ */
+export function useFailedDecisions(
+  buildId: string,
+  snapshots: readonly Snapshot[],
+): {
   readonly failures: readonly FailedDecision[];
   readonly dismiss: (failure: FailedDecision) => void;
 } {
@@ -215,8 +258,11 @@ export function useFailedDecisions(buildId: string): {
     filters: { mutationKey: reviewMutationKey(buildId) },
     select: outcomeOf,
   });
+  const reviews = new Map(snapshots.map(({ id, review }) => [id, review]));
+  const isDecided = ({ snapshotIds, decision }: FailedDecision): boolean =>
+    snapshotIds.every((id) => reviews.get(id) === reviewAfter[decision]);
   return {
-    failures: latestFailures(outcomes),
+    failures: latestFailures(outcomes).filter((failure) => !isDecided(failure)),
     dismiss: ({ id }) => {
       removeSettled(queryClient, buildId, (outcome) => outcome.id === id);
     },

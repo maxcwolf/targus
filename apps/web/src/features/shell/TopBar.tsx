@@ -5,7 +5,7 @@ import { type ReactElement, useMemo, useState } from 'react';
 import { Kbd } from '../../components/Kbd.tsx';
 import { MenuChoice, MenuItem } from '../../components/Menu.tsx';
 import { UserMenu } from '../auth/index.ts';
-import { useHotkeys } from '../snapshot/index.ts';
+import { useHotkeys } from '../../components/useHotkeys.ts';
 import { ShortcutsDialog } from './ShortcutsDialog.tsx';
 import { type Theme, useTheme } from './theme.ts';
 import './shell.css';

@@ -1,5 +1,5 @@
 import type { Capture } from './useOtherPlatforms.ts';
-import { joinParts, variantParts } from './variant-label.ts';
+import { joinParts, variantParts } from '../../components/variant-label.ts';
 
 const systemMode = (): 'light' | 'dark' =>
   globalThis.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';

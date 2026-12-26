@@ -186,6 +186,13 @@ export function initialSnapshots(): Snapshot[] {
   return snapshots.map((snapshot) => ({ ...snapshot }));
 }
 
+/** One of `initialSnapshots`, by its id. */
+export function fixture(id: string): Snapshot {
+  const found = snapshots.find((snapshot) => snapshot.id === id);
+  if (!found) throw new Error(`no fixture ${id}`);
+  return { ...found };
+}
+
 /** Build #10: the accepted main build the library shows. */
 const libraryBuild: Build = {
   ...mainBuild,

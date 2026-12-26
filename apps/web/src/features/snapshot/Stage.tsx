@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactElement, ReactNode } from 'react';
+import type { CSSProperties, HTMLAttributes, ReactElement, ReactNode } from 'react';
 
 import { releaseFocusOnPointerUp } from '../../components/releaseFocus.ts';
 import { type ImageLook, SnapshotImage } from '../../components/SnapshotImage.tsx';
@@ -51,9 +51,22 @@ export function DiffFilter(): ReactElement {
 /** A capture this many times taller than wide is a scrolled page: no phone's screen is. */
 const tallRatio = 3;
 
+const isTall = (canvas: Size): boolean => canvas.height > tallRatio * canvas.width;
+
 function stageClass(canvas: Size | null): string {
   if (!canvas) return 'stage stage-unsized';
-  return canvas.height > tallRatio * canvas.width ? 'stage stage-tall' : 'stage';
+  return isTall(canvas) ? 'stage stage-tall' : 'stage';
+}
+
+/** What a card that scrolls needs for the keyboard: focus, so that the arrow keys scroll it. */
+function scrollable(canvas: Size | null, zoomed: boolean): HTMLAttributes<HTMLDivElement> {
+  if (!zoomed && !(canvas && isTall(canvas))) return {};
+  return {
+    tabIndex: 0,
+    role: 'group',
+    'aria-label': zoomed ? 'Zoomed capture' : 'Capture, scrollable',
+    onPointerDown: releaseFocusOnPointerUp,
+  };
 }
 
 export interface StageProps {
@@ -62,8 +75,8 @@ export interface StageProps {
   readonly onImageLoad: (src: string, size: Size) => void;
   readonly onImageError: (src: string) => void;
   readonly title?: string | undefined;
-  /** Zoomed in: the card can have focus then, and the arrow keys scroll it. */
-  readonly pannable: boolean;
+  /** Drawn at a zoom rather than fitted, so that it may not all be in sight. */
+  readonly zoomed: boolean;
   readonly children?: ReactNode;
 }
 
@@ -74,17 +87,12 @@ export interface StageProps {
  * zoom, where the card (`.frame`) scrolls what does not fit.
  */
 export function Stage(props: StageProps): ReactElement {
-  const { canvas, pannable } = props;
+  const { canvas, zoomed } = props;
   const size = canvas
     ? ({ '--w': String(canvas.width), '--h': String(canvas.height) } as CSSProperties)
     : undefined;
   return (
-    <div
-      className="frame"
-      title={props.title}
-      {...(pannable ? { tabIndex: 0, role: 'group', 'aria-label': 'Zoomed capture' } : {})}
-      onPointerDown={pannable ? releaseFocusOnPointerUp : undefined}
-    >
+    <div className="frame" title={props.title} {...scrollable(canvas, zoomed)}>
       <div className={stageClass(canvas)} style={size}>
         {props.layers.map((layer) => (
           <SnapshotImage

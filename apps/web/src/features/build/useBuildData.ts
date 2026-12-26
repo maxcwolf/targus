@@ -4,7 +4,7 @@ import { useMemo } from 'react';
 
 import { getBuild, listSnapshots, queryKeys, uploadPollInterval } from '../../api-client/index.ts';
 import { useProjects } from '../projects/index.ts';
-import { withSiblingTitles } from './stories.ts';
+import { defaultVariantFirst, withSiblingTitles } from './stories.ts';
 
 export interface LoadedBuildData {
   readonly build: GetBuildResponse;
@@ -50,7 +50,10 @@ function useSnapshots(buildId: string, uploading: boolean) {
     enabled: !uploading,
   });
   const stored = uploading ? none : query.data?.snapshots;
-  const snapshots = useMemo(() => stored && withSiblingTitles(stored), [stored]);
+  const snapshots = useMemo(
+    () => stored && defaultVariantFirst(withSiblingTitles(stored)),
+    [stored],
+  );
   return { snapshots, error: query.error, loading: query.isFetching && snapshots?.length === 0 };
 }
 

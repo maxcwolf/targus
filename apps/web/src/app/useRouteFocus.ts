@@ -11,6 +11,14 @@ function focusHeading(page: HTMLElement): boolean {
   return true;
 }
 
+/** Which page a match is of. The library's stories have one path, and differ in `?story=`. */
+function placeOf(
+  match: { readonly pathname: string; readonly search: object } | undefined,
+): string | undefined {
+  if (!match || !('story' in match.search)) return match?.pathname;
+  return `${match.pathname} ${String(match.search.story)}`;
+}
+
 /**
  * Following a link takes the link off the page, and focus with it. Once the new page is there, its
  * heading gets focus, so a screen reader reads out where one is and Tab starts from there. A page
@@ -18,12 +26,12 @@ function focusHeading(page: HTMLElement): boolean {
  */
 export function useRouteFocus(main: RefObject<HTMLElement | null>): void {
   // Of the page on screen: the address is already the next one while that loads.
-  const pathname = useRouterState({ select: (state) => state.matches.at(-1)?.pathname });
-  const opened = useRef(pathname);
+  const place = useRouterState({ select: (state) => placeOf(state.matches.at(-1)) });
+  const opened = useRef(place);
   useEffect(() => {
     const page = main.current;
-    if (page === null || opened.current === pathname) return undefined;
-    opened.current = pathname;
+    if (page === null || opened.current === place) return undefined;
+    opened.current = place;
     if (focusHeading(page)) return undefined;
     // The heading comes with the page's data.
     const observer = new MutationObserver(() => {
@@ -33,5 +41,5 @@ export function useRouteFocus(main: RefObject<HTMLElement | null>): void {
     return () => {
       observer.disconnect();
     };
-  }, [main, pathname]);
+  }, [main, place]);
 }

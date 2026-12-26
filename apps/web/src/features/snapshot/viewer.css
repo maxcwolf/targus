@@ -175,8 +175,8 @@
 .pixelated .layer {
   image-rendering: pixelated;
 }
-/* No size is known yet: a placeholder the images fill. */
-.stage-unsized {
+/* No size is known yet: a placeholder the images fill, whatever the zoom. */
+.viewer-pane .stage-unsized {
   width: 160px;
   height: 200px;
   aspect-ratio: auto;
@@ -298,18 +298,44 @@
   }
 }
 @media (width < 640px) {
+  .viewer {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+  }
+  .viewer-head {
+    gap: var(--space-1);
+  }
+  /* What the bar and the tools leave of the screen (SnapshotPage.css), measured, not guessed: a line
+     more above the captures makes them smaller, and never puts their end behind the decision. */
   .viewer-pane {
     --column-gap: 8px;
     --frame-pad: 8px;
-    --fit-h: max(var(--fit-min), 100dvh - 230px);
+    flex: 1 0 240px;
     min-height: 0;
+    container-type: size;
   }
-  .viewer-tools,
-  .zoom-tools {
-    margin-left: 0;
+  .viewer-pane > * {
+    --fit-h: calc(100cqh - var(--frame-edge) - var(--label-h, 0px));
   }
-  /* The line under the title says which build this is. */
-  .side-label {
+  .viewer-pane > :is(.two-up, .compare-slider) {
+    --label-h: 25px;
+  }
+  /* There also is a line that says why there is no slider. */
+  .viewer-pane > .mode-fallback {
+    --label-h: 57px;
+  }
+  .viewer-tools {
+    margin-left: auto;
+  }
+  .viewer-tools .menu-button {
+    height: 40px;
+    padding: 0 11px;
+    color: var(--muted);
+  }
+  /* The line under the title says which build this is, and the row has no room for the hint. */
+  .side-label,
+  .touch-hint {
     display: none;
   }
   .missing {

@@ -1,28 +1,14 @@
 import type { ReviewState, SnapshotState } from '@targus/core/browser';
 import type { ReactElement } from 'react';
+
+import { reviewLabel, stateLabel } from './format.ts';
 import './Badges.css';
-
-const stateLabels: Record<SnapshotState, string> = {
-  unchanged: 'Unchanged',
-  changed: 'Changed',
-  new: 'New',
-  removed: 'Removed',
-  unstable: 'Unstable',
-  error: 'Error',
-  skipped: 'Skipped',
-};
-
-const reviewLabels: Record<ReviewState, string> = {
-  pending: 'Unreviewed',
-  approved: 'Approved',
-  denied: 'Denied',
-};
 
 /** What comparing a snapshot with its baseline found. */
 export function StateBadge({ state }: { readonly state: SnapshotState }): ReactElement {
   return (
     <span className={`pill state-${state}`} data-state={state}>
-      {stateLabels[state]}
+      {stateLabel(state)}
     </span>
   );
 }
@@ -36,12 +22,12 @@ export function ReviewBadge({ review }: { readonly review: ReviewState }): React
       className={`pill review-${review}`}
       data-review={review}
     >
-      {reviewLabels[review]}
+      {reviewLabel(review)}
     </span>
   );
 }
 
 /** The same, for the rows of a list, where a status role on each would be noise. */
 export function ReviewPill({ review }: { readonly review: ReviewState }): ReactElement {
-  return <span className={`pill review-${review}`}>{reviewLabels[review]}</span>;
+  return <span className={`pill review-${review}`}>{reviewLabel(review)}</span>;
 }

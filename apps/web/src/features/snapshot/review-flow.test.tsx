@@ -187,12 +187,14 @@ describe('auto-advance and toast', () => {
     const { router } = await openSnapshot('/builds/build-12/snapshots/snap-new?filter=unreviewed');
     loadImages();
 
+    // There before its text: a screen reader may not read out a region that arrives with it.
+    const said = screen.getAllByRole('status').find((region) => region.textContent === '');
+
     press('a');
 
-    expect(await screen.findByText('Approved Avatar / Large')).toHaveAttribute(
-      'aria-live',
-      'polite',
-    );
+    await waitFor(() => {
+      expect(said).toHaveTextContent('Approved Avatar / Large');
+    });
     expect(router.state.location.pathname).toBe('/builds/build-12/snapshots/snap-changed');
     expect(heading()).toHaveTextContent('Button : Primary');
     const sidebar = screen.getByRole('navigation', { name: 'Build snapshots' });

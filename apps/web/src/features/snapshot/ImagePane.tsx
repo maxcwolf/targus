@@ -51,7 +51,7 @@ export function ImagePane(props: ImagePaneProps): ReactElement {
           layers={[...hidden, ...shown]}
           onImageLoad={viewer.onImageLoad}
           onImageError={viewer.onImageError}
-          pannable={viewer.zoom.level !== 'fit'}
+          zoomed={viewer.zoom.level !== 'fit'}
           title={shown.length > 1 ? diffTitle : undefined}
         >
           <StageMarks snapshot={snapshot} viewer={viewer} />

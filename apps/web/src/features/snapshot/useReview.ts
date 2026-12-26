@@ -1,17 +1,12 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import type {
-  ListSnapshotsResponse,
-  ReviewDecision,
-  ReviewSnapshotResponse,
-} from '@targus/core/browser';
+import { useQueryClient } from '@tanstack/react-query';
+import type { ReviewDecision, ReviewSnapshotResponse } from '@targus/core/browser';
 
-import { queryKeys, reviewSnapshot } from '../../api-client/index.ts';
+import { reviewSnapshot } from '../../api-client/index.ts';
 import {
-  applyBuildUpdate,
-  forgetSupersededDecisions,
-  reviewMutationKey,
   type ReviewVariables,
+  updateSnapshots,
   useDecisionInFlight,
+  useReviewMutation,
 } from '../build/index.ts';
 
 /** Reviewing from a snapshot's page. */
@@ -38,26 +33,13 @@ export interface SnapshotReviewState {
  */
 export function useReview(buildId: string, shownId: string): SnapshotReviewState {
   const queryClient = useQueryClient();
-  const mutation = useMutation<ReviewSnapshotResponse, Error, ReviewVariables>({
-    mutationKey: reviewMutationKey(buildId),
-    // Never collected: a failure stays listed until it is dismissed or the story decided again.
-    gcTime: Infinity,
-    mutationFn: (variables) => reviewSnapshot(variables.snapshotId, variables.decision),
-    onSuccess: (response) => {
-      queryClient.setQueryData<ListSnapshotsResponse>(queryKeys.snapshots(buildId), (list) =>
-        list
-          ? {
-              snapshots: list.snapshots.map((snapshot) =>
-                snapshot.id === response.snapshot.id ? response.snapshot : snapshot,
-              ),
-            }
-          : list,
+  const mutation = useReviewMutation<ReviewVariables, ReviewSnapshotResponse>(buildId, {
+    send: (variables) => reviewSnapshot(variables.snapshotId, variables.decision),
+    show: ({ snapshot }) => {
+      updateSnapshots(queryClient, buildId, (other) =>
+        other.id === snapshot.id ? snapshot : other,
       );
-      void applyBuildUpdate(queryClient, response);
-    },
-    // This decision supersedes the snapshot's earlier ones, so the cache keeps one per snapshot.
-    onSettled: (_data, _error, variables) => {
-      forgetSupersededDecisions(queryClient, buildId, variables);
+      return true;
     },
   });
   const isPending = useDecisionInFlight(buildId, shownId);

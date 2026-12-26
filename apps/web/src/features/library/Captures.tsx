@@ -8,7 +8,7 @@ import { storyKey, storyTitle } from './stories.ts';
 import { StoryImage } from './StoryImage.tsx';
 import type { CanvasSettings } from './useCanvasSettings.ts';
 import type { Capture } from './useOtherPlatforms.ts';
-import { variantLabel } from './variant-label.ts';
+import { variantLabel } from '../../components/variant-label.ts';
 import './Captures.css';
 
 export interface CapturesProps {

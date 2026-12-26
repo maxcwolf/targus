@@ -48,9 +48,11 @@ describe('SnapshotPage header', () => {
     );
     await openSnapshot('/builds/build-12/snapshots/snap-changed?filter=all');
 
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Button : Primary (ax5)');
+    const heading = screen.getByRole('heading', { level: 1 });
+    expect(heading).toHaveTextContent('Button : Primary (Text size AX5)');
     const sidebar = screen.getByRole('navigation', { name: 'Build snapshots' });
-    expect(within(sidebar).getByRole('link', { name: /^Primary \(ax5\),/ })).toBeInTheDocument();
+    const link = within(sidebar).getByRole('link', { name: /^Primary \(Text size AX5\),/ });
+    expect(link).toBeInTheDocument();
     expect(within(sidebar).getByRole('link', { name: /^Large,/ })).toBeInTheDocument();
   });
 

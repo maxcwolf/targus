@@ -1,5 +1,5 @@
 import type { Snapshot } from '@targus/core/browser';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import {
   effectiveFilter,
@@ -69,7 +69,11 @@ export function useReviewQueue(input: ReviewQueueInput): ReviewQueue {
     visit = startVisit(input, query, sameBuild ? kept.decidedId : null);
     setKept(visit);
   }
-  const list = snapshots.filter((s) => visit.ids.has(s.id) || s.id === currentId);
+  // The same array while nothing in it changes, so the list beside the capture is not drawn again.
+  const list = useMemo(
+    () => snapshots.filter((s) => visit.ids.has(s.id) || s.id === currentId),
+    [snapshots, visit.ids, currentId],
+  );
   const index = list.findIndex((snapshot) => snapshot.id === currentId);
   const { decidedId } = visit;
   const decided = [currentId, decidedId].map((id) => snapshots.find((s) => s.id === id));

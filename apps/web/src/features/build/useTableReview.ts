@@ -1,5 +1,5 @@
 import type { ReviewDecision, Snapshot } from '@targus/core/browser';
-import { type RefObject, useEffect, useRef } from 'react';
+import { type RefObject, useCallback, useEffect, useRef } from 'react';
 
 import {
   type FailedDecision,
@@ -9,18 +9,21 @@ import {
   useSnapshotsInFlight,
 } from './decisions.ts';
 
+/**
+ * Approves or denies the snapshots; `button` is the one that was pressed. With `onlyPending`, those
+ * that somebody else has decided since the page was loaded stay as they are. The same function every
+ * time, or each decision would draw every row of the table again.
+ */
+export type Decide = (
+  button: HTMLElement,
+  decision: ReviewDecision,
+  snapshots: readonly Snapshot[],
+  onlyPending: boolean,
+) => void;
+
 /** Reviewing from the build's table: what its rows need. */
 export interface TableReview {
-  /**
-   * Approves or denies the snapshots; `button` is the one that was pressed. With `onlyPending`, those
-   * that somebody else has decided since the page was loaded stay as they are.
-   */
-  readonly decide: (
-    button: HTMLElement,
-    decision: ReviewDecision,
-    snapshots: readonly Snapshot[],
-    onlyPending: boolean,
-  ) => void;
+  readonly decide: Decide;
   /** What the last decision left alone, if anything. */
   readonly skipped: Skipped | null;
   readonly inFlight: ReadonlySet<string>;
@@ -29,9 +32,14 @@ export interface TableReview {
 }
 
 /** The buttons like `pressed` in the other rows, nearest first: the ones below, then above. */
-function sameButtonElsewhere(table: HTMLElement | null, pressed: HTMLElement): HTMLElement[] {
+function sameButtonElsewhere(
+  table: RefObject<HTMLElement | null>,
+  pressed: HTMLElement,
+): HTMLElement[] {
   const kind = pressed.dataset.decision ?? '';
-  const all = [...(table?.querySelectorAll<HTMLElement>(`[data-decision="${kind}"]`) ?? [])];
+  const all = [
+    ...(table.current?.querySelectorAll<HTMLElement>(`[data-decision="${kind}"]`) ?? []),
+  ];
   const index = all.indexOf(pressed);
   return [...all.slice(index + 1), ...all.slice(0, index).reverse()];
 }
@@ -52,9 +60,12 @@ function useFocusAfterDecision(
     last.current = null;
     if (document.activeElement === document.body) next?.focus();
   }, [shown, table]);
-  return (pressed) => {
-    last.current = { pressed, others: sameButtonElsewhere(table.current, pressed) };
-  };
+  return useCallback(
+    (pressed) => {
+      last.current = { pressed, others: sameButtonElsewhere(table, pressed) };
+    },
+    [table],
+  );
 }
 
 /** `shown` are the snapshots in the table, and `table` the element that holds it. */
@@ -65,14 +76,18 @@ export function useTableReview(
 ): TableReview {
   const { review, skipped } = useBulkReview(buildId);
   const inFlight = useSnapshotsInFlight(buildId);
-  const { failures } = useFailedDecisions(buildId);
+  const { failures } = useFailedDecisions(buildId, shown);
   const keepFocus = useFocusAfterDecision(table, shown);
   const failed = new Map(failures.flatMap((f) => f.snapshotIds.map((id) => [id, f] as const)));
-  return {
-    decide: (button, decision, snapshots, onlyPending) => {
+  const decide = useCallback<Decide>(
+    (button, decision, snapshots, onlyPending) => {
       keepFocus(button);
       review({ decision, snapshotIds: snapshots.map(({ id }) => id), onlyPending });
     },
+    [keepFocus, review],
+  );
+  return {
+    decide,
     skipped,
     inFlight,
     failureOf: (snapshotId) => failed.get(snapshotId),

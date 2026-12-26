@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router';
 import type { Snapshot } from '@targus/core/browser';
-import { type ReactElement, useEffect, useRef } from 'react';
+import { memo, type ReactElement, useEffect, useRef } from 'react';
 
 import { formatPercent } from '../../components/format.ts';
 import { CheckIcon, CloseIcon } from '../../components/icons.tsx';
@@ -47,8 +47,13 @@ function Dot({ snapshot }: { readonly snapshot: Snapshot }): ReactElement {
   );
 }
 
-/** The build's snapshots in navigation order, grouped by title, with the current one marked. */
-export function SnapshotSidebar(props: SnapshotSidebarProps): ReactElement {
+/**
+ * The build's snapshots in navigation order, grouped by title, with the current one marked. Drawn
+ * again only when they change: there can be thousands, and a pinch redraws the page with each move.
+ */
+export const SnapshotSidebar = memo(function SnapshotSidebar(
+  props: SnapshotSidebarProps,
+): ReactElement {
   const { buildId, snapshots, currentId, filter } = props;
   const currentRow = useRef<HTMLLIElement>(null);
   useEffect(() => {
@@ -91,4 +96,4 @@ export function SnapshotSidebar(props: SnapshotSidebarProps): ReactElement {
       ))}
     </nav>
   );
-}
+});
