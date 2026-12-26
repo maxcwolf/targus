@@ -4,6 +4,7 @@ import { and, desc, eq, gt, isNull, lt, or, sql } from 'drizzle-orm';
 import { checkBuildPageLimit, decodeBuildCursor, toBuildPage } from '../ports/build-page.ts';
 import type {
   ApiBuildRepository,
+  BranchLibraryOptions,
   BuildCompletion,
   BuildLine,
   BuildPage,
@@ -23,6 +24,7 @@ import {
   completedBuildsOfSha,
   latestBaselineOnLine,
 } from './baseline-queries.ts';
+import { buildsMatching, newestCompletedOnBranch, recentBranches } from './build-list-queries.ts';
 import { checkRunClaim, toBuildRecord, toBuildRow, toSnapshotRecord } from './build-rows.ts';
 import { commitReview, completeWithResults } from './build-writes.ts';
 import { byteOrder, returned, type PostgresDatabase } from './database.ts';
@@ -92,17 +94,8 @@ export class PostgresBuildRepository implements ApiBuildRepository {
   async listForProject(projectId: string, page: BuildPageRequest): Promise<BuildPage> {
     const limit = checkBuildPageLimit(page.limit);
     const before = page.cursor === undefined ? undefined : decodeBuildCursor(page.cursor);
-    const rows = await this.db
-      .select()
-      .from(builds)
-      .where(
-        and(
-          eq(builds.projectId, projectId),
-          before === undefined ? undefined : lt(builds.number, before),
-        ),
-      )
-      .orderBy(desc(builds.number))
-      .limit(limit + 1);
+    const matching = buildsMatching(this.db, projectId, page, before);
+    const rows = await matching.limit(limit + 1);
     return toBuildPage(rows.map(toBuildRecord), limit);
   }
 
@@ -122,6 +115,19 @@ export class PostgresBuildRepository implements ApiBuildRepository {
   ): Promise<BuildRecord[]> {
     const rows = await completedBuildsOfSha(this.db, projectId, scope, sha);
     return newestPerDevice(rows.map(toBuildRecord));
+  }
+
+  async listNewestCompletedOnBranch(
+    projectId: string,
+    branch: string,
+    options: BranchLibraryOptions,
+  ): Promise<BuildRecord[]> {
+    const rows = await newestCompletedOnBranch(this.db, projectId, branch, options);
+    return rows.map(toBuildRecord);
+  }
+
+  async listRecentBranches(projectId: string): Promise<string[]> {
+    return (await recentBranches(this.db, projectId)).map(({ branch }) => branch);
   }
 
   async listBaselineScopesOnBranch(projectId: string, branch: string): Promise<BuildScope[]> {

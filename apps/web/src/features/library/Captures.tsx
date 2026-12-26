@@ -1,12 +1,11 @@
 import type { Platform } from '@targus/core/browser';
 import { type CSSProperties, type ReactElement, useEffect, useRef, useState } from 'react';
 
-import { imageUrl } from '../../api-client/index.ts';
 import { platformLabel } from '../../components/format.ts';
-import { SnapshotImage } from '../../components/SnapshotImage.tsx';
 import { bounds, isDevice, isTall, pointSize, type Size } from './capture-sizes.ts';
 import { LibraryLink, type LibraryPlace } from './LibraryLink.tsx';
 import { storyKey, storyTitle } from './stories.ts';
+import { StoryImage } from './StoryImage.tsx';
 import type { CanvasSettings } from './useCanvasSettings.ts';
 import type { Capture } from './useOtherPlatforms.ts';
 import { variantLabel } from './variant-label.ts';
@@ -35,7 +34,6 @@ export function CaptureFigure(props: {
 }): ReactElement {
   const { points, current, elsewhere } = props;
   const { story, build } = props.capture;
-  const { imageHash } = story;
   const row = useRef<HTMLLIElement>(null);
   useEffect(() => {
     // On a phone the captures are a strip to swipe. Only the strip may move here, not the page.
@@ -54,12 +52,10 @@ export function CaptureFigure(props: {
     >
       <div className={props.framed && isDevice(build) ? device : 'no-device'}>
         <div className="capture-screen">
-          <SnapshotImage
-            src={imageUrl(imageHash)}
+          <StoryImage
+            story={story}
             alt={elsewhere ? `${storyTitle(story)} on ${platformLabel(where)}` : storyTitle(story)}
-            onLoad={(_, pixels) => {
-              props.onSize(imageHash, pixels);
-            }}
+            onSize={props.onSize}
           />
         </div>
       </div>
@@ -84,7 +80,7 @@ export function CaptureFigure(props: {
  */
 export function Captures(props: CapturesProps): ReactElement {
   const { place, captures, elsewhere, currentKey, settings } = props;
-  const [loaded, setLoaded] = useState<ReadonlyMap<string, Size>>(new Map());
+  const [loaded, setLoaded] = useState<ReadonlyMap<string | null, Size>>(new Map());
   const pointsOf = ({ story, build }: Capture): Size =>
     pointSize(loaded.get(story.imageHash), build);
   const shared = {

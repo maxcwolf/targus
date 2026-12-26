@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { Build } from './build.ts';
+import { Build, BuildStatus, Platform } from './build.ts';
 import { ImageHash, Snapshot } from './snapshot.ts';
 
 /**
@@ -61,13 +61,21 @@ export const defaultBuildsPageLimit = 50;
 /** The largest `limit` a builds list request may ask for. */
 export const maxBuildsPageLimit = 100;
 
+/** The largest number a Postgres `integer` column holds; a larger one in a query is an error there. */
+const maxPrNumber = 2_147_483_647;
+
 /**
- * `GET /api/projects/:id/builds` query. Both are optional: with neither, the newest
- * `defaultBuildsPageLimit` builds. `cursor` is opaque; send back a page's `nextCursor`.
+ * `GET /api/projects/:id/builds` query. All are optional: with none, the newest
+ * `defaultBuildsPageLimit` builds. `cursor` is opaque; send back a page's `nextCursor`, with the
+ * same filters. A build is listed when it matches every filter given; `pr` is a pull request's number.
  */
 export const ListBuildsQuery = z.object({
   limit: z.coerce.number().int().min(1).max(maxBuildsPageLimit).optional(),
   cursor: z.string().min(1).max(128).optional(),
+  branch: z.string().min(1).max(255).optional(),
+  platform: Platform.optional(),
+  status: BuildStatus.optional(),
+  pr: z.coerce.number().int().positive().max(maxPrNumber).optional(),
 });
 export type ListBuildsQuery = z.infer<typeof ListBuildsQuery>;
 
@@ -80,6 +88,13 @@ export const ListBuildsResponse = z.object({
   nextCursor: z.string().min(1).nullable().default(null),
 });
 export type ListBuildsResponse = z.infer<typeof ListBuildsResponse>;
+
+/**
+ * `GET /api/projects/:id/branches` response: the branches of the project's recent builds, the one
+ * built last first, for a branch picker. A branch that was not built for long is not in it.
+ */
+export const ListBranchesResponse = z.object({ branches: z.array(z.string().min(1)) });
+export type ListBranchesResponse = z.infer<typeof ListBranchesResponse>;
 
 /** `GET /api/builds/:id/snapshots` response. */
 export const ListSnapshotsResponse = z.object({

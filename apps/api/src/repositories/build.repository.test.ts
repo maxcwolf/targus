@@ -6,6 +6,7 @@ import {
 } from '../../test/support/contracts/build-harness.ts';
 import { describeBuildBaselineContract } from '../../test/support/contracts/build-baseline.contract.ts';
 import { describeBuildHistory } from '../../test/support/contracts/build-history.contract.ts';
+import { describeBuildLists } from '../../test/support/contracts/build-lists.contract.ts';
 import { describeBuildContract } from '../../test/support/contracts/build.contract.ts';
 
 describeBuildContract('D1BuildRepository (local D1)', () => d1BuildHarness(env.DB));
@@ -14,3 +15,5 @@ describeBuildHistory('D1BuildRepository (local D1)', () => d1BuildHarness(env.DB
 describeBuildHistory('in-memory builds double', inMemoryBuildHarness);
 describeBuildBaselineContract('D1BuildRepository (local D1)', () => d1BuildHarness(env.DB));
 describeBuildBaselineContract('in-memory builds double', inMemoryBuildHarness);
+describeBuildLists('D1BuildRepository (local D1)', () => d1BuildHarness(env.DB));
+describeBuildLists('in-memory builds double', inMemoryBuildHarness);

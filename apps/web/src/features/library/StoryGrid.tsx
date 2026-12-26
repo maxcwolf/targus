@@ -1,12 +1,11 @@
 import type { ReactElement } from 'react';
 
-import { imageUrl } from '../../api-client/index.ts';
 import { EmptyState } from '../../components/EmptyState.tsx';
 import { plural } from '../../components/format.ts';
 import { PathText } from '../../components/PathText.tsx';
-import { SnapshotImage } from '../../components/SnapshotImage.tsx';
 import { LibraryLink, type LibraryPlace } from './LibraryLink.tsx';
 import { entryTitle, type StoryEntry } from './stories.ts';
+import { StoryImage } from './StoryImage.tsx';
 import type { TreeNode } from './tree.ts';
 import './StoryGrid.css';
 
@@ -35,7 +34,7 @@ function StoryCard(props: {
         aria-label={more === null ? title : `${title}, ${more}`}
       >
         <span className="story-thumb">
-          <SnapshotImage src={imageUrl(entry.main.imageHash)} alt="" />
+          <StoryImage story={entry.main} alt="" />
         </span>
         <span className="story-card-name">{entry.name}</span>
         {more === null ? null : <span className="pill">{more}</span>}

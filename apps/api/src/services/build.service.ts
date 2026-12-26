@@ -10,6 +10,7 @@ import {
   type CreateBuildRequest,
   type CreateBuildResponse,
   type GetBuildResponse,
+  type ListBranchesResponse,
   type ListBuildsQuery,
   type ListBuildsResponse,
   type ListSnapshotsResponse,
@@ -18,9 +19,10 @@ import {
 import type { BuildRecord } from '../ports/build-repository.ts';
 import type { Project } from '../ports/project-repository.ts';
 import { approvedImages, baselineEntries } from './accepted-images.ts';
-import { requireBuildAccess, requireProjectAccess } from './access.service.ts';
+import { requireBuildAccess } from './access.service.ts';
 import type { ServiceDeps } from './deps.ts';
 import type { Principal, Reviewer } from './principal.ts';
+import { requireProject } from './project-access.service.ts';
 
 /** Read a build of `project`, or `not_found` (also when it belongs to another project). */
 export async function requireBuild(
@@ -241,8 +243,9 @@ export async function listSnapshots(
 }
 
 /**
- * `GET /api/projects/:id/builds`: one page of builds, newest first, each with its summary, and
- * the cursor of the next page. With no query, the newest `defaultBuildsPageLimit` builds.
+ * `GET /api/projects/:id/builds`: one page of the builds that match the query's filters, newest
+ * first, each with its summary, and the cursor of the next page. With no query, the newest
+ * `defaultBuildsPageLimit` builds.
  */
 export async function listBuilds(
   deps: ReadDeps,
@@ -250,12 +253,18 @@ export async function listBuilds(
   projectId: string,
   query: ListBuildsQuery = {},
 ): Promise<ListBuildsResponse> {
-  const project = await deps.projects.findById(projectId);
-  if (project === null) throw new TargusError('not_found', `no project ${projectId}`);
-  await requireProjectAccess(deps, { kind: 'reviewer', reviewer }, project);
-  const page = await deps.builds.listForProject(project.id, {
-    limit: query.limit ?? defaultBuildsPageLimit,
-    cursor: query.cursor,
-  });
+  const project = await requireProject(deps, reviewer, projectId);
+  const { limit = defaultBuildsPageLimit, pr: prNumber, ...rest } = query;
+  const page = await deps.builds.listForProject(project.id, { ...rest, limit, prNumber });
   return { builds: page.builds.map(withSummary), nextCursor: page.nextCursor };
+}
+
+/** `GET /api/projects/:id/branches`: the branches built lately, for a branch picker. */
+export async function listBranches(
+  deps: ReadDeps,
+  reviewer: Reviewer,
+  projectId: string,
+): Promise<ListBranchesResponse> {
+  const project = await requireProject(deps, reviewer, projectId);
+  return { branches: await deps.builds.listRecentBranches(project.id) };
 }

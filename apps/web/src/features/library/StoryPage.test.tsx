@@ -1,7 +1,7 @@
 import { fireEvent, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
-import { hash, initialLibrary, project } from '../../test/fixtures.ts';
+import { hash, initialLibrary, libraryStory, project } from '../../test/fixtures.ts';
 import { apiState } from '../../test/msw.ts';
 import { renderApp } from '../../test/render.tsx';
 
@@ -16,8 +16,8 @@ function captureCardVariants(): void {
     ...rest,
     stories: [
       ...stories,
-      { ...card, variant: 'dark', imageHash: hash('5') },
-      { ...card, variant: 'ax5', imageHash: hash('6') },
+      libraryStory({ ...card, variant: 'dark', imageHash: hash('5') }),
+      libraryStory({ ...card, variant: 'ax5', imageHash: hash('6') }),
     ],
   };
 }
@@ -36,6 +36,16 @@ function loadAt(name: string, naturalWidth: number, naturalHeight: number): void
 }
 
 describe('StoryPage captures', () => {
+  it('says so in place of the picture of a story that never rendered', async () => {
+    const { stories, ...rest } = initialLibrary();
+    const broken = { storyId: 'button--broken', title: 'Button', name: 'Broken' };
+    const story = libraryStory({ ...broken, state: 'error', error: 'Boom', imageHash: null });
+    apiState.library = { ...rest, stories: [...stories, story] };
+    renderApp(`${library}?story=button--broken`);
+
+    expect(await screen.findByText('Did not render')).toBeVisible();
+  });
+
   it('shows every variant of the story side by side, each under its name', async () => {
     captureCardVariants();
     renderApp(cardPage);
@@ -158,8 +168,8 @@ describe('StoryPage navigation', () => {
 describe('StoryPage stepping order', () => {
   it('steps in the order of the sidebar, which keeps a component together', async () => {
     const { stories, ...rest } = initialLibrary();
-    const late = { storyId: 'button--late', variant: 'default', title: 'Button', name: 'Late' };
-    apiState.library = { ...rest, stories: [...stories, { ...late, imageHash: hash('7') }] };
+    const late = libraryStory({ storyId: 'button--late', title: 'Button', name: 'Late' });
+    apiState.library = { ...rest, stories: [...stories, late] };
     renderApp(`${library}?story=button--secondary`);
     await screen.findByRole('heading', { name: 'Button : Secondary' });
 

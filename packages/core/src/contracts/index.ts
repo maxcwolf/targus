@@ -16,6 +16,7 @@ export {
   CheckRunMissing,
   defaultBuildsPageLimit,
   GetBuildResponse,
+  ListBranchesResponse,
   ListBuildsQuery,
   ListBuildsResponse,
   maxBuildsPageLimit,
@@ -87,7 +88,7 @@ export {
   Prop,
   StoryDetails,
 } from './story-details.ts';
-export { GetLibraryQuery, GetLibraryResponse, LibraryStory } from './library.ts';
+export { GetLibraryQuery, GetLibraryResponse, LibraryBasis, LibraryStory } from './library.ts';
 export {
   defaultStoryHistoryLimit,
   GetStoryHistoryQuery,

@@ -32,6 +32,8 @@ describe('getLibrary', () => {
     await deps.builds.create(newBuild('fork', project.id, { status: 'accepted', prNumber: 4 }));
 
     expect(await getLibrary(deps, member, project.id)).toEqual({
+      basis: 'accepted',
+      branches: ['main', 'feature/x'],
       platform: null,
       platforms: [],
       target: '',
@@ -96,6 +98,12 @@ describe('getLibrary stories', () => {
         title: 'Button',
         name: 'Primary',
         imageHash: imageHash('2'),
+        width: 1179,
+        height: 2556,
+        snapshotId: 'l1',
+        state: 'changed',
+        review: 'approved',
+        error: null,
       },
       {
         storyId: 'card--plain',
@@ -103,12 +111,18 @@ describe('getLibrary stories', () => {
         title: 'Card',
         name: 'Plain',
         imageHash: imageHash('4'),
+        width: null,
+        height: null,
+        snapshotId: 'l3',
+        state: 'changed',
+        review: 'pending',
+        error: null,
       },
     ]);
   });
 });
 
-describe('getLibrary platforms and targets', () => {
+describe('getLibrary platforms', () => {
   it('reads one platform: the one asked for, else the first in ios, android, web order', async () => {
     const { deps, project, member } = await setup();
     const signedOff = (id: string, platform: Platform) =>
@@ -126,6 +140,8 @@ describe('getLibrary platforms and targets', () => {
     });
     expect(await read('web')).toMatchObject({ platform: 'web', build: { id: 'web-1' } });
     expect(await read('ios')).toEqual({
+      basis: 'accepted',
+      branches: ['main'],
       platform: 'ios',
       platforms: ['android', 'web'],
       target: '',
@@ -134,7 +150,9 @@ describe('getLibrary platforms and targets', () => {
       stories: [],
     });
   });
+});
 
+describe('getLibrary targets', () => {
   it('reads one target: the one asked for, else the one without a name, else the first', async () => {
     const { deps, project, member } = await setup();
     const create = (id: string, overrides: { platform: Platform; target: string }) =>
@@ -159,6 +177,128 @@ describe('getLibrary platforms and targets', () => {
       targets: ['dark', 'wide'],
       build: { id: 'web-dark' },
     });
+  });
+});
+
+const noImage = { imageHash: null, width: null, height: null };
+
+/** The snapshots of a build that changed a story, lost one, and could not render a third. */
+const capturedNewest = [
+  snapshotRecord('n1', 'newest', { storyId: 'a', state: 'changed', imageHash: imageHash('5') }),
+  snapshotRecord('n2', 'newest', { ...noImage, storyId: 'b', state: 'removed' }),
+  snapshotRecord('n3', 'newest', { ...noImage, storyId: 'c', state: 'error', error: 'Boom' }),
+];
+
+describe('getLibrary of the newest build of a branch', () => {
+  it('shows what the newest build with results captured, whatever its outcome', async () => {
+    const { deps, project, member } = await setup();
+    const create = (id: string, overrides: Parameters<typeof newBuild>[2]) =>
+      deps.builds.create(newBuild(id, project.id, { branch: 'feature/x', ...overrides }));
+    await create('main', { branch: 'main', status: 'passed' });
+    await create('old', { status: 'passed', prNumber: 3 });
+    await create('newest', { status: 'failed', prNumber: 3 });
+    await create('dark', { status: 'passed', target: 'dark' });
+    await create('running', { status: 'in_progress', prNumber: 3 });
+    deps.builds.snapshots.set('newest', capturedNewest);
+
+    const response = await getLibrary(deps, member, project.id, { branch: 'feature/x' });
+
+    expect(response).toMatchObject({
+      basis: 'captured',
+      platforms: ['ios'],
+      target: '',
+      targets: ['', 'dark'],
+      build: { id: 'newest' },
+      branches: ['feature/x', 'main'],
+    });
+    expect(response.stories).toMatchObject([
+      { storyId: 'a', snapshotId: 'n1', imageHash: imageHash('5'), review: 'pending' },
+      { storyId: 'c', snapshotId: 'n3', imageHash: null, error: 'Boom' },
+    ]);
+    const dark = await getLibrary(deps, member, project.id, {
+      branch: 'feature/x',
+      target: 'dark',
+    });
+    expect(dark).toMatchObject({ target: 'dark', build: { id: 'dark' } });
+  });
+});
+
+describe('getLibrary of a branch', () => {
+  it('leaves a fork with a branch of the same name out of the default branch', async () => {
+    const { deps, project, member } = await setup();
+    await deps.builds.create(newBuild('own', project.id, { status: 'pending' }));
+    await deps.builds.create(newBuild('fork', project.id, { status: 'passed', prNumber: 4 }));
+
+    const { build, basis } = await getLibrary(deps, member, project.id, { branch: 'main' });
+
+    expect([build?.id, basis]).toEqual(['own', 'captured']);
+  });
+
+  it('is empty for a branch, or a platform of it, without results', async () => {
+    const { deps, project, member } = await setup();
+    await deps.builds.create(newBuild('running', project.id, { branch: 'dev' }));
+    await deps.builds.create(newBuild('ios', project.id, { status: 'passed' }));
+    const nothing = { basis: 'captured', build: null, stories: [] };
+
+    expect(await getLibrary(deps, member, project.id, { branch: 'dev' })).toMatchObject({
+      ...nothing,
+      platform: null,
+      platforms: [],
+    });
+    expect(
+      await getLibrary(deps, member, project.id, { branch: 'main', platform: 'web' }),
+    ).toMatchObject({ ...nothing, platform: 'web', platforms: ['ios'] });
+  });
+});
+
+describe('getLibrary of one build', () => {
+  it('shows that build, and the platforms and targets of its branch', async () => {
+    const { deps, project, member } = await setup();
+    const create = (id: string, overrides: Parameters<typeof newBuild>[2]) =>
+      deps.builds.create(newBuild(id, project.id, { branch: 'dev', ...overrides }));
+    await create('web', { status: 'passed', platform: 'web' });
+    await create('old', { status: 'denied', target: 'dark' });
+    await create('newer', { status: 'passed' });
+    deps.builds.snapshots.set('old', [snapshotRecord('o1', 'old', { review: 'denied' })]);
+
+    // The build decides: a platform left in an address does not hide it.
+    const query = { build: 'old', platform: 'web', target: '', branch: 'main' } as const;
+    const response = await getLibrary(deps, member, project.id, query);
+
+    expect(response).toMatchObject({
+      basis: 'captured',
+      platform: 'ios',
+      platforms: ['ios', 'web'],
+      target: 'dark',
+      targets: ['', 'dark'],
+      build: { id: 'old', branch: 'dev' },
+      stories: [{ snapshotId: 'o1', imageHash: imageHash('1'), width: 1179, height: 2556 }],
+    });
+  });
+});
+
+describe('getLibrary of a build', () => {
+  it('lists the platform of a build whose branch has nothing else to show', async () => {
+    const { deps, project, member } = await setup();
+    await deps.builds.create(newBuild('fork', project.id, { status: 'passed', prNumber: 4 }));
+
+    expect(await getLibrary(deps, member, project.id, { build: 'fork' })).toMatchObject({
+      platforms: ['ios'],
+      targets: [''],
+      build: { id: 'fork' },
+    });
+  });
+
+  it('answers not_found for a build of another project, as for one that does not exist', async () => {
+    const { deps, project, member } = await setup();
+    const other = await deps.projects.create(newProject('other', { installationId: 42 }));
+    await deps.builds.create(newBuild('theirs', other.id, { status: 'passed' }));
+
+    for (const build of ['theirs', 'nope']) {
+      await expect(getLibrary(deps, member, project.id, { build })).rejects.toMatchObject({
+        code: 'not_found',
+      });
+    }
   });
 });
 

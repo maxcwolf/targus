@@ -2,7 +2,7 @@ import { fireEvent, screen, within } from '@testing-library/react';
 import { http } from 'msw';
 import { describe, expect, it } from 'vitest';
 
-import { hash, initialLibrary, project } from '../../test/fixtures.ts';
+import { emptyLibrary, hash, initialLibrary, libraryStory, project } from '../../test/fixtures.ts';
 import { apiError, apiState, server } from '../../test/msw.ts';
 import { renderApp } from '../../test/render.tsx';
 
@@ -20,11 +20,9 @@ const findSidebar = () => screen.findByRole('navigation', { name: 'Library stori
 function captureCardVariants(): void {
   const { stories, ...rest } = initialLibrary();
   const card = { storyId: 'card--default', title: 'Forms/Card', name: 'Default' };
-  const variants = ['dark', 'iPad', 'ax5'].map((variant, index) => ({
-    ...card,
-    variant,
-    imageHash: hash(String(index + 5)),
-  }));
+  const variants = ['dark', 'iPad', 'ax5'].map((variant, index) =>
+    libraryStory({ ...card, variant, imageHash: hash(String(index + 5)) }),
+  );
   apiState.library = { ...rest, stories: [...stories, ...variants] };
 }
 
@@ -174,14 +172,7 @@ describe('LibraryPage sidebar in the app', () => {
 
 describe('LibraryPage states', () => {
   it('explains an empty library before the first build of main', async () => {
-    apiState.library = {
-      platform: null,
-      platforms: [],
-      target: '',
-      targets: [],
-      build: null,
-      stories: [],
-    };
+    apiState.library = emptyLibrary;
     renderApp(library);
 
     expect(await screen.findByText(/its stories show up here/)).toHaveTextContent('main');

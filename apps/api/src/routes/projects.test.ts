@@ -108,6 +108,8 @@ describe('GET /api/projects/:id/library', () => {
     const response = await getAsReviewer(`/api/projects/${project.id}/library`, cookie);
 
     expect(GetLibraryResponse.parse(await response.json())).toEqual({
+      basis: 'accepted',
+      branches: ['feature'],
       platform: null,
       platforms: [],
       target: '',
@@ -147,6 +149,8 @@ describe('GET /api/projects/:id/library of a platform', () => {
     const unknown = await getAsReviewer(`${library}?platform=macos`, member.cookie);
 
     expect(GetLibraryResponse.parse(await web.json())).toEqual({
+      basis: 'accepted',
+      branches: ['main'],
       platform: 'web',
       platforms: ['ios'],
       target: '',
@@ -159,7 +163,8 @@ describe('GET /api/projects/:id/library of a platform', () => {
     expect(await unknown.json()).toMatchObject({
       error: {
         code: 'bad_request',
-        message: 'platform must be one of ios, android, web, and target at most 64 characters',
+        message:
+          'platform must be one of ios, android, web, target at most 64 characters, and branch and build not empty',
       },
     });
   });

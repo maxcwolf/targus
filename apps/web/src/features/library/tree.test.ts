@@ -1,18 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { hash } from '../../test/fixtures.ts';
+import { libraryStory } from '../../test/fixtures.ts';
 import { type StoryEntry, storyEntries } from './stories.ts';
 import { componentsOf, pathsTo, storyTree, type TreeNode } from './tree.ts';
 
 function entries(...stories: readonly (readonly [title: string, name: string])[]): StoryEntry[] {
   return storyEntries(
-    stories.map(([title, name]) => ({
-      storyId: `${title}--${name}`,
-      variant: 'default',
-      title,
-      name,
-      imageHash: hash('1'),
-    })),
+    stories.map(([title, name]) => libraryStory({ storyId: `${title}--${name}`, title, name })),
   );
 }
 

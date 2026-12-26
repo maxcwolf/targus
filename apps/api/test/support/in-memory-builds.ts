@@ -1,17 +1,15 @@
-import { canBeBaseline, emptyTally, resolveBaseline, type BuildScope } from '@targus/core';
+import { emptyTally } from '@targus/core';
 
 import type {
   ApiBuildRepository,
-  BuildLine,
   BuildRecord,
   SnapshotRecord,
   StoryHistoryRecord,
   StoryRef,
 } from '../../src/ports/build-repository.ts';
-import { checkBuildPageLimit, decodeBuildCursor, toBuildPage } from '../../src/ports/build-page.ts';
-import { newestPerDevice } from '../../src/ports/newest-per-device.ts';
 import type { ProjectRepository } from '../../src/ports/project-repository.ts';
 import { compareText, foreignKeyViolation, uniqueViolation } from './d1-semantics.ts';
+import { buildQueries } from './in-memory-build-queries.ts';
 import { createInMemoryApprovals, type InMemoryApprovals } from './in-memory-approvals.ts';
 
 // The in-memory double of the builds repository, for service unit tests. It and the D1 adapter
@@ -24,70 +22,6 @@ export interface InMemoryBuilds extends ApiBuildRepository {
   readonly snapshots: Map<string, SnapshotRecord[]>;
   /** `review_version` of each build that has been reviewed; absent means 0. */
   readonly versions: Map<string, number>;
-}
-
-const inScope = (build: BuildRecord, scope: BuildScope): boolean =>
-  build.platform === scope.platform && build.target === scope.target;
-
-/** As `findLatestBaselineOnLine` says: the commits of the line, from the one built last. */
-function latestBaselineOnLine(
-  builds: readonly BuildRecord[],
-  scope: BuildScope,
-  line: BuildLine,
-): BuildRecord | null {
-  const onLine = builds
-    .filter((b) => inScope(b, scope) && b.branch === line.branch && b.prNumber === line.prNumber)
-    .sort((a, b) => a.number - b.number);
-  const lastBuiltFirst = [...new Set(onLine.map((b) => b.sha))].reverse();
-  return resolveBaseline(scope, lastBuiltFirst, onLine);
-}
-
-/** The project-wide build reads of the builds double. */
-function buildQueries(
-  builds: readonly BuildRecord[],
-): Pick<
-  ApiBuildRepository,
-  | 'listForProject'
-  | 'findLatestBaselineOnLine'
-  | 'listNewestCompletedForSha'
-  | 'listBaselineScopesOnBranch'
-  | 'findBaselineForShas'
-> {
-  const newestFirst = (projectId: string): BuildRecord[] =>
-    builds.filter((b) => b.projectId === projectId).sort((a, b) => b.number - a.number);
-  return {
-    // As the D1 query: validate first, then `number < cursor`, newest first, one extra build.
-    // A rejected promise, not a throw, for a bad limit or cursor, as the D1 adapter's.
-    listForProject: (projectId, { limit, cursor }) =>
-      Promise.resolve().then(() => {
-        const checked = checkBuildPageLimit(limit);
-        const before = cursor === undefined ? Infinity : decodeBuildCursor(cursor);
-        const older = newestFirst(projectId).filter((b) => b.number < before);
-        return toBuildPage(older.slice(0, checked + 1), checked);
-      }),
-    findLatestBaselineOnLine: (projectId, scope, line) =>
-      Promise.resolve(latestBaselineOnLine(newestFirst(projectId), scope, line)),
-    listNewestCompletedForSha: (projectId, scope, sha) =>
-      Promise.resolve(
-        newestPerDevice(
-          newestFirst(projectId).filter(
-            (b) => inScope(b, scope) && b.sha === sha && b.status !== 'in_progress',
-          ),
-        ),
-      ),
-    listBaselineScopesOnBranch(projectId, branch) {
-      const found = newestFirst(projectId).filter(
-        (b) => b.branch === branch && b.prNumber === null && canBeBaseline(b),
-      );
-      return Promise.resolve(
-        found
-          .filter((b, index) => found.findIndex((other) => inScope(other, b)) === index)
-          .map(({ platform, target }) => ({ platform, target })),
-      );
-    },
-    findBaselineForShas: (projectId, scope, shas) =>
-      Promise.resolve(resolveBaseline(scope, shas, newestFirst(projectId))),
-  };
 }
 
 /** A build's snapshots as D1 lists them: by story, then variant. */

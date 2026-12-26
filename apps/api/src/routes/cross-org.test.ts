@@ -61,6 +61,7 @@ async function statuses(fixture: Fixture, cookie: string): Promise<number[]> {
   const json = { ...withCookie(cookie), 'content-type': 'application/json' };
   const requests: [string, RequestInit][] = [
     [`/api/projects/${project.id}/builds`, {}],
+    [`/api/projects/${project.id}/branches`, {}],
     [`/api/projects/${project.id}/library`, {}],
     [`/api/builds/${buildId}`, {}],
     [`/api/builds/${buildId}/snapshots`, {}],
@@ -110,10 +111,10 @@ describe('a reviewer in one org', () => {
     const { cookie } = await signIn('octocat');
 
     // Their own org first, so a cached "member of acme" is in place when globex is asked.
-    expect(await statuses(mine, cookie)).toEqual([200, 200, 200, 200, 200, 200, 200]);
+    expect(await statuses(mine, cookie)).toEqual([200, 200, 200, 200, 200, 200, 200, 200]);
     expect(await approvalCount(mine.project.id)).toBe(1);
 
-    expect(await statuses(theirs, cookie)).toEqual([403, 403, 403, 403, 404, 403, 403]);
+    expect(await statuses(theirs, cookie)).toEqual([403, 403, 403, 403, 403, 404, 403, 403]);
     expect(await approvalCount(theirs.project.id)).toBe(0);
     const untouched = await asOwner(theirs);
     expect(untouched.build.status).toBe('pending');
@@ -130,8 +131,10 @@ describe('a reviewer in one org', () => {
     const octocat = await signIn('octocat');
     const hubot = await signIn('hubot');
 
-    expect(await statuses(theirs, octocat.cookie)).toEqual([403, 403, 403, 403, 404, 403, 403]);
-    expect(await statuses(theirs, hubot.cookie)).toEqual([200, 200, 200, 200, 200, 200, 200]);
+    expect(await statuses(theirs, octocat.cookie)).toEqual([
+      403, 403, 403, 403, 403, 404, 403, 403,
+    ]);
+    expect(await statuses(theirs, hubot.cookie)).toEqual([200, 200, 200, 200, 200, 200, 200, 200]);
     expect(await listedIds(hubot.cookie)).toContain(theirs.project.id);
     expect(await listedIds(octocat.cookie)).not.toContain(theirs.project.id);
   });

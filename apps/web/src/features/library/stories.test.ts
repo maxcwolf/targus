@@ -1,7 +1,6 @@
-import type { LibraryStory } from '@targus/core/browser';
 import { describe, expect, it } from 'vitest';
 
-import { hash } from '../../test/fixtures.ts';
+import { libraryStory } from '../../test/fixtures.ts';
 import {
   findStory,
   matchesSearch,
@@ -11,7 +10,7 @@ import {
 } from './stories.ts';
 
 function story(storyId: string, variant = 'default', title: string | null = 'Forms/Card') {
-  return { storyId, variant, title, name: 'Open', imageHash: hash('1') } satisfies LibraryStory;
+  return libraryStory({ storyId, variant, title, name: 'Open' });
 }
 
 describe('storyEntries', () => {

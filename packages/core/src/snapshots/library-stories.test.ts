@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { GetLibraryResponse } from '../contracts/library.ts';
 import type { Snapshot } from '../contracts/snapshot.ts';
-import { libraryStories } from './library-stories.ts';
+import { capturedStories, libraryStories } from './library-stories.ts';
 
 const current = 'b'.repeat(64);
 const baseline = 'a'.repeat(64);
@@ -36,45 +35,36 @@ function snapshot(fields: Partial<Snapshot> & Pick<Snapshot, 'storyId' | 'state'
 
 describe('libraryStories', () => {
   it('lists every remaining story with its accepted image, in the order given', () => {
+    const none = { imageHash: null, width: null, height: null };
     const stories = libraryStories([
       snapshot({ storyId: 'a--same', state: 'unchanged' }),
       snapshot({ storyId: 'b--approved', state: 'changed', variant: 'dark' }),
       snapshot({ storyId: 'c--denied', state: 'changed', review: 'denied' }),
-      snapshot({ storyId: 'd--broken', state: 'error', imageHash: null, review: 'pending' }),
+      snapshot({ ...none, storyId: 'd--broken', state: 'error', review: 'pending', error: 'Boom' }),
     ]);
 
-    expect(stories).toEqual([
-      {
-        storyId: 'a--same',
-        variant: 'default',
-        title: 'Button',
-        name: 'Primary',
-        imageHash: baseline,
-      },
-      {
-        storyId: 'b--approved',
-        variant: 'dark',
-        title: 'Button',
-        name: 'Primary',
-        imageHash: current,
-      },
-      {
-        storyId: 'c--denied',
-        variant: 'default',
-        title: 'Button',
-        name: 'Primary',
-        imageHash: baseline,
-      },
-      {
-        storyId: 'd--broken',
-        variant: 'default',
-        title: 'Button',
-        name: 'Primary',
-        imageHash: baseline,
-      },
+    expect(stories.map(({ storyId, imageHash }) => [storyId, imageHash])).toEqual([
+      ['a--same', baseline],
+      ['b--approved', current],
+      ['c--denied', baseline],
+      ['d--broken', baseline],
     ]);
-    const response = { platform: null, platforms: [], build: null, stories };
-    expect(GetLibraryResponse.parse(response)).toEqual({ ...response, target: '', targets: [] });
+    expect(stories[1]).toEqual({
+      storyId: 'b--approved',
+      variant: 'dark',
+      title: 'Button',
+      name: 'Primary',
+      imageHash: current,
+      width: 10,
+      height: 20,
+      snapshotId: 'snap-b--approved',
+      state: 'changed',
+      review: 'approved',
+      error: null,
+    });
+    // The image is not the one the build captured, whose size the snapshot has.
+    expect(stories[2]).toMatchObject({ review: 'denied', width: null, height: null });
+    expect(stories[3]).toMatchObject({ snapshotId: 'snap-d--broken', error: 'Boom' });
   });
 });
 
@@ -103,5 +93,40 @@ describe('libraryStories for an unstable story', () => {
     const stories = libraryStories([snapshot({ storyId: 'spinner', state: 'unstable' })]);
 
     expect(stories).toMatchObject([{ storyId: 'spinner', imageHash: baseline }]);
+  });
+});
+
+describe('capturedStories', () => {
+  const captured = (fields: Parameters<typeof snapshot>[0]) =>
+    capturedStories([snapshot(fields)]).map(({ imageHash, width, height }) => ({
+      imageHash,
+      width,
+      height,
+    }));
+  const own = { imageHash: current, width: 10, height: 20 };
+  const none = { imageHash: null, width: null, height: null };
+
+  it.each(['unchanged', 'changed', 'new', 'unstable'] as const)(
+    'shows the capture of a story that is %s, whatever the review',
+    (state) => {
+      expect(captured({ storyId: 'a', state, review: 'pending' })).toEqual([own]);
+      expect(captured({ storyId: 'a', state, review: 'denied' })).toEqual([own]);
+    },
+  );
+
+  it.each(['error', 'skipped'] as const)('shows the baseline of a story that is %s', (state) => {
+    expect(captured({ ...none, storyId: 'a', state })).toEqual([{ ...none, imageHash: baseline }]);
+  });
+
+  it('lists a story that errored without a baseline, for its error', () => {
+    const broken = { ...none, storyId: 'a', state: 'error', error: 'Boom' } as const;
+    const stories = capturedStories([snapshot({ ...broken, baselineHash: null })]);
+
+    expect(stories).toMatchObject([{ storyId: 'a', imageHash: null, error: 'Boom' }]);
+  });
+
+  it('leaves out a story that is gone, and one that was skipped and has no image', () => {
+    expect(captured({ ...none, storyId: 'a', state: 'removed', review: 'pending' })).toEqual([]);
+    expect(captured({ ...none, storyId: 'a', state: 'skipped', baselineHash: null })).toEqual([]);
   });
 });

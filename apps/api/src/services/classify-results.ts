@@ -5,8 +5,8 @@ import {
   pinnedDiff,
   removedOutcome,
   TargusError,
+  type AcceptedStory,
   type Build,
-  type LibraryStory,
   type SkippedStory,
   type SnapshotOutcome,
   type StoryResult,
@@ -23,7 +23,7 @@ import { storyKey } from './quarantine.ts';
 /** What every story of the build is compared against. */
 export interface Comparison {
   /** Each story the baseline build has an accepted image of, by `storyKey`. */
-  readonly baselines: ReadonlyMap<string, LibraryStory>;
+  readonly baselines: ReadonlyMap<string, AcceptedStory>;
   readonly approvals: ApprovalsByStory;
   readonly maxDiffPixels: number;
 }
@@ -133,7 +133,7 @@ function recordFor(
 function absentRecord(
   id: string,
   buildId: string,
-  story: LibraryStory,
+  story: AcceptedStory,
   outcome: SnapshotOutcome,
   skipReason: SkippedStory['reason'] | null,
 ): SnapshotRecord {
@@ -169,7 +169,7 @@ function absentRecord(
 function absentRecords(
   deps: Pick<ServiceDeps, 'ids'>,
   buildId: string,
-  absent: readonly LibraryStory[],
+  absent: readonly AcceptedStory[],
   skipped: readonly SkippedStory[],
   comparison: Comparison,
 ): SnapshotRecord[] {

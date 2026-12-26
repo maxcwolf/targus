@@ -47,8 +47,9 @@ src/cloudflare/    the Worker edge: bindings, env -> deps (D1, R2 or S3), and th
 | `GET /api/installations`                       | session                  | Accounts the user can add projects to, and the App's install link                         |
 | `GET /api/installations/:id/repos?search=`     | session                  | Repositories the installation and the user both see, each with its project if it has one  |
 | `POST /api/installations/:id/projects`         | session, repo write      | Create a project for one of them; returns the token once (ADR 0049)                       |
-| `GET /api/projects/:id/builds?limit=`          | session                  | Builds, newest first, with summary and counts (limit 1..100)                              |
-| `GET /api/projects/:id/library?platform=`      | session                  | The accepted image of every story on the default branch                                   |
+| `GET /api/projects/:id/builds?limit=`          | session                  | Builds, newest first, with summary and counts (limit 1..100); filters below               |
+| `GET /api/projects/:id/branches`               | session                  | The branches built lately, the last one first, for a picker                               |
+| `GET /api/projects/:id/library?platform=`      | session                  | Every accepted story of the default branch, or what a branch or build captured            |
 | `GET /api/projects/current`                    | project token            | The token's project; the CLI checks its token with it                                     |
 | `POST /api/builds`                             | project token            | Open a build: baseline and approved hashes, missing image hashes                          |
 | `PUT /api/images/:hash`                        | project token            | Upload a PNG (`Content-Type: image/png`, at most 10 MB)                                   |
@@ -87,7 +88,21 @@ denied or is still pending keeps the one it had. The first whole build of the de
 latest baseline of the default branch: `?platform=` names the platform, else it is the first of
 `ios`, `android`, `web` that has one, and `?target=` the target, else '' or the first that has one. The
 response has the `platform` and `target` read, and `platforms` and `targets` list what there is. An
-unknown platform answers 400. Errors are `{ "error": { "code", "message", "requestId" } }`, with the
+unknown platform answers 400.
+
+`?branch=` shows instead what the newest build with results of that branch captured, whatever its
+outcome, and `?build=` what that build captured; a build has its own platform and target, so the other
+parameters are then ignored. `basis` says which it is: `accepted` or `captured`. Pull requests from a
+branch count as that branch, except for the default branch, whose name a fork may use too. Each story
+names its snapshot in the `build` shown, with its `state`, `review` and `error`. `width` and `height`
+are null when the image is not the one that build captured: a denied change, say, is shown with its
+baseline. `imageHash` is null only for a captured story that errored and has no baseline. `branches` is
+what `GET /api/projects/:id/branches` answers: the branches of the newest 500 builds, 50 at most.
+
+`GET /api/projects/:id/builds` takes the filters `branch`, `platform`, `status` and `pr` (a pull
+request's number). A build has to match all of them; send them again with each `cursor`.
+
+Errors are `{ "error": { "code", "message", "requestId" } }`, with the
 code mapped to a status in `src/errors.ts`; `requestId` is the request's `x-request-id` (see
 [Logging](#logging-and-request-ids)).
 

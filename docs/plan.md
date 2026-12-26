@@ -203,8 +203,8 @@ below is the built one; `apps/api/README.md` has the full table.
 | `POST /api/builds/:id/approve-all` | session | Bulk approve |
 | `GET /api/images/:hash` | session or project token | Streams from R2 after an access check (ADRs 0011, 0014) |
 | `GET /api/auth/github`, `/api/auth/github/callback`, `POST /api/auth/logout` | – | GitHub OAuth via the GitHub App (ADR 0011) |
-| `GET /api/me`, `GET /api/projects`, `GET /api/projects/:id/builds` | session | Review data for the signed-in user |
-| `GET /api/projects/:id/library` | session | Every story of the latest baseline of the default branch, with its accepted image |
+| `GET /api/me`, `GET /api/projects`, `GET /api/projects/:id/builds`, `GET /api/projects/:id/branches` | session | Review data for the signed-in user; builds filter by `branch`, `platform`, `status` and `pr` |
+| `GET /api/projects/:id/library` | session | Every story of the latest baseline of the default branch, with its accepted image; with `branch` or `build`, what was captured there |
 | `POST /webhooks/github` | signature | **Not built** (v1.1): `installation.created` creates an org row. Today the org row is created with the first project. |
 
 GitHub integration uses one GitHub App (ADR 0011):
@@ -257,7 +257,7 @@ Built. Pure functions with fixture-based and property-based tests:
   canvas, anchored top left, and the padding counts as changed.
 - `buildStatus(snapshots)`, and `tallySnapshots` with `buildStatusFromTally`, fold snapshot
   states into a build status and a check-run conclusion.
-- `acceptedImageHash` (rule 5) and `libraryStories` (the library page).
+- `acceptedImageHash` (rule 5), `libraryStories` and `capturedStories` (the library page).
 
 ## 6. Data model (D1)
 

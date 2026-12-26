@@ -1,6 +1,7 @@
 import type {
   Build,
   GetLibraryResponse,
+  LibraryStory,
   ProjectSummary,
   ReviewerUser,
   Snapshot,
@@ -218,16 +219,44 @@ export const publishedIndex = {
   ),
 };
 
+/** A story as the accepted library has it, with an image of its own. */
+export function libraryStory(
+  fields: Pick<LibraryStory, 'storyId'> & Partial<LibraryStory>,
+): LibraryStory {
+  return {
+    variant: 'default',
+    title: null,
+    name: null,
+    imageHash: hash('4'),
+    snapshotId: `snap-${fields.storyId}`,
+    state: 'unchanged',
+    review: 'approved',
+    error: null,
+    width: 1170,
+    height: 2532,
+    ...fields,
+  };
+}
+
+/** The library of a project that has nothing accepted yet. */
+export const emptyLibrary: GetLibraryResponse = {
+  basis: 'accepted',
+  platform: null,
+  platforms: [],
+  target: '',
+  targets: [],
+  build: null,
+  stories: [],
+  branches: [],
+};
+
 /** Four stories of three components; the last has no title, no name and a variant. */
 export function initialLibrary(): GetLibraryResponse {
-  const story = (storyId: string, title: string, name: string, digit: string) => ({
-    storyId,
-    variant: 'default',
-    title,
-    name,
-    imageHash: hash(digit),
-  });
+  const story = (storyId: string, title: string, name: string, digit: string) =>
+    libraryStory({ storyId, title, name, imageHash: hash(digit) });
   return {
+    basis: 'accepted',
+    branches: ['main', prBuild.branch],
     platform: 'ios',
     platforms: ['ios'],
     target: '',
@@ -237,7 +266,7 @@ export function initialLibrary(): GetLibraryResponse {
       story('button--primary', 'Button', 'Primary', '1'),
       story('button--secondary', 'Button', 'Secondary', '2'),
       story('card--default', 'Forms/Card', 'Default', '3'),
-      { storyId: 'legacy--old', variant: 'dark', title: null, name: null, imageHash: hash('4') },
+      libraryStory({ storyId: 'legacy--old', variant: 'dark' }),
     ],
   };
 }

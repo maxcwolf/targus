@@ -1,4 +1,5 @@
 import {
+  BuildStatus,
   GetLibraryQuery,
   GetStoryHistoryQuery,
   ListBuildsQuery,
@@ -13,6 +14,8 @@ import type { AppEnv } from '../app-env.ts';
 import { projectAuth, sessionAuth } from '../middleware/auth.ts';
 import { feature } from '../middleware/feature.ts';
 
+const platforms = Platform.options.join(', ');
+
 /**
  * `/api/projects/*`: what the review UI lists, behind the session, and `current`, the project a
  * CLI token belongs to (401 for a wrong or revoked token).
@@ -23,16 +26,19 @@ export const projectsRoute = new Hono<AppEnv>()
   .get('/:id/builds', sessionAuth, async (c) => {
     const query = ListBuildsQuery.safeParse(c.req.query());
     if (!query.success) {
-      const message = `limit must be an integer 1..${String(maxBuildsPageLimit)}; cursor a string`;
+      const message = `limit must be an integer 1..${String(maxBuildsPageLimit)}; cursor and branch a string; platform one of ${platforms}; status one of ${BuildStatus.options.join(', ')}; pr a number`;
       throw new TargusError('bad_request', message);
     }
     const { services, reviewer } = c.var;
     return c.json(await services.listBuilds(reviewer, c.req.param('id'), query.data));
   })
+  .get('/:id/branches', sessionAuth, async (c) =>
+    c.json(await c.var.services.listBranches(c.var.reviewer, c.req.param('id'))),
+  )
   .get('/:id/library', feature('library'), sessionAuth, async (c) => {
     const query = GetLibraryQuery.safeParse(c.req.query());
     if (!query.success) {
-      const message = `platform must be one of ${Platform.options.join(', ')}, and target at most 64 characters`;
+      const message = `platform must be one of ${platforms}, target at most 64 characters, and branch and build not empty`;
       throw new TargusError('bad_request', message);
     }
     const { services, reviewer } = c.var;
@@ -41,7 +47,7 @@ export const projectsRoute = new Hono<AppEnv>()
   .get('/:id/history', sessionAuth, async (c) => {
     const query = GetStoryHistoryQuery.safeParse(c.req.query());
     if (!query.success) {
-      const message = `storyId is required; platform must be one of ${Platform.options.join(', ')}; limit an integer 1..${String(maxStoryHistoryLimit)}`;
+      const message = `storyId is required; platform must be one of ${platforms}; limit an integer 1..${String(maxStoryHistoryLimit)}`;
       throw new TargusError('bad_request', message);
     }
     const { services, reviewer } = c.var;

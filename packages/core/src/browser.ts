@@ -52,5 +52,9 @@ export {
   type MeasuredDiff,
 } from './snapshots/compare-snapshot.ts';
 export { isMassRemoval } from './snapshots/mass-removal.ts';
-export { libraryStories } from './snapshots/library-stories.ts';
+export {
+  capturedStories,
+  libraryStories,
+  type AcceptedStory,
+} from './snapshots/library-stories.ts';
 export { pinnedDiff, type PinnedDiff } from './snapshots/pinned-diff.ts';

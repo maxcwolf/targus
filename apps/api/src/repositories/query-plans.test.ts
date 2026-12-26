@@ -87,6 +87,31 @@ describe('query plans on D1', () => {
   });
 });
 
+describe('query plans of the lists of builds', () => {
+  it('reads the newest builds of a branch from the builds of the branch', async () => {
+    const newest = await planOf((db) =>
+      new D1BuildRepository(db).listNewestCompletedOnBranch('p', 'dev', { pullRequests: true }),
+    );
+
+    expect(newest).toContain('builds_branch_platform_target_idx (project_id=? AND branch=?)');
+    expect(newest).toContain('builds_project_number_unique (project_id=? AND number=?)');
+    expect(newest).not.toContain('SCAN');
+  });
+
+  it('reads the builds list and the branches from the newest builds of the project', async () => {
+    const page = await planOf((db) =>
+      new D1BuildRepository(db).listForProject('p', { limit: 50, branch: 'dev' }),
+    );
+    const branches = await planOf((db) => new D1BuildRepository(db).listRecentBranches('p'));
+
+    // Newest first straight from the index, so the walk ends with the page, or at the 500th build.
+    const walk = 'SEARCH builds USING INDEX builds_project_number_unique (project_id=?)';
+    expect(page).toBe(walk);
+    expect(branches).toMatch(/^CO-ROUTINE recent\n/);
+    expect(branches.split('\n').filter((step) => step.includes('builds'))).toEqual([walk]);
+  });
+});
+
 describe('query plan of an image read by a reviewer', () => {
   it('starts from the uploads of the one image, not from every tenant', async () => {
     const plan = await planOf((db) => createImageRepository(db).uploaderOrgs('hash', 'user'));

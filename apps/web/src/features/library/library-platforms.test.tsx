@@ -3,7 +3,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { delay, http } from 'msw';
 import { describe, expect, it } from 'vitest';
 
-import { hash, initialLibrary, project } from '../../test/fixtures.ts';
+import { hash, initialLibrary, libraryStory, project } from '../../test/fixtures.ts';
 import { apiState, server } from '../../test/msw.ts';
 import { renderApp } from '../../test/render.tsx';
 
@@ -17,19 +17,17 @@ function twoPlatforms(): void {
   const build = ios.build === null ? null : { ...ios.build, id: 'build-20', number: 20 };
   apiState.libraryByPlatform = {
     web: {
+      ...ios,
       platform: 'web',
       platforms,
-      target: '',
-      targets: [''],
       build: build && { ...build, platform: 'web', device: 'Chromium', pixelRatio: 1 },
       stories: [
-        {
+        libraryStory({
           storyId: 'button--primary',
-          variant: 'default',
           title: 'Button',
           name: 'Primary',
           imageHash: hash('9'),
-        },
+        }),
       ],
     },
   };

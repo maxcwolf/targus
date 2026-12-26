@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { http } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { initialLibrary, project, publishedStorybook } from '../../test/fixtures.ts';
+import { emptyLibrary, initialLibrary, project, publishedStorybook } from '../../test/fixtures.ts';
 import { apiError, apiState, server } from '../../test/msw.ts';
 import { liveFrame } from '../../test/preview.ts';
 import { renderApp } from '../../test/render.tsx';
@@ -20,14 +20,7 @@ afterEach(() => {
 
 /** A project whose Storybook is published before its first build is accepted. */
 function noBuildYet(): void {
-  apiState.library = {
-    platform: null,
-    platforms: [],
-    target: '',
-    targets: [],
-    build: null,
-    stories: [],
-  };
+  apiState.library = emptyLibrary;
 }
 
 const viewNames = (): (string | null)[] =>

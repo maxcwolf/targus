@@ -9,6 +9,7 @@ import type {
   GetStoryHistoryQuery,
   GetStoryHistoryResponse,
   HealthResponse,
+  ListBranchesResponse,
   ListBuildsQuery,
   ListBuildsResponse,
   ListSnapshotsResponse,
@@ -29,7 +30,7 @@ import {
   authenticateProjectToken,
   authenticateSession,
 } from './auth.service.ts';
-import { createBuild, getBuild, listBuilds, listSnapshots } from './build.service.ts';
+import { createBuild, getBuild, listBranches, listBuilds, listSnapshots } from './build.service.ts';
 import type { ServiceDeps } from './deps.ts';
 import { getHealth } from './health.service.ts';
 import { getStoryHistory } from './history.service.ts';
@@ -78,6 +79,7 @@ export interface Services extends ProjectAdminServices, StorybookServices {
     projectId: string,
     query?: ListBuildsQuery,
   ): Promise<ListBuildsResponse>;
+  listBranches(reviewer: Reviewer, projectId: string): Promise<ListBranchesResponse>;
   getLibrary(
     reviewer: Reviewer,
     projectId: string,
@@ -132,6 +134,7 @@ export function bindServices(deps: ServiceDeps): Services {
     logout: (sessionId) => logout(deps, sessionId),
     currentProject: (project) => currentProject(project),
     listBuilds: (reviewer, projectId, query) => listBuilds(deps, reviewer, projectId, query),
+    listBranches: (reviewer, projectId) => listBranches(deps, reviewer, projectId),
     getLibrary: (reviewer, projectId, query) => getLibrary(deps, reviewer, projectId, query),
     getStoryHistory: (reviewer, projectId, query) =>
       getStoryHistory(deps, reviewer, projectId, query),

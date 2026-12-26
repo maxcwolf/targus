@@ -80,8 +80,16 @@ export interface NewApiBuild extends NewBuild {
   readonly idempotencyKey?: string | null;
 }
 
+/** Which of a project's builds to list: those that match every field given. */
+export interface BuildFilter {
+  readonly branch?: string | undefined;
+  readonly platform?: Platform | undefined;
+  readonly status?: BuildStatus | undefined;
+  readonly prNumber?: number | undefined;
+}
+
 /** Which page of a project's builds to read. */
-export interface BuildPageRequest {
+export interface BuildPageRequest extends BuildFilter {
   readonly limit: number;
   /** A previous page's `nextCursor`; absent for the newest page. */
   readonly cursor?: string | undefined;
@@ -91,6 +99,14 @@ export interface BuildPageRequest {
 export interface BuildPage {
   readonly builds: BuildRecord[];
   readonly nextCursor: string | null;
+}
+
+export interface BranchLibraryOptions {
+  /**
+   * Whether builds of pull requests from the branch count too. A fork may name its branch as the
+   * default branch is named, so for that one they do not.
+   */
+  readonly pullRequests: boolean;
 }
 
 /** One story of one platform of a project: what its history is kept by. */
@@ -123,7 +139,8 @@ export interface ApiBuildRepository extends BuildRepository {
   /** A build of any project; the caller authorizes it through its project. */
   findAnyById(buildId: string): Promise<BuildRecord | null>;
   /**
-   * One page of a project's builds, by number descending (see build-page.ts). Throws
+   * One page of a project's builds that match the filter, by number descending (see
+   * build-page.ts). A cursor may be of another filter: it only says where to go on. Throws
    * `bad_request` for a limit outside 1..`maxBuildsPageLimit` or a cursor it did not issue.
    */
   listForProject(projectId: string, page: BuildPageRequest): Promise<BuildPage>;
@@ -147,6 +164,20 @@ export interface ApiBuildRepository extends BuildRepository {
     scope: BuildScope,
     sha: string,
   ): Promise<BuildRecord[]>;
+  /**
+   * The newest build with results that each platform and target has on the branch, newest first,
+   * whatever its outcome. One the server gave up on has none.
+   */
+  listNewestCompletedOnBranch(
+    projectId: string,
+    branch: string,
+    options: BranchLibraryOptions,
+  ): Promise<BuildRecord[]>;
+  /**
+   * The branches of the project's newest `branchesFromBuilds` builds, the one built last first, at
+   * most `maxBranches` (recent-branches.ts).
+   */
+  listRecentBranches(projectId: string): Promise<string[]>;
   /** Every platform and target that has a baseline on the branch itself, in no set order. */
   listBaselineScopesOnBranch(projectId: string, branch: string): Promise<BuildScope[]>;
   /**
