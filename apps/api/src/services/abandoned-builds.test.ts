@@ -132,6 +132,35 @@ describe('a build that was given up', () => {
     expect(await sendDueChecks(deps)).toBe(0);
   });
 
+  it('has its check sent later when the run that failed it could not finish', async () => {
+    const { deps, github, project } = await setup();
+    await createBuild(deps, project, createBuildRequest(sha('b')));
+    await createBuild(deps, project, createBuildRequest(sha('c')));
+    const findById = deps.projects.findById.bind(deps.projects);
+    let asked = 0;
+    deps.projects.findById = (id) => {
+      asked += 1;
+      return asked === 2 ? Promise.reject(new Error('the database is away')) : findById(id);
+    };
+    deps.clock.advance(3 * hour);
+
+    expect(await failAbandonedBuilds(deps)).toBe(3);
+    expect(github.creates.map(({ target }) => target.headSha)).toEqual([sha('a'), sha('c')]);
+
+    deps.clock.advance(hour);
+    expect(await sendDueChecks(deps)).toBe(1);
+    expect(github.creates.map(({ target }) => target.headSha)).toContain(sha('b'));
+  });
+
+  it('is not left due when nobody waits for its check', async () => {
+    const { deps, build } = await setup();
+    deps.clock.advance(25 * hour);
+
+    await failAbandonedBuilds(deps);
+
+    expect((await deps.builds.findAnyById(build.id))?.checkDueAt).toBeNull();
+  });
+
   it('cannot be reviewed, which would make it one that passed', async () => {
     const { deps, build } = await setup(createRecordingGitHub(['octocat']));
     const reviewer = await signInReviewer(deps, 'octocat');

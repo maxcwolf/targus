@@ -21,12 +21,15 @@ const skipReasons: Record<SkipReason, string> = {
   unaffected: 'Not captured: nothing it uses has changed',
 };
 
+const fromEarlier = 'Left out of this run, so shown as an earlier build captured it';
+
 /** What there is to know about the capture beyond its state; null for most. */
 function noteOf(snapshot: Snapshot): string | null {
   const { state, error, skipReason, blank } = snapshot;
   if (error !== null) return error;
   // Its status says how it was reviewed, and so not that the story is gone.
   if (state === 'removed' && isReviewable(snapshot)) return 'Removed: this build does not have it';
+  if (skipReason !== null && state !== 'skipped') return fromEarlier;
   if (skipReason !== null) return skipReasons[skipReason];
   return blank ? 'The capture is blank' : null;
 }

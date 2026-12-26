@@ -62,6 +62,31 @@ describe('PostgresBuildRepository.completeWithResults (Postgres)', () => {
   });
 });
 
+describe('PostgresBuildRepository.findLatestBaselineOnLine (Postgres)', () => {
+  // A table nobody analyzed yet, as after a restore: Postgres then guesses, and must not guess a plan
+  // that compares every build with every other. That took 8 seconds for these.
+  it('is quick on a branch with many builds and no statistics', async () => {
+    const { repository, seedProject } = harness();
+    const projectId = await seedProject('long');
+    await postgres.rows(
+      `INSERT INTO builds (id, project_id, number, sha, branch, trigger, device, platform, target, status, created_at)
+       SELECT 'long-' || i, $1, i, lpad(i::text, 40, '0'), 'main', 'main', 'iPhone 17', 'ios', '', 'passed', now()
+       FROM generate_series(1, 300) AS i`,
+      [projectId],
+    );
+    const scope = { platform: 'ios', target: '' } as const;
+    const startedAt = performance.now();
+
+    const latest = await repository.findLatestBaselineOnLine(projectId, scope, {
+      branch: 'main',
+      prNumber: null,
+    });
+
+    expect(latest?.number).toBe(300);
+    expect(performance.now() - startedAt).toBeLessThan(2000);
+  });
+});
+
 describe('PostgresBuildRepository.create (Postgres)', () => {
   // On a server these run on separate connections at once; without the lock on the project's
   // row two of them read the same highest number and one fails on the unique index.

@@ -23,6 +23,7 @@ export function tallyColumns(tally: SnapshotTally) {
     errorCount: tally.counts.error,
     skippedCount: tally.counts.skipped,
     quarantinedCount: tally.counts.quarantined,
+    removalsToConfirm: tally.removalsToConfirm,
   };
 }
 
@@ -40,6 +41,7 @@ function toTally(row: BuildRow): SnapshotTally {
     },
     pendingCount: row.pendingCount,
     deniedCount: row.deniedCount,
+    removalsToConfirm: row.removalsToConfirm,
   };
 }
 
@@ -119,6 +121,7 @@ export function toSnapshotRecord(row: StoredSnapshot): SnapshotRecord {
     diffIncludeAntiAliasing: row.diffIncludeAntiAliasing,
     state: row.state,
     skipReason: row.skipReason,
+    confirmRemoval: row.confirmRemoval,
     review: row.review,
     reviewedBy: row.reviewedBy,
     blank: row.blank,

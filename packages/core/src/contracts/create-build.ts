@@ -12,7 +12,11 @@ import {
   Platform,
 } from './build.ts';
 import { ImageHash } from './snapshot.ts';
-import { BuildLabel, maxStories, StoryId, VariantName } from './text.ts';
+import { BuildLabel, perStory, StoryId, VariantName } from './text.ts';
+
+/** How many ancestors go into `ancestors`, which older servers limit, and into `olderAncestors`. */
+export const maxNearAncestors = 100;
+export const maxOlderAncestors = 1900;
 
 /** One captured story the CLI reports when it opens a build. */
 export const CapturedSnapshot = z.object({
@@ -37,7 +41,8 @@ const IdempotencyKey = z
 /**
  * `POST /api/builds` request body (plan.md section 5.2). Authenticated by project token.
  * `ancestors` is the first-parent ancestor list of the merge base, nearest first, so the server
- * can pick the nearest ancestor that has a build (plan.md section 6, rule 1). A request with the
+ * can pick the nearest ancestor that has a build (plan.md section 6, rule 1). `olderAncestors` goes on
+ * from there: absent from CLIs that predate it, and not read by servers that do. A request with the
  * `idempotencyKey` of a build the project already opened returns that build; the same key with a
  * different build (sha, branch, PR, merge base, trigger, device, appearance, platform, target,
  * runtime or pixel ratio) is a `conflict` (ADR 0027). Without a key every request opens a new
@@ -54,7 +59,8 @@ export const CreateBuildRequest = z.object({
   branch: BuildLabel,
   prNumber: z.number().int().positive().nullable(),
   mergeBaseSha: GitSha.nullable(),
-  ancestors: z.array(GitSha).max(100),
+  ancestors: z.array(GitSha).max(maxNearAncestors),
+  olderAncestors: z.array(GitSha).max(maxOlderAncestors).default([]),
   trigger: BuildTrigger,
   device: BuildLabel,
   appearance: Appearance.nullable().default(null),
@@ -64,7 +70,7 @@ export const CreateBuildRequest = z.object({
   ciUrl: CiUrl.nullable().default(null),
   cliVersion: CliVersion.nullable().default(null),
   pixelRatio: PixelRatio.nullable().default(null),
-  snapshots: z.array(CapturedSnapshot).max(maxStories),
+  snapshots: perStory(CapturedSnapshot),
   baselineBuildId: z.string().min(1).max(64).optional(),
   idempotencyKey: IdempotencyKey.optional(),
 });

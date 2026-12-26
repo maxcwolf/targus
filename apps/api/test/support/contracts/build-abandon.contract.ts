@@ -40,6 +40,7 @@ async function closesTheOldestFirst(harness: BuildHarness): Promise<void> {
     projectId: b,
     status: 'failed',
     abandonedAt: at(20).toISOString(),
+    checkDueAt: at(20).toISOString(),
     completedAt: null,
   });
   expect((await repository.abandon(at(10), at(30), 9)).map((build) => build.id)).toEqual(['ab-3']);

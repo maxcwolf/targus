@@ -94,6 +94,27 @@ const cases: readonly {
     pruned: [],
   },
   {
+    name: 'the last build of a pull request or branch that was built long ago',
+    builds: {
+      base: { day: 1, branch: 'main' },
+      merged: { ...feature, day: 2, baselineBuildId: 'base' },
+      branch: { day: 3, branch: 'feature' },
+      accepted: { ...feature, prNumber: 4, day: 4, status: 'accepted' },
+      reviewed: { ...feature, prNumber: 5, day: 5 },
+      waiting: { ...feature, prNumber: 5, day: 60, status: 'pending' },
+    },
+    pruned: ['merged', 'branch'],
+  },
+  {
+    name: 'not that build when the default branch has no baseline to take its place',
+    builds: {
+      broken: { day: 1, branch: 'main', status: 'failed', tally: tallyOf({ error: 9 }) },
+      other: { day: 2, branch: 'main', platform: 'web' },
+      last: { ...feature, day: 3 },
+    },
+    pruned: [],
+  },
+  {
     name: 'not the newest build of a branch, a pull request, a platform or a target',
     builds: {
       branch: { day: 1, branch: 'feature' },

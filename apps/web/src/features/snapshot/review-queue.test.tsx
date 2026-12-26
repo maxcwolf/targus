@@ -273,6 +273,15 @@ describe('what the page says about a snapshot', () => {
     fireEvent.click(screen.getByRole('link', { name: /^Large,/ }));
     expect(await screen.findByText(/one solid colour/)).toBeInTheDocument();
   });
+
+  it('says that a change waits from an earlier build when this one left the story out', async () => {
+    update('snap-changed', { skipReason: 'filter' });
+    await openSnapshot('/builds/build-12/snapshots/snap-changed');
+    expect(
+      screen.getByText(/The run was limited to other stories\. It is shown as an earlier build/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Approve' })).toBeEnabled();
+  });
 });
 
 describe('what the page says about a comparison', () => {

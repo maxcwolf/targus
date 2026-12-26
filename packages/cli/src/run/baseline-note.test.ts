@@ -24,6 +24,10 @@ describe('baselineLine', () => {
     const ancestors = ['d', 'e', 'c'].map((digit) => digit.repeat(40));
     const older = fakeOutput({ request: { ...request, ancestors }, baselineBuild: at('c') });
     expect(baselineLine(older)).toContain('3 commits before it');
+    const olderAncestors = [...ancestors].reverse();
+    const history = { ...request, ancestors: ['1', '2'].map((d) => d.repeat(40)), olderAncestors };
+    const muchOlder = fakeOutput({ request: history, baselineBuild: at('e') });
+    expect(baselineLine(muchOlder)).toContain('4 commits before it');
   });
 
   it('warns when the baseline is not in the history of the base branch', () => {

@@ -2,12 +2,13 @@ import { isReviewable } from '@targus/core';
 
 import { failureReason } from '../logging/request-log.ts';
 import type { ApprovalIdentity } from '../ports/approval-repository.ts';
-import type { BuildRecord, SnapshotRecord } from '../ports/build-repository.ts';
+import type { BuildRecord, SnapshotRecord, StoryHistoryRecord } from '../ports/build-repository.ts';
 import type { Project } from '../ports/project-repository.ts';
 import { announceReview, type AnnounceDeps } from './announce.ts';
 import { syncCheckRun } from './check-run.ts';
 import { commitDecision, pairOf, type Committed } from './commit-decision.ts';
 import type { ServiceDeps } from './deps.ts';
+import { lineOf } from './history.service.ts';
 import { withLookalike, type ReviewerDecision } from './review-approvals.ts';
 
 // A build that already has its results does not read the approvals again. So a review of an older
@@ -17,10 +18,10 @@ import { withLookalike, type ReviewerDecision } from './review-approvals.ts';
 type LaterDeps = AnnounceDeps & Pick<ServiceDeps, 'github'>;
 
 /**
- * How many later builds one review reaches, the newest first. Each costs several queries, and a
- * Worker may make only so many in a request. Any older one has been replaced by a newer.
+ * How many later builds one review changes at once. Each costs a few queries and calls to GitHub, of
+ * which a Worker on the free plan may make 50 in a request. The rest are owed (`oweReview`).
  */
-const maxLaterBuilds = 5;
+const maxLaterBuilds = 10;
 
 /** How many of their snapshots are read, so that a project with many open builds costs no more. */
 const maxLaterSnapshots = 3000;
@@ -29,7 +30,7 @@ const keyOf = ({ storyId, variant, fromHash, toHash }: ApprovalIdentity): string
   JSON.stringify([storyId, variant, fromHash, toHash]);
 
 /** What happens to snapshots of later builds: from which review to which, and to which of them. */
-interface PassedOn {
+export interface PassedOn {
   readonly pairs: readonly ApprovalIdentity[];
   readonly from: 'pending' | 'approved';
   readonly to: 'pending' | 'approved';
@@ -58,8 +59,8 @@ function approvalFrom({ approvals }: Committed): PassedOn {
 }
 
 /** A withdrawn approval is taken from the snapshots that have it only from an earlier build. */
-function withdrawalFrom(
-  { approvals }: Committed,
+export function withdrawalFrom(
+  { approvals }: Pick<Committed, 'approvals'>,
   known: NonNullable<ReviewerDecision['known']>,
 ): PassedOn {
   const pairs = approvals.withdraw;
@@ -97,13 +98,13 @@ function passOnTo(
   );
 }
 
-/** The later builds with a snapshot the review is to be passed on to, newest first. */
-async function affectedBuilds(
-  deps: LaterDeps,
+/** The snapshots of later builds the review is to be passed on to, the newest build's first. */
+export async function affectedLater(
+  deps: Pick<LaterDeps, 'builds' | 'log'>,
   project: Project,
   { number }: BuildRecord,
   { pairs, from, isAffected }: PassedOn,
-): Promise<BuildRecord[]> {
+): Promise<StoryHistoryRecord[]> {
   const storyIds = [...new Set(pairs.map(({ storyId }) => storyId))];
   const later = await deps.builds.listLaterSnapshots(
     project.id,
@@ -112,8 +113,35 @@ async function affectedBuilds(
     from,
     maxLaterSnapshots,
   );
-  const affected = later.filter(({ build, snapshot }) => isAffected(build, snapshot));
-  return [...new Map(affected.map(({ build }) => [build.id, build])).values()];
+  if (later.length === maxLaterSnapshots) {
+    deps.log.warn('review_not_passed_on', { reason: 'more later snapshots than are read' });
+  }
+  return later.filter(({ build, snapshot }) => isAffected(build, snapshot));
+}
+
+/**
+ * The builds of `affected`, newest first, but before any other the newest of each branch or pull
+ * request, target and device: those are the ones whose checks somebody waits for.
+ */
+function mostNeededFirst(affected: readonly StoryHistoryRecord[]): BuildRecord[] {
+  const builds = [...new Map(affected.map(({ build }) => [build.id, build])).values()];
+  const newestOfLine = new Set(
+    builds.filter((build, i) => builds.findIndex((b) => lineOf(b) === lineOf(build)) === i),
+  );
+  return [...newestOfLine, ...builds.filter((build) => !newestOfLine.has(build))];
+}
+
+/**
+ * Leave a review to be passed on later to `builds`, by marking their checks as due: whoever sends such
+ * a check brings the reviews of the build up to date first (check-repair.ts).
+ */
+async function oweReview(deps: LaterDeps, builds: readonly BuildRecord[]): Promise<void> {
+  if (builds.length === 0) return;
+  deps.log.warn('review_passed_on_later', { builds: builds.length });
+  await deps.builds.setCheckDue(
+    builds.map(({ id }) => id),
+    deps.clock.now(),
+  );
 }
 
 /** What `call` resolves to, or `otherwise` when it fails, which is logged. */
@@ -128,9 +156,9 @@ async function orLogged<T>(deps: LaterDeps, otherwise: T, call: () => Promise<T>
 
 /**
  * Pass a committed review on to the later builds of the project. Best effort: the review itself is
- * stored, so a later build that cannot be changed is logged, and goes on asking for its own. All of
- * them are changed before GitHub is told of any: it may answer slowly, and a second review of the
- * same change must not get in between.
+ * stored, so a later build that cannot be changed now is logged, and is owed the review. All of them
+ * are changed before GitHub is told of any: it may answer slowly, and a second review of the same
+ * change must not get in between.
  */
 export async function passOnToLaterBuilds(
   deps: LaterDeps,
@@ -140,14 +168,18 @@ export async function passOnToLaterBuilds(
 ): Promise<void> {
   const passed = known === null ? approvalFrom(committed) : withdrawalFrom(committed, known);
   if (passed.pairs.length === 0) return;
-  const affected = await orLogged(deps, [], () =>
-    affectedBuilds(deps, project, committed.build, passed),
+  const later = await orLogged(deps, [], () =>
+    affectedLater(deps, project, committed.build, passed),
   );
+  const builds = mostNeededFirst(later);
+  const owed = builds.slice(maxLaterBuilds);
   const changed: Committed[] = [];
-  for (const build of affected.slice(0, maxLaterBuilds)) {
+  for (const build of builds.slice(0, maxLaterBuilds)) {
     const after = await orLogged(deps, null, () => passOnTo(deps, project, build, passed));
-    if (after !== null) changed.push(after);
+    if (after === null) owed.push(build);
+    else changed.push(after);
   }
-  await Promise.all(changed.map((later) => announceReview(deps, project, later, { by })));
+  await orLogged(deps, undefined, () => oweReview(deps, owed));
+  await Promise.all(changed.map((to) => announceReview(deps, project, to, { by })));
   await Promise.all(changed.map(({ build }) => syncCheckRun(deps, project, build)));
 }

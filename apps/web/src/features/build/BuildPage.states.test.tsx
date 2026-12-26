@@ -214,6 +214,7 @@ describe('what a row shows', () => {
       { ...fixture('snap-error'), buildId: 'build-12', error: 'TypeError: items is undefined' },
       { ...fixture('snap-removed'), state: 'skipped', skipReason: 'filter' },
       { ...fixture('snap-new'), blank: true },
+      { ...fixture('snap-changed'), skipReason: 'filter' },
     ];
     const errors = renderApp('/builds/build-12');
     expect(await screen.findByText('TypeError: items is undefined')).toBeInTheDocument();
@@ -221,6 +222,9 @@ describe('what a row shows', () => {
     const skipped = renderApp('/builds/build-12?filter=skipped');
     expect(await screen.findByText(/^Left out of this run/)).toBeInTheDocument();
     skipped.unmount();
+    const changes = renderApp('/builds/build-12?filter=changed');
+    expect(await screen.findByText(/so shown as an earlier build captured it/)).toBeInTheDocument();
+    changes.unmount();
     renderApp('/builds/build-12?filter=new');
     expect(await screen.findByText('The capture is blank')).toBeInTheDocument();
   });

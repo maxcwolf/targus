@@ -23,6 +23,7 @@ const tally = {
   },
   pendingCount: 7,
   deniedCount: 8,
+  removalsToConfirm: 9,
 };
 
 async function numbersPerProject({ repository, seedProject }: BuildHarness): Promise<void> {

@@ -35,23 +35,29 @@ const skipReasons: Record<SkipReason, string> = {
   unaffected: 'The change cannot have affected it.',
 };
 
-function noticeOf(snapshot: Snapshot): string | undefined {
-  const { state, error } = snapshot;
+const fromEarlier =
+  'It is shown as an earlier build captured it, because it was still waiting there.';
+
+/** What there is to say about a snapshot in its state; null for a plain change. */
+function noticeOf(snapshot: Snapshot): string | null {
+  const { state, skipReason, error } = snapshot;
+  const why = skipReason === null ? '' : ` ${skipReasons[skipReason]}`;
+  if (state !== 'skipped' && skipReason !== null) {
+    return `This build left the story out.${why} ${fromEarlier}`;
+  }
   if (state === 'removed' && isReviewable(snapshot)) return unconfirmedRemoval;
-  return state === 'skipped' && error !== null ? failedElsewhere : notices[state];
+  if (state === 'skipped' && error !== null) return failedElsewhere;
+  const notice = notices[state];
+  return notice === undefined ? null : `${notice}${why}`;
 }
 
 /** Why a snapshot has no Approve/Deny, and what is odd about its capture. */
 export function StateNotice({ snapshot }: { readonly snapshot: Snapshot }): ReactElement {
-  const { state, skipReason, error, blank } = snapshot;
+  const { state, error, blank } = snapshot;
   const text = noticeOf(snapshot);
   return (
     <>
-      {text ? (
-        <Banner tone={state === 'error' ? 'error' : 'info'}>
-          {text} {skipReason ? skipReasons[skipReason] : null}
-        </Banner>
-      ) : null}
+      {text === null ? null : <Banner tone={state === 'error' ? 'error' : 'info'}>{text}</Banner>}
       {error === null ? null : <RenderError text={error} />}
       {blank ? (
         <Banner>

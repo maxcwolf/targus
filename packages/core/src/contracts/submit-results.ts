@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import { MaxDiffPixels } from './create-build.ts';
 import { diffMeasurement, ImageHash, SkipReason, SnapshotState } from './snapshot.ts';
-import { maxStories, maxStoryErrorLength, readableText, StoryId, VariantName } from './text.ts';
+import { maxStoryErrorLength, perStory, readableText, StoryId, VariantName } from './text.ts';
 
 /** Longer than any title or name a person would read. */
 const StoryLabel = readableText(500);
@@ -128,9 +128,9 @@ export type SkippedStory = z.infer<typeof SkippedStory>;
  */
 export const SubmitResultsRequest = z
   .object({
-    results: z.array(StoryResult).max(maxStories),
+    results: perStory(StoryResult),
     /** Absent from the requests of a CLI that predates it. */
-    skipped: z.array(SkippedStory).max(maxStories).default([]),
+    skipped: perStory(SkippedStory).default([]),
     durationMs: z.number().int().nonnegative(),
     maxDiffPixels: MaxDiffPixels,
     /** `--auto-accept-changes`. */

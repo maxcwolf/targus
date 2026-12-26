@@ -89,7 +89,7 @@ describe('a check that stays out of reach', () => {
     const { deps, last } = await approvedDuringOutage('timer');
     const gone = await deps.projects.create(newProject('timer-gone', { installationId: 43 }));
     await reviewableBuild(deps, gone, 'b2', [changed('a', '2')]);
-    await deps.builds.setCheckDue('b2', new Date(0));
+    await deps.builds.setCheckDue(['b2'], new Date(0));
     await deps.projects.markDeleted(gone.id, deps.clock.now());
     deps.clock.advance(60_000);
 
@@ -105,7 +105,7 @@ describe('the check of a project without the GitHub App', () => {
     const { deps, project } = await reviewedProject('no-app');
     const without = { ...project, org: { ...project.org, installationId: null } };
     await reviewableBuild(deps, project, 'b1', [changed('a', '2')]);
-    await deps.builds.setCheckDue('b1', new Date(0));
+    await deps.builds.setCheckDue(['b1'], new Date(0));
     deps.projects.findById = () => Promise.resolve(without);
 
     await sendDueChecks(deps);

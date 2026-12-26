@@ -10,11 +10,24 @@ export function isSameCapture(a: CapturedOn, b: CapturedOn): boolean {
   return a.device === b.device && a.appearance === b.appearance;
 }
 
-/** The first build of each device and appearance in `builds`, which are newest first. */
+/**
+ * Whether `newer` stands for a build of the same capture too. A partial build does only when that one
+ * had its results first: what waits there was carried over to it (still-waiting.ts). A build that is
+ * still capturing does not yet.
+ */
+export function replaces(newer: BuildRecord, older: BuildRecord): boolean {
+  if (!isSameCapture(newer, older) || newer.status === 'in_progress') return false;
+  if (!newer.partial) return true;
+  const [at, before] = [newer.completedAt, older.completedAt];
+  return at !== null && before !== null && Date.parse(at) >= Date.parse(before);
+}
+
+/**
+ * The builds of a commit that say how it stands, out of all of them, newest first: the newest of each
+ * device and appearance, and any that this one does not replace.
+ */
 export function newestPerDevice(builds: readonly BuildRecord[]): BuildRecord[] {
-  return builds.filter(
-    (build, index) => builds.findIndex((other) => isSameCapture(other, build)) === index,
-  );
+  return builds.filter((build, i) => !builds.slice(0, i).some((newer) => replaces(newer, build)));
 }
 
 /** As `newestPerDevice`, of builds of several platforms and targets. */

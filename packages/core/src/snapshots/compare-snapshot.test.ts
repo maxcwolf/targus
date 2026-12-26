@@ -204,7 +204,11 @@ describe('compareSnapshot properties', () => {
   it('never yields a pending build when every non-error capture is approved', () => {
     fc.assert(
       fc.property(fc.array(comparisonArb, { maxLength: 10 }), (comparisons) => {
-        const snapshots = comparisons.map((comparison) => approved(comparison));
+        const snapshots = comparisons.map((comparison) => ({
+          ...approved(comparison),
+          reviewedBy: null,
+          confirmRemoval: false,
+        }));
 
         expect(buildStatus(snapshots).status).not.toBe('pending');
         expect(buildStatus(snapshots).conclusion).toBe('success');

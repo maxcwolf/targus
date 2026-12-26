@@ -51,7 +51,7 @@ describe('formatRunSummary', () => {
 
     expect(lines).toContain('skipped by their parameters (1): spinner--a');
     expect(lines).toContain(
-      'partial build: --filter or --limit left out 2 stories, which keep their baseline',
+      'partial build: --filter or --limit left out 2 stories, which keep their baseline and any review that waits',
     );
   });
 });

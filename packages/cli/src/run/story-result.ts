@@ -89,23 +89,6 @@ export function errorResult(
   };
 }
 
-/** Of the 5 MB the server takes for a build's results, what error texts may use. */
-const maxErrorTextOfRun = 2_000_000;
-
-/**
- * The results with their error texts cut further when they are too much together: a run in which
- * thousands of stories fail with a long message must still reach the server.
- */
-export function withinRequest(results: readonly StoryResult[]): StoryResult[] {
-  const total = results.reduce((sum, { error }) => sum + (error?.length ?? 0), 0);
-  if (total <= maxErrorTextOfRun) return [...results];
-  const failed = results.filter(({ error }) => error !== null).length;
-  const share = Math.floor(maxErrorTextOfRun / failed);
-  return results.map((result) =>
-    result.error === null ? result : { ...result, error: shortened(result.error, share) },
-  );
-}
-
 interface Diffed extends MeasuredDiff {
   readonly diffPng: Uint8Array | null;
   /** What the result says about the diff: how it was measured, and what it measured. */

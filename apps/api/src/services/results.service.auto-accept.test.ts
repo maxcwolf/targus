@@ -87,6 +87,26 @@ describe('submitResults with autoAccept', () => {
   });
 });
 
+describe('the acceptance of a run that left a story out', () => {
+  it('is not one of what that story still waits for from the build before', async () => {
+    const { deps, project, publish } = await setup(['a', 'b']);
+    await publish([changed('a'), storyResult('b', { imageHash: before })]);
+    const next = prBuildRequest(sha('c'), { mergeBaseSha: sha('a') });
+    const { build } = await createBuild(deps, project, next);
+
+    const skipped = [{ storyId: 'a', reason: 'filter' as const }];
+    const body = resultsRequest([changed('b')], { autoAccept: true, skipped });
+    const { summary } = await submitResults(deps, project, build.id, body);
+
+    expect(summary).toMatchObject({ status: 'pending', pendingCount: 1 });
+    const stored = await deps.builds.listSnapshots(build.id);
+    expect(stored.map(({ storyId, review }) => [storyId, review])).toEqual([
+      ['a', 'pending'],
+      ['b', 'approved'],
+    ]);
+  });
+});
+
 describe('the acceptance of a build that finishes after a newer one', () => {
   it('reaches the newer one too', async () => {
     const { deps, project, publish } = await setup(['a']);

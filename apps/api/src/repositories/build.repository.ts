@@ -1,5 +1,5 @@
 import { emptyTally, type BuildScope, type ReviewState, type SnapshotTally } from '@targus/core';
-import { and, asc, desc, eq, gt, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, isNull, lt, or, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/d1';
 
 import { builds, snapshots } from '../db/schema.ts';
@@ -47,7 +47,6 @@ import {
   firstBuildApprovals,
   guardedSnapshotInserts,
   runBatch,
-  storyHistoryFilter,
   tallyColumns,
   toBuildRecord,
   toBuildRow,
@@ -55,7 +54,14 @@ import {
   toSnapshotRecord,
   toSnapshotRow,
 } from './build-rows.ts';
-import { dueChecks, laterSnapshots, newerOnLine, recentCaptures } from './later-builds.ts';
+import { inJson } from './json-rows.ts';
+import {
+  dueChecks,
+  laterSnapshots,
+  newerOnLine,
+  recentCaptures,
+  storyHistory,
+} from './later-builds.ts';
 import { pruneBuilds } from './prune-queries.ts';
 import { reviewCommitStatements } from './review-commit.ts';
 
@@ -280,8 +286,8 @@ export class D1BuildRepository implements ApiBuildRepository {
     return (await dueChecks(this.db, dueBefore, openedAfter, limit)).map(toBuildRecord);
   }
 
-  async setCheckDue(buildId: string, at: Date): Promise<void> {
-    await this.db.update(builds).set({ checkDueAt: at }).where(eq(builds.id, buildId));
+  async setCheckDue(buildIds: readonly string[], at: Date): Promise<void> {
+    await this.db.update(builds).set({ checkDueAt: at }).where(inJson(builds.id, buildIds));
   }
 
   async clearCheckDue(buildId: string, seen: string): Promise<void> {
@@ -303,23 +309,12 @@ export class D1BuildRepository implements ApiBuildRepository {
     return (await this.snapshotsOf(buildId)).map(toSnapshotRecord);
   }
 
-  /**
-   * Reads the story's snapshots through `snapshots_story_history_idx`, then each one's build. The
-   * cross join is SQLite's way to fix that order: left to itself it walks every build of the
-   * project to save the sort.
-   */
   async listStoryHistory(
     projectId: string,
     story: StoryRef,
     { limit, before }: StoryHistoryPage,
   ): Promise<StoryHistoryRecord[]> {
-    const rows = await this.db
-      .select({ build: builds, snapshot: snapshots })
-      .from(snapshots)
-      .crossJoin(builds)
-      .where(storyHistoryFilter(projectId, story, before))
-      .orderBy(desc(builds.number))
-      .limit(limit);
+    const rows = await storyHistory(this.db, projectId, story, before).limit(limit);
     return rows.map(toHistoryRecord);
   }
 

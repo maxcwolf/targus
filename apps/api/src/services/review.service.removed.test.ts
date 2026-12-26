@@ -18,7 +18,20 @@ async function setup(
 ) {
   const deps = createTestDeps({ github: createRecordingGitHub(['octocat']) });
   const project = await deps.projects.create(newProject('gone', { installationId: 42 }));
-  await deps.builds.create(newBuild('b0', project.id, { ...baseline, status: 'passed' }));
+  await deps.builds.create(newBuild('b0', project.id, baseline));
+  const before = snapshots.map(({ baselineHash = null }, i) =>
+    snapshotRecord(`b0-${String(i)}`, 'b0', {
+      storyId: `story-s${String(i)}`,
+      state: 'unchanged',
+      review: 'approved',
+      imageHash: baselineHash,
+      baselineHash,
+    }),
+  );
+  await deps.builds.completeWithResults('b0', before, {
+    ...completion('passed', deps.clock.now()),
+    tally: tallySnapshots(before),
+  });
   const pr = { branch: 'feature', prNumber: 7, baselineBuildId: 'b0' };
   await deps.builds.create(newBuild('b1', project.id, pr));
   const stored = snapshots.map((snapshot, i) => snapshotRecord(`s${String(i)}`, 'b1', snapshot));
@@ -57,7 +70,7 @@ describe('a removal that waits to be confirmed', () => {
 
     expect(await approveAll(deps, reviewer, 'b1')).toMatchObject({
       approvedCount: 1,
-      summary: { status: 'passed', conclusion: 'success' },
+      summary: { status: 'accepted', conclusion: 'success' },
     });
     await expect(reviewSnapshot(deps, reviewer, 's1', 'deny')).rejects.toMatchObject({
       code: 'conflict',

@@ -22,8 +22,8 @@ const buildsPerPage = 100;
 
 /** What was captured where: builds of other lines, targets or devices come in between. */
 export function lineOf(build: BuildRecord): string {
-  const { prNumber, branch, target, device, appearance } = build;
-  return JSON.stringify([prNumber ?? branch, target, device, appearance]);
+  const { prNumber, branch, platform, target, device, appearance } = build;
+  return JSON.stringify([prNumber ?? branch, platform, target, device, appearance]);
 }
 
 /** What an entry tells the reader; no two captures of an unstable story are the same image. */

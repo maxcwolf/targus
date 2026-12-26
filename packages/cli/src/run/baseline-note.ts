@@ -10,7 +10,7 @@ export const shortSha = (sha: string): string => sha.slice(0, 7);
  */
 export function baselineLine(output: RunBuildOutput): string | null {
   const { baselineBuild, baselineBuildId, request } = output;
-  const { mergeBaseSha, ancestors, trigger } = request;
+  const { mergeBaseSha, ancestors, olderAncestors, trigger } = request;
   if (baselineBuildId === null) {
     return trigger === 'main'
       ? 'baseline: none yet'
@@ -20,7 +20,7 @@ export function baselineLine(output: RunBuildOutput): string | null {
   if (baselineBuild === null) return null;
   const named = `build #${baselineBuild.number} (${shortSha(baselineBuild.sha)})`;
   if (trigger === 'main' || baselineBuild.sha === mergeBaseSha) return `baseline: ${named}`;
-  const behind = ancestors.indexOf(baselineBuild.sha) + 1;
+  const behind = [...ancestors, ...olderAncestors].indexOf(baselineBuild.sha) + 1;
   if (mergeBaseSha === null || behind === 0) {
     return `warning: no commit this branch starts from has a finished build, so it is compared with ${named}, an earlier one of its own`;
   }

@@ -14,9 +14,6 @@ import type { ServiceDeps } from './deps.ts';
 
 type BaselineDeps = Pick<ServiceDeps, 'builds'>;
 
-const shasOf = ({ mergeBaseSha, ancestors }: FindBaselineRequest): string[] =>
-  baselineShaOrder(mergeBaseSha, ancestors);
-
 /**
  * The baseline of the build `request` asks for (plan.md section 6, rule 1): the one its commit was
  * branched from, found by the shas the CLI sent, or, when none of those was ever built, the latest
@@ -27,18 +24,25 @@ async function resolveFor(
   project: Project,
   request: FindBaselineRequest,
 ): Promise<BuildRecord | null> {
+  const near = baselineShaOrder(request.mergeBaseSha, request.ancestors);
+  const older = request.olderAncestors;
+  // Asked for apart, as nearly every build is found among the first.
   return (
-    (await deps.builds.findBaselineForShas(project.id, request, shasOf(request))) ??
+    (await deps.builds.findBaselineForShas(project.id, request, near)) ??
+    (older.length === 0
+      ? null
+      : await deps.builds.findBaselineForShas(project.id, request, older)) ??
     (await deps.builds.findLatestBaselineOnLine(project.id, request, request))
   );
 }
 
 /** Whether `resolveFor` could have chosen `build` for `request`, now or when it had not a better. */
 function isPermitted(build: BuildRecord, request: FindBaselineRequest): boolean {
-  const { platform, target, branch, prNumber } = request;
+  const { platform, target, branch, prNumber, mergeBaseSha, ancestors, olderAncestors } = request;
   const isInScope = build.platform === platform && build.target === target;
   const isOnLine = build.branch === branch && build.prNumber === prNumber;
-  return isInScope && canBeBaseline(build) && (isOnLine || shasOf(request).includes(build.sha));
+  const isBefore = [mergeBaseSha, ...ancestors, ...olderAncestors].includes(build.sha);
+  return isInScope && canBeBaseline(build) && (isOnLine || isBefore);
 }
 
 /**

@@ -41,7 +41,9 @@ approved. Its status does not matter: `acceptedImageHash` answers for each story
 errored, was denied or still waits keeps the image it had.
 
 `resolveBaseline` takes the nearest commit that has such a build: the merge base, then its
-first-parent ancestors. On one commit a whole build goes before a partial one, then a signed-off
+first-parent ancestors. The CLI names 2,000 of them: 100 in `ancestors`, which is all a server took
+before, and the others in `olderAncestors`, which are only looked up when none of the first has a build.
+In a repository where targus runs for some changes only, the last build can be hundreds of commits back. On one commit a whole build goes before a partial one, then a signed-off
 build before another, then the newest.
 
 When none of those commits has one, the baseline is the latest build of the same line: the same pull
@@ -73,7 +75,8 @@ dark capture has the target `dark`, so that a light and a dark run of one commit
 
 The device is not part of the scope, so a new phone keeps the baselines and shows what it changed.
 When a commit has builds of several devices in one scope, its check adds up the newest build of each,
-and links to the one that needs somebody most. Two appearances count as two devices there, for a CLI
+and links to the one that needs somebody most. A partial build takes the place of the ones that finished
+before it, since it has what waited in them; one that finishes after it counts beside it. Two appearances count as two devices there, for a CLI
 that predates the target.
 
 ### The first build
@@ -90,9 +93,18 @@ awaiting review".
   `parameter`, `filter` or `unaffected`. It is stored as `skipped` with its baseline. A reason other
   than `parameter` makes the build `partial` (since ADR 0064, only `filter` does). Skipped stories do
   not count as removed.
+- **Left out while it waits.** The new build decides the check, so what waited must wait in it too, or
+  leaving out a denied story would turn the check green. A story left out by `filter` that is `changed`,
+  `new` or `error` and not approved in the build before, on the same line and device, is stored as it is
+  there, `pending`, with `skipReason` set. So is one left out for any reason when that build is of the
+  same commit. `unaffected` and `parameter` on a new commit say something about the code, and end the
+  wait. `autoAccept` does not approve such a story, and `--only-changed` does not carry it over.
 - **Removed.** Still needs no review, but the check says how many: "No visual changes, 2 removed".
 - **Mass removal.** When a build loses more than 5 stories and more than half of the baseline's, the
-  removed ones are `pending` and a reviewer decides. Denied or undecided, they stay in the baseline.
+  removed ones are `pending` and a reviewer decides. Denied or undecided, they stay in the baseline, and
+  the next build asks again about each that is still gone, however few there are. Otherwise approving
+  some of them would let the rest pass. `confirmRemoval` marks such a removal, also once it is decided,
+  so that it can be taken back.
   A confirmed removal is an approval like any other, from the baseline image to `removedImageHash`
   (64 zeros, which is no file's hash), so the merge does not ask again.
 

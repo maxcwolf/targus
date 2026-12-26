@@ -1,4 +1,4 @@
-import { TargusError } from '@targus/core';
+import { maxResultsBytes, TargusError } from '@targus/core';
 import type { Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { z } from 'zod';
@@ -17,8 +17,8 @@ export interface JsonLimit {
 /** Enough for every form and button of the review UI. A route that needs more says so. */
 const defaultLimit: JsonLimit = { maxBytes: 64 * kilobyte, what: 'request body' };
 
-/** The stories of a build: about 600 bytes each in its results, so over 8,000 of them. */
-export const buildLimit: JsonLimit = { maxBytes: 5 * kilobyte * kilobyte, what: 'request body' };
+/** The stories of a build. */
+export const buildLimit: JsonLimit = { maxBytes: maxResultsBytes, what: 'request body' };
 
 function sizeName(bytes: number): string {
   const kilobytes = bytes / kilobyte;

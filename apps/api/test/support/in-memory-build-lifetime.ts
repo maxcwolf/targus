@@ -75,6 +75,21 @@ function laterCommits(builds: readonly BuildRecord[], old: BuildRecord): number 
   return new Set(later.map((b) => b.sha)).size;
 }
 
+/** Whether the line of `old` was last built long ago, and the default branch has a baseline for it. */
+function isFinished(
+  builds: readonly BuildRecord[],
+  old: BuildRecord,
+  defaultBranch: string | undefined,
+  isOld: (build: BuildRecord) => boolean,
+): boolean {
+  const onMain = { ...old, branch: defaultBranch ?? '', prNumber: null };
+  return (
+    !sameLine(old, onMain) &&
+    builds.filter((build) => sameLine(build, old)).every(isOld) &&
+    builds.some((build) => sameLine(build, onMain) && canBeBaseline(build))
+  );
+}
+
 /** As the condition of the prune query. */
 function isPrunable(
   builds: readonly BuildRecord[],
@@ -87,6 +102,9 @@ function isPrunable(
   if (!isOld(old) || !isDecided || old.tally.pendingCount > 0) return false;
   if (old.prunedAt !== null || old.abandonedAt !== null) return false;
   if (builds.some((build) => build.baselineBuildId === old.id && !isOld(build))) return false;
+  if (isFinished(builds, old, defaultBranch, isOld)) {
+    return builds.some((build) => sameLine(build, old) && canBeBaseline(build));
+  }
   const isDefault = old.prNumber === null && old.branch === defaultBranch;
   return laterCommits(builds, old) >= (isDefault ? keptDefaultBranchCommits : 1);
 }
@@ -155,7 +173,10 @@ export function buildLifetime(
         .sort(openedFirst)
         .slice(0, limit)
         .map((b) => b.id);
-      for (const id of dead) patch(id, { status: 'failed', abandonedAt: at.toISOString() });
+      const closedAt = at.toISOString();
+      for (const id of dead) {
+        patch(id, { status: 'failed', abandonedAt: closedAt, checkDueAt: closedAt });
+      }
       return Promise.resolve(dead.flatMap((id) => builds.filter((b) => b.id === id)));
     },
     prune: (request, at) => prune(state, request, at),

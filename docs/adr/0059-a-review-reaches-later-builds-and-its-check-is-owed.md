@@ -38,10 +38,15 @@ change of the same story, whatever their branch, so that they look as if they ha
 
 Each later build is changed by the same guarded commit as a review, and its check is sent. This is
 best effort: the review itself is stored, so a later build that cannot be changed is logged
-(`review_not_passed_on`) and goes on asking. GitHub is told only after all of them are changed: it
-may answer slowly, and somebody who takes the approval back meanwhile must find what it reached. One
-review reaches at most the five newest of the later builds that show the change, because each costs
-several queries and a Worker may only make so many.
+(`review_not_passed_on`). GitHub is told only after all of them are changed: it
+may answer slowly, and somebody who takes the approval back meanwhile must find what it reached.
+
+One request changes ten later builds, since each costs several queries and calls to GitHub, of which a
+Worker on the free plan may make 50. The newest build of each line comes first, as its check is the one
+somebody waits for: a busy pull request with twenty pushes must not keep the review from the others. The
+review is **owed** to the rest, and to a build that could not be changed. Nothing is stored for that but
+the due check (below): whoever sends the check of a build first brings its reviews up to date with the
+approvals (`owed-reviews.ts`), leaving what somebody decided in the build itself.
 
 A review is not passed back to earlier builds. The page of such a build names the newer one
 (`newerBuild`): the newest build with results of the same line, platform and target, of a commit that
@@ -52,6 +57,14 @@ was not built before it. Running CI again on an old commit outdates nothing.
 `undo` is a third decision beside `approve` and `deny`. It makes the story pending, with no reviewer,
 and withdraws the approval if the story was approved. Undoing a denial leaves the approvals alone:
 one of the same change was given by somebody since.
+
+### An approval the default branch has moved on from stays
+
+Once a later build of the default branch was compared with the approved image, that image is the
+baseline, whatever becomes of the approval. Undoing or denying it on the pull request would look as if
+it worked and change nothing. So it is refused (`conflict`) and the answer names the build
+(`take-back.ts`). It is still possible as long as the newest baseline of the default branch has the
+image only by that approval: then it is taken back there too.
 
 ### A batch may leave other decisions alone
 
@@ -105,6 +118,8 @@ All of it is behind the `comments` flag, which is on by default since the review
 - An open comment does not hold a check back; only a denial does. A comment cannot be deleted, points at
   a story and not at a spot of the image, and mentions nobody.
 - Reviewing any build of a pull request is enough, whichever came first.
+- With more than ten later builds, some show a review only when they are opened, or up to an hour later;
+  with hundreds, up to a day, since the job sends 20 checks an hour.
 - Undoing or denying on an old build can turn the green check of a newer one back to pending. That is
   what the reviewer asked for: the change is not approved any more.
 - `GET /api/builds/:id` can call GitHub and write, but only for a build whose check is due.

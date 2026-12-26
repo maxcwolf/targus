@@ -4,11 +4,12 @@ import {
   desc,
   eq,
   getTableColumns,
-  inArray,
   isNull,
   lt,
   max,
   ne,
+  sql,
+  type SQL,
 } from 'drizzle-orm';
 import type { DrizzleD1Database } from 'drizzle-orm/d1';
 
@@ -20,6 +21,7 @@ import type {
   NewsLine,
 } from '../ports/build-repository.ts';
 import { branchesFromBuilds, maxBranches } from '../ports/recent-branches.ts';
+import { inListedScope, ofScope, scopesOfBranch } from './baseline-queries.ts';
 
 // The lists the review UI browses builds by. The Postgres adapter has the same queries; the build
 // contract suites hold both to the same answers.
@@ -47,18 +49,15 @@ export function buildsMatching(
     .orderBy(desc(builds.number));
 }
 
-/** The builds of a branch that have results, whatever their outcome. */
-const completedOnBranch = (
-  projectId: string,
-  branch: string,
-  { pullRequests }: BranchLibraryOptions,
-) =>
+/** Of the builds of a line, those that finished and left no story out. */
+const isWhole = (b: typeof builds) => and(ne(b.status, 'in_progress'), eq(b.partial, false));
+
+/** Of the builds of a branch, those that have results, whatever their outcome. */
+const isCompleted = (b: typeof builds, { pullRequests }: BranchLibraryOptions) =>
   and(
-    eq(builds.projectId, projectId),
-    eq(builds.branch, branch),
-    pullRequests ? undefined : isNull(builds.prNumber),
-    ne(builds.status, 'in_progress'),
-    isNull(builds.abandonedAt),
+    pullRequests ? undefined : isNull(b.prNumber),
+    ne(b.status, 'in_progress'),
+    isNull(b.abandonedAt),
   );
 
 /** The newest build with results of each platform and target of a branch, newest first. */
@@ -68,47 +67,71 @@ export function newestCompletedOnBranch(
   branch: string,
   options: BranchLibraryOptions,
 ) {
-  const newest = db
-    .select({ number: max(builds.number) })
-    .from(builds)
-    .where(completedOnBranch(projectId, branch, options))
-    .groupBy(builds.platform, builds.target);
+  const isOfScope = and(inListedScope(projectId, branch), isCompleted(ofScope, options));
+  const newest = sql`SELECT id FROM ${builds} AS of_scope WHERE ${isOfScope} ORDER BY number DESC LIMIT 1`;
   return db
     .select()
     .from(builds)
-    .where(and(eq(builds.projectId, projectId), inArray(builds.number, newest)))
+    .where(
+      sql`${builds.id} IN (${scopesOfBranch(projectId, branch)} SELECT (${newest}) FROM scopes)`,
+    )
     .orderBy(desc(builds.number));
 }
 
-/** The finished, whole builds of a pull request or a branch. */
-const finishedOnLine = (b: typeof builds, projectId: string, line: NewsLine) =>
-  and(
-    eq(b.projectId, projectId),
-    'prNumber' in line
-      ? eq(b.prNumber, line.prNumber)
-      : and(eq(b.branch, line.branch), isNull(b.prNumber)),
-    ne(b.status, 'in_progress'),
-    eq(b.partial, false),
+/** The numbers of the last build with a whole result of each platform and target of a branch. */
+function newestOfBranch(projectId: string, branch: string): SQL {
+  const isOfScope = and(
+    inListedScope(projectId, branch),
+    isNull(ofScope.prNumber),
+    isWhole(ofScope),
   );
+  const newest = sql`SELECT number FROM ${builds} AS of_scope WHERE ${isOfScope} ORDER BY number DESC LIMIT 1`;
+  return sql`(${scopesOfBranch(projectId, branch)} SELECT (${newest}) FROM scopes)`;
+}
 
-/** The builds of the commit each platform and target of the line was built from last. */
-export function buildsOfLastCommits(db: DrizzleD1Database, projectId: string, line: NewsLine) {
-  const last = aliasedTable(builds, 'last');
-  const newest = db
+/** As `newestOfBranch`, for a pull request, which has few builds. */
+function newestOfPull(db: DrizzleD1Database, projectId: string, prNumber: number) {
+  return db
     .select({ number: max(builds.number) })
     .from(builds)
-    .where(finishedOnLine(builds, projectId, line))
+    .where(and(eq(builds.projectId, projectId), eq(builds.prNumber, prNumber), isWhole(builds)))
     .groupBy(builds.platform, builds.target);
+}
+
+/**
+ * The builds of the commit each platform and target of the line was built from last. The cross
+ * join and the `+` have SQLite find them by their commit, not by the line, which reads every build
+ * there is.
+ */
+export function buildsOfLastCommits(db: DrizzleD1Database, projectId: string, line: NewsLine) {
+  const last = aliasedTable(builds, 'last');
+  const isOnLine =
+    'prNumber' in line
+      ? sql`+${builds.prNumber} = ${line.prNumber}`
+      : sql`+${builds.branch} = ${line.branch} AND +${builds.prNumber} IS NULL`;
   const sameCommit = and(
-    eq(builds.platform, last.platform),
-    eq(builds.target, last.target),
+    eq(builds.projectId, projectId),
     eq(builds.sha, last.sha),
+    sql`+${builds.platform} = ${last.platform}`,
+    sql`+${builds.target} = ${last.target}`,
   );
+  const newest =
+    'prNumber' in line
+      ? sql`${newestOfPull(db, projectId, line.prNumber)}`
+      : newestOfBranch(projectId, line.branch);
   return db
     .select(getTableColumns(builds))
     .from(last)
-    .innerJoin(builds, and(finishedOnLine(builds, projectId, line), sameCommit))
-    .where(and(eq(last.projectId, projectId), inArray(last.number, newest)))
+    .crossJoin(builds)
+    .where(
+      and(
+        eq(last.projectId, projectId),
+        sql`${last.number} IN ${newest}`,
+        sameCommit,
+        isOnLine,
+        isWhole(builds),
+      ),
+    )
     .orderBy(desc(builds.number));
 }
 
@@ -119,11 +142,16 @@ export function completedBuildsOnBranch(
   { branch, platform, target }: BranchScope,
   options: BranchLibraryOptions,
 ) {
-  const inScope = and(eq(builds.platform, platform), eq(builds.target, target));
+  const inScope = and(
+    eq(builds.projectId, projectId),
+    eq(builds.branch, branch),
+    eq(builds.platform, platform),
+    eq(builds.target, target),
+  );
   return db
     .select()
     .from(builds)
-    .where(and(completedOnBranch(projectId, branch, options), inScope))
+    .where(and(inScope, isCompleted(builds, options)))
     .orderBy(desc(builds.number));
 }
 

@@ -10,7 +10,12 @@ import {
 } from '../../test/support/fixtures.ts';
 import { createRecordingGitHub } from '../../test/support/github-recorder.ts';
 import { signInReviewer } from '../../test/support/in-memory-auth.ts';
-import { createTestDeps, testConfig, type TestDeps } from '../../test/support/in-memory.ts';
+import {
+  asProject,
+  createTestDeps,
+  testConfig,
+  type TestDeps,
+} from '../../test/support/in-memory.ts';
 import { publishRequest } from '../../test/support/storybook.ts';
 import { sha256Hex } from '../lib/sha256.ts';
 import type { Project } from '../ports/project-repository.ts';
@@ -66,11 +71,12 @@ describe('deleteOldData of builds and images', () => {
     const { deps, project, reviewer } = await setup();
     const main = await run(deps, project, 'a', '1', false);
     const first = await run(deps, project, 'b', '2');
+    deps.clock.advance(day);
     const newest = await run(deps, project, 'c', '3');
     expect([main.status, first.status, newest.status]).toEqual(['accepted', 'passed', 'passed']);
     const sameBuild = { kind: 'reviewer', reviewer } as const;
 
-    deps.clock.advance(90 * day);
+    deps.clock.advance(89 * day);
     expect(await deleteOldData(deps)).toEqual(nothing);
     deps.clock.advance(1);
     expect(await deleteOldData(deps)).toEqual({ ...nothing, builds: 1, images: 1 });
@@ -86,6 +92,23 @@ describe('deleteOldData of builds and images', () => {
     expect((await listSnapshots(deps, sameBuild, newest.id)).snapshots).toHaveLength(1);
   });
 
+  it('deletes them of the last build of an old pull request, which `main` then stands in for', async () => {
+    const { deps, project } = await setup();
+    const main = await run(deps, project, 'a', '1', false);
+    await run(deps, project, 'b', '2');
+    deps.clock.advance(91 * day);
+
+    expect(await deleteOldData(deps)).toEqual({ ...nothing, builds: 1, images: 1 });
+
+    const again = await run(deps, project, 'd', '1');
+    expect(await getBuild(deps, asProject(project), again.id)).toMatchObject({
+      build: { baselineBuildId: main.id },
+      counts: { unchanged: 1 },
+    });
+  });
+});
+
+describe('deleteOldData of images nobody shows', () => {
   it('keeps an image that was approved, and takes one again that it deleted', async () => {
     const { deps, project, reviewer } = await setup();
     await run(deps, project, 'a', '1', false);

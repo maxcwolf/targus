@@ -66,6 +66,8 @@ export {
   CreateBuildRequest,
   CreateBuildResponse,
   MaxDiffPixels,
+  maxNearAncestors,
+  maxOlderAncestors,
 } from './create-build.ts';
 export {
   ListQuarantineResponse,
@@ -184,4 +186,4 @@ export {
 } from './source-modules.ts';
 export { SkipReviewRequest, SkipReviewResponse } from './skip-review.ts';
 export { SkippedStory, StoryResult, SubmitResultsRequest } from './submit-results.ts';
-export { maxStoryErrorLength, shortened } from './text.ts';
+export { maxResultsBytes, maxStoryErrorLength, shortened } from './text.ts';

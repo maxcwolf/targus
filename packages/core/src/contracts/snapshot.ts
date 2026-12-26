@@ -106,8 +106,16 @@ export const Snapshot = z.object({
    * without a capture; else null.
    */
   error: z.string().nullable().default(null),
-  /** Why the run left a `skipped` snapshot out, else null. */
+  /**
+   * Why the run did not capture the story: of a `skipped` snapshot, or of one that still waits for a
+   * review, or for its error to be fixed, from an earlier build (ADR 0056). Null for any other.
+   */
   skipReason: SkipReason.nullable().default(null),
+  /**
+   * A `removed` story whose removal is up to a reviewer, as the build lost most of its stories. It
+   * stays so once it is decided.
+   */
+  confirmRemoval: z.boolean().default(false),
   /**
    * Set while the story is quarantined, and only by `GET /api/builds/:id/snapshots`: it belongs to
    * the story and not to the build, so it is not stored with the snapshot.

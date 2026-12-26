@@ -6,6 +6,7 @@ import {
   desc,
   eq,
   gt,
+  gte,
   isNull,
   lt,
   ne,
@@ -25,7 +26,7 @@ import { builds, snapshots } from './schema.ts';
 
 /** The SQL form of `findNewerOnLine`: walks the line from its newest build. */
 export function newerOnLine(db: PostgresDatabase, build: BuildRecord) {
-  const { projectId, sha, device, appearance, number } = build;
+  const { projectId, sha, device, appearance, number, completedAt } = build;
   const before = aliasedTable(builds, 'before');
   const wasBuiltBefore = db
     .select({ id: before.id })
@@ -37,10 +38,15 @@ export function newerOnLine(db: PostgresDatabase, build: BuildRecord) {
         lt(before.number, number),
       ),
     );
-  const isSameCapture = and(
+  // As `replaces` says it: of a partial build only when it got its results later.
+  const replaces = and(
     eq(builds.sha, sha),
     eq(builds.device, device),
     appearance === null ? isNull(builds.appearance) : eq(builds.appearance, appearance),
+    or(
+      eq(builds.partial, false),
+      completedAt === null ? undefined : gte(builds.completedAt, new Date(completedAt)),
+    ),
   );
   return db
     .select()
@@ -51,7 +57,7 @@ export function newerOnLine(db: PostgresDatabase, build: BuildRecord) {
         gt(builds.number, number),
         ne(builds.status, 'in_progress'),
         isNull(builds.abandonedAt),
-        or(isSameCapture, and(ne(builds.sha, sha), notExists(wasBuiltBefore))),
+        or(replaces, and(ne(builds.sha, sha), notExists(wasBuiltBefore))),
       ),
     )
     .orderBy(desc(builds.number))

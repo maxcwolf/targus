@@ -69,5 +69,5 @@ export function fakeBaseline(
 /** Test-only: where a pull request's build goes. */
 export const fakePlace: FindBaselineRequest = {
   ...{ platform: 'ios', target: '', branch: 'feature/x', prNumber: 3 },
-  ...{ mergeBaseSha: 'd'.repeat(40), ancestors: [] },
+  ...{ mergeBaseSha: 'd'.repeat(40), ancestors: [], olderAncestors: [] },
 };

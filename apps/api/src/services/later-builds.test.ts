@@ -7,6 +7,8 @@ import {
   reviewedProject,
   reviewsOf,
 } from '../../test/support/reviews.ts';
+import { getBuild } from './build.service.ts';
+import { sendDueChecks } from './check-repair.ts';
 import { approveAll, reviewSnapshot, reviewSnapshots } from './review.service.ts';
 
 type Setup = Awaited<ReturnType<typeof reviewedProject>>;
@@ -115,7 +117,15 @@ describe('an approval that cannot be passed on', () => {
     expect(response.summary.status).toBe('accepted');
     expect(await reviewsOf(deps, 'b2')).toEqual({ 'b2-a': 'approved' });
     expect(await reviewsOf(deps, 'b3')).toEqual({ 'b3-a': 'pending' });
-    expect(deps.log.warnings).toEqual([expect.objectContaining({ event: 'review_not_passed_on' })]);
+    expect(deps.log.warnings.map(({ event }) => event)).toEqual([
+      'review_not_passed_on',
+      'review_passed_on_later',
+    ]);
+
+    deps.builds.commitReview = commitReview;
+    deps.clock.advance(6_000);
+    await sendDueChecks(deps);
+    expect(await reviewsOf(deps, 'b3')).toEqual({ 'b3-a': 'approved' });
   });
 });
 
@@ -168,6 +178,104 @@ describe('taking back an approval', () => {
     await reviewSnapshot(deps, octocat, 'b1-a', 'undo');
 
     expect(await reviewsOf(deps, 'b3')).toEqual({ 'b3-a': 'pending' });
+  });
+});
+
+/** `count` builds after b1 with the same change, each on a pull request of its own. */
+async function pullRequests(key: string, count: number) {
+  const setup = await reviewedProject(key);
+  const { deps, project } = setup;
+  await reviewableBuild(deps, project, 'b1', [changed('a', '2')]);
+  const ids = Array.from({ length: count }, (_, i) => `b${String(i + 2)}`);
+  for (const [i, id] of ids.entries()) {
+    const line = { branch: `feature-${String(i)}`, prNumber: 100 + i };
+    await reviewableBuild(deps, project, id, [changed('a', '2')], line);
+  }
+  const countOf = async (status: string) => {
+    const statuses = await Promise.all(ids.map((id) => statusOf(setup, id)));
+    return statuses.filter((s) => s === status).length;
+  };
+  return { ...setup, countOf };
+}
+
+describe('taking back a confirmed removal of most stories', () => {
+  const removed = {
+    storyId: 'a',
+    state: 'removed',
+    imageHash: null,
+    baselineHash: imageHash('1'),
+    confirmRemoval: true,
+  } as const;
+
+  it.each(['undo', 'deny'] as const)('with %s reaches the builds that had it', async (decision) => {
+    const setup = await reviewedProject(`removal-${decision}`);
+    const { deps, project, octocat } = setup;
+    await reviewableBuild(deps, project, 'b1', [removed]);
+    await reviewSnapshot(deps, octocat, 'b1-a', 'approve');
+    await reviewableBuild(deps, project, 'b2', [{ ...removed, review: 'approved' }]);
+    expect(await statusOf(setup, 'b2')).toBe('accepted');
+
+    await reviewSnapshot(deps, octocat, 'b1-a', decision);
+
+    expect(await reviewsOf(deps, 'b2')).toEqual({ 'b2-a': 'pending' });
+    expect(await statusOf(setup, 'b2')).toBe('pending');
+  });
+
+  it('can be done in the later build itself', async () => {
+    const { deps, project, octocat } = await reviewedProject('removal-later');
+    await reviewableBuild(deps, project, 'b1', [{ ...removed, review: 'approved' }]);
+
+    const denied = await reviewSnapshot(deps, octocat, 'b1-a', 'deny');
+
+    expect(denied.summary.status).toBe('denied');
+  });
+});
+
+describe('a review that more builds wait for than one request changes', () => {
+  it('reaches ten at once, and the others with the timer, as does its undoing', async () => {
+    const { deps, github, octocat, countOf } = await pullRequests('many', 14);
+
+    await reviewSnapshot(deps, octocat, 'b1-a', 'approve');
+    expect(await countOf('accepted')).toBe(10);
+    deps.clock.advance(6_000);
+    await sendDueChecks(deps);
+    expect(await countOf('accepted')).toBe(14);
+    const green = github.updates.filter(({ state }) => state.status === 'completed');
+    expect(new Set(green.map(({ detailsUrl }) => detailsUrl)).size).toBe(15);
+    expect(deps.builds.builds.every(({ checkDueAt }) => checkDueAt === null)).toBe(true);
+
+    await reviewSnapshot(deps, octocat, 'b1-a', 'undo');
+    expect(await countOf('pending')).toBe(10);
+    deps.clock.advance(6_000);
+    await sendDueChecks(deps);
+    expect(await countOf('pending')).toBe(14);
+  });
+
+  it('reaches one of the others as soon as somebody opens it', async () => {
+    const { deps, octocat } = await pullRequests('opened', 12);
+    await reviewSnapshot(deps, octocat, 'b1-a', 'approve');
+    expect(await reviewsOf(deps, 'b2')).toEqual({ 'b2-a': 'pending' });
+    deps.clock.advance(6_000);
+
+    const opened = await getBuild(deps, { kind: 'reviewer', reviewer: octocat }, 'b2');
+
+    expect(opened.summary.status).toBe('accepted');
+  });
+
+  it('reaches the newest build of each pull request before the pushes it replaced', async () => {
+    const setup = await pullRequests('busy', 1);
+    const { deps, project, octocat } = setup;
+    for (let i = 3; i < 18; i += 1) {
+      await reviewableBuild(deps, project, `b${String(i)}`, [changed('a', '2')]);
+    }
+
+    await reviewSnapshot(deps, octocat, 'b1-a', 'approve');
+
+    expect(await Promise.all(['b2', 'b17', 'b3'].map((id) => statusOf(setup, id)))).toEqual([
+      'accepted',
+      'accepted',
+      'pending',
+    ]);
   });
 });
 

@@ -134,6 +134,23 @@ describe('createBuild with a baseline', () => {
     expect(response.build.number).toBe(2);
   });
 
+  it('looks further back than 100 commits before it calls every story new', async () => {
+    const { deps, project } = await setup();
+    const opened = await createBuild(deps, project, createBuildRequest(sha('b')));
+    const { id } = opened.build;
+    await deps.builds.completeWithResults(id, [], completion('passed', deps.clock.now()));
+    const pull = { branch: 'feature', prNumber: 7, trigger: 'pr' as const };
+    const history = { ...pull, mergeBaseSha: sha('d'), ancestors: [sha('e')] };
+
+    const near = await createBuild(deps, project, createBuildRequest(sha('c'), history));
+    const far = { ...history, olderAncestors: [sha('f'), sha('b')] };
+    const older = await createBuild(deps, project, createBuildRequest(sha('c'), far));
+
+    expect([near.baselineBuildId, older.baselineBuildId]).toEqual([null, id]);
+  });
+});
+
+describe('createBuild on several platforms', () => {
   it('takes a baseline of the same platform only, and stores the platform and pixel ratio', async () => {
     const { deps, project } = await setup();
     const web = { platform: 'web' as const, pixelRatio: 2 };

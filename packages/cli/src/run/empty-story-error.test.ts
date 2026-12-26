@@ -12,7 +12,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { WsStorybookChannel } from '../adapters/ws-channel.adapter.ts';
 import { connectApp } from '../adapters/ws-channel.scripted-app.ts';
 import { captureStories, noErrorMessage, type CaptureResult } from '../capture/capture-stories.ts';
-import { errorResult, withinRequest } from './story-result.ts';
+import { errorResult } from './story-result.ts';
 
 // A story that throws `new Error()` reports an empty message. The server refuses an error result
 // without one, and with it the whole results body, so the CLI never sends one empty.
@@ -96,19 +96,5 @@ describe('a story error with a huge message', () => {
     const captured = failedWith('x'.repeat(2_000_000));
 
     expect(errorResult(captured, undefined).error).toHaveLength(maxStoryErrorLength);
-  });
-
-  it('is cut further when thousands of stories have one, so that the results are taken', () => {
-    const failed = errorResult(failedWith('x'.repeat(maxStoryErrorLength)), undefined);
-    const results = Array.from({ length: 3000 }, (_, index) => ({
-      ...failed,
-      storyId: `chat--${String(index)}`,
-    }));
-
-    const sent = withinRequest(results);
-
-    expect(JSON.stringify(sent).length).toBeLessThan(5 * 1024 * 1024);
-    expect(sent.map(({ error }) => error?.length)).toEqual(results.map(() => 666));
-    expect(withinRequest(results.slice(0, 500))).toEqual(results.slice(0, 500));
   });
 });

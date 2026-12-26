@@ -35,15 +35,18 @@ are those of ADR 0013. An approval is read only for the stories that changed
 ### Requests have limits
 
 A JSON body may have 64 KB, and the two that carry a build's stories 5 MB
-(`middleware/json-body.ts`); more is a 413. A build has at most 10,000 stories. Text that people
+(`middleware/json-body.ts`); more is a 413. A build has at most 8,000 stories, whose results fit in
+that at about 600 bytes each. Text that people
 read has its NUL characters and broken surrogates replaced, and what identifies something
 is refused with them. The CLI cuts an error text to the 4,000 characters the server takes,
-and further when thousands of stories failed, so that all of them fit in the 5 MB.
+and further when thousands of stories failed, so that all of them fit in the 5 MB. It measures the bytes
+that are sent, since a Japanese character takes three and a line end in JSON takes two.
 
 ### A build without results for two hours has failed
 
 - Every read shows it so at once: `failed`, with `abandonedAt`, and "The run did not finish". An
-  hourly job stores it and sets the check, for builds that are less than a day old. A build
+  hourly job stores it and sets the check, for builds that are less than a day old. The check is due from
+  the same write on, so a run that dies in between does not leave it on "Capturing". A build
   without results cannot be reviewed: an empty one would count as passed.
 - The check of a commit is "Capturing", pending, from when its build is opened, and as long as the
   newest build of any device has no results. This replaces "nothing until results arrive" of ADR
@@ -58,10 +61,12 @@ A daily job deletes what is older than `RETENTION_DAYS`: 90 by default, at least
 - **Builds** lose their `unchanged` and `skipped` snapshots and their story details, and get
   `prunedAt`. The build itself, its counts, and every story that changed in it stay, so a
   story's history has no holes. A pruned build is never a baseline.
-- **Never pruned**: a build that is `accepted` or has something to review; the newest build of its
-  branch or pull request, on its platform and target, and the baseline there; the last 100
-  commits of the default branch, since the CLI names 100 ancestors; and the baseline of any build
-  that is not old itself. A commented snapshot stays.
+- **Never pruned**: a build that is `accepted` or has something to review; the last 100 commits of the
+  default branch that were built; the baseline of any build that is not old itself; and the newest
+  build of a branch or pull request, on its platform and target, and the baseline there. The last does not
+  hold for a line nobody has built for `RETENTION_DAYS`, if the default branch has a baseline that
+  can take its place. Most of these are merged pull requests, and each would keep a row per story for ever.
+  A commented snapshot stays.
 - **Images** go when nothing has used them for that long, no snapshot shows them or was compared with
   them, and nobody approved them.
 - **Storybooks** go, except the newest of the default branch. Their files go when no Storybook and no
@@ -106,6 +111,8 @@ that were deleted, which cannot be counted again.
   it; a project that size should be on the paid plan.
 - Accepted builds, builds left waiting for a review and the images of every changed story are kept for good.
   A project that accepts most of its builds frees little.
+- A branch that is built again after 90 days is compared with the default branch, not with its own last
+  build. Approvals are kept, so only what nobody approved is asked about.
 - `images` has no index from a hash to its snapshots, as that would cost each build a write per story.
   The job reads every snapshot once a day instead, when there are unused images to look at: a million rows at
   most in a full free database, of the five million a day it may read.

@@ -131,6 +131,7 @@ Every decision updates the check at once:
 | no results two hours after it was opened | failure: "The run did not finish"                           |
 | the first one on the default branch      | success: "First build: N stories are now the baseline"      |
 | changes still pending                    | pending: "N changes awaiting review"                        |
+| most stories gone, and nothing else to review | pending: "N removed stories awaiting review"           |
 | a pull request with nothing to compare with | pending: "No baseline yet: N new stories awaiting review" |
 | every change approved                    | success: "All visual changes approved"                      |
 | nothing changed                          | success: "No visual changes"                                |
@@ -141,7 +142,9 @@ Every decision updates the check at once:
 Stories that are gone, and quarantined ones that would otherwise hold the check back, do not decide
 it. They are counted at the end of its text: "No visual changes, 2 removed".
 A run with `--filter` or `--limit` looked at some of the stories only, so its check ends in "partial
-build". The stories that [`--only-changed`](only-changed.md) left out are not missing in that sense:
+build". A story it left out that still waited in the last build of that pull request or branch goes on
+waiting: it is shown in the new build as it was captured before, so leaving out a denied story does not
+turn the check green. The stories that [`--only-changed`](only-changed.md) left out are not missing in that sense:
 nothing they use has changed. The check says how many: "No visual changes, 75 not affected".
 
 A commit has one check per platform and target. When it was captured more than once, on two devices
@@ -156,6 +159,10 @@ GitHub does not show its latest state yet. targus sends the check again when som
 reviews a story of it, and once an hour by itself.
 
 Denying is not final. Approve the story later, or push a fix: the next build is compared again.
+
+An approval can be taken back until the default branch has moved on from it. Once a later build of `main`
+was compared with the approved image, that image is the baseline, and undoing or denying the approval
+is refused, with the number of that build. To go back then, change the code and push it.
 
 ### Comments
 
@@ -272,7 +279,8 @@ These rules decide what each build is compared with, and when you are asked to r
    are accepted without a review. A story that failed to render in it is not: it is `new` in the
    build that first renders it.
 2. **A pull request is compared with where it started.** Its baseline is the build of the commit
-   where the branch left `main` (the merge base), or of the nearest commit before it that has one.
+   where the branch left `main` (the merge base), or of the nearest of the 2,000 commits before it
+   that has one.
    Changes that landed on `main` after you branched do not show up in your review. When none of those
    commits has a build, it is compared with its own last build that has something accepted, so that
    you see what the new push changed. Without either, every story is `new`.
@@ -285,9 +293,10 @@ These rules decide what each build is compared with, and when you are asked to r
    any branch with the same change for the same story is approved automatically, so re-pushing a
    PR or rebasing it does not ask for the same review twice. The new capture need not be image B to
    the last pixel: it may differ from it by as little as an `unchanged` story may. This also holds
-   for builds that finished before you approved: the same change is approved in the newest later
-   builds that show it, on any branch, unless somebody denied it there. When you undo or deny it, those
-   builds ask for a review again.
+   for builds that finished before you approved: the same change is approved in the later builds that
+   show it, on any branch, unless somebody denied it there. When you undo or deny it, those builds ask
+   for a review again. Ten builds change at once, first the newest of each pull request and branch; any
+   others follow when somebody opens them, or within the hour.
 5. **Merging accepts what was approved.** The build on `main` after the merge applies the PR's
    approvals, and later pull requests are compared with it. A change that reaches `main`
    without an approval stays pending there, so it still gets reviewed. This holds for a merge
@@ -298,7 +307,7 @@ These rules decide what each build is compared with, and when you are asked to r
    lost. When it lost more than 5 and more than half of all stories, a `stories` glob that no longer
    matches is as likely as a clean-up, so the check waits. Approve the removed stories, or
    **Approve all**, if they are meant to be gone. Until then, or when you deny, they stay in the
-   baseline.
+   baseline, and later builds ask about them again, however few are left.
 8. **A skipped story keeps its baseline.** It is not in the build because it asked not to be
    ([`skip`](../reference/story-parameters.md)), so it is not `removed`. When it is captured again it
    is compared with the image it had.
@@ -344,9 +353,12 @@ that was approved:
 ## How long builds are kept
 
 After 90 days (the service can set another number) targus deletes the unchanged stories of a build, and
-the page says so. What changed in it, who reviewed it and its counts stay. Everything a new build
-may be compared with is kept whole, however old: the newest build of every branch and pull request, the
-last 100 commits of the default branch, and every build that was accepted or still waits for a review.
+the page says so. What changed in it, who reviewed it and its counts stay. What a new build may be
+compared with is kept whole, however old: the last 100 commits of the default branch that were built, the
+newest build of every branch and pull request that is still being built, and every build that was accepted
+or still waits for a review. When nobody has built a branch or pull request for 90 days, its last build
+loses its unchanged stories too. If it is built again after all, it is compared with the default branch,
+and what was approved there stays approved.
 
 ## When everything changed at once
 

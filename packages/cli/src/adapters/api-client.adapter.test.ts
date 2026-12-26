@@ -36,6 +36,7 @@ const buildRequest: CreateBuildRequest = {
   prNumber: 4,
   mergeBaseSha: sha,
   ancestors: [],
+  olderAncestors: [],
   trigger: 'pr',
   device: 'iPhone 16',
   appearance: 'light',
@@ -215,7 +216,7 @@ describe('TargusApiClient reading a build back and skipping one', () => {
 describe('TargusApiClient module lists', () => {
   const place = {
     ...{ platform: 'ios' as const, target: '', branch: 'feature/x', prNumber: 4 },
-    ...{ mergeBaseSha: sha, ancestors: [] },
+    ...{ mergeBaseSha: sha, ancestors: [], olderAncestors: [] },
   };
 
   it('POSTs where a build would go and reads its baseline', async () => {

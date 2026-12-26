@@ -128,7 +128,7 @@ export interface PruneRequest {
 
 /**
  * How many of the default branch's newest commits stay whole, however old: a pull request may be
- * compared with any of the last 100, which is how many ancestors the CLI sends.
+ * compared with one of them. The CLI names 2,000 ancestors, but one that far back was rarely built.
  */
 export const keptDefaultBranchCommits = 100;
 
@@ -204,8 +204,9 @@ export interface ApiBuildRepository extends BuildRepository {
     line: BuildLine,
   ): Promise<BuildRecord | null>;
   /**
-   * The newest build that each device and appearance has of `scope` on the commit `sha`, newest
-   * first, whether or not it has results. The commit's check shows them together (ADR 0056).
+   * The builds of `scope` that say how the commit `sha` stands, newest first: the newest of each device
+   * and appearance, whether or not it has results, and those it does not replace (`replaces`). The
+   * commit's check shows them together (ADR 0056).
    */
   listNewestForSha(projectId: string, scope: BuildScope, sha: string): Promise<BuildRecord[]>;
   /**
@@ -237,8 +238,8 @@ export interface ApiBuildRepository extends BuildRepository {
   listRecentBranches(projectId: string): Promise<string[]>;
   /**
    * The newest build with results that makes `build` outdated, or null: a later one of its line and
-   * scope, of a commit that had not been built when `build` was, or of the same commit on the same
-   * device. Running an old commit again outdates nothing.
+   * scope, of a commit that had not been built when `build` was, or of the same commit when it
+   * `replaces` that. Running an old commit again outdates nothing.
    */
   findNewerOnLine(build: BuildRecord): Promise<BuildRecord | null>;
   /**
@@ -270,7 +271,8 @@ export interface ApiBuildRepository extends BuildRepository {
   ): Promise<boolean>;
   /**
    * Mark up to `limit` builds that are still `in_progress` and were opened before `openedBefore` as
-   * `failed` and abandoned at `at`, oldest first, in any project. Answers them as they now are.
+   * `failed` and abandoned at `at`, with their checks due since then, oldest first, in any project.
+   * Answers them as they now are.
    */
   abandon(openedBefore: Date, at: Date, limit: number): Promise<BuildRecord[]>;
   /**
@@ -279,8 +281,9 @@ export interface ApiBuildRepository extends BuildRepository {
    * that is part of a story's history or has a comment. Answers the project id of each build.
    *
    * Never taken from: a build that is `accepted` or waits for a review; the newest build of its
-   * line and the line's baseline; the last `keptDefaultBranchCommits` commits of the default
-   * branch; and the baseline of any build that is not old itself (ADR 0060).
+   * line and the line's baseline, unless the whole line is old and the default branch has a baseline;
+   * the last `keptDefaultBranchCommits` commits of the default branch; and the baseline of any build
+   * that is not old itself (ADR 0060).
    */
   prune(request: PruneRequest, at: Date): Promise<string[]>;
   /**
@@ -303,8 +306,8 @@ export interface ApiBuildRepository extends BuildRepository {
   claimCheckRun(buildId: string, claimedAt: Date, staleBefore: Date): Promise<boolean>;
   /** Drop the claim made at `claimedAt`, when the check run could not be created. */
   releaseCheckRunClaim(buildId: string, claimedAt: Date): Promise<void>;
-  /** Say that GitHub could not be told of the build's check at `at`, which is still due. */
-  setCheckDue(buildId: string, at: Date): Promise<void>;
+  /** Say that the checks of the builds are due since `at`: GitHub is yet to be told of them. */
+  setCheckDue(buildIds: readonly string[], at: Date): Promise<void>;
   /** GitHub shows the state read when `checkDueAt` was `seen`: no longer due, unless it changed. */
   clearCheckDue(buildId: string, seen: string): Promise<void>;
   /**

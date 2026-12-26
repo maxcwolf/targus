@@ -196,7 +196,7 @@ export class PostgresBuildRepository implements ApiBuildRepository {
       .limit(limit);
     const rows = await this.db
       .update(builds)
-      .set({ status: 'failed', abandonedAt: at })
+      .set({ status: 'failed', abandonedAt: at, checkDueAt: at })
       .where(and(inArray(builds.id, dead), isWaiting))
       .returning();
     return rows.map(toBuildRecord).sort(openedFirst);
@@ -267,8 +267,11 @@ export class PostgresBuildRepository implements ApiBuildRepository {
     return (await dueChecks(this.db, dueBefore, openedAfter, limit)).map(toBuildRecord);
   }
 
-  async setCheckDue(buildId: string, at: Date): Promise<void> {
-    await this.db.update(builds).set({ checkDueAt: at }).where(eq(builds.id, buildId));
+  async setCheckDue(buildIds: readonly string[], at: Date): Promise<void> {
+    await this.db
+      .update(builds)
+      .set({ checkDueAt: at })
+      .where(inArray(builds.id, [...buildIds]));
   }
 
   async clearCheckDue(buildId: string, seen: string): Promise<void> {

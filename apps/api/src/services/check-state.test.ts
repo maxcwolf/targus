@@ -42,7 +42,20 @@ const texts: readonly [string, string | null, BuildRecord][] = [
   // B6: a removal needs no review, so the text is the only place the check mentions it.
   ['No visual changes, 2 removed', 'success', build(tallyOf({ unchanged: 9, removed: 2 }))],
   ['1 change awaiting review, 2 removed', null, build(pending({ changed: 1, removed: 2 }, 1))],
-  ['8 changes awaiting review, 8 removed', null, build(pending({ removed: 8 }, 8))],
+  // Unless most stories are gone: then it is what the check waits for, and what was approved.
+  ['8 removed stories awaiting review', null, build(pending({ removed: 8 }, 8))],
+  ['3 removed stories awaiting review, 8 removed', null, build(pending({ removed: 8 }, 3))],
+  ['9 changes awaiting review, 8 removed', null, build(pending({ removed: 8, new: 1 }, 9))],
+  [
+    '1 story failed to render, 8 removed',
+    'failure',
+    build(tallyOf({ removed: 8, error: 1 }, { pendingCount: 8, removalsToConfirm: 8 })),
+  ],
+  [
+    'All visual changes approved, 8 removed',
+    'success',
+    build(tallyOf({ removed: 8 }, { removalsToConfirm: 8 })),
+  ],
   // B5: a build of some stories, made with --filter or --limit.
   [
     'No visual changes, partial build',

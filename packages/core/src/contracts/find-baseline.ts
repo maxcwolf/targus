@@ -14,6 +14,7 @@ export const FindBaselineRequest = CreateBuildRequest.pick({
   prNumber: true,
   mergeBaseSha: true,
   ancestors: true,
+  olderAncestors: true,
 });
 export type FindBaselineRequest = z.infer<typeof FindBaselineRequest>;
 

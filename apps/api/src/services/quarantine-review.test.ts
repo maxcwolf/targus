@@ -31,7 +31,7 @@ describe('reviewing a build with a quarantined story', () => {
     const all = await approveAll(deps, octocat, 'b1');
 
     expect(all).toMatchObject({ approvedCount: 3, skippedCount: 0 });
-    expect(await countedAs(setup, 'b1')).toEqual(['passed', 0]);
+    expect(await countedAs(setup, 'b1')).toEqual(['accepted', 0]);
   });
 
   it('approves it on its own, but not with all the others', async () => {

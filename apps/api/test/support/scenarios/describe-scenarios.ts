@@ -1,7 +1,8 @@
 import { describe, it } from 'vitest';
 
-import { removals, leftOut } from './absent.ts';
+import { removals } from './absent.ts';
 import { firstBuilds, targets } from './first-builds.ts';
+import { leftOut } from './left-out.ts';
 import { mainAfterMerges, noMainBaseline } from './merges.ts';
 import { noise } from './noise.ts';
 import { runScenario, type ScenarioStorage } from './run-scenario.ts';

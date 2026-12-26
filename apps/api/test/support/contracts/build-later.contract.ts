@@ -134,7 +134,7 @@ function describeDue(name: string, harness: Harness): void {
 
       await repository.clearCheckDue('due-a', day(2).toISOString());
       expect(await dueAt()).toBeNull();
-      await repository.setCheckDue('due-a', day(3));
+      await repository.setCheckDue(['due-a'], day(3));
       expect(await dueAt()).toBe(day(3).toISOString());
     });
 
@@ -144,7 +144,7 @@ function describeDue(name: string, harness: Harness): void {
       const projectId = await h.seedProject('due-b');
       const open = async (id: string, createdAt: Date, dueAt: Date | null) => {
         await repository.create(newBuild(id, projectId, { createdAt: createdAt.toISOString() }));
-        if (dueAt !== null) await repository.setCheckDue(id, dueAt);
+        if (dueAt !== null) await repository.setCheckDue([id], dueAt);
       };
       await open('due-new', day(10), day(12));
       await open('due-old', day(10), day(11));

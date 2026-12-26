@@ -99,6 +99,7 @@ describe('runBuild', () => {
       prNumber: 3,
       mergeBaseSha: base,
       ancestors: [base],
+      olderAncestors: [],
       trigger: 'pr',
       device: 'iPhone 16',
       appearance: 'light',
@@ -339,7 +340,11 @@ describe('createBuildRequest', () => {
       code = isTargusError(error) ? error.code : 'other';
     }
     expect(code).toBe('bad_request');
-    const many = { sha, mergeBaseSha: null, ancestors: Array.from({ length: 150 }, () => base) };
-    expect(createBuildRequest(input(api, [], { git: many })).ancestors).toHaveLength(100);
+    const listed = Array.from({ length: 2100 }, (_, index) => index.toString(16).padStart(40, '0'));
+    const many = { sha, mergeBaseSha: null, ancestors: listed };
+    const { ancestors, olderAncestors } = createBuildRequest(input(api, [], { git: many }));
+    // An older server refuses more than 100 `ancestors`, and does not read the others.
+    expect(ancestors).toEqual(listed.slice(0, 100));
+    expect(olderAncestors).toEqual(listed.slice(100, 2000));
   });
 });

@@ -84,6 +84,8 @@ export const builds = pgTable(
     skippedCount: integer('skipped_count').notNull().default(0),
     // Stories that would hold the check back but are quarantined; no other count has them.
     quarantinedCount: integer('quarantined_count').notNull().default(0),
+    // How many of the removed stories are up to a reviewer to confirm, whatever was decided.
+    removalsToConfirm: integer('removals_to_confirm').notNull().default(0),
     // How many of the skipped ones --only-changed left out as not affected (ADR 0064).
     unaffectedCount: integer('unaffected_count').notNull().default(0),
     // The build holds only some of the project's stories on purpose, the rest being `skipped`.
@@ -182,8 +184,13 @@ export const snapshots = pgTable(
     blank: boolean('blank').notNull().default(false),
     /** The render error of an `error` snapshot (ADR 0004, rule 6). */
     error: text('error'),
-    /** Why a `skipped` snapshot was not captured; null for every other state. */
+    /**
+     * Why the run did not capture the story: of a `skipped` snapshot, or of one that still waits from
+     * an earlier build. Null for a story that was captured, or is gone.
+     */
     skipReason: text('skip_reason', { enum: skipReasons }),
+    /** A `removed` snapshot that a reviewer has to confirm, or has confirmed (ADR 0056). */
+    confirmRemoval: boolean('confirm_removal').notNull().default(false),
   },
   (table) => [
     // Covers the build_id foreign key and "snapshots of a build".

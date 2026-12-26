@@ -114,7 +114,12 @@ function partialLine({ skipped }: RunBuildOutput): string[] {
     ? []
     : [
         'partial build: --filter or --limit left out ' +
-          plural(left, 'story, which keeps its baseline', 'stories, which keep their baseline'),
+          plural(
+            left,
+            'story, which keeps its baseline and',
+            'stories, which keep their baseline and',
+          ) +
+          ' any review that waits',
       ];
 }
 

@@ -4,20 +4,21 @@ import {
   and,
   desc,
   eq,
+  getTableColumns,
   gt,
   inArray,
   isNotNull,
   isNull,
   lt,
   ne,
-  notExists,
   or,
   sql,
   type SQL,
+  type SQLWrapper,
 } from 'drizzle-orm';
 
 import type { BuildLine } from '../ports/build-repository.ts';
-import { byteOrder, inJson, type PostgresDatabase } from './database.ts';
+import { byteOrder, type PostgresDatabase } from './database.ts';
 import { builds } from './schema.ts';
 
 // Which build is a baseline (ADR 0056), as core's `canBeBaseline` and `resolveBaseline` say it. The
@@ -60,27 +61,36 @@ export const isOnLine = (
     prNumber === null ? isNull(b.prNumber) : eq(b.prNumber, prNumber),
   );
 
-/** The SQL form of `resolveBaseline`. */
+/** The SQL form of `resolveBaseline`. The commits travel as one JSON parameter, with their order. */
 export function baselineForShas(
   db: PostgresDatabase,
   projectId: string,
   scope: BuildScope,
   shas: readonly string[],
 ) {
-  // Read once for membership and once, with its positions, for the order.
-  const order = JSON.stringify(shas);
   return db
-    .select()
-    .from(builds)
-    .where(and(inScope(builds, projectId, scope), inJson(builds.sha, shas), canBeBaseline(builds)))
+    .select(getTableColumns(builds))
+    .from(
+      sql`json_array_elements_text(${JSON.stringify(shas)}::json) WITH ORDINALITY AS wanted(value, position)`,
+    )
+    .innerJoin(builds, sql`${builds.sha} = wanted.value`)
+    .where(and(inScope(builds, projectId, scope), canBeBaseline(builds)))
     .orderBy(
-      sql`(SELECT MIN(wanted.position) FROM json_array_elements_text(${order}::json) WITH ORDINALITY AS wanted(value, position) WHERE wanted.value = ${builds.sha})`,
+      sql`wanted.position`,
       desc(rank(builds)),
       desc(builds.createdAt),
       sql`${byteOrder(builds.id)} DESC`,
     )
     .limit(1);
 }
+
+/**
+ * `NOT EXISTS`, asked for one build after the other. Postgres would rather join the builds with each
+ * other, and as long as it has no statistics of the table that takes minutes for a thousand of them;
+ * it does not look into a query with an `OFFSET`.
+ */
+const isNone = (query: SQLWrapper): SQL =>
+  sql`NOT EXISTS (SELECT 1 FROM ${query} AS found OFFSET 0)`;
 
 /**
  * The first build of the commit of `builds`, when `builds` is a repeat: the commit was built before,
@@ -107,7 +117,7 @@ function earlierBuildOfRepeat(db: PostgresDatabase, onLine: (b: Builds) => SQL |
         ne(since.sha, builds.sha),
         lt(since.number, builds.number),
         canBeBaseline(since),
-        notExists(sinceWasBuiltBefore),
+        isNone(sinceWasBuiltBefore),
       ),
     );
 }
@@ -143,8 +153,8 @@ export function latestBaselineOnLine(
       and(
         onLine(builds),
         canBeBaseline(builds),
-        notExists(hasBetter),
-        notExists(earlierBuildOfRepeat(db, onLine)),
+        isNone(hasBetter),
+        isNone(earlierBuildOfRepeat(db, onLine)),
       ),
     )
     .orderBy(desc(builds.number))

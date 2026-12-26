@@ -24,6 +24,7 @@ import type { ServiceDeps } from './deps.ts';
 import { isIn, quarantineOf, storyKey } from './quarantine.ts';
 import { recountIfStale } from './recount.ts';
 import { replayResults, resultsDigest } from './results-replay.ts';
+import { stillWaiting } from './still-waiting.ts';
 
 type ResultsDeps = AnnounceDeps & Pick<ServiceDeps, 'approvals' | 'github' | 'images'>;
 
@@ -112,7 +113,8 @@ async function storeResults(
 ): Promise<boolean> {
   const now = deps.clock.now();
   const comparison = await loadComparison(deps, build, request, maxDiffPixelsOf(deps, project));
-  const classified = classifyResults(deps, build.id, request, comparison);
+  const waiting = await stillWaiting(deps, build, request);
+  const classified = classifyResults(deps, build.id, request, comparison, waiting);
   // Only a filter leaves out stories that may have changed (ADR 0064).
   const partial = request.skipped.some(({ reason }) => reason === 'filter');
   const isFirst = await isFirstBuild(deps, project, build, partial);
@@ -124,7 +126,9 @@ async function storeResults(
     completedAt: now,
     resultsDigest: digest,
     partial,
-    unaffectedCount: records.filter(({ skipReason }) => skipReason === 'unaffected').length,
+    unaffectedCount: records.filter(
+      ({ state, skipReason }) => state === 'skipped' && skipReason === 'unaffected',
+    ).length,
     firstBuild: isFirst && records.some(({ state }) => state === 'new'),
     checkDueAt: checkDueNow(deps, project),
   });

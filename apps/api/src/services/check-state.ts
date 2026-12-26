@@ -16,27 +16,53 @@ function count(n: number, singular: string, plural: string): string {
   return `${n} ${n === 1 ? singular : plural}`;
 }
 
+/** Whether all a reviewer can decide are stories that are gone (ADR 0056). */
+const isRemovalsOnly = ({ counts }: SnapshotTally): boolean => counts.changed + counts.new === 0;
+
 /** The changes a reviewer still has to decide, and why there are so many when nothing is known. */
-function awaitingReview(builds: readonly BuildRecord[], pendingCount: number): string {
-  return builds.every((build) => build.baselineBuildId === null)
-    ? `No baseline yet: ${count(pendingCount, 'new story', 'new stories')} awaiting review`
+function awaitingReview(builds: readonly BuildRecord[], tally: SnapshotTally): string {
+  const { pendingCount } = tally;
+  if (builds.every((build) => build.baselineBuildId === null)) {
+    return `No baseline yet: ${count(pendingCount, 'new story', 'new stories')} awaiting review`;
+  }
+  return isRemovalsOnly(tally)
+    ? `${count(pendingCount, 'removed story', 'removed stories')} awaiting review`
     : `${count(pendingCount, 'change', 'changes')} awaiting review`;
 }
 
 function headline(
   builds: readonly BuildRecord[],
-  { counts }: SnapshotTally,
-  { status, pendingCount, deniedCount, errorCount }: BuildStatusResult,
+  tally: SnapshotTally,
+  { status, deniedCount, errorCount }: BuildStatusResult,
 ): string {
+  const { counts } = tally;
   if (builds.some((build) => build.abandonedAt !== null)) return 'The run did not finish';
   if (status === 'failed') return `${count(errorCount, 'story', 'stories')} failed to render`;
   if (status === 'denied') return `${count(deniedCount, 'change', 'changes')} denied`;
-  if (status === 'pending') return awaitingReview(builds, pendingCount);
+  if (status === 'pending') return awaitingReview(builds, tally);
   if (builds.every((build) => build.firstBuild)) {
     return `First build: ${count(counts.new, 'story is', 'stories are')} now the baseline`;
   }
   if (status === 'accepted') return 'All visual changes approved';
   return counts.quarantined > 0 ? 'Nothing to review' : 'No visual changes';
+}
+
+/** What the text says after its headline, which does not decide the check. */
+function asides(
+  builds: readonly BuildRecord[],
+  tally: SnapshotTally,
+  { status }: BuildStatusResult,
+): string[] {
+  const { removed, quarantined } = tally.counts;
+  const unaffected = builds.reduce((sum, build) => sum + build.unaffectedCount, 0);
+  // The headline has said it when all that waits is every removed story.
+  const isSaid = status === 'pending' && isRemovalsOnly(tally) && tally.pendingCount === removed;
+  return [
+    ...(removed > 0 && !isSaid ? [`${removed} removed`] : []),
+    ...(quarantined > 0 ? [`${quarantined} quarantined`] : []),
+    ...(unaffected > 0 ? [`${unaffected} not affected`] : []),
+    ...(builds.some((build) => build.partial) ? ['partial build'] : []),
+  ];
 }
 
 /**
@@ -51,15 +77,7 @@ export function checkState(builds: readonly BuildRecord[]): CheckRunState {
   }
   const tally = sumTallies(builds.map((build) => build.tally));
   const result = buildStatusFromTally(tally);
-  const { removed, quarantined } = tally.counts;
-  const unaffected = builds.reduce((sum, build) => sum + build.unaffectedCount, 0);
-  const summary = [
-    headline(builds, tally, result),
-    ...(removed > 0 ? [`${removed} removed`] : []),
-    ...(quarantined > 0 ? [`${quarantined} quarantined`] : []),
-    ...(unaffected > 0 ? [`${unaffected} not affected`] : []),
-    ...(builds.some((build) => build.partial) ? ['partial build'] : []),
-  ].join(', ');
+  const summary = [headline(builds, tally, result), ...asides(builds, tally, result)].join(', ');
   const hasDied = builds.some((build) => build.abandonedAt !== null);
   const conclusion = hasDied ? 'failure' : result.conclusion;
   return conclusion === null

@@ -9,21 +9,26 @@ import {
   isSetAside,
   sumTallies,
   tallySnapshots,
-  type SnapshotOutcome,
+  type CountedSnapshot,
 } from './build-status.ts';
+import type { ReviewState, SnapshotState } from './contracts/snapshot.ts';
 
-const unchanged: SnapshotOutcome = { state: 'unchanged', review: 'pending' };
-const changedPending: SnapshotOutcome = { state: 'changed', review: 'pending' };
-const changedApproved: SnapshotOutcome = { state: 'changed', review: 'approved' };
-const changedDenied: SnapshotOutcome = { state: 'changed', review: 'denied' };
-const newPending: SnapshotOutcome = { state: 'new', review: 'pending' };
-const newApproved: SnapshotOutcome = { state: 'new', review: 'approved' };
-const removed: SnapshotOutcome = { state: 'removed', review: 'approved' };
-const removedPending: SnapshotOutcome = { state: 'removed', review: 'pending' };
-const removedDenied: SnapshotOutcome = { state: 'removed', review: 'denied' };
-const unstable: SnapshotOutcome = { state: 'unstable', review: 'pending' };
-const errored: SnapshotOutcome = { state: 'error', review: 'pending' };
-const skipped: SnapshotOutcome = { state: 'skipped', review: 'approved' };
+function counted(state: SnapshotState, review: ReviewState): CountedSnapshot {
+  return { state, review, reviewedBy: null, confirmRemoval: false };
+}
+
+const unchanged = counted('unchanged', 'pending');
+const changedPending = counted('changed', 'pending');
+const changedApproved = counted('changed', 'approved');
+const changedDenied = counted('changed', 'denied');
+const newPending = counted('new', 'pending');
+const newApproved = counted('new', 'approved');
+const removed = counted('removed', 'approved');
+const removedPending = counted('removed', 'pending');
+const removedDenied = counted('removed', 'denied');
+const unstable = counted('unstable', 'pending');
+const errored = counted('error', 'pending');
+const skipped = counted('skipped', 'approved');
 
 describe('buildStatus', () => {
   it('passes an empty build', () => {
@@ -131,6 +136,7 @@ describe('tallySnapshots', () => {
       },
       pendingCount: 2,
       deniedCount: 1,
+      removalsToConfirm: 0,
     });
   });
 
@@ -172,6 +178,18 @@ describe('a removal a reviewer has to confirm', () => {
     });
   });
 
+  it('has the build accepted, not passed, once it is approved, also by an earlier build', () => {
+    const confirmed = { ...removed, confirmRemoval: true };
+
+    expect(buildStatus([unchanged, confirmed]).status).toBe('accepted');
+    expect(isReviewable(confirmed)).toBe(true);
+    expect(tallySnapshots([removed, confirmed, removedPending])).toMatchObject({
+      counts: { removed: 3 },
+      removalsToConfirm: 2,
+    });
+  });
+
+  // Of a build from before `confirmRemoval`, the decision tells.
   it.each([
     ['removed', 'pending', null, true],
     ['removed', 'denied', 'octocat', true],
@@ -182,7 +200,7 @@ describe('a removal a reviewer has to confirm', () => {
     ['error', 'pending', null, false],
     ['unstable', 'approved', null, false],
   ] as const)('a %s story, %s by %s, is reviewable: %s', (state, review, reviewedBy, expected) => {
-    expect(isReviewable({ state, review, reviewedBy })).toBe(expected);
+    expect(isReviewable({ ...counted(state, review), reviewedBy })).toBe(expected);
   });
 });
 
@@ -193,9 +211,8 @@ describe('quarantined stories', () => {
     const tally = tallySnapshots(all, () => true);
 
     expect(tally).toEqual({
+      ...emptyTally,
       counts: { ...emptyTally.counts, changed: 1, unstable: 1, quarantined: 4 },
-      pendingCount: 0,
-      deniedCount: 0,
     });
     expect(buildStatusFromTally(tally).status).toBe('accepted');
   });

@@ -110,8 +110,8 @@ function checkRunClaims(
         .sort((a, b) => compareText(a.checkDueAt ?? '', b.checkDueAt ?? ''));
       return Promise.resolve(due.slice(0, limit));
     },
-    setCheckDue(buildId, at) {
-      patch(buildId, { checkDueAt: at.toISOString() });
+    setCheckDue(buildIds, at) {
+      for (const id of buildIds) patch(id, { checkDueAt: at.toISOString() });
       return Promise.resolve();
     },
     clearCheckDue(buildId, seen) {

@@ -57,6 +57,13 @@
       "when": 1798319948012,
       "tag": "0007_build_modules",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798321580497,
+      "tag": "0008_confirm_removal",
+      "breakpoints": true
     }
   ]
 }

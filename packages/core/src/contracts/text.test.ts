@@ -100,7 +100,7 @@ describe('the number of stories in a request', () => {
 
     expect(
       SubmitResultsRequest.safeParse({ ...request, results: [], skipped: tooMany }).error?.issues,
-    ).toMatchObject([{ path: ['skipped'], code: 'too_big' }]);
+    ).toMatchObject([{ path: ['skipped'], message: 'a build has at most 8000 stories' }]);
     expect(
       SubmitResultsRequest.safeParse({ ...request, results: [], skipped: tooMany.slice(1) })
         .success,

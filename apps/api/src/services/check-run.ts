@@ -7,7 +7,6 @@ import {
 
 import { failureReason } from '../logging/request-log.ts';
 import type { BuildRecord } from '../ports/build-repository.ts';
-import { isSameCapture } from '../ports/newest-per-device.ts';
 import type { Project } from '../ports/project-repository.ts';
 import { asSeenAt } from './build-lifetime.ts';
 import { buildToOpen, checkState } from './check-state.ts';
@@ -67,7 +66,7 @@ async function settle(
 /** GitHub could not be told: the check stays due, from now, so that it is not tried again at once. */
 async function postpone(deps: CheckRunDeps, build: BuildRecord): Promise<void> {
   await bestEffort(deps, 'check_due_not_stored', () =>
-    deps.builds.setCheckDue(build.id, deps.clock.now()),
+    deps.builds.setCheckDue([build.id], deps.clock.now()),
   );
 }
 
@@ -108,7 +107,7 @@ async function readCheck(deps: CheckRunDeps, build: BuildRecord): Promise<CheckR
       state: checkState(newest),
       url: reviewUrlOf(deps, buildToOpen(newest)?.id ?? build.id),
     },
-    replaced: newest.some((other) => isSameCapture(other, build) && other.number > build.number),
+    replaced: !newest.some(({ id }) => id === build.id),
     dueAt: (newest.find(({ id }) => id === build.id) ?? build).checkDueAt,
   };
 }

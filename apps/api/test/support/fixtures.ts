@@ -106,6 +106,7 @@ export function snapshotRecord(
     blank: false,
     error: null,
     skipReason: null,
+    confirmRemoval: false,
     ...overrides,
   };
 }
@@ -141,12 +142,12 @@ export function resultsRequest(
   return { results, skipped: [], durationMs: 1, maxDiffPixels: 20, ...overrides };
 }
 
-/** The tally of a build with `counts` snapshots in each state, none of them undecided. */
+/** The tally of a build with `counts` snapshots in each state, none of them undecided unless `review` says so. */
 export function tallyOf(
   counts: Partial<SnapshotTally['counts']>,
-  undecided: Partial<Pick<SnapshotTally, 'pendingCount' | 'deniedCount'>> = {},
+  review: Partial<Omit<SnapshotTally, 'counts'>> = {},
 ): SnapshotTally {
-  return { ...emptyTally, ...undecided, counts: { ...emptyTally.counts, ...counts } };
+  return { ...emptyTally, ...review, counts: { ...emptyTally.counts, ...counts } };
 }
 
 /** A captured story as `POST /api/builds` reports it. */
@@ -165,6 +166,7 @@ export function createBuildRequest(
     prNumber: null,
     mergeBaseSha: null,
     ancestors: [],
+    olderAncestors: [],
     trigger: 'main',
     device: 'iPhone 17',
     appearance: 'light',

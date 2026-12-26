@@ -84,12 +84,16 @@ describe('query plans on D1', () => {
       }),
     );
 
-    expect(scopes).toContain('builds_branch_platform_target_idx');
+    expect(scopes).toContain(
+      'builds_branch_platform_target_idx (project_id=? AND branch=? AND platform=? AND target>?)',
+    );
     expect(latest).toMatch(/^SEARCH builds USING INDEX builds_branch_platform_target_idx/);
     // Newest first straight from the index, so the walk can stop at the first that qualifies.
-    expect(`${scopes}\n${latest}`).not.toMatch(/SCAN|USE TEMP B-TREE FOR ORDER BY/);
+    expect(`${scopes}\n${latest}`).not.toMatch(/SCAN (?!scopes)|USE TEMP B-TREE FOR ORDER BY/);
   });
+});
 
+describe('query plans of what a page or a run asks for by name', () => {
   it('finds a project by its repository or a token without a scan', async () => {
     const byRepo = await planOf((db) => createProjectRepository(db).findByRepo('example-org/app'));
     const byToken = await planOf((db) => createProjectTokenRepository(db).findLive('hash'));
@@ -139,9 +143,10 @@ describe('query plans of the lists of builds', () => {
       new D1BuildRepository(db).listNewestCompletedOnBranch('p', 'dev', { pullRequests: true }),
     );
 
-    expect(newest).toContain('builds_branch_platform_target_idx (project_id=? AND branch=?)');
-    expect(newest).toContain('builds_project_number_unique (project_id=? AND number=?)');
-    expect(newest).not.toContain('SCAN');
+    expect(newest).toContain(
+      'SEARCH of_scope USING INDEX builds_branch_platform_target_idx (project_id=? AND branch=? AND platform=? AND target=?)',
+    );
+    expect(newest).not.toMatch(/SCAN (?!scopes)/);
   });
 
   it('reads the builds to pick from off the branch, and stops at the last of them', async () => {
@@ -254,7 +259,7 @@ describe('query plans of notifications', () => {
     expect(settle).toContain('notifications_subject_channel_unique (project_id=? AND subject=?)');
     expect(newest).toContain('builds_pr_idx (project_id=? AND pr_number=?');
     expect(branch).toContain('builds_branch_platform_target_idx (project_id=? AND branch=?');
-    expect(`${settle}\n${newest}\n${branch}`).not.toMatch(/SCAN/);
+    expect(`${settle}\n${newest}\n${branch}`).not.toMatch(/SCAN (?!scopes)/);
   });
 });
 

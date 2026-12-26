@@ -377,7 +377,7 @@ overrides that too.
 The **default branch** is the one in the [project's settings](../guide/project-settings.md#general);
 `--base-branch` names another. A build on it without a pull request is a `main` build; everything
 else is a `pr` build. `targus run` fetches it from `origin` and sends the merge base with its first
-100 first-parent ancestors, so the server can pick the baseline (see
+2,000 first-parent ancestors, so the server can pick the baseline (see
 [How baselines work](../guide/review.md#how-baselines-and-approvals-work)).
 
 This needs the full git history. A shallow clone stops before the merge base, so every story

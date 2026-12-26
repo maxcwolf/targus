@@ -17,7 +17,8 @@ a quarantined story that would hold the check back is counted as `quarantined` a
 Nothing wrote the table yet.
 
 A build stores its tally (ADR 0013), so a quarantine that begins or ends makes the tallies of builds
-that already have results wrong. A Worker on the free plan may make about 50 queries per request.
+that already have results wrong. Counting one
+again costs a few queries and a call to GitHub, of which a Worker on the free plan may make 50 a request.
 
 ## Decision
 

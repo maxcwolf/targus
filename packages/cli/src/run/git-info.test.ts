@@ -58,7 +58,7 @@ describe('readGitInfo', () => {
       'fetchBase main',
       'resolveCommit origin/main',
       'mergeBase origin/main',
-      `ancestors ${mergeBase} 100`,
+      `ancestors ${mergeBase} 2000`,
     ]);
   });
 

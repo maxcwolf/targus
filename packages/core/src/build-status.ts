@@ -1,11 +1,15 @@
 import type { SnapshotCounts } from './contracts/build-summary.ts';
 import type { ReviewState, Snapshot, SnapshotState } from './contracts/snapshot.ts';
 
-/** The two snapshot fields `buildStatus` folds over. */
+/** What a story became in a build. */
 export interface SnapshotOutcome {
   readonly state: SnapshotState;
   readonly review: ReviewState;
 }
+
+/** The snapshot fields `buildStatus` folds over. */
+export type CountedSnapshot = SnapshotOutcome &
+  Pick<Snapshot, 'confirmRemoval'> & { readonly reviewedBy: string | null };
 
 /** The review status of a captured build, as shown on the builds list. */
 export type BuildReviewStatus = 'pending' | 'accepted' | 'denied' | 'passed' | 'failed';
@@ -33,6 +37,8 @@ export interface SnapshotTally {
   readonly counts: SnapshotCounts;
   readonly pendingCount: number;
   readonly deniedCount: number;
+  /** How many of the removed stories are up to a reviewer, whatever was decided (`isReviewable`). */
+  readonly removalsToConfirm: number;
 }
 
 export const emptyTally: SnapshotTally = {
@@ -48,6 +54,7 @@ export const emptyTally: SnapshotTally = {
   },
   pendingCount: 0,
   deniedCount: 0,
+  removalsToConfirm: 0,
 };
 
 /**
@@ -62,13 +69,12 @@ export function needsReview(state: SnapshotState): boolean {
 /**
  * Whether a reviewer can decide on a snapshot: a `changed` or `new` story, or a `removed` one of a
  * build that lost most of its stories (`isMassRemoval`), which waits for somebody to confirm that.
- * Any other removal is stored `approved` by nobody.
+ * Any other removal is stored `approved` by nobody. A build from before `confirmRemoval` shows by the
+ * decision itself that there was one to make.
  */
-export function isReviewable(
-  snapshot: SnapshotOutcome & { readonly reviewedBy: string | null },
-): boolean {
-  const { state, review, reviewedBy } = snapshot;
-  if (state === 'removed') return review !== 'approved' || reviewedBy !== null;
+export function isReviewable(snapshot: CountedSnapshot): boolean {
+  const { state, review, reviewedBy, confirmRemoval } = snapshot;
+  if (state === 'removed') return confirmRemoval || review !== 'approved' || reviewedBy !== null;
   return needsReview(state);
 }
 
@@ -90,24 +96,26 @@ export function isSetAside(snapshot: Pick<Snapshot, 'state' | 'review' | 'quaran
  * quarantined story that would hold the check back is counted as `quarantined` and as nothing
  * else, so that it does not.
  */
-export function tallySnapshots<T extends SnapshotOutcome>(
+export function tallySnapshots<T extends CountedSnapshot>(
   snapshots: readonly T[],
   isQuarantined: (snapshot: T) => boolean = () => false,
 ): SnapshotTally {
   const counts = { ...emptyTally.counts };
   let pendingCount = 0;
   let deniedCount = 0;
+  let removalsToConfirm = 0;
   for (const snapshot of snapshots) {
     if (holdsBack(snapshot) && isQuarantined(snapshot)) {
       counts.quarantined += 1;
       continue;
     }
     counts[snapshot.state] += 1;
-    if (!needsReview(snapshot.state) && snapshot.state !== 'removed') continue;
+    if (!isReviewable(snapshot)) continue;
+    if (snapshot.state === 'removed') removalsToConfirm += 1;
     if (snapshot.review === 'pending') pendingCount += 1;
     if (snapshot.review === 'denied') deniedCount += 1;
   }
-  return { counts, pendingCount, deniedCount };
+  return { counts, pendingCount, deniedCount, removalsToConfirm };
 }
 
 /**
@@ -115,7 +123,10 @@ export function tallySnapshots<T extends SnapshotOutcome>(
  * quarantine of a story changes that without a review, so a build that has none counted out, and
  * would have none, is right whatever its other numbers are.
  */
-export function isCountedRight(counted: SnapshotTally, now: SnapshotTally): boolean {
+export function isCountedRight(
+  counted: Omit<SnapshotTally, 'removalsToConfirm'>,
+  now: SnapshotTally,
+): boolean {
   if (counted.counts.quarantined === 0 && now.counts.quarantined === 0) return true;
   const states = ['quarantined', 'error', 'changed', 'new'] as const;
   return (
@@ -136,6 +147,7 @@ export function sumTallies(tallies: readonly SnapshotTally[]): SnapshotTally {
       counts,
       pendingCount: sum.pendingCount + tally.pendingCount,
       deniedCount: sum.deniedCount + tally.deniedCount,
+      removalsToConfirm: sum.removalsToConfirm + tally.removalsToConfirm,
     };
   }, emptyTally);
 }
@@ -154,12 +166,12 @@ export function buildStatusFromTally(tally: SnapshotTally): BuildStatusResult {
   if (errorCount > 0) return { status: 'failed', conclusion: 'failure', ...counts };
   if (deniedCount > 0) return { status: 'denied', conclusion: 'failure', ...counts };
   if (pendingCount > 0) return { status: 'pending', conclusion: null, ...counts };
-  const reviewable = tally.counts.changed + tally.counts.new;
+  const reviewable = tally.counts.changed + tally.counts.new + tally.removalsToConfirm;
   const status = reviewable > 0 ? 'accepted' : 'passed';
   return { status, conclusion: 'success', ...counts };
 }
 
 /** `buildStatusFromTally` over the snapshots themselves. */
-export function buildStatus(snapshots: readonly SnapshotOutcome[]): BuildStatusResult {
+export function buildStatus(snapshots: readonly CountedSnapshot[]): BuildStatusResult {
   return buildStatusFromTally(tallySnapshots(snapshots));
 }

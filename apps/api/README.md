@@ -92,7 +92,7 @@ src/cloudflare/    the Worker edge: bindings, env -> deps (D1, R2 or S3), and th
 
 Every body and response is a zod contract from `@targus/core`. A JSON body may have 64 KB, except
 those of `POST /api/builds` and `POST /api/builds/:id/results`, which may have 5 MB and name at most
-10,000 stories; a larger one answers 413. Results that name no story answer
+8,000 stories; a larger one answers 413. Results that name no story answer
 400, since an empty build would mark every baseline story removed. Stories the run left out on purpose
 are named in `skipped`, with a reason: they keep their baseline, where one that is just missing is
 `removed`. When more than 5 stories and more than half of them are removed, the removed ones are
@@ -269,23 +269,27 @@ are the details of a build's stories, whose hash is `builds.stories_hash`.
 
 The Cron Triggers of `wrangler.jsonc` run the jobs of `src/jobs.ts` (ADR 0060), times in UTC:
 
-| Schedule            | Job                   | What it does                                                            |
-| ------------------- | --------------------- | ----------------------------------------------------------------------- |
-| every 5 minutes     | `notifications`       | Sends the messages that could not be sent before (ADR 0063)             |
-| every hour, at :17  | `abandoned-builds`    | Fails the builds that were opened over two hours ago and got no results |
-|                     | `due-checks`          | Sends the checks GitHub could not be told of before (ADR 0059)          |
-| every day, at 03:43 | both, and `retention` | Deletes what is older than `RETENTION_DAYS` and unused                  |
-|                     | `old-notifications`   | Forgets what was told about branches nothing happened to for 90 days    |
+| Schedule            | Job                   | What it does                                                                  |
+| ------------------- | --------------------- | ----------------------------------------------------------------------------- |
+| every 5 minutes     | `notifications`       | Sends the messages that could not be sent before (ADR 0063)                   |
+| every hour, at :17  | `abandoned-builds`    | Fails the builds that were opened over two hours ago and got no results       |
+|                     | `due-checks`          | Sends the checks that are due, after the reviews the build is owed (ADR 0059) |
+| every day, at 03:43 | both, and `retention` | Deletes what is older than `RETENTION_DAYS` and unused                        |
+|                     | `old-notifications`   | Forgets what was told about branches nothing happened to for 90 days          |
 
 A build that got no results for two hours is shown as `failed`, with `abandonedAt` and the check "The
 run did not finish", even before the job has got to it. If its results come after all, they count.
 
 Retention deletes the `unchanged` and `skipped` snapshots of old builds, the images only they showed,
 old Storybooks and the files only those had. It never takes from a build that is accepted, waits for
-a review, is the newest or the baseline of its branch or pull request, is among the last 100 commits
-of the default branch, or is the baseline of a build that is not old. It keeps every image that was
+a review, is among the last 100 commits of the default branch, or is the baseline of a build that is not
+old. The newest build and the baseline of a branch or pull request are safe too, until nobody has
+built it for `RETENTION_DAYS` and the default branch has a baseline in their place. It keeps every image that was
 approved or is part of a story's history, and the default branch's newest Storybook. A build it has taken
 from has `prunedAt`, keeps its counts, and is no baseline any more.
+
+What is not deleted is what fills the database in the end: an accepted build of 1,000 stories keeps its
+1,000 rows, for ever.
 
 One run deletes at most 10,000 snapshots, 2,000 images and 5,000 files, because D1 counts deleted rows as
 written and its free plan stops at 100,000 a day. If a server builds more than that, add a

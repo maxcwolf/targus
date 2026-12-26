@@ -30,7 +30,7 @@ type QuarantineDeps = AnnounceDeps & Pick<ServiceDeps, 'github' | 'memberships' 
 /** In how many of the platform's last builds the ones a story holds back are looked for. */
 const maxSearchedBuilds = 100;
 
-/** How many of them are counted again, as many as a review is passed on to (later-builds.ts). */
+/** How many of them are counted again. */
 const maxOtherBuilds = 5;
 
 /** How many builds back a story is looked at to say how steady it is. */

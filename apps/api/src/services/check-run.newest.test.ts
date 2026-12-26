@@ -49,20 +49,18 @@ describe('the check of a commit that was built again', () => {
 });
 
 describe('the check of a commit while a build of it is capturing', () => {
-  it('waits for the newer build', async () => {
+  it('waits for the newer build, whichever of the two sends it', async () => {
     const { deps, github, project, older, create } = await setup();
     const newer = await create('newer', { status: 'in_progress' }, tallyOf({}));
 
-    await syncCheckRun(deps, project, { ...older, checkRunId: 901 });
-    expect(github.updates).toEqual([]);
     await reportCheck(deps, project, newer);
+    await syncCheckRun(deps, project, { ...older, checkRunId: 901 });
 
-    expect(github.updates).toMatchObject([
-      {
-        state: { status: 'in_progress', summary: 'Capturing' },
-        detailsUrl: 'https://targus.test/builds/newer',
-      },
-    ]);
+    const capturing = {
+      state: { status: 'in_progress', summary: 'Capturing' },
+      detailsUrl: 'https://targus.test/builds/newer',
+    };
+    expect(github.updates).toMatchObject([capturing, capturing]);
   });
 
   it('waits for a second device that is capturing, and fails when its run dies', async () => {

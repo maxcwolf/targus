@@ -4,6 +4,7 @@ import type { Snapshot } from '../contracts/snapshot.ts';
 import { carriesOver } from './carries-over.ts';
 
 const undecided = { skipReason: null } as const;
+const approved = { state: 'changed', review: 'approved' } as const;
 
 describe('carriesOver', () => {
   it.each<[string, Pick<Snapshot, 'state' | 'review' | 'skipReason'>, boolean]>([
@@ -17,6 +18,7 @@ describe('carriesOver', () => {
     ['removed', { state: 'removed', review: 'approved', ...undecided }, false],
     ['unaffected', { state: 'skipped', review: 'approved', skipReason: 'unaffected' }, true],
     ['filtered', { state: 'skipped', review: 'approved', skipReason: 'filter' }, false],
+    ['approved as captured before', { ...approved, skipReason: 'filter' }, false],
     ['skipped by itself', { state: 'skipped', review: 'approved', skipReason: 'parameter' }, false],
   ])('%s', (_name, snapshot, expected) => {
     expect(carriesOver(snapshot)).toBe(expected);

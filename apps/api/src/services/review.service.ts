@@ -27,6 +27,7 @@ import { passOnToLaterBuilds } from './later-builds.ts';
 import type { Reviewer } from './principal.ts';
 import { isIn, quarantineOf } from './quarantine.ts';
 import { decisionOf, reviewAfter, type ReviewerDecision } from './review-approvals.ts';
+import { requireNotSettled } from './take-back.ts';
 
 type ReviewDeps = AnnounceDeps &
   Pick<ServiceDeps, 'approvals' | 'comments' | 'github' | 'memberships' | 'projects'>;
@@ -131,6 +132,7 @@ export async function reviewSnapshot(
   }
 
   const made = await decisionOn(deps, reviewed, reviewer, snapshot, decision);
+  await requireNotSettled(deps, project, build, made, [snapshot]);
   const committed = await commitDecision(
     deps,
     project,
@@ -152,7 +154,8 @@ export async function reviewSnapshot(
  * Approve what still waits on a build that was just stored, in the name of `reviewedBy`, as the run
  * asked with `autoAccept` (ADR 0058). Removals that wait for somebody to confirm them stay pending:
  * they are the sign of a run that found only a few of the stories (ADR 0056). So do quarantined ones,
- * as in `approveAll`. The caller sends the check of the build.
+ * as in `approveAll`, and what waits from an earlier build, which this run did not capture. The caller
+ * sends the check of the build.
  */
 export async function acceptChanges(
   deps: AcceptDeps,
@@ -166,7 +169,13 @@ export async function acceptChanges(
     project,
     build,
     (snapshots, isQuarantined) =>
-      snapshots.filter((s) => needsReview(s.state) && s.review === 'pending' && !isQuarantined(s)),
+      snapshots.filter(
+        (s) =>
+          needsReview(s.state) &&
+          s.review === 'pending' &&
+          s.skipReason === null &&
+          !isQuarantined(s),
+      ),
     made,
   );
   await passOnToLaterBuilds(deps, project, committed, made);
@@ -249,6 +258,7 @@ export async function reviewSnapshots(
   }
 
   const made = await decisionOf(deps, project, build, reviewer.user.login, decision, named);
+  await requireNotSettled(deps, project, build, made, undecided(named));
   const committed = await commitDecision(deps, project, build, undecided, made);
   await announce(deps, project, committed, made);
   return {

@@ -53,7 +53,7 @@ function build(
 /** A tally of new stories only, some approved and the rest `pending` or `denied`. */
 function newStories(approved: number, pending: number, denied = 0): SnapshotTally {
   const counts = { ...emptyTally.counts, new: approved + pending + denied };
-  return { counts, pendingCount: pending, deniedCount: denied };
+  return { ...emptyTally, counts, pendingCount: pending, deniedCount: denied };
 }
 
 const compared = { baselineBuildId: 'earlier' };

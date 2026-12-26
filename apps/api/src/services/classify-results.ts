@@ -19,6 +19,7 @@ import type { SnapshotRecord } from '../ports/build-repository.ts';
 import { loadApprovals, type ApprovalsByStory } from './accepted-images.ts';
 import type { ServiceDeps } from './deps.ts';
 import { storyKey } from './quarantine.ts';
+import { waitingRecord, type WaitingStory } from './still-waiting.ts';
 
 // The server's half of ADR 0016: the CLI measures, the server decides what each story is.
 
@@ -28,6 +29,8 @@ export interface Comparison {
   readonly baselines: ReadonlyMap<string, AcceptedStory>;
   /** Only of the stories an approval can matter to (`changesOf`). */
   readonly approvals: ApprovalsByStory;
+  /** Those of `baselines` that were gone from the baseline build already, which nobody confirmed. */
+  readonly unconfirmed: ReadonlySet<string>;
   /** The baseline's stories that a build with the same code may leave out, by id (ADR 0064). */
   readonly carriedStories: ReadonlySet<string>;
   readonly maxDiffPixels: number;
@@ -68,8 +71,11 @@ export async function loadComparison(
   const snapshots =
     baselineBuildId === null ? [] : await deps.builds.listSnapshots(baselineBuildId);
   const baselines = new Map(libraryStories(snapshots).map((story) => [storyKey(story), story]));
+  const gone = snapshots.filter(({ state }) => state === 'removed').map(storyKey);
+  const unconfirmed = new Set(gone.filter((key) => baselines.has(key)));
+  const carriedStories = carriedStoriesOf(snapshots);
   const approvals = await loadApprovals(deps, build.projectId, changesOf(request, baselines));
-  return { baselines, approvals, carriedStories: carriedStoriesOf(snapshots), maxDiffPixels };
+  return { baselines, approvals, unconfirmed, carriedStories, maxDiffPixels };
 }
 
 /** What one result is compared with, and whether it was judged at all. */
@@ -153,16 +159,19 @@ function recordFor(
     blank: result.blank,
     error: result.error,
     skipReason: null,
+    confirmRemoval: false,
   };
 }
+
+/** What became of a baseline story this build has no capture of. */
+type Absence = SnapshotOutcome & Pick<SnapshotRecord, 'skipReason' | 'confirmRemoval' | 'error'>;
 
 /** A baseline story this build has no capture of. It is called what the baseline called it. */
 function absentRecord(
   id: string,
   buildId: string,
   story: AcceptedStory,
-  outcome: SnapshotOutcome,
-  { skipReason = null, error = null }: Pick<Partial<SnapshotRecord>, 'skipReason' | 'error'>,
+  absence: Absence,
 ): SnapshotRecord {
   return {
     id,
@@ -181,18 +190,18 @@ function absentRecord(
     diffThreshold: null,
     diffIncludeAntiAliasing: null,
     ignoredRegions: [],
-    ...outcome,
+    ...absence,
     ...undecided,
     blank: false,
-    error,
-    skipReason,
   };
 }
 
 /**
  * The baseline stories without a result (plan.md section 6, rule 2): `skipped` when the run says it
  * left the story out, or when another variant of the story failed, else `removed`. When most of the
- * baseline is gone, a reviewer has to confirm.
+ * baseline is gone, a reviewer has to confirm. Stories that were gone before and that nobody confirmed
+ * are asked about again, however few they are: approving some of a mass removal must not let the rest
+ * pass.
  *
  * A story that fails is not captured in its other variants, or not in all of them, so that they are
  * missing does not say that they are gone (ADR 0062). They keep their baselines, with the error to
@@ -205,22 +214,28 @@ function absentRecords(
   { results, skipped }: SubmitResultsRequest,
   comparison: Comparison,
 ): SnapshotRecord[] {
+  const { baselines, unconfirmed } = comparison;
   const reasons = new Map(skipped.map(({ storyId, reason }) => [storyId, reason]));
   const errors = new Map(
     results.flatMap(({ storyId, error }) => (error === null ? [] : [[storyId, error]])),
   );
   const isRemoved = ({ storyId }: AcceptedStory) => !reasons.has(storyId) && !errors.has(storyId);
-  const mass = isMassRemoval(absent.filter(isRemoved).length, comparison.baselines.size);
+  const isUnconfirmed = (story: AcceptedStory) => unconfirmed.has(storyKey(story));
+  const goneNow = absent.filter((story) => isRemoved(story) && !isUnconfirmed(story));
+  const mass = isMassRemoval(goneNow.length, baselines.size - unconfirmed.size);
   return absent.map((story) => {
-    const record = (outcome: SnapshotOutcome, why: Parameters<typeof absentRecord>[4] = {}) =>
-      absentRecord(deps.ids.next(), buildId, story, outcome, why);
+    const id = deps.ids.next();
     if (!isRemoved(story)) {
       const skipReason = reasons.get(story.storyId) ?? null;
       const error = skipReason === null ? (errors.get(story.storyId) ?? null) : null;
-      return record({ state: 'skipped', review: 'approved' }, { skipReason, error });
+      const left = { state: 'skipped', review: 'approved', confirmRemoval: false } as const;
+      return absentRecord(id, buildId, story, { ...left, skipReason, error });
     }
+    const confirmRemoval = mass || isUnconfirmed(story);
     const approvals = comparison.approvals.get(storyKey(story)) ?? [];
-    return record(removedOutcome(story.imageHash, mass, approvals));
+    const outcome = removedOutcome(story.imageHash, confirmRemoval, approvals);
+    const gone = { skipReason: null, error: null, confirmRemoval };
+    return absentRecord(id, buildId, story, { ...outcome, ...gone });
   });
 }
 
@@ -257,12 +272,13 @@ function refuseUnproven(skipped: readonly SkippedStory[], { carriedStories }: Co
   );
 }
 
-/** The snapshots to store for the results of `buildId`. */
+/** The snapshots to store for the results of `buildId`, `waiting` being what `stillWaiting` found. */
 export function classifyResults(
   deps: Pick<ServiceDeps, 'ids' | 'log'>,
   buildId: string,
   request: SubmitResultsRequest,
   comparison: Comparison,
+  waiting: readonly WaitingStory[],
 ): SnapshotRecord[] {
   const { results, skipped } = request;
   refuseUnproven(skipped, comparison);
@@ -277,6 +293,14 @@ export function classifyResults(
     return recordFor(deps.ids.next(), buildId, result, comparison);
   });
   warnIfBaselineMoved(deps, buildId, results, comparison);
-  const absent = [...comparison.baselines].filter(([key]) => !seen.has(key)).map(([, s]) => s);
-  return [...records, ...absentRecords(deps, buildId, absent, request, comparison)];
+  const { baselines } = comparison;
+  const carried = waiting.flatMap((story) => {
+    const key = storyKey(story.snapshot);
+    const record = waitingRecord(story, baselines.get(key)?.imageHash ?? null);
+    if (record === null || seen.has(key)) return [];
+    seen.add(key);
+    return [{ ...record, id: deps.ids.next(), buildId }];
+  });
+  const absent = [...baselines].filter(([key]) => !seen.has(key)).map(([, story]) => story);
+  return [...records, ...carried, ...absentRecords(deps, buildId, absent, request, comparison)];
 }

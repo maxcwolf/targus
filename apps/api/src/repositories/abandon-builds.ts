@@ -17,7 +17,7 @@ export function abandonBuilds(db: DrizzleD1Database, openedBefore: Date, at: Dat
     .limit(limit);
   return db
     .update(builds)
-    .set({ status: 'failed', abandonedAt: at })
+    .set({ status: 'failed', abandonedAt: at, checkDueAt: at })
     .where(and(inArray(builds.id, dead), isWaiting))
     .returning();
 }

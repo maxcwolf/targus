@@ -1,5 +1,7 @@
 import {
   CreateBuildRequest,
+  maxNearAncestors,
+  maxOlderAncestors,
   SnapshotState,
   type Appearance,
   TargusError,
@@ -23,15 +25,15 @@ import {
   errorResult,
   isCaptured,
   judgeStory,
-  withinRequest,
   type CapturedStory,
   type DiffImage,
   type StoryJudge,
 } from './story-result.ts';
 import type { TargusApi } from './targus-api.ts';
+import { withinRequest } from './within-request.ts';
 
-/** The server keeps at most this many first-parent ancestors (ADR 0004). */
-export const maxAncestors = 100;
+/** How many first-parent ancestors the server looks through (ADR 0004). */
+export const maxAncestors = maxNearAncestors + maxOlderAncestors;
 
 export interface RunGitInfo {
   readonly sha: string;
@@ -107,7 +109,8 @@ export function placeOf(
     branch,
     prNumber,
     mergeBaseSha: input.git.mergeBaseSha,
-    ancestors: input.git.ancestors.slice(0, maxAncestors),
+    ancestors: input.git.ancestors.slice(0, maxNearAncestors),
+    olderAncestors: input.git.ancestors.slice(maxNearAncestors, maxAncestors),
   };
 }
 
@@ -268,13 +271,14 @@ export async function runBuild(input: RunBuildInput): Promise<RunBuildOutput> {
   const uploaded = await uploadImages(input.api, captured, created.missingImageHashes, diffs);
   const elapsedMs = input.clock.now().getTime() - started.getTime();
   const durationMs = Math.max(0, Math.round(input.report.durationMs + elapsedMs));
-  const response = await input.api.submitResults(created.build.id, {
-    results: withinRequest(results),
+  const submission = withinRequest({
+    results,
     skipped: [...input.report.skipped],
     durationMs,
     maxDiffPixels: created.maxDiffPixels,
     ...(input.autoAccept === true ? { autoAccept: true } : {}),
   });
+  const response = await input.api.submitResults(created.build.id, submission);
   return {
     build: created.build,
     request,

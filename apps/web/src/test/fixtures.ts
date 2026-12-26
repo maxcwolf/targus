@@ -99,6 +99,7 @@ function snapshot(
     blank: false,
     error: null,
     skipReason: null,
+    confirmRemoval: false,
     ...fields,
   };
 }

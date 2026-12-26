@@ -134,6 +134,13 @@
       "when": 1798319947457,
       "tag": "0018_build_modules",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "6",
+      "when": 1798321579594,
+      "tag": "0019_confirm_removal",
+      "breakpoints": true
     }
   ]
 }

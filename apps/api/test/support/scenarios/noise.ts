@@ -1,7 +1,7 @@
 import type { Scenario } from './run-scenario.ts';
 import { allApproved, approved, firstBuild, kit, noChange, pending, same } from './steps.ts';
 
-// Captures that differ by noise, or never held still.
+// Captures that differ by noise, never held still, or do not count.
 
 export const noise: readonly Scenario[] = [
   {
@@ -115,6 +115,36 @@ export const noise: readonly Scenario[] = [
         status: 'pending',
         check: '1 change awaiting review',
         states: { button: pending, card: same },
+      },
+    ],
+  },
+  {
+    name: 'a quarantined story does not decide the check',
+    steps: [
+      firstBuild({ clock: 'noon', button: 'red' }),
+      {
+        name: 'pull request',
+        on: 'b',
+        from: 'a',
+        pr: 1,
+        quarantine: ['clock'],
+        stories: { clock: 'one', button: 'red' },
+        baseline: 'first',
+        status: 'passed',
+        check: 'Nothing to review, 1 quarantined',
+        states: { clock: pending, button: same },
+      },
+      {
+        name: 'broken',
+        on: 'c',
+        from: 'a',
+        pr: 1,
+        stories: { clock: '!', button: 'blue' },
+        baseline: 'first',
+        status: 'pending',
+        check: '1 change awaiting review, 1 quarantined',
+        states: { clock: 'error pending', button: pending },
+        approve: 'all',
       },
     ],
   },

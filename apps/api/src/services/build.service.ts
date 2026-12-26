@@ -23,6 +23,7 @@ import { asSeenAt, summaryOf } from './build-lifetime.ts';
 import { repairCheck } from './check-repair.ts';
 import { reportCheck } from './check-run.ts';
 import type { ServiceDeps } from './deps.ts';
+import type { OwedDeps } from './owed-reviews.ts';
 import type { Principal, Reviewer } from './principal.ts';
 import { requireProject } from './project-access.service.ts';
 import { quarantineOf, storyKey } from './quarantine.ts';
@@ -212,7 +213,7 @@ type ReadDeps = Pick<
  * again, if GitHub could not be told of it before (ADR 0059).
  */
 export async function getBuild(
-  deps: ReadDeps & Pick<ServiceDeps, 'config'>,
+  deps: ReadDeps & OwedDeps,
   principal: Principal,
   buildId: string,
 ): Promise<GetBuildResponse> {

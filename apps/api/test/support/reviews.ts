@@ -42,7 +42,7 @@ export async function reviewableBuild(
   snapshots: readonly Partial<SnapshotRecord>[],
   overrides: Partial<NewBuild> = {},
 ): Promise<void> {
-  const pr = { branch: 'feature', prNumber: 7, sha: id.padEnd(40, '0') };
+  const pr = { branch: 'feature', prNumber: 7, sha: id.padEnd(40, 'f') };
   const createdAt = deps.clock.now().toISOString();
   await deps.builds.create(newBuild(id, project.id, { ...pr, createdAt, ...overrides }));
   const stored = snapshots.map((snapshot) =>

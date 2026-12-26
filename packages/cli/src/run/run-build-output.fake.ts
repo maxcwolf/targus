@@ -16,6 +16,7 @@ export function fakeOutput(
     build: { id: 'b1', number: 7 },
     request: {
       ...{ sha, branch: 'feature/x', prNumber: 3, mergeBaseSha, ancestors: ['c'.repeat(40)] },
+      olderAncestors: [],
       ...{ trigger: 'pr', device: 'iPhone 16', appearance: 'light', platform: 'ios', target: '' },
       ...{ runtime: null, ciUrl: null, cliVersion: null, pixelRatio: null, snapshots: [] },
     },

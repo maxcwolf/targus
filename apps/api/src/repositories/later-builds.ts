@@ -6,6 +6,7 @@ import {
   desc,
   eq,
   gt,
+  gte,
   isNull,
   lt,
   ne,
@@ -16,9 +17,9 @@ import {
 import type { DrizzleD1Database } from 'drizzle-orm/d1';
 
 import { builds, snapshots } from '../db/schema.ts';
-import type { BuildRecord, StoryVariants } from '../ports/build-repository.ts';
-import { isOnLine } from './baseline-queries.ts';
-import { inStoryHistory } from './build-rows.ts';
+import type { BuildRecord, StoryRef, StoryVariants } from '../ports/build-repository.ts';
+import { isOnLine, isOnLineOfSha } from './baseline-queries.ts';
+import { inStoryHistory, storyHistoryFilter } from './build-rows.ts';
 import { inJson } from './json-rows.ts';
 
 // What came after a build, how a story did lately, and whose check GitHub has yet to be told of
@@ -27,22 +28,26 @@ import { inJson } from './json-rows.ts';
 
 /** The SQL form of `findNewerOnLine`: walks the line from its newest build. */
 export function newerOnLine(db: DrizzleD1Database, build: BuildRecord) {
-  const { projectId, sha, device, appearance, number } = build;
+  const { projectId, sha, device, appearance, number, completedAt } = build;
   const before = aliasedTable(builds, 'before');
   const wasBuiltBefore = db
     .select({ id: before.id })
     .from(before)
     .where(
       and(
-        isOnLine(before, projectId, build, build),
-        eq(before.sha, builds.sha),
-        lt(before.number, number),
+        isOnLineOfSha(before, projectId, build, build, builds.sha),
+        lt(sql`+${before.number}`, number),
       ),
     );
-  const isSameCapture = and(
+  // As `replaces` says it: of a partial build only when it got its results later.
+  const replaces = and(
     eq(builds.sha, sha),
     eq(builds.device, device),
     appearance === null ? isNull(builds.appearance) : eq(builds.appearance, appearance),
+    or(
+      eq(builds.partial, false),
+      completedAt === null ? undefined : gte(builds.completedAt, new Date(completedAt)),
+    ),
   );
   return db
     .select()
@@ -53,7 +58,7 @@ export function newerOnLine(db: DrizzleD1Database, build: BuildRecord) {
         gt(builds.number, number),
         ne(builds.status, 'in_progress'),
         isNull(builds.abandonedAt),
-        or(isSameCapture, and(ne(builds.sha, sha), notExists(wasBuiltBefore))),
+        or(replaces, and(ne(builds.sha, sha), notExists(wasBuiltBefore))),
       ),
     )
     .orderBy(desc(builds.number))
@@ -86,6 +91,25 @@ export function laterSnapshots(
         ne(builds.status, 'in_progress'),
       ),
     )
+    .orderBy(desc(builds.number));
+}
+
+/**
+ * The SQL form of `listStoryHistory`: the story's snapshots through `snapshots_story_history_idx`,
+ * then each one's build. The cross join is SQLite's way to fix that order: left to itself it walks
+ * every build of the project to save the sort.
+ */
+export function storyHistory(
+  db: DrizzleD1Database,
+  projectId: string,
+  story: StoryRef,
+  before: number | undefined,
+) {
+  return db
+    .select({ build: builds, snapshot: snapshots })
+    .from(snapshots)
+    .crossJoin(builds)
+    .where(storyHistoryFilter(projectId, story, before))
     .orderBy(desc(builds.number));
 }
 

@@ -1,5 +1,5 @@
 import type { BuildRecord } from './build-repository.ts';
-import { isSameCapture } from './newest-per-device.ts';
+import { replaces } from './newest-per-device.ts';
 
 /** Whether two builds are of one branch or pull request, on one platform and target. */
 function isOnLineOf(a: BuildRecord, b: BuildRecord): boolean {
@@ -28,6 +28,6 @@ export function newerOnLine(
       other.number > build.number &&
       other.status !== 'in_progress' &&
       other.abandonedAt === null &&
-      (other.sha === build.sha ? isSameCapture(other, build) : !builtBefore.has(other.sha)),
+      (other.sha === build.sha ? replaces(other, build) : !builtBefore.has(other.sha)),
   );
 }

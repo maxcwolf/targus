@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { BuildLine } from '../../../src/ports/build-repository.ts';
 import { newBuild, sha } from '../fixtures.ts';
-import { inMemoryBuildHarness, type BuildHarness } from './build-harness.ts';
+import { completionOf, inMemoryBuildHarness, type BuildHarness } from './build-harness.ts';
 
 // The lookups that say what a build is compared with and what a commit's check shows (ADR 0056).
 
@@ -182,12 +182,38 @@ async function newestOfEachDevice(harness: BuildHarness): Promise<void> {
     return found.map((build) => build.number);
   };
 
-  expect(await newest(projectId, ios, again.sha)).toEqual([9, 8, 4]);
+  // Those that are capturing, 9 and 4, do not replace anything yet.
+  expect(await newest(projectId, ios, again.sha)).toEqual([9, 8, 4, 3, 2]);
   expect(await newest(projectId, { platform: 'web', target: '' }, again.sha)).toEqual([6]);
   expect(await newest(projectId, { platform: 'ios', target: 'dark' }, again.sha)).toEqual([7]);
   expect(await newest(projectId, ios, sha('8'))).toEqual([5]);
   expect(await newest(projectId, { platform: 'android', target: '' }, again.sha)).toEqual([]);
   expect(await newest(projectId, ios, sha('6'))).toEqual([]);
+}
+
+/** Builds with results of one commit, by when they got them, in minutes. */
+async function partialOfCommit(harness: BuildHarness): Promise<void> {
+  const projectId = await harness.seedProject('bb-partial');
+  const { repository } = harness;
+  const finished = async (number: number, minutes: number, partial: boolean, device: string) => {
+    const id = `${projectId}-${String(number)}`;
+    await repository.create(newBuild(id, projectId, { sha: sha('7'), device }));
+    const completedAt = new Date(Date.UTC(2026, 0, 1, 0, minutes));
+    await repository.completeWithResults(id, [], { ...completionOf([]), completedAt, partial });
+  };
+  await finished(1, 10, false, 'iPhone 17');
+  await finished(2, 20, true, 'iPhone 17');
+  // Of the iPad, the whole build got its results after the partial one.
+  await finished(3, 40, false, 'iPad');
+  await finished(4, 30, true, 'iPad');
+
+  const found = await repository.listNewestForSha(projectId, ios, sha('7'));
+  expect(found.map(({ number }) => number)).toEqual([4, 3, 2]);
+  const newer = async (number: number) => {
+    const build = await repository.findAnyById(`${projectId}-${String(number)}`);
+    return build && (await repository.findNewerOnLine(build))?.number;
+  };
+  expect([await newer(1), await newer(3)]).toEqual([2, undefined]);
 }
 
 async function scopesOnBranch(harness: BuildHarness): Promise<void> {
@@ -215,7 +241,9 @@ async function scopesOnBranch(harness: BuildHarness): Promise<void> {
 
 async function longShaOrder(harness: BuildHarness): Promise<void> {
   const projectId = await harness.seedProject('bb-long-order');
-  const ancestors = Array.from({ length: 100 }, (_, index) => index.toString(16).padStart(40, '0'));
+  const ancestors = Array.from({ length: 2000 }, (_, index) =>
+    index.toString(16).padStart(40, '0'),
+  );
   await store(harness, projectId, { last: { sha: ancestors.at(-1) ?? '', status: 'passed' } });
 
   const shas = baselineShaOrder(sha('e'), ancestors);
@@ -265,7 +293,7 @@ export function describeBuildBaselineContract(name: string, harness: Harness): v
     it.each(cases)('agrees with resolveBaseline: $name', (testCase) =>
       resolvesLikeCore(harness(), testCase),
     );
-    it('handles the full 101-sha order the CLI can send', () => longShaOrder(harness()));
+    it('handles all the 2,000 commits the CLI names', () => longShaOrder(harness()));
     it('ignores builds of other projects and an empty order', () => scopedByProject(harness()));
   });
 
@@ -281,6 +309,8 @@ export function describeBuildBaselineContract(name: string, harness: Harness): v
   describe(`${name} builds of a commit or a branch`, () => {
     it('lists the newest build of each device and appearance of a commit', () =>
       newestOfEachDevice(harness()));
+    it('keeps a whole build beside a partial one that got its results before it', () =>
+      partialOfCommit(harness()));
     it('lists the platforms and targets that have a baseline on a branch', () =>
       scopesOnBranch(harness()));
   });

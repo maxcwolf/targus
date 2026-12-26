@@ -24,6 +24,7 @@ const buildRequest: CreateBuildRequest = {
   prNumber: null,
   mergeBaseSha: null,
   ancestors: [],
+  olderAncestors: [],
   trigger: 'main',
   device: 'iPhone 16',
   appearance: 'light',
