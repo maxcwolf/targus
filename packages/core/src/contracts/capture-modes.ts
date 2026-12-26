@@ -27,10 +27,18 @@ const Viewport = z.union([
     .refine(({ width, height }) => width !== undefined || height !== undefined, 'give a width'),
 ]);
 
-/** One mode as Chromatic and `parameters.targus.modes` write it: globals, a viewport, disable. */
-const Mode = z
-  .object({ disable: z.boolean().optional(), viewport: Viewport.optional() })
-  .catchall(GlobalJson);
+function isDisabled(mode: unknown): boolean {
+  return typeof mode === 'object' && mode !== null && 'disable' in mode && mode.disable === true;
+}
+
+/**
+ * One mode as Chromatic and `parameters.targus.modes` write it: globals, a viewport, disable. What
+ * else a disabled mode says is not looked at, so it cannot be wrong.
+ */
+const Mode = z.preprocess(
+  (mode) => (isDisabled(mode) ? { disable: true } : mode),
+  z.object({ disable: z.boolean().optional(), viewport: Viewport.optional() }).catchall(GlobalJson),
+);
 
 /** `modes`: named modes, each captured as its own variant (web-plan.md step W5). */
 export const Modes = z.record(

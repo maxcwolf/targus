@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { StoryCaptureParameters } from '../ports/storybook-channel.ts';
 import { Modes, modesParameter } from './capture-modes.ts';
 import { ContentSize, extraContentSizes } from './content-size.ts';
+import { DiffThreshold } from './snapshot.ts';
 
 /** The longest `parameters.targus.delay` a story may ask for (ADR 0022). */
 export const maxStoryDelayMs = 10_000;
@@ -17,6 +18,10 @@ export const storyParametersEvent = 'targus/storyParameters';
 export const StoryParameters = z.object({
   delay: z.number().min(0).max(maxStoryDelayMs).optional(),
   skip: z.boolean().optional(),
+  /** How far apart two colours may be and still be the same, 0 to 1 (ADR 0055). */
+  diffThreshold: DiffThreshold.optional(),
+  /** Count pixels that differ only by anti-aliasing (ADR 0055). */
+  diffIncludeAntiAliasing: z.boolean().optional(),
   /** Web only for now: a channel without `supportsModes` captures the default globals once. */
   modes: Modes.optional(),
   /**
@@ -42,8 +47,30 @@ export type ParsedStoryParameters =
   | { readonly ok: true; readonly parameters: StoryCaptureParameters }
   | { readonly ok: false; readonly message: string };
 
-/** Validate a story's raw `parameters.targus`. Absent (`undefined` or `null`) means defaults. */
+/** The two diff settings a story and Chromatic have in common, without the ones not set. */
+export function diffParameters({
+  diffThreshold,
+  diffIncludeAntiAliasing,
+}: Pick<StoryParameters, 'diffThreshold' | 'diffIncludeAntiAliasing'>): Pick<
+  StoryCaptureParameters,
+  'diffThreshold' | 'diffIncludeAntiAliasing'
+> {
+  return {
+    ...(diffThreshold === undefined ? {} : { diffThreshold }),
+    ...(diffIncludeAntiAliasing === undefined ? {} : { diffIncludeAntiAliasing }),
+  };
+}
+
+function isSkipped(targus: unknown): boolean {
+  return typeof targus === 'object' && targus !== null && 'skip' in targus && targus.skip === true;
+}
+
+/**
+ * Validate a story's raw `parameters.targus`. Absent (`undefined` or `null`) means defaults. A
+ * story to skip is skipped even when its other parameters are invalid.
+ */
 export function parseStoryParameters(targus: unknown): ParsedStoryParameters {
+  if (isSkipped(targus)) return { ok: true, parameters: { delay: null, skip: true } };
   if (targus === undefined || targus === null) {
     return { ok: true, parameters: { delay: null, skip: false } };
   }
@@ -60,6 +87,7 @@ export function parseStoryParameters(targus: unknown): ParsedStoryParameters {
     parameters: {
       delay: delay ?? null,
       skip: skip ?? false,
+      ...diffParameters(parsed.data),
       ...modesParameter(modes),
       ...(contentSizes === undefined ? {} : { contentSizes: extraContentSizes(contentSizes) }),
     },

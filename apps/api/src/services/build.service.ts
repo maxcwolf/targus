@@ -45,6 +45,11 @@ export async function requireBuild(
   return build;
 }
 
+/** How many differing pixels an unchanged story of `project` may have (ADR 0055). */
+export function maxDiffPixelsOf(deps: Pick<ServiceDeps, 'config'>, project: Project): number {
+  return project.maxDiffPixels ?? deps.config.maxDiffPixels;
+}
+
 /** The fields of a stored build that a replay under its idempotency key must repeat. */
 const replayedFields = [
   'sha',
@@ -123,8 +128,8 @@ async function openBuild(
 
 /**
  * `POST /api/builds`: open a build. Resolves the baseline (plan.md section 6, rule 1), returns
- * its accepted images, the hashes the CLI still has to upload and the diff threshold the CLI
- * must diff with (ADR 0028), and stores the build as `in_progress` until results arrive.
+ * its accepted images, the hashes the CLI still has to upload and the number of pixels an
+ * unchanged story may differ by, which the CLI must judge with (ADR 0028), and stores the build as `in_progress` until results arrive.
  * "Still has to upload" is per project: an image only another tenant sent is asked for again,
  * so the answer never says what other tenants hold. A replay under the same idempotency key answers
  * for the build it opened, with that build's baseline and the hashes still missing now (ADR 0027).
@@ -150,7 +155,7 @@ export async function createBuild(
     baselineBuildId: build.baselineBuildId,
     baselines,
     missingImageHashes: missing,
-    threshold: deps.config.diffThreshold,
+    maxDiffPixels: maxDiffPixelsOf(deps, project),
   };
 }
 

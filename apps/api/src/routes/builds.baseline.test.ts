@@ -18,7 +18,7 @@ describe('/api/builds/:id/results baselineHash', () => {
 
     const submitted = await postJson(`/api/builds/${build.id}/results`, token, {
       durationMs: 1,
-      threshold: 0.001,
+      maxDiffPixels: 20,
       results: [Object.fromEntries(result)],
     });
 
@@ -65,10 +65,11 @@ describe('/api/builds/:id/results when the baseline moves during the run', () =>
       imageHash: capture,
       baselineHash: capture,
       diffRatio: 0,
+      diffPixels: 0,
     };
     const submitted = await postJson(`/api/builds/${opened.build.id}/results`, token, {
       durationMs: 1,
-      threshold: 0.001,
+      maxDiffPixels: 20,
       results: [storyResult('button', pinned)],
     });
 

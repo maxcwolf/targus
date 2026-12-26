@@ -122,16 +122,22 @@ These rules decide what each build is compared with, and when you are asked to r
 4. **A story that errors keeps its old baseline.** It fails the build until a later build renders
    it again.
 5. **`removed` and `unstable` never block the check.** They are shown so you can notice a story
-   that disappeared, or one that never held still.
+   that disappeared, or one that never held still. A story is `unstable` when only the part that
+   keeps moving differs. A difference in the part that held still is `changed`, so a regression
+   beside a spinner is reviewed.
 6. **An unstable capture never becomes the baseline.** Nobody reviewed it, so the story keeps its
    previous accepted image. The next build that captures it stably compares against that image,
    and any difference is `changed` and reviewed as usual.
 
-The comparison itself is pixel-based: a story is `unchanged` when less than 0.1% of its pixels
-differ (the service's threshold), and `changed` otherwise. Two pixels differ when their colours
-are further apart than a small tolerance (0.063, the default Chromatic uses), and differences
-that are only anti-aliasing are not counted.
-
+The comparison itself is pixel-based: a story is `unchanged` when at most 20 of its pixels differ,
+and `changed` otherwise. That is a number of pixels, not a share of the image, so one changed label
+on a full phone screen is a change. A capture that is wider, narrower, taller or shorter than its
+baseline is always `changed`. Two pixels differ when their colours are further apart than a small
+tolerance (0.063, the default Chromatic uses), and differences that are only anti-aliasing are not
+counted. A story can set both, with
+[`diffThreshold` and `diffIncludeAntiAliasing`](../reference/story-parameters.md#how-a-story-is-compared).
+On iOS the home indicator, the bar at the bottom that the system draws over every app, is not
+compared.
 
 ## Squash and rebase merges
 

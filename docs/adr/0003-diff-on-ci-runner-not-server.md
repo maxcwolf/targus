@@ -2,12 +2,13 @@
 
 ## Status
 
-accepted, amended by [0014](0014-upload-record-grants-image-access.md) and
-[0016](0016-cli-measures-server-classifies.md)
+accepted, amended by [0014](0014-upload-record-grants-image-access.md),
+[0016](0016-cli-measures-server-classifies.md) and
+[0055](0055-a-few-pixels-not-a-share-of-the-image.md)
 
 ## Amended by
 
-The decision to diff on the CI runner still holds. Two parts of the text below were overtaken:
+The decision to diff on the CI runner still holds. Three parts of the text below were overtaken:
 
 - **Who classifies.** The CLI does not submit statuses that the server stores. It submits diff
   ratios, diff hashes and capture flags, and the server classifies every story with
@@ -21,8 +22,9 @@ The decision to diff on the CI runner still holds. Two parts of the text below w
   after uploading it, and the baseline hash is never taken from the request. See
   [ADR 0014](0014-upload-record-grants-image-access.md).
 
-The default threshold is still 0.1% changed pixels. Tuning it per project and per story is not
-built.
+- **When a story is changed.** The limit is a number of differing pixels, 20 by default and
+  settable per project, not 0.1% of the image, and a story can set its own colour tolerance. See
+  [ADR 0055](0055-a-few-pixels-not-a-share-of-the-image.md).
 
 ## Date
 

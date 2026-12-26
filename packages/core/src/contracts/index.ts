@@ -48,6 +48,7 @@ export {
   CapturedSnapshot,
   CreateBuildRequest,
   CreateBuildResponse,
+  MaxDiffPixels,
 } from './create-build.ts';
 export { HealthResponse } from './health.ts';
 export {

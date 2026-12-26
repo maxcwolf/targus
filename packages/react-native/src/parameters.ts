@@ -14,6 +14,14 @@ export interface TargusParameters {
   /** Leave this story out of capture entirely: no screenshot, not an error. Default false. */
   readonly skip?: boolean | undefined;
   /**
+   * How far apart two colours may be and still count as the same, from 0 (any difference counts)
+   * to 1, as Chromatic's `diffThreshold`. Default 0.063. Lower it for a story whose colours change
+   * subtly.
+   */
+  readonly diffThreshold?: number | undefined;
+  /** Count pixels that differ only by anti-aliasing, as Chromatic's does. Default false. */
+  readonly diffIncludeAntiAliasing?: boolean | undefined;
+  /**
    * Named modes, each captured as its own variant, as Chromatic writes them: globals to set,
    * an optional `viewport`, and `disable`. Web captures only for now; native ignores them.
    */

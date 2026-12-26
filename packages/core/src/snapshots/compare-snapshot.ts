@@ -4,32 +4,46 @@ import { TargusError } from '../errors.ts';
 import type { SnapshotOutcome } from '../build-status.ts';
 
 /**
- * The changed-pixel ratio at or under which a story is `unchanged`: 0.1% of pixels (plan.md
- * section 7). The server owns the threshold and sends the one it uses with every new build, so
- * the CLI diffs with the server's value, never its own (ADR 0028). This is the server's default
- * until a per-project setting replaces it.
+ * How many pixels of a story may differ from its baseline before it is `changed`. A number of
+ * pixels, not a share of the image: a share that forgives noise on a phone screen also forgives a
+ * missing badge (ADR 0055). The server owns the limit, `Project.maxDiffPixels` overrides it for a
+ * project, and the CLI diffs with the one the server sends (ADR 0028).
  */
-export const defaultThreshold = 0.001;
+export const defaultMaxDiffPixels = 20;
+
+/** What a diff measured, as far as the outcome depends on it. */
+export interface MeasuredDiff {
+  /** Differing pixels from `diffImages`, or `null` when no diff was computed. */
+  readonly diffPixels: number | null;
+  /** The two images differ in width or height, which is always a change. */
+  readonly sizeChanged: boolean;
+}
+
+/** Whether a measured diff is small enough to be noise. One that was not measured is not. */
+export function isWithinDiffLimit(diff: MeasuredDiff, maxDiffPixels: number): boolean {
+  return !diff.sizeChanged && diff.diffPixels !== null && diff.diffPixels <= maxDiffPixels;
+}
 
 /** The approval fields `compareSnapshot` matches on, already scoped to the story and variant. */
 export type ApprovalPair = Pick<Approval, 'fromHash' | 'toHash'>;
 
 /** What `compareSnapshot` knows about one story in one build. */
-export interface CompareSnapshotInput {
+export interface CompareSnapshotInput extends MeasuredDiff {
   /** This build's capture, or `null` when the story no longer exists. */
   readonly current: {
     /** The captured image; `null` exactly when the render errored, so there is no image. */
     readonly imageHash: ImageHash | null;
-    /** The story is marked unstable (e.g. it animates), so a change never blocks the build. */
+    /**
+     * The story never held still and its still part shows no change, or cannot be told apart, so
+     * it never blocks the build (ADR 0055).
+     */
     readonly unstable: boolean;
     readonly error: string | null;
   } | null;
   /** The baseline build's accepted image for the story, or `null` when it lacks the story. */
   readonly baseline: { readonly imageHash: ImageHash } | null;
-  /** Changed-pixel ratio from `diffImages`, or `null` when no diff was computed. */
-  readonly diffRatio: number | null;
-  /** The story's failure threshold on `diffRatio`. */
-  readonly threshold: number;
+  /** The most pixels that may differ in an `unchanged` story. */
+  readonly maxDiffPixels: number;
   /** Recorded approvals for this project, story and variant. */
   readonly approvals: readonly ApprovalPair[];
 }
@@ -44,10 +58,6 @@ function hasApproval(
 
 function outcome(state: SnapshotState, review: ReviewState): SnapshotOutcome {
   return { state, review };
-}
-
-function withinThreshold(diffRatio: number | null, threshold: number): boolean {
-  return diffRatio !== null && diffRatio <= threshold;
 }
 
 /** A story the baseline has but this build lacks. `removed` is informational, never reviewed. */
@@ -73,10 +83,11 @@ function requireImage(imageHash: ImageHash | null): ImageHash {
  * - no capture but a baseline: `removed`, informational, so already `approved`;
  * - the render errored: `error`, `pending` but never approvable, and it fails the build;
  * - no baseline: `new`, `approved` only if a new-story approval (`fromHash` null) matches;
- * - same hash, or diff ratio at or under the threshold: `unchanged`;
+ * - same hash: `unchanged`;
  * - unstable story: `unstable`, `approved` so it never blocks the build, though its capture
  *   never becomes the baseline (`acceptedImageHash`, ADR 0030). A story without a baseline is
  *   `new` first, so an `unstable` one always has a baseline to keep;
+ * - the size is the same and no more than `maxDiffPixels` pixels differ: `unchanged`;
  * - otherwise `changed`, `approved` only if an approval for this exact hash pair exists.
  *
  * A story that is in neither the build nor the baseline, and a capture with neither an error nor
@@ -90,11 +101,9 @@ export function compareSnapshot(input: CompareSnapshotInput): SnapshotOutcome {
   if (baseline === null) {
     return outcome('new', hasApproval(approvals, null, imageHash) ? 'approved' : 'pending');
   }
-  const sameImage = imageHash === baseline.imageHash;
-  if (sameImage || withinThreshold(input.diffRatio, input.threshold)) {
-    return outcome('unchanged', 'approved');
-  }
+  if (imageHash === baseline.imageHash) return outcome('unchanged', 'approved');
   if (current.unstable) return outcome('unstable', 'approved');
+  if (isWithinDiffLimit(input, input.maxDiffPixels)) return outcome('unchanged', 'approved');
   const approved = hasApproval(approvals, baseline.imageHash, imageHash);
   return outcome('changed', approved ? 'approved' : 'pending');
 }

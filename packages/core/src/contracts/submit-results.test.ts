@@ -40,6 +40,9 @@ describe('StoryResult baselineHash', () => {
     expect(issues({ ...fresh, diffHash: null, diffRatio: null, diffPixels: 3 })).toEqual([
       'diffPixels',
     ]);
+    expect(issues({ ...fresh, diffHash: null, diffRatio: null, sizeChanged: true })).toEqual([
+      'sizeChanged',
+    ]);
   });
 
   it('must be a sha256 digest', () => {
@@ -54,6 +57,7 @@ describe('StoryResult diff measurement', () => {
       diffThreshold: null,
       diffIncludeAntiAliasing: null,
       ignoredRegions: [],
+      sizeChanged: false,
     });
   });
 
@@ -63,6 +67,7 @@ describe('StoryResult diff measurement', () => {
       diffThreshold: 0.2,
       diffIncludeAntiAliasing: true,
       ignoredRegions: [{ x: 0, y: 2454, width: 1179, height: 102 }],
+      sizeChanged: true,
     };
 
     expect(StoryResult.parse({ ...result, ...measured })).toMatchObject(measured);

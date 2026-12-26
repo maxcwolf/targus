@@ -168,14 +168,14 @@ describe('SubmitResultsRequest', () => {
         },
       ],
       durationMs: 42_000,
-      threshold: 0.001,
+      maxDiffPixels: 20,
     });
 
     expect(request.results.map((r) => r.variant)).toEqual(['default', 'default']);
   });
 
-  it('rejects a diff ratio above 1, a negative duration and a missing threshold', () => {
-    const request = { results: [result], durationMs: 1, threshold: 0.001 };
+  it('rejects a diff ratio above 1, a negative duration and a missing limit', () => {
+    const request = { results: [result], durationMs: 1, maxDiffPixels: 20 };
 
     expect(SubmitResultsRequest.safeParse(request).success).toBe(true);
     expect(
@@ -189,7 +189,11 @@ describe('SubmitResultsRequest', () => {
   });
 
   it('rejects a submission with no results, which would mark every baseline story removed', () => {
-    const parsed = SubmitResultsRequest.safeParse({ results: [], durationMs: 1, threshold: 0.001 });
+    const parsed = SubmitResultsRequest.safeParse({
+      results: [],
+      durationMs: 1,
+      maxDiffPixels: 20,
+    });
 
     expect(parsed.success).toBe(false);
     expect(parsed.error?.issues.map((issue) => issue.path)).toEqual([['results']]);
@@ -202,7 +206,7 @@ describe('StoryResult error invariants', () => {
     const parsed = SubmitResultsRequest.safeParse({
       results: [story],
       durationMs: 1,
-      threshold: 0.001,
+      maxDiffPixels: 20,
     });
     return parsed.success ? [] : parsed.error.issues.map((issue) => issue.message);
   }

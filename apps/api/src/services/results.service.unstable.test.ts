@@ -32,10 +32,9 @@ async function runBuild(
   });
   const created = await createBuild(deps, project, request);
   await markUploaded(deps.images, project.id, results);
-  const threshold = deps.config.diffThreshold;
   const submitted = await submitResults(deps, project, created.build.id, {
     durationMs: 1,
-    threshold,
+    maxDiffPixels: deps.config.maxDiffPixels,
     results,
   });
   return { created, submitted, snapshots: deps.builds.snapshots.get(created.build.id) };
@@ -63,6 +62,7 @@ async function unstableAfterBaseline(): Promise<{ deps: TestDeps; project: Proje
       imageHash: wobbly,
       baselineHash: accepted,
       diffRatio: 0.2,
+      diffPixels: 600_000,
     }),
   ]);
   expect(second.submitted.summary.status).toBe('passed');
@@ -82,6 +82,7 @@ describe('an unstable capture', () => {
         imageHash: wobbly,
         baselineHash: accepted,
         diffRatio: 0.2,
+        diffPixels: 600_000,
       }),
     ]);
 
@@ -98,7 +99,12 @@ describe('an unstable capture', () => {
     const { deps, project } = await unstableAfterBaseline();
 
     const third = await runBuild(deps, project, 'c', 'b', [
-      storyResult('spinner', { imageHash: accepted, baselineHash: accepted, diffRatio: 0 }),
+      storyResult('spinner', {
+        imageHash: accepted,
+        baselineHash: accepted,
+        diffRatio: 0,
+        diffPixels: 0,
+      }),
     ]);
 
     expect(third.submitted.summary.status).toBe('passed');

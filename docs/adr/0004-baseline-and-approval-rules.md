@@ -2,7 +2,8 @@
 
 ## Status
 
-accepted, amended by [0030](0030-an-unstable-capture-never-becomes-the-baseline.md)
+accepted, amended by [0030](0030-an-unstable-capture-never-becomes-the-baseline.md) and
+[0055](0055-a-few-pixels-not-a-share-of-the-image.md)
 
 ## Amended by
 
@@ -10,6 +11,8 @@ accepted, amended by [0030](0030-an-unstable-capture-never-becomes-the-baseline.
   `unstable` snapshot as approved for the baseline. It is stored `approved` only so that it never
   blocks the check, so it keeps its `baseline_hash` as its accepted image, as an `error` snapshot
   does under rule 6.
+- [0055](0055-a-few-pixels-not-a-share-of-the-image.md): rule 2 compares a number of differing
+  pixels with a limit, not a ratio, and a capture of another size is always `changed`.
 
 ## Date
 

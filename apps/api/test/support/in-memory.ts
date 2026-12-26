@@ -47,7 +47,7 @@ export { createInMemoryProjects, type InMemoryProjects } from './in-memory-proje
 export const testConfig: ApiConfig = {
   version: '0.0.0-test',
   publicUrl: 'https://targus.test',
-  diffThreshold: 0.001,
+  maxDiffPixels: 20,
   adminToken: 'admin-secret',
   githubApp: null,
   sessionSecret: 'session-secret',

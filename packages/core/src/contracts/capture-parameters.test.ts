@@ -23,7 +23,7 @@ describe('parseCaptureParameters', () => {
         contentSizes: ['ax5'],
       },
     });
-    expect(parseCaptureParameters({ targus: { delay: 0, modes: {} }, chromatic })).toMatchObject({
+    expect(parseCaptureParameters({ targus: { delay: 0 }, chromatic })).toMatchObject({
       parameters: { delay: 0, modes },
     });
   });
@@ -138,6 +138,39 @@ describe('parseCaptureParameters modes', () => {
       },
     });
     expect(parseCaptureParameters({ chromatic: { viewports: [] } })).toEqual(defaults);
+  });
+});
+
+describe('parseCaptureParameters with a parameter set in both', () => {
+  it('does not look at a chromatic parameter that targus replaces', () => {
+    const chromatic = { delay: -1, modes: { a: { viewport: 'nope' } }, diffThreshold: 0.2 };
+    const targus = { delay: 500, modes: { dark: { theme: 'dark' } } };
+    expect(parseCaptureParameters({ targus, chromatic })).toEqual({
+      ok: true,
+      parameters: {
+        delay: 500,
+        skip: false,
+        modes: [{ name: 'dark', globals: { theme: 'dark' }, viewport: null }],
+        diffThreshold: 0.2,
+      },
+    });
+  });
+
+  it('takes no modes in targus for no modes at all, whatever chromatic has', () => {
+    for (const chromatic of [{ modes: { dark: { theme: 'dark' } } }, { viewports: [320] }]) {
+      expect(parseCaptureParameters({ targus: { modes: {} }, chromatic })).toEqual(defaults);
+    }
+  });
+
+  it('reads how the story is diffed from either, targus first', () => {
+    const diff = { diffThreshold: 0.02, diffIncludeAntiAliasing: true };
+    for (const raw of [{ chromatic: diff }, { targus: diff }]) {
+      expect(parseCaptureParameters(raw)).toMatchObject({ ok: true, parameters: diff });
+    }
+    expect(parseCaptureParameters({ targus: { diffThreshold: 0 }, chromatic: diff })).toMatchObject(
+      { parameters: { diffThreshold: 0, diffIncludeAntiAliasing: true } },
+    );
+    expect(parseCaptureParameters({ targus: { diffThreshold: 1.1 } }).ok).toBe(false);
   });
 });
 

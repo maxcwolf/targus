@@ -2,7 +2,7 @@ import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { isBlankPng, TargusError, type Clock, type IdGenerator } from '@targus/core';
+import { isBlankPng, isBlankScreen, TargusError, type Clock, type IdGenerator } from '@targus/core';
 
 import { TargusApiClient } from '../adapters/api-client.adapter.ts';
 import { cryptoIdGenerator } from '../adapters/crypto-id-generator.adapter.ts';
@@ -224,7 +224,7 @@ async function publishTarget(prepared: PreparedTarget, shared: RunShared): Promi
     ids: deps.ids,
     compareImages: compareWithCore,
     hash: sha256Hex,
-    isBlank: isBlankPng,
+    isBlank: loaded.platform === 'web' ? isBlankPng : isBlankScreen,
     ...(target.kind !== 'dir' && options.filter !== undefined ? { filter: options.filter } : {}),
   });
   for (const line of formatRunSummary(output)) deps.log(line);

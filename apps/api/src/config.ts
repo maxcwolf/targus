@@ -1,4 +1,4 @@
-import { defaultThreshold, type FeatureFlags, resolveFeatureFlags } from '@targus/core';
+import { defaultMaxDiffPixels, type FeatureFlags, resolveFeatureFlags } from '@targus/core';
 import { z } from 'zod';
 
 // Configuration arrives as plain string variables (Worker bindings on Cloudflare) and is
@@ -39,9 +39,9 @@ const VarsSchema = z
   .object({
     APP_VERSION: z.string().min(1),
     PUBLIC_URL: z.url().transform((url) => url.replace(/\/+$/, '')),
-    DIFF_THRESHOLD: z.preprocess(
+    MAX_DIFF_PIXELS: z.preprocess(
       (value) => (value === '' ? undefined : value),
-      z.coerce.number().min(0).max(1).default(defaultThreshold),
+      z.coerce.number().int().min(0).default(defaultMaxDiffPixels),
     ),
     ADMIN_TOKEN: optionalSecret,
     GITHUB_APP_ID: optionalSecret,
@@ -104,11 +104,10 @@ export interface ApiConfig {
   /** Origin of the review UI, without a trailing slash. */
   readonly publicUrl: string;
   /**
-   * The changed-pixel ratio at or under which a snapshot is unchanged. `POST /api/builds` sends
-   * it to the CLI, which diffs with it, and results measured with another one are rejected
-   * (ADR 0028).
+   * How many differing pixels a snapshot may have and still be unchanged, for a project that sets
+   * no number of its own (ADR 0055).
    */
-  readonly diffThreshold: number;
+  readonly maxDiffPixels: number;
   /** Null disables the admin routes. */
   readonly adminToken: string | null;
   /** Null when the GitHub App is not configured; check runs are then skipped. */
@@ -140,8 +139,8 @@ export interface ConfigVars {
   readonly APP_VERSION: string;
   /** Origin of the deployed review UI, used for check-run and review links. */
   readonly PUBLIC_URL: string;
-  /** Default changed-pixel ratio at or under which a snapshot is unchanged. */
-  readonly DIFF_THRESHOLD: string;
+  /** Differing pixels a snapshot may have and still be unchanged, unless its project says. */
+  readonly MAX_DIFF_PIXELS?: string;
   /** Secret: bearer token for /api/admin/*. Admin routes reject every request without it. */
   readonly ADMIN_TOKEN?: string;
   /** Secret: GitHub App id. Check runs are skipped unless both GitHub secrets are set. */
@@ -197,7 +196,7 @@ export function loadConfig(raw: ConfigVars): ApiConfig {
   return {
     version: vars.APP_VERSION,
     publicUrl: vars.PUBLIC_URL,
-    diffThreshold: vars.DIFF_THRESHOLD,
+    maxDiffPixels: vars.MAX_DIFF_PIXELS,
     adminToken: vars.ADMIN_TOKEN,
     githubApp: appId === null || privateKey === null ? null : { appId, privateKey },
     sessionSecret: vars.SESSION_SECRET,

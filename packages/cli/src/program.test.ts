@@ -135,16 +135,19 @@ describe('targus program validation', () => {
     expect(error?.exitCode).toBe(1);
   });
 
-  it('parses compare options and validates the threshold', async () => {
+  it('parses compare options and validates the limit on differing pixels', async () => {
     const base = ['compare', '--current', 'c', '--baseline', 'b', '--out', 'r'];
 
     expect((await run(base)).compared).toEqual([
-      { current: 'c', baseline: 'b', out: 'r', threshold: 0.001 },
+      { current: 'c', baseline: 'b', out: 'r', maxDiffPixels: 20 },
     ]);
-    expect((await run([...base, '--threshold', '0.05'])).compared[0]?.threshold).toBe(0.05);
-    expect((await run([...base, '--threshold', '2'])).error?.code).toBe(
-      'commander.invalidArgument',
-    );
+    const { compared } = await run([...base, '--max-diff-pixels', '0']);
+    expect(compared[0]?.maxDiffPixels).toBe(0);
+    for (const wrong of ['0.001', '-1', 'x']) {
+      expect((await run([...base, '--max-diff-pixels', wrong])).error?.code).toBe(
+        'commander.invalidArgument',
+      );
+    }
   });
 
   it('maps a TargusError from a command to its exit code', async () => {

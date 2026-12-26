@@ -19,7 +19,7 @@ import { submitResults } from './results.service.ts';
 // answered as a replay, other results are a conflict; ADR 0031).
 const request: SubmitResultsRequest = {
   durationMs: 1,
-  threshold: 0.001,
+  maxDiffPixels: 20,
   results: [storyResult('fresh'), storyResult('other')],
 };
 
@@ -50,7 +50,7 @@ describe('submitResults twice', () => {
     await expect(
       submitResults(deps, project, buildId, {
         durationMs: 1,
-        threshold: 0.001,
+        maxDiffPixels: 20,
         results: [storyResult('late')],
       }),
     ).rejects.toMatchObject({ code: 'conflict' });

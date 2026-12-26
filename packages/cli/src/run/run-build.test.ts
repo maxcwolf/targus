@@ -1,5 +1,4 @@
 import {
-  compareSnapshot,
   createFakeClock,
   createFakeIdGenerator,
   diffImages,
@@ -137,8 +136,8 @@ describe('runBuild', () => {
 });
 
 describe('runBuild against a baseline', () => {
-  it('marks a diff above the threshold changed and uploads the diff image', async () => {
-    const api = createFakeTargusApi({ baselines: { a: whitePng } });
+  it('marks a diff above the limit changed and uploads the diff image', async () => {
+    const api = createFakeTargusApi({ baselines: { a: whitePng }, maxDiffPixels: 0 });
 
     const { output, byId } = await resultsFor(api, [captured('a', onePixelOff)]);
 
@@ -147,6 +146,10 @@ describe('runBuild against a baseline', () => {
     expect(byId.get('a')).toMatchObject({
       state: 'changed',
       diffRatio: 0.01,
+      diffPixels: 1,
+      diffThreshold: 0.063,
+      diffIncludeAntiAliasing: false,
+      sizeChanged: false,
       diffHash,
       imageHash: sha256Hex(onePixelOff),
       blank: false,
@@ -156,34 +159,14 @@ describe('runBuild against a baseline', () => {
     expect(api.images.get(diffHash)).toEqual(diffPng);
   });
 
-  it("diffs with the server's threshold and submits it back", async () => {
-    const api = createFakeTargusApi({ baselines: { a: whitePng }, threshold: 0.05 });
+  it("judges with the server's limit and submits it back", async () => {
+    const api = createFakeTargusApi({ baselines: { a: whitePng }, maxDiffPixels: 5 });
 
     const { output, byId } = await resultsFor(api, [captured('a', onePixelOff)]);
 
     expect(byId.get('a')).toMatchObject({ state: 'unchanged', diffRatio: 0.01, diffHash: null });
     expect(output.uploaded).toEqual([sha256Hex(onePixelOff)]);
-    expect(api.callsOf('submitResults')[0]?.request.threshold).toBe(0.05);
-  });
-
-  it('agrees with the server on a story at exactly the threshold', async () => {
-    const api = createFakeTargusApi({ baselines: { a: whitePng }, threshold: 0.01 });
-
-    const { byId } = await resultsFor(api, [captured('a', onePixelOff)]);
-
-    const result = byId.get('a');
-    const submitted = api.callsOf('submitResults')[0]?.request;
-    if (result === undefined || submitted === undefined) throw new Error('expected a result');
-    // What results.service.ts runs on the submitted result, with the submitted threshold.
-    const server = compareSnapshot({
-      current: { imageHash: sha256Hex(onePixelOff), unstable: false, error: null },
-      baseline: { imageHash: sha256Hex(whitePng) },
-      diffRatio: result.diffRatio,
-      threshold: submitted.threshold,
-      approvals: [],
-    });
-    expect(result).toMatchObject({ state: 'unchanged', diffRatio: 0.01, diffHash: null });
-    expect(server.state).toBe(result.state);
+    expect(api.callsOf('submitResults')[0]?.request.maxDiffPixels).toBe(5);
   });
 
   it('marks an unstable story unstable but still records its diff', async () => {
@@ -218,6 +201,7 @@ describe('runBuild with an errored story', () => {
       diffIncludeAntiAliasing: null,
       ignoredRegions: [],
       diffRatio: null,
+      sizeChanged: false,
       error: 'render threw',
       blank: false,
     });

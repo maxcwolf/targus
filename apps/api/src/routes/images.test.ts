@@ -94,7 +94,7 @@ describe('images of another project', () => {
     expect(missingImageHashes).toEqual([png.hash]);
     const adopted = await postJson(`/api/builds/${build.id}/results`, stranger.token, {
       durationMs: 1,
-      threshold: 0.001,
+      maxDiffPixels: 20,
       results: [storyResult('button', { imageHash: png.hash })],
     });
     expect(adopted.status).toBe(400);
@@ -170,8 +170,9 @@ describe('GET /api/images/:hash for reviewers of a changed story', () => {
       baselineHash: baseline.hash,
       diffHash: diff.hash,
       diffRatio: 0.5,
+      diffPixels: 900,
     });
-    const body = { durationMs: 1, threshold: 0.001, results: [changed] };
+    const body = { durationMs: 1, maxDiffPixels: 20, results: [changed] };
     const submitted = await postJson(`/api/builds/${build.id}/results`, main.token, body);
     expect(submitted.status).toBe(200);
     const listed = await call(`/api/builds/${build.id}/snapshots`, { headers: bearer(main.token) });

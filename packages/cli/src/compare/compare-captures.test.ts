@@ -50,14 +50,14 @@ function manifest(stories: StoryRecord[], skipped: string[] = []): CaptureManife
   };
 }
 
-/** PNG bytes are just the file name; the fake diff reads the ratio out of the current name. */
+/** PNG bytes are just the file name; the fake diff reads the pixels out of the current name. */
 const loadPng = (side: 'current' | 'baseline', file: string): Promise<Uint8Array> =>
   Promise.resolve(new TextEncoder().encode(`${side}:${file}`));
 
-const ratios: Record<string, number> = {
-  'current:changed.png': 0.2,
-  'current:noise.png': 0.0005,
-  'current:spinner.png': 0.01,
+const pixels: Record<string, number> = {
+  'current:changed.png': 21,
+  'current:noise.png': 20,
+  'current:spinner.png': 900,
 };
 
 const diffPng = Uint8Array.of(9);
@@ -89,36 +89,38 @@ describe('compareCaptures', () => {
     const comparison = await compareCaptures({
       baseline,
       current,
-      threshold: 0.001,
+      maxDiffPixels: 20,
       loadPng,
       compareImages: (_baseline, current) => {
         const name = new TextDecoder().decode(current);
         compared.push(name);
-        return { ratio: ratios[name] ?? 0, diffPng };
+        const diffPixels = pixels[name] ?? 0;
+        return { diffPixels, ratio: diffPixels / 1000, sizeChanged: false, diffPng };
       },
     });
 
     expect(comparison.changed).toEqual([
       {
         id: 'changed',
-        ratio: 0.2,
+        diffPixels: 21,
+        ratio: 0.021,
         baselineFile: 'changed.png',
         currentFile: 'changed.png',
         diffPng,
       },
     ]);
-    expect(comparison.unchanged.map(({ id, ratio }) => [id, ratio])).toEqual([
+    expect(comparison.unchanged.map(({ id, diffPixels }) => [id, diffPixels])).toEqual([
       ['same', 0],
-      ['noise', 0.0005],
+      ['noise', 20],
     ]);
-    expect(comparison.unstable.map(({ id, ratio }) => [id, ratio])).toEqual([['spinner', 0.01]]);
+    expect(comparison.unstable.map(({ id }) => id)).toEqual(['spinner']);
     expect(comparison.new).toEqual([{ id: 'was-error' }, { id: 'fresh' }]);
     expect(comparison.removed).toEqual([{ id: 'gone' }]);
     expect(comparison.errored).toEqual([
       { id: 'broken', error: 'No QueryClient set' },
       { id: 'lost', error: 'no capture' },
     ]);
-    expect(comparison.threshold).toBe(0.001);
+    expect(comparison.maxDiffPixels).toBe(20);
     expect(compared).toEqual(['current:changed.png', 'current:noise.png', 'current:spinner.png']);
   });
 
@@ -126,9 +128,9 @@ describe('compareCaptures', () => {
     const comparison = await compareCaptures({
       baseline,
       current: manifest(current.stories, ['gone']),
-      threshold: 0.001,
+      maxDiffPixels: 20,
       loadPng,
-      compareImages: () => ({ ratio: 0, diffPng: null }),
+      compareImages: () => ({ ratio: 0, diffPixels: 0, sizeChanged: false, diffPng: null }),
     });
 
     expect(comparison.removed).toEqual([]);
@@ -146,9 +148,9 @@ describe('compareCaptures with mode variants', () => {
         story('a', { variant: 'dark', file: 'a@dark.png', hash: 'new' }),
         story('a', { variant: 'light', file: 'a@light.png' }),
       ]),
-      threshold: 0.001,
+      maxDiffPixels: 20,
       loadPng,
-      compareImages: () => ({ ratio: 0.5, diffPng: null }),
+      compareImages: () => ({ ratio: 0.5, diffPixels: 100, sizeChanged: false, diffPng: null }),
     });
 
     expect(comparison.changed.map(({ id, baselineFile }) => [id, baselineFile])).toEqual([
@@ -156,5 +158,46 @@ describe('compareCaptures with mode variants', () => {
     ]);
     expect(comparison.new).toEqual([{ id: 'a@light' }]);
     expect(comparison.removed).toEqual([{ id: 'a@print' }]);
+  });
+});
+
+describe('compareCaptures of a story that says how it is diffed', () => {
+  const moving = [{ x: 0, y: 0, width: 16, height: 16 }];
+  const diff = {
+    threshold: 0.02,
+    includeAntiAliasing: true,
+    ignoredRegions: [{ x: 5, y: 5, width: 2, height: 2 }],
+    movingRegions: moving,
+  };
+  const compare = async (diffPixels: number) => {
+    const asked: unknown[] = [];
+    const comparison = await compareCaptures({
+      baseline,
+      current: manifest([story('spinner', { hash: 'new', stable: false, diff })]),
+      maxDiffPixels: 20,
+      loadPng,
+      compareImages: (_baseline, _current, options) => {
+        asked.push(options);
+        return { diffPixels, ratio: 0.1, sizeChanged: false, diffPng: null };
+      },
+    });
+    return { comparison, asked };
+  };
+
+  it('leaves out what it ignores and where it moved, with its own tolerance', async () => {
+    const { asked } = await compare(0);
+
+    expect(asked).toEqual([
+      {
+        threshold: 0.02,
+        includeAntiAliasing: true,
+        ignoredRegions: [...diff.ignoredRegions, ...moving],
+      },
+    ]);
+  });
+
+  it('judges what held still in a story that never settled', async () => {
+    expect((await compare(20)).comparison.unstable).toMatchObject([{ id: 'spinner' }]);
+    expect((await compare(21)).comparison.changed).toMatchObject([{ id: 'spinner' }]);
   });
 });

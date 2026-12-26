@@ -65,7 +65,7 @@ and the `--filter` you passed. If every story is skipped, remove `skip` from at 
 | You see                                                    | Why, and the fix                                                                                                                              |
 | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
 | The Storybook sidebar or addons panel                      | The bundle was built without `EXPO_PUBLIC_TARGUS=true`, so `onDeviceUI` is on.                                                               |
-| `blank (3): ...` in the summary, single-colour images      | The screenshot was taken before the story drew. Give those stories a [`delay`](../reference/story-parameters.md), or raise `--settle`.       |
+| `blank (3): ...` in the summary, single-colour images      | The app drew nothing: the screenshot was taken before the story did, or the story renders nothing. On iOS the status bar and the home indicator do not count. Give those stories a [`delay`](../reference/story-parameters.md), or raise `--settle`.       |
 | A system notification over the app                         | targus silences the "Ready for Apple Intelligence" notice when it boots the simulator. If it still shows, the simulator was booted before targus ran: shut it down and run again. Any other notice is not handled yet. |
 | Every story changed, by a little                           | The capture environment moved: another Xcode, iOS runtime or device. Pin them; see [Review](review.md#when-everything-changed-at-once). Compare the device and appearance on the two builds: a baseline captured in the other light or dark mode changes every story whose theme follows the system. |
 | A story differs on every run                               | The story is not deterministic: the current date, random data, a remote image, an animation. See [Make stories deterministic](prepare-your-app.md#4-make-stories-deterministic). |
@@ -77,7 +77,8 @@ The capture prints one line per story and a summary at the end.
 - **`UNSTABLE after 3 attempts`**: two screenshots taken `--stability-gap` apart never matched,
   even after doubling the wait. Usually a looping animation. Use `parameters.targus.skip`, a
   `delay`, or a still frame under targus. Unstable stories never block the check, and their
-  capture never replaces the baseline.
+  capture never replaces the baseline. Only what kept moving is left out: when the rest of the
+  story differs from its baseline, the story is `changed` and asks for review.
 - **`ERROR <message>`**: the story threw while rendering, and the message is the app's own error
   (for example `No QueryClient set`). Give the story the providers it needs. Errors fail the build.
 - **`ERROR timeout after 10000ms waiting for storyRendered <storyId>`**: the story never finished
@@ -254,10 +255,10 @@ on your Mac and on the CI runner image (`xcodebuild -version` prints it), then d
 ## Results the server refuses
 
 ```text
-error: POST /api/builds/<id>/results failed with 409: the results were diffed with threshold 0.001, but the server classifies with 0.002: run `targus run` again
+error: POST /api/builds/<id>/results failed with 409: the results allow 20 differing pixels in an unchanged story, but this project allows 50: run `targus run` again
 ```
 
-The service's diff threshold changed while your build was open. Run again.
+The project's limit changed while your build was open. Run again.
 
 ```text
 error: POST /api/builds/<id>/results failed with 409: build <id> already has other results; the build already has different results, from another submission

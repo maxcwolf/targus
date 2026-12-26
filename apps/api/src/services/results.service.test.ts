@@ -42,18 +42,18 @@ async function openBuild(
 }
 
 /**
- * `submitResults` once the project has uploaded every image the results name, diffed with the
- * server's threshold (ADR 0028).
+ * `submitResults` once the project has uploaded every image the results name, judged with
+ * the server's limit (ADR 0028).
  */
 async function submit(
   deps: TestDeps,
   project: Project,
   buildId: string,
-  request: Omit<SubmitResultsRequest, 'threshold'>,
+  request: Omit<SubmitResultsRequest, 'maxDiffPixels'>,
 ) {
   await markUploaded(deps.images, project.id, request.results);
-  const threshold = deps.config.diffThreshold;
-  return submitResults(deps, project, buildId, { ...request, threshold });
+  const { maxDiffPixels } = deps.config;
+  return submitResults(deps, project, buildId, { ...request, maxDiffPixels });
 }
 
 describe('submitResults', () => {
@@ -106,6 +106,7 @@ const pinned = (story: string, state: SnapshotState, hash: string, base: string,
     imageHash: imageHash(hash),
     baselineHash: imageHash(base),
     diffRatio: ratio,
+    diffPixels: Math.round(ratio * 1179 * 2556),
   });
 
 describe('submitResults against a baseline', () => {
@@ -238,7 +239,7 @@ describe('submitResults image ownership', () => {
       await expect(
         submitResults(deps, project, buildId, {
           durationMs: 1,
-          threshold: 0.001,
+          maxDiffPixels: 20,
           results: [result],
         }),
       ).rejects.toThrow(`image ${imageHash('9')} was not uploaded by this project`);

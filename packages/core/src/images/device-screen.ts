@@ -1,0 +1,62 @@
+import type { IgnoredRegion } from '../contracts/snapshot.ts';
+import type { Size } from './padded-canvas.ts';
+
+/**
+ * iPad screens on which iOS draws a home indicator, in portrait pixels, and how wide it is there.
+ * iPads with a home button have none and are not listed; nor is a size targus does not know. The
+ * 12.9 inch iPad had a home button for two generations, whose screens cannot be told apart.
+ */
+const ipadIndicatorWidths: ReadonlyMap<string, number> = new Map([
+  ['1488x2266', 546],
+  ['1512x2316', 546],
+  ['1640x2360', 546],
+  ['1668x2388', 546],
+  ['1668x2420', 546],
+  ['2048x2732', 630],
+  ['2064x2752', 630],
+]);
+
+/** Around the indicator, for its smoothed edges and for rounding, in pixels. */
+const margin = 3;
+
+interface Indicator {
+  readonly width: number;
+  /** How tall it is and how far its lower edge is from the bottom of the screen. */
+  readonly height: number;
+  readonly bottom: number;
+}
+
+/**
+ * The indicator of a screen, measured on simulators of iOS 18.3 (ADR 0055). Every iPhone without a
+ * home button is more than twice as tall as it is wide, and no other iPhone is; its indicator is
+ * 5 points tall, 8 from the bottom, and 0.357 of the width.
+ */
+function indicatorOf({ width, height }: Size): Indicator | null {
+  if (height > 2 * width) {
+    const pixelsPerPoint = width < 1000 ? 2 : 3;
+    const ofWidth = Math.ceil(width * 0.357);
+    return { width: ofWidth, height: 5 * pixelsPerPoint, bottom: 8 * pixelsPerPoint };
+  }
+  const ipad = ipadIndicatorWidths.get(`${width}x${height}`);
+  return ipad === undefined ? null : { width: ipad, height: 11, bottom: 15 };
+}
+
+/**
+ * The home indicator of an iOS screenshot: the bar at the bottom that iOS draws over every app, in
+ * a shade that depends on what was on screen before. It is never part of the story, so a diff
+ * leaves it out (ADR 0055). Only the bar itself, since tab bars and sheets draw around it. Empty
+ * for a device that has none, and for a screen that is not known to have one.
+ */
+export function homeIndicatorRegions(screen: Size): IgnoredRegion[] {
+  const indicator = indicatorOf(screen);
+  if (indicator === null) return [];
+  const { width, height, bottom } = indicator;
+  return [
+    {
+      x: Math.floor((screen.width - width) / 2) - margin,
+      y: screen.height - bottom - height - margin,
+      width: width + 2 * margin,
+      height: height + 2 * margin,
+    },
+  ];
+}

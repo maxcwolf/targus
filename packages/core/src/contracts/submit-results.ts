@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { DiffThreshold } from './create-build.ts';
+import { MaxDiffPixels } from './create-build.ts';
 import { diffMeasurement, ImageHash, SnapshotState } from './snapshot.ts';
 
 const StoryResultFields = z.object({
@@ -16,8 +16,11 @@ const StoryResultFields = z.object({
   /** The baseline the CLI diffed against: the one `POST /api/builds` returned for the story. */
   baselineHash: ImageHash.nullable(),
   diffHash: ImageHash.nullable(),
+  /** `diffPixels` as a share of the image, for display: the outcome depends on `diffPixels`. */
   diffRatio: z.number().min(0).max(1).nullable(),
   ...diffMeasurement,
+  /** The capture is wider, narrower, taller or shorter than its baseline: always a change. */
+  sizeChanged: z.boolean().default(false),
   error: z.string().min(1).nullable(),
   /** Every pixel is the same colour, usually a capture taken before the story rendered. */
   blank: z.boolean(),
@@ -75,13 +78,20 @@ function checkDiffHasBaseline(result: StoryResultFields, ctx: z.RefinementCtx): 
       });
     }
   }
+  if (result.sizeChanged) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['sizeChanged'],
+      message: 'a result with no baselineHash has no size to differ from',
+    });
+  }
 }
 
 /**
  * One story's outcome as measured by the CLI on the CI runner (ADR 0016). A story whose render
  * errored has state `error`, a non-empty `error` and no image (ADR 0004, rule 6); every other
  * state has `error` null. `baselineHash` is the baseline `POST /api/builds` gave the CLI for the
- * story, which its `diffRatio` and `diffHash` were measured against, or null when it gave none.
+ * story, which its diff was measured against, or null when it gave none.
  * The server keeps the diff only when that is still the story's baseline at submit (ADR 0032).
  */
 export const StoryResult = StoryResultFields.superRefine((result, ctx) => {
@@ -93,8 +103,8 @@ export type StoryResult = z.infer<typeof StoryResult>;
 
 /**
  * `POST /api/builds/:id/results` request body: every story's result, the run duration, and the
- * threshold the CLI diffed with, which is the one `POST /api/builds` returned. The server
- * rejects results measured with any other threshold (ADR 0028). At least one result: with none,
+ * `maxDiffPixels` the CLI judged with, which is the one `POST /api/builds` returned. The server
+ * rejects results judged with any other limit (ADR 0028). At least one result: with none,
  * every baseline story would be `removed`, which needs no review, so a broken story glob would
  * pass the check and, on the default branch, become the next baseline.
  */
@@ -103,6 +113,6 @@ export const SubmitResultsRequest = z.object({
     .array(StoryResult)
     .min(1, 'no story results: an empty build would mark every baseline story removed'),
   durationMs: z.number().int().nonnegative(),
-  threshold: DiffThreshold,
+  maxDiffPixels: MaxDiffPixels,
 });
 export type SubmitResultsRequest = z.infer<typeof SubmitResultsRequest>;

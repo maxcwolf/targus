@@ -43,6 +43,12 @@ export const maxIgnoredRegions = 100;
 
 const pixels = z.number().int().nonnegative();
 
+/**
+ * A per-pixel colour tolerance, from 0 (any difference counts) to 1: how far apart two colours may
+ * be and still be the same. A story sets its own as `diffThreshold` (ADR 0055).
+ */
+export const DiffThreshold = z.number().min(0).max(1);
+
 /** A rectangle the diff left out, in pixels of the capture from its top left corner. */
 export const IgnoredRegion = z.object({ x: pixels, y: pixels, width: pixels, height: pixels });
 export type IgnoredRegion = z.infer<typeof IgnoredRegion>;
@@ -54,7 +60,7 @@ export type IgnoredRegion = z.infer<typeof IgnoredRegion>;
  */
 export const diffMeasurement = {
   diffPixels: pixels.nullable().default(null),
-  diffThreshold: z.number().min(0).max(1).nullable().default(null),
+  diffThreshold: DiffThreshold.nullable().default(null),
   diffIncludeAntiAliasing: z.boolean().nullable().default(null),
   ignoredRegions: z.array(IgnoredRegion).max(maxIgnoredRegions).default([]),
 };

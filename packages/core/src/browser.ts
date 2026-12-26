@@ -1,5 +1,5 @@
 // `@targus/core/browser`: everything in @targus/core that runs in a browser, which is all of it
-// except the PNG image code (diffImages, isBlankPng). That code is built on pngjs, which needs
+// except the PNG image code (`src/images/`). That code is built on pngjs, which needs
 // Node's util, zlib and stream, so it is exported only from the root entry (index.ts). The web
 // app imports this entry, never the root (ADR 0025, enforced by .dependency-cruiser.cjs).
 export {
@@ -39,9 +39,11 @@ export * from './ports/index.ts';
 export { acceptedImageHash } from './snapshots/accepted-image-hash.ts';
 export {
   compareSnapshot,
-  defaultThreshold,
+  defaultMaxDiffPixels,
+  isWithinDiffLimit,
   type ApprovalPair,
   type CompareSnapshotInput,
+  type MeasuredDiff,
 } from './snapshots/compare-snapshot.ts';
 export { libraryStories } from './snapshots/library-stories.ts';
 export { pinnedDiff, type PinnedDiff } from './snapshots/pinned-diff.ts';

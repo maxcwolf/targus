@@ -85,7 +85,7 @@ describe('CreateBuildRequest platform and pixel ratio', () => {
 });
 
 describe('CreateBuildResponse', () => {
-  it('accepts a build with no baseline and requires a threshold between 0 and 1', () => {
+  it('accepts a build with no baseline and requires a whole number of pixels as its limit', () => {
     const hash = 'b'.repeat(64);
     const response = {
       build: { id: 'build-1', number: 1 },
@@ -94,12 +94,14 @@ describe('CreateBuildResponse', () => {
       missingImageHashes: [hash],
     };
 
-    expect(CreateBuildResponse.parse({ ...response, threshold: 0.001 })).toMatchObject({
+    expect(CreateBuildResponse.parse({ ...response, maxDiffPixels: 20 })).toMatchObject({
       missingImageHashes: [hash],
-      threshold: 0.001,
+      maxDiffPixels: 20,
     });
     expect(CreateBuildResponse.safeParse(response).success).toBe(false);
-    expect(CreateBuildResponse.safeParse({ ...response, threshold: 1.5 }).success).toBe(false);
+    for (const maxDiffPixels of [-1, 0.5, '20']) {
+      expect(CreateBuildResponse.safeParse({ ...response, maxDiffPixels }).success).toBe(false);
+    }
   });
 });
 

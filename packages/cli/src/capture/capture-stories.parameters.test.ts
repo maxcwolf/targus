@@ -37,7 +37,7 @@ function setup() {
       return Promise.resolve();
     },
     hash,
-    compareImages: () => ({ ratio: 0.5, diffPng: null }),
+    compareImages: () => ({ ratio: 0.5, diffPixels: 100, sizeChanged: false, diffPng: null }),
     onProgress: (event: CaptureProgress) => progress.push(event),
   };
   const set = (storyId: string, parameters: StoryCaptureParameters) => {

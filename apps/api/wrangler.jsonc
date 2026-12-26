@@ -34,8 +34,8 @@
   // Plain configuration, validated by src/config.ts. PUBLIC_URL is the origin of the review UI
   // (check-run "details" links and `reviewUrl`). The localhost value serves `yarn dev` and the e2e
   // suite; `yarn deploy` overrides it with the workers.dev origin (see package.json).
-  // DIFF_THRESHOLD is the changed-pixel ratio at or under which a snapshot is unchanged. The CLI
-  // diffs with it too: POST /api/builds returns it (ADR 0028).
+  // MAX_DIFF_PIXELS is how many differing pixels an unchanged snapshot may have, unless its project
+  // sets a number of its own. The CLI judges with it too: POST /api/builds returns it (ADR 0055).
   //
   // Secrets are not listed here. Set them with `wrangler secret put <NAME>` in production and in
   // apps/api/.dev.vars locally (gitignored; see apps/api/README.md):
@@ -51,7 +51,7 @@
   "vars": {
     "APP_VERSION": "0.0.0",
     "PUBLIC_URL": "http://localhost:8787",
-    "DIFF_THRESHOLD": "0.001",
+    "MAX_DIFF_PIXELS": "20",
     "GITHUB_OAUTH_ORIGIN": "https://github.com",
     "GITHUB_API_ORIGIN": "https://api.github.com",
   },

@@ -1,7 +1,7 @@
 # Story parameters
 
-A story can tell targus to leave it out, to wait longer before its screenshot, or to capture it
-at other system text sizes, with `parameters.targus`. All three need the [`withTargus` decorator](../guide/prepare-your-app.md#2-add-the-withtargus-decorator):
+A story can tell targus to leave it out, to wait longer before its screenshot, how to compare it, or
+to capture it at other system text sizes, with `parameters.targus`. On a device they all need the [`withTargus` decorator](../guide/prepare-your-app.md#2-add-the-withtargus-decorator):
 it reports them to the CLI over the Storybook channel. Without the decorator the CLI uses its
 defaults.
 
@@ -31,11 +31,39 @@ const targus: TargusParameters = { delay: 500 };
 | --------- | ---------------------------- | ------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
 | `skip`    | boolean                      | `false`            | The story is selected but never screenshotted or submitted. It is listed as `skipped` in the capture and run summaries.         |
 | `delay`   | milliseconds, 0 to 10000     | `--settle` (300)   | Replaces the settle wait for this story. A stability retry doubles it, as it doubles `--settle`.                               |
+| `diffThreshold` | number, 0 to 1         | `0.063`            | How far apart two colours may be and still be the same. See [How a story is compared](#how-a-story-is-compared). |
+| `diffIncludeAntiAliasing` | boolean      | `false`            | Count pixels that differ only by anti-aliasing.                                                                               |
 | `modes`   | object of named modes        | none               | Web only: the story is captured once per mode, each its own snapshot. Native captures ignore it for now. See [Modes](#modes). |
 | `contentSizes` | list of sizes           | none               | Device only: the story is captured again at each system text size, each its own snapshot. See [Content sizes](#content-sizes). |
 
 A value of the wrong type or out of range makes the story an `error` that names the field, so a
-typo cannot silently change what is captured.
+typo cannot silently change what is captured. A story with `skip: true` is skipped whatever its other
+parameters say.
+
+## How a story is compared
+
+A story is `changed` when more than 20 of its pixels differ from the baseline, or when its size did.
+Two parameters say when a pixel differs. They have the names and the meaning they have in
+`parameters.chromatic`:
+
+```tsx
+export const Photo: Story = {
+  // A gradient that dithers a little differently each time.
+  parameters: { targus: { diffThreshold: 0.2 } },
+};
+
+export const Divider: Story = {
+  // One light grey next to another: find a smaller difference.
+  parameters: { targus: { diffThreshold: 0.02 } },
+};
+```
+
+- `diffThreshold` is the colour tolerance of one pixel: `0` is an exact match, `1` accepts anything.
+  At the default, `0.063`, white and iOS's grouped background `#F2F2F7` are the same colour.
+- `diffIncludeAntiAliasing: true` also counts the smoothed edges of text and shapes, which are left
+  out by default because they move with sub-pixel positions.
+
+Neither changes the limit of 20 pixels. That is a setting of the project.
 
 ## On the web
 
@@ -50,6 +78,10 @@ needs no decorator. What a story does not set in `parameters.targus` is read fro
 | `modes`                      | As `modes`.                                                                       |
 | `viewports`                  | A list of widths: one mode for each, named `320px`. `modes` wins when both are set. |
 | `ignoreSelectors`            | The areas of the elements these CSS selectors match are not compared.             |
+| `diffThreshold`, `diffIncludeAntiAliasing` | As the [parameters of the same name](#how-a-story-is-compared). |
+
+A key that `parameters.targus` sets too is not looked at, so set it there to use another value for
+targus only, or `modes: {}` for none.
 
 targus ignores other keys. The run ends with a warning that names those that ask for something it
 does not do, and how many stories set them.
@@ -85,7 +117,7 @@ export default {
   Storybook 9). Storybook's own names (`mobile1`, `mobile2`, `tablet`, `desktop`) work when the
   project configures none. A side that is not given is the run's.
 - `disable: true` turns a mode off, for example one inherited from `preview.tsx`. A story whose
-  modes are all disabled is skipped.
+  modes are all disabled is skipped. `modes: {}` is no modes at all.
 - Mode names are up to 60 characters. The capture writes `<story id>@<mode>.png`, and summaries
   name the snapshot `<story id>@<mode>`.
 

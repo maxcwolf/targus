@@ -50,6 +50,14 @@ describe('Modes', () => {
   });
 });
 
+describe('a disabled mode', () => {
+  it('is not wrong about anything else it says', () => {
+    const modes = Modes.parse({ off: { disable: true, viewport: 'nope', theme: () => 'dark' } });
+
+    expect(toCaptureModes(modes)).toEqual([]);
+  });
+});
+
 describe('modesParameter', () => {
   it('is absent when there is no mode, and empty when every mode is disabled', () => {
     expect(modesParameter(undefined)).toEqual({});

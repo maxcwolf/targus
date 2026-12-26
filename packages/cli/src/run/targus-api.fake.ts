@@ -1,5 +1,5 @@
 import {
-  defaultThreshold,
+  defaultMaxDiffPixels,
   SubmitResultsRequest,
   TargusError,
   type CreateBuildRequest,
@@ -41,8 +41,8 @@ export interface FakeTargusApiOptions {
   readonly checkRunId?: number | null;
   /** What `currentProject` rejects with, as the server would for a bad token; resolves if unset. */
   readonly currentProjectError?: Error;
-  /** The diff threshold the fake server returns with a new build. Default: core's default. */
-  readonly threshold?: number;
+  /** The limit the fake server returns with a new build. Default: core's default. */
+  readonly maxDiffPixels?: number;
 }
 
 /** The project the fake answers `currentProject` with. */
@@ -122,7 +122,7 @@ export function createFakeTargusApi(options: FakeTargusApiOptions = {}): FakeTar
         baselineBuildId: baselines.length > 0 ? 'build-0' : null,
         baselines,
         missingImageHashes: [...hashes].filter((hash) => !images.has(hash)),
-        threshold: options.threshold ?? defaultThreshold,
+        maxDiffPixels: options.maxDiffPixels ?? defaultMaxDiffPixels,
       });
     },
     uploadImage: (hash, png) => {

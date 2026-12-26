@@ -37,7 +37,7 @@ function setup(supportsModes: boolean) {
       return Promise.resolve();
     },
     hash,
-    compareImages: () => ({ ratio: 0, diffPng: null }),
+    compareImages: () => ({ ratio: 0, diffPixels: 0, sizeChanged: false, diffPng: null }),
   };
   channel.setOutcome('button--primary', {
     kind: 'rendered',

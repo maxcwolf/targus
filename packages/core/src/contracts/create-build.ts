@@ -74,14 +74,14 @@ export const BaselineEntry = z.object({
 });
 export type BaselineEntry = z.infer<typeof BaselineEntry>;
 
-/** A changed-pixel ratio threshold: a story whose diff ratio is at or under it is unchanged. */
-export const DiffThreshold = z.number().min(0).max(1);
+/** The most pixels that may differ from the baseline in an unchanged story (ADR 0055). */
+export const MaxDiffPixels = z.number().int().nonnegative();
 
 /**
  * `POST /api/builds` response: the new build, its baseline build and per-story baseline hashes,
- * the image hashes the server does not have yet (the CLI uploads only those), and the diff
- * threshold the server will classify with. The CLI diffs with that threshold, so it uploads a
- * diff image for every story the server will store as changed (ADR 0028).
+ * the image hashes the server does not have yet (the CLI uploads only those), and the
+ * `maxDiffPixels` the server will classify with. The CLI judges with the same limit, so it uploads
+ * a diff image for every story the server will store as changed (ADR 0028).
  */
 export const CreateBuildResponse = z.object({
   build: z.object({
@@ -91,6 +91,6 @@ export const CreateBuildResponse = z.object({
   baselineBuildId: z.string().min(1).nullable(),
   baselines: z.array(BaselineEntry),
   missingImageHashes: z.array(ImageHash),
-  threshold: DiffThreshold,
+  maxDiffPixels: MaxDiffPixels,
 });
 export type CreateBuildResponse = z.infer<typeof CreateBuildResponse>;

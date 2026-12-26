@@ -118,25 +118,25 @@ describe('targus run validation', () => {
     expect(error?.code).toBe('commander.unknownOption');
   });
 
-  it('refuses --threshold, which the server owns, before running anything', async () => {
+  it('refuses --max-diff-pixels, which the server owns, before running anything', async () => {
     const { error, output, runs } = await parse([
       'run',
       '--from-capture',
       'c',
-      '--threshold',
-      '0.01',
+      '--max-diff-pixels',
+      '5',
     ]);
 
     expect(error?.exitCode).toBe(1);
-    expect(output).toContain('the server owns the diff threshold');
+    expect(output).toContain('the server owns the limit');
     expect(output).toContain('targus compare');
     expect(runs).toEqual([]);
   });
 
-  it('keeps --threshold out of its help', async () => {
+  it('keeps --max-diff-pixels out of its help', async () => {
     const { output } = await parse(['run', '--help']);
 
-    expect(output).not.toContain('--threshold');
+    expect(output).not.toContain('--max-diff-pixels');
   });
 
   it('rejects a zero PR number', async () => {

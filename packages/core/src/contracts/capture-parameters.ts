@@ -3,7 +3,12 @@ import { z } from 'zod';
 import type { StoryCaptureParameters } from '../ports/storybook-channel.ts';
 import { Modes, modesParameter } from './capture-modes.ts';
 import { withNamedViewports } from './named-viewports.ts';
-import { parseStoryParameters, type ParsedStoryParameters } from './story-parameters.ts';
+import { DiffThreshold } from './snapshot.ts';
+import {
+  diffParameters,
+  parseStoryParameters,
+  type ParsedStoryParameters,
+} from './story-parameters.ts';
 
 /** The longest `parameters.chromatic.delay` that is waited for: Chromatic's own time limit. */
 const maxChromaticDelayMs = 15_000;
@@ -22,6 +27,8 @@ export const ChromaticParameters = z.object({
   viewports: z.array(z.number().int().min(1).max(10_000)).optional(),
   /** CSS selectors of elements whose area is not compared. */
   ignoreSelectors: z.array(z.string().min(1)).optional(),
+  diffThreshold: DiffThreshold.optional(),
+  diffIncludeAntiAliasing: z.boolean().optional(),
 });
 export type ChromaticParameters = z.infer<typeof ChromaticParameters>;
 
@@ -59,12 +66,24 @@ function isSkipped({ targus, chromatic }: RawCaptureParameters): boolean {
   return rawKey(chromatic, 'disable') === true || rawKey(chromatic, 'disableSnapshot') === true;
 }
 
+/**
+ * `parameters.chromatic` without what `parameters.targus` sets itself: the story does not use that
+ * value, so it cannot be wrong. `viewports` is what Chromatic called `modes` before.
+ */
+function chromaticOnly({ targus, chromatic }: RawCaptureParameters): unknown {
+  if (typeof chromatic !== 'object' || chromatic === null) return chromatic;
+  const replaced = (key: string): boolean =>
+    isSet(rawKey(targus, key === 'viewports' ? 'modes' : key));
+  return Object.fromEntries(Object.entries(chromatic).filter(([key]) => !replaced(key)));
+}
+
 function fromChromatic(chromatic: ChromaticParameters): StoryCaptureParameters {
   const { delay, viewports, ignoreSelectors } = chromatic;
   const widths = viewports?.map((width) => [`${width}px`, { viewport: width }] as const);
   return {
     delay: delay === undefined ? null : Math.min(delay, maxChromaticDelayMs),
     skip: false,
+    ...diffParameters(chromatic),
     ...modesParameter(chromatic.modes ?? (widths && Object.fromEntries(widths))),
     ...(ignoreSelectors === undefined ? {} : { ignoreSelectors }),
   };
@@ -72,14 +91,16 @@ function fromChromatic(chromatic: ChromaticParameters): StoryCaptureParameters {
 
 /**
  * The capture parameters of a story. Each one comes from `parameters.targus` when the story sets
- * it there, else from its Chromatic equivalent, else it is the default (ADR 0054). A story that is
+ * it there, else from its Chromatic equivalent, else it is the default (ADR 0055). A story that is
  * to be skipped is skipped even when its other parameters are invalid.
  */
 export function parseCaptureParameters(raw: RawCaptureParameters): ParsedStoryParameters {
   if (isSkipped(raw)) return { ok: true, parameters: { delay: null, skip: true } };
   const targus = parseStoryParameters(withNamedViewports(raw.targus, raw.viewports));
   if (!targus.ok || !isSet(raw.chromatic)) return targus;
-  const parsed = ChromaticParameters.safeParse(withNamedViewports(raw.chromatic, raw.viewports));
+  const parsed = ChromaticParameters.safeParse(
+    withNamedViewports(chromaticOnly(raw), raw.viewports),
+  );
   if (!parsed.success) {
     return {
       ok: false,

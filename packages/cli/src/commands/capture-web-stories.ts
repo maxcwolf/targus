@@ -1,6 +1,12 @@
 import { availableParallelism } from 'node:os';
 
-import { isBlankPng, TargusError, type Clock, type StoryIndexEntry } from '@targus/core';
+import {
+  isBlankPng,
+  movingRegions,
+  TargusError,
+  type Clock,
+  type StoryIndexEntry,
+} from '@targus/core';
 
 import type { BrowserSession, Viewport } from '../adapters/chromium.adapter.ts';
 import { WebStorybook } from '../adapters/web-storybook.adapter.ts';
@@ -149,6 +155,7 @@ class WebStoriesCapture {
       sleep,
       hash: sha256Hex,
       compareImages: compareWithCore,
+      movingRegions,
       isBlank: isBlankPng,
       signal: this.controller.signal,
       onProgress: (progress) => {

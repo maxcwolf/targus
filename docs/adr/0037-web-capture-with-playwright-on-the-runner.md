@@ -2,13 +2,17 @@
 
 ## Status
 
-accepted, amended by [0054](0054-each-web-story-has-a-page-of-its-own.md)
+accepted, amended by [0054](0054-each-web-story-has-a-page-of-its-own.md) and
+[0055](0055-a-few-pixels-not-a-share-of-the-image.md)
 
 ## Amended by
 
 - [0054](0054-each-web-story-has-a-page-of-its-own.md): stories are captured several at a time,
   each on a page of its own; a capture also shows what a story drew outside of its root; a
   parameter that `parameters.targus` does not set is still read from `parameters.chromatic`.
+- [0055](0055-a-few-pixels-not-a-share-of-the-image.md): a Chromatic parameter that
+  `parameters.targus` sets too is not looked at, and `diffThreshold` and `diffIncludeAntiAliasing`
+  are read as well.
 
 ## Date
 

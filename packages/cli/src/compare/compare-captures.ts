@@ -1,13 +1,17 @@
-import type { CompareImages } from '../capture/capture-stories.ts';
+import { isWithinDiffLimit } from '@targus/core';
+
+import type { CompareImages } from '../capture/compare-images.ts';
+import { defaultStoryDiff, diffOptions, isUnjudged } from '../capture/story-diff.ts';
 import { variantLabel } from '../capture/variant.ts';
 import type { CaptureManifest, StoryRecord } from '../capture/manifest.ts';
 
 /**
- * A story present in both captures, with its changed-pixel ratio against the baseline. Every
+ * A story present in both captures, with how much of it differs from the baseline. Every
  * `id` in a comparison is the story id, or `id@mode` for a mode's variant.
  */
 export interface ComparedStory {
   readonly id: string;
+  readonly diffPixels: number;
   readonly ratio: number;
   readonly baselineFile: string;
   readonly currentFile: string;
@@ -28,12 +32,12 @@ export interface ErroredStory extends StoryRef {
 
 /** The outcome of `targus compare`, before it is written to disk. */
 export interface CaptureComparison {
-  readonly threshold: number;
+  readonly maxDiffPixels: number;
   readonly changed: readonly ChangedStory[];
   readonly new: readonly StoryRef[];
   readonly removed: readonly StoryRef[];
   readonly unchanged: readonly ComparedStory[];
-  /** Diffed but not judged: the current capture never settled (plan.md 5.1). */
+  /** The current capture never settled, and no change shows in what held still (ADR 0055). */
   readonly unstable: readonly ComparedStory[];
   /** The story errored in the current capture, so there is nothing to diff. */
   readonly errored: readonly ErroredStory[];
@@ -42,8 +46,8 @@ export interface CaptureComparison {
 export interface CompareCapturesInput {
   readonly current: CaptureManifest;
   readonly baseline: CaptureManifest;
-  /** Changed-pixel ratio above which a story counts as changed (plan.md 7: 0.1%). */
-  readonly threshold: number;
+  /** How many pixels may differ in a story that counts as unchanged (ADR 0055). */
+  readonly maxDiffPixels: number;
   /** Load the PNG a manifest record points to; `side` says which capture it belongs to. */
   readonly loadPng: (side: 'current' | 'baseline', file: string) => Promise<Uint8Array>;
   readonly compareImages: CompareImages;
@@ -70,7 +74,7 @@ export async function compareCaptures(input: CompareCapturesInput): Promise<Capt
   const removed = input.baseline.stories
     .filter((story) => !skipped.has(story.id) && !currentLabels.has(labelOf(story)))
     .map((story) => ({ id: labelOf(story) }));
-  return { threshold: input.threshold, ...buckets, removed };
+  return { maxDiffPixels: input.maxDiffPixels, ...buckets, removed };
 }
 
 function labelOf(story: StoryRecord): string {
@@ -94,14 +98,15 @@ async function classify(
   const files = { id: labelOf(current), baselineFile: baseline.file, currentFile: current.file };
   const comparison =
     current.hash !== null && current.hash === baseline.hash
-      ? { ratio: 0, diffPng: null }
+      ? { ratio: 0, diffPixels: 0, sizeChanged: false, diffPng: null }
       : input.compareImages(
           await input.loadPng('baseline', baseline.file),
           await input.loadPng('current', current.file),
+          diffOptions(current.diff ?? defaultStoryDiff),
         );
-  const compared = { ...files, ratio: comparison.ratio };
-  if (!current.stable) buckets.unstable.push(compared);
-  else if (comparison.ratio > input.threshold) {
-    buckets.changed.push({ ...compared, diffPng: comparison.diffPng });
-  } else buckets.unchanged.push(compared);
+  const { diffPixels, ratio, diffPng } = comparison;
+  const compared = { ...files, diffPixels, ratio };
+  if (isUnjudged(current, comparison, input.maxDiffPixels)) buckets.unstable.push(compared);
+  else if (isWithinDiffLimit(comparison, input.maxDiffPixels)) buckets.unchanged.push(compared);
+  else buckets.changed.push({ ...compared, diffPng });
 }

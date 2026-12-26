@@ -2,8 +2,9 @@
 
 ## Status
 
-accepted, amended by [0028](0028-server-owns-the-diff-threshold.md) and
-[0032](0032-results-name-the-baseline-they-were-diffed-against.md)
+accepted, amended by [0028](0028-server-owns-the-diff-threshold.md),
+[0032](0032-results-name-the-baseline-they-were-diffed-against.md) and
+[0055](0055-a-few-pixels-not-a-share-of-the-image.md)
 
 ## Amended by
 
@@ -18,6 +19,9 @@ in the `POST /api/builds` response, and the CLI diffs with it and sends it back 
 results, which the server refuses if it differs. `targus run` has no `--threshold` flag. The
 CLI-threshold sentence in the Decision, the "two thresholds" consequence and the last
 alternative below are overtaken. See [ADR 0028](0028-server-owns-the-diff-threshold.md).
+
+The CLI also sends the number of differing pixels and whether the size changed. Those decide the
+state; the ratio is for display. See [ADR 0055](0055-a-few-pixels-not-a-share-of-the-image.md).
 
 ## Date
 

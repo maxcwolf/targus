@@ -35,7 +35,7 @@ describe('/api/builds', () => {
 
     const submitted = await postJson(`/api/builds/${build.id}/results`, token, {
       durationMs: 5,
-      threshold: 0.001,
+      maxDiffPixels: 20,
       results: [storyResult('button', { imageHash: png.hash })],
     });
     expect(submitted.status).toBe(200);
@@ -66,7 +66,7 @@ describe('/api/builds/:id/results sent again', () => {
     await putImage(token, png.hash, png.bytes);
     const body = {
       durationMs: 5,
-      threshold: 0.001,
+      maxDiffPixels: 20,
       results: [storyResult('button', { imageHash: png.hash })],
     };
     const path = `/api/builds/${build.id}/results`;
@@ -96,7 +96,7 @@ describe('/api/builds authorization', () => {
     }
     const results = await postJson(`/api/builds/${build.id}/results`, stranger.token, {
       durationMs: 1,
-      threshold: 0.001,
+      maxDiffPixels: 20,
       results: [storyResult('button')],
     });
     expect(results.status).toBe(404);
@@ -109,7 +109,7 @@ describe('/api/builds authorization', () => {
     expect((await postJson('/api/builds', token, { sha: 'short' })).status).toBe(400);
     const errorWithImage = await postJson('/api/builds/any/results', token, {
       durationMs: 1,
-      threshold: 0.001,
+      maxDiffPixels: 20,
       results: [storyResult('x', { state: 'error', error: 'boom' })],
     });
     expect(errorWithImage.status).toBe(400);
@@ -138,7 +138,7 @@ describe('/api/builds results with no stories', () => {
 
     const empty = await postJson(`/api/builds/${build.id}/results`, token, {
       durationMs: 1,
-      threshold: 0.001,
+      maxDiffPixels: 20,
       results: [],
     });
 

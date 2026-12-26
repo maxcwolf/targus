@@ -101,7 +101,8 @@ as well, add stories that pin it.
 For each story the CLI selects it over the Storybook channel, waits for `storyRendered`, waits
 `--settle` milliseconds, then takes two screenshots `--stability-gap` apart. When they differ it
 tries again with the settle time doubled, up to `--attempts` times; a story that never holds
-still is recorded as `unstable` instead of failing the run. A story can set its own wait or be
+still is recorded as `unstable` instead of failing the run, with the places it moved in, which the
+diff leaves out. A story can set its own wait or be
 left out with [story parameters](story-parameters.md).
 
 ## `targus compare`
@@ -120,18 +121,19 @@ Usage: targus compare [options]
 Diff a capture against a baseline capture and write an HTML report.
 
 Options:
-  --current <dir>      capture directory to check
-  --baseline <dir>     capture directory to compare against
-  --out <dir>          report directory
-  --threshold <ratio>  changed-pixel ratio above which a story changed (default:
-                       0.001)
-  -h, --help           display help for command
+  --current <dir>        capture directory to check
+  --baseline <dir>       capture directory to compare against
+  --out <dir>            report directory
+  --max-diff-pixels <n>  how many pixels may differ in an unchanged story
+                         (default: 20)
+  -h, --help             display help for command
 ```
 <!-- /cli-help -->
 
-`--threshold` (default `0.001`, 0.1% of pixels) is the changed-pixel ratio above which a story
-counts as changed. Only `compare` takes it: `targus run` diffs with the threshold the server sends
-when it opens the build, and refuses a `--threshold` flag.
+`--max-diff-pixels` (default `20`) is how many pixels may differ in an unchanged story. A capture of
+another size is always a change. Only `compare` takes the flag: `targus run` uses the project's
+number, which the server sends when it opens the build, and refuses the flag. Each story is compared
+the way its capture recorded it ([story parameters](story-parameters.md#how-a-story-is-compared)).
 
 ## `targus run`
 
@@ -203,8 +205,8 @@ The build records the appearance its stories were captured in, shown next to the
 review UI. With `--from-capture` it is the one in the capture's `manifest.json`, and
 `--appearance` is not used.
 
-There is no `--threshold`: the server owns the diff threshold, sends it when the build opens, and
-refuses results diffed with any other one.
+There is no `--max-diff-pixels`: the server owns the number of pixels an unchanged story may differ
+by, sends it when the build opens, and refuses results judged with any other one.
 
 The project token is read only from `TARGUS_TOKEN`. There is deliberately no flag, so it never
 lands in shell history or CI logs.

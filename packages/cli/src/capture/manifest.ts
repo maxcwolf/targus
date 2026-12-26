@@ -6,6 +6,7 @@ import { z } from 'zod';
 
 import { summarizeIssues } from '../errors/zod-summary.ts';
 import type { CaptureReport, CaptureResult } from './capture-stories.ts';
+import { StoryDiff } from './story-diff.ts';
 import { defaultVariant, fileStem, variantLabel } from './variant.ts';
 
 const Ms = z.number().int().nonnegative();
@@ -27,6 +28,8 @@ const StoryRecord = z.object({
   stable: z.boolean(),
   blank: z.boolean().nullable(),
   error: z.string().nullable(),
+  /** How to diff the capture (ADR 0055); absent for an error, and in older manifests. */
+  diff: StoryDiff.optional(),
 });
 export type StoryRecord = z.infer<typeof StoryRecord>;
 

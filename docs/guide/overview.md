@@ -67,11 +67,11 @@ sequenceDiagram
 | **build**     | one `targus run`: every story of one commit on one device                                                  |
 | **snapshot**  | one story in one build: its screenshot and its state                                                       |
 | **baseline**  | the build a new build is compared with                                                                     |
-| `unchanged`   | the screenshot matches the baseline (or differs by less than the threshold, 0.1% of pixels by default)    |
+| `unchanged`   | the screenshot matches the baseline (or differs by a few pixels, 20 by default)                           |
 | `changed`     | it differs from the baseline: needs review                                                                 |
 | `new`         | the baseline has no such story: needs review                                                               |
 | `removed`     | the baseline had the story and this build does not: shown for information                                  |
-| `unstable`    | the story never held still between two screenshots: shown, never blocks the check, never becomes the baseline |
+| `unstable`    | the story never held still, and nothing else in it changed: shown, never blocks the check, never becomes the baseline |
 | `error`       | the story threw while rendering: fails the build until a later build renders it                            |
 | `skipped`     | the story asked to be left out with [`parameters.targus.skip`](../reference/story-parameters.md); never sent to the service |
 | **check**     | `targus/ios` on the commit, a commit status that links to the build: pending while changes await review, green when all are approved, red on a denial or an error |

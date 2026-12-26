@@ -1,13 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  canvasOf,
-  outsideOverlapMask,
-  overlapOf,
-  padTo,
-  paintPadding,
-  type Bitmap,
-} from './padded-canvas.ts';
+import { canvasOf, overlapOf, padTo, paintPadding, type Bitmap } from './padded-canvas.ts';
 
 /** A bitmap whose pixel n (row by row) is [n, n, n, 255], so every pixel is distinguishable. */
 function numbered(width: number, height: number): Bitmap {
@@ -73,24 +66,6 @@ describe('padTo', () => {
       [1, 0, 0],
       [2, 0, 0],
     ]);
-  });
-});
-
-describe('outsideOverlapMask', () => {
-  it('is 0 over the overlap and 1 everywhere else', () => {
-    const mask = outsideOverlapMask({ width: 4, height: 3 }, { width: 2, height: 2 });
-
-    expect(rows(mask, 4, 1)).toEqual([
-      [0, 0, 1, 1],
-      [0, 0, 1, 1],
-      [1, 1, 1, 1],
-    ]);
-  });
-
-  it('masks nothing when the overlap is the whole canvas', () => {
-    const mask = outsideOverlapMask({ width: 3, height: 2 }, { width: 3, height: 2 });
-
-    expect([...mask]).toEqual([0, 0, 0, 0, 0, 0]);
   });
 });
 

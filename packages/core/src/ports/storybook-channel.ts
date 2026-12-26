@@ -1,4 +1,5 @@
 import type { ContentSize } from '../contracts/content-size.ts';
+import type { IgnoredRegion } from '../contracts/snapshot.ts';
 
 /** One entry of the story index the app reports over `RN_GET_INDEX`. */
 export interface StoryIndexEntry {
@@ -38,13 +39,16 @@ export interface CaptureMode {
  * `modes`, when set, replaces the single default capture with one capture per mode; an empty
  * list (every mode disabled) captures nothing. `contentSizes`, on a device, adds one capture per
  * size to the default one (ADR 0042); the default size is never in the list. `ignoreSelectors`, on
- * the web, names elements whose area is not compared.
+ * the web, names elements whose area is not compared. `diffThreshold` and
+ * `diffIncludeAntiAliasing` say how the story is diffed (ADR 0055).
  */
 export interface StoryCaptureParameters {
   readonly delay: number | null;
   readonly skip: boolean;
   readonly modes?: readonly CaptureMode[];
   readonly contentSizes?: readonly ContentSize[];
+  readonly diffThreshold?: number;
+  readonly diffIncludeAntiAliasing?: boolean;
   readonly ignoreSelectors?: readonly string[];
 }
 
@@ -77,6 +81,12 @@ export interface StorybookChannel {
    * once, in its default globals, whatever modes the story sets.
    */
   readonly supportsModes?: boolean;
+  /**
+   * The rectangles of the story on screen that its author marked to be ignored, in whole pixels of
+   * the screenshot from its top left corner (ADR 0055). Asked for right after the screenshots of
+   * each attempt. A channel without it ignores nothing.
+   */
+  ignoredRegions?(): Promise<readonly IgnoredRegion[]>;
   /**
    * Resolve when the app, having connected, drops its last connection (ADR 0021). Never resolves
    * if the app never connects or when the CLI itself calls `close`.

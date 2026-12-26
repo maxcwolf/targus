@@ -11,9 +11,10 @@ import {
   selectStories,
   type CaptureOptions,
   type CaptureProgress,
-  type CompareImages,
 } from './capture-stories.ts';
+import type { CompareImages } from './compare-images.ts';
 import { encodeSolidPng } from './solid-png.fake.ts';
+import { defaultStoryDiff } from './story-diff.ts';
 
 const index: StoryIndexEntry[] = [
   { id: 'button--primary', title: 'UI/Button', name: 'Primary' },
@@ -34,7 +35,14 @@ const frameB = encodeSolidPng(4, 8, [0, 0, 0, 255]);
 /** Hash by identity of content: equal bytes give equal strings. */
 const hash = (bytes: Uint8Array): string => Buffer.from(bytes).toString('base64');
 
-function setup(compareImages: CompareImages = () => ({ ratio: 0.5, diffPng: null })) {
+function setup(
+  compareImages: CompareImages = () => ({
+    ratio: 0.5,
+    diffPixels: 100,
+    sizeChanged: false,
+    diffPng: null,
+  }),
+) {
   const clock = createFakeClock();
   const channel = createFakeStorybookChannel(index);
   const driver = createFakeDeviceDriver();
@@ -53,9 +61,9 @@ function setup(compareImages: CompareImages = () => ({ ratio: 0.5, diffPng: null
     clock,
     sleep,
     hash,
-    compareImages: (a: Uint8Array, b: Uint8Array) => {
+    compareImages: (...args: Parameters<CompareImages>) => {
       compared.push(1);
-      return compareImages(a, b);
+      return compareImages(...args);
     },
     onProgress: (event: CaptureProgress) => progress.push(event),
   };
@@ -87,6 +95,7 @@ describe('captureStories', () => {
         stable: true,
         blank: null,
         error: null,
+        diff: defaultStoryDiff,
       },
     ]);
     expect(sleeps).toEqual([300, 150]);
@@ -123,7 +132,12 @@ describe('captureStories stability', () => {
   });
 
   it('treats differing bytes with identical pixels as stable', async () => {
-    const { driver, compared, input } = setup(() => ({ ratio: 0, diffPng: null }));
+    const { driver, compared, input } = setup(() => ({
+      ratio: 0,
+      diffPixels: 0,
+      sizeChanged: false,
+      diffPng: null,
+    }));
     driver.queueScreenshots(frameA, frameB);
 
     const report = await captureStories({ ...input, options: { ...options, limit: 1 } });

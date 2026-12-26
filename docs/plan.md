@@ -93,9 +93,9 @@ uploads results plus diff images (ADR 0003).
 
 The server stays a thin metadata and storage layer, but it does not take the CLI's word for
 the outcome. It derives each story's baseline from the baseline build, and it classifies each
-story with `compareSnapshot` using its own `DIFF_THRESHOLD` and the project's approvals. It
+story with `compareSnapshot` using the project's `maxDiffPixels` and its approvals. It
 accepts only image hashes the project itself uploaded (ADRs 0014, 0016). What it still trusts
-is what only the runner can measure: the diff ratio, the `unstable` and `blank` flags, and the
+is what only the runner can measure: the differing pixels, the `unstable` and `blank` flags, and the
 render error text.
 
 Each result names the baseline its diff was measured against (`baselineHash`, the one
@@ -309,13 +309,13 @@ Writes that change a build's state are single guarded D1 batches (ADR 0013).
 
 ### Baseline and approval rules
 
-These are ADR 0004, with rule 5 amended by ADR 0030; core implements them, and the API applies
+These are ADR 0004, with rule 5 amended by ADR 0030 and rule 2 by ADR 0055; core implements them, and the API applies
 them when results are submitted and when a reviewer decides.
 
 1. A PR build's baseline is the most recent successful build on its merge-base commit, else
    the nearest first-parent ancestor with one.
-2. A snapshot is `unchanged` when hashes match or the diff ratio is at or under the threshold,
-   `new` when the baseline lacks the story, `removed` when the baseline has a story the build
+2. A snapshot is `unchanged` when hashes match, or when the size is the same and at most
+   `maxDiffPixels` pixels differ, `new` when the baseline lacks the story, `removed` when the baseline has a story the build
    lacks.
 3. Approving a `changed` snapshot records `approvals(story, from_hash → to_hash)`. Later
    builds on any branch whose snapshot matches the same pair are auto-approved, so re-pushing a
@@ -346,8 +346,8 @@ Native rendering has more noise than react-native-web. Mitigations, cheapest fir
 - Spinners (built as reporting): native `ActivityIndicator` cannot be frozen; such stories come
   out `unstable` (16 of 354 in the pilot app) and are reported, not blocking. An unstable capture never
   becomes the baseline, so a regression in such a story surfaces on its next stable capture
-  instead of being adopted (section 6, rule 5; ADR 0030). Auto-masking the animated
-  region is a v1.1 candidate.
+  instead of being adopted (section 6, rule 5; ADR 0030). What moved is left out of the diff, so
+  a regression in the rest of the story is `changed` at once (ADR 0055).
 - Device pinning (partly built): `targus run --device-name` is stored on the build.
   **Not built:** pinning the simulator device type and iOS runtime in a project config. The
   intent is that a device change makes every story `new`; today it does not (section 6).
@@ -358,10 +358,12 @@ Native rendering has more noise than react-native-web. Mitigations, cheapest fir
   This is the consumer's responsibility.
 - Double-capture stability check (built, section 5.1): turns flaky stories into an explicit
   `unstable` state instead of noisy diffs.
-- Diff threshold (partly built): anti-aliasing tolerant pixelmatch, changed above 0.1% of
-  pixels. The server's `DIFF_THRESHOLD` decides the stored state, and `POST /api/builds` sends
-  it to the CLI, which diffs with it; `targus run` has no threshold of its own (ADR 0028).
-  **Not built:** tuning per project and per story.
+- Diff limit (built): anti-aliasing tolerant pixelmatch, changed above 20 differing pixels or
+  when the size changed (ADR 0055). The server's `MAX_DIFF_PIXELS`, or the project's own number,
+  decides the stored state, and `POST /api/builds` sends it to the CLI, which judges with it
+  (ADR 0028). A story sets its colour tolerance with `diffThreshold`.
+- Home indicator (built): iOS draws it in a shade that depends on the screen before, so the diff
+  leaves it out (ADR 0055).
 
 ## 8. Pilot app integration (CircleCI)
 
@@ -503,7 +505,7 @@ retention job, Slack summary, device-partitioned baselines, and review by reposi
 - Name `targus` and package scope `@targus/*`.
 - Simulator target iPhone 16 on the iOS runtime that ships with the Xcode on the pilot app's CircleCI
   image.
-- Default diff threshold 0.1% changed pixels with anti-aliasing tolerance.
+- Default diff limit 20 differing pixels with anti-aliasing tolerance (ADR 0055).
 - Project tokens are created by a maintainer with the admin token through
   `POST /api/admin/projects` (`apps/api/README.md`), not via a UI and not by a CLI command. Only
   the token's hash is stored.

@@ -14,7 +14,7 @@ import {
 
 import type { SnapshotRecord } from '../ports/build-repository.ts';
 import type { Project } from '../ports/project-repository.ts';
-import { baselineEntries, requireBuild } from './build.service.ts';
+import { baselineEntries, maxDiffPixelsOf, requireBuild } from './build.service.ts';
 import { createCheckRun, followNewerReviews, reviewUrlOf } from './check-run.ts';
 import type { ServiceDeps } from './deps.ts';
 import { replayResults, resultsDigest } from './results-replay.ts';
@@ -30,7 +30,7 @@ interface Comparison {
   readonly baselines: ReadonlyMap<string, string>;
   /** Approvals of each story, by `storyKey`. */
   readonly approvals: ReadonlyMap<string, ApprovalPair[]>;
-  readonly threshold: number;
+  readonly maxDiffPixels: number;
 }
 
 const storyKey = (storyId: string, variant: string): string => `${storyId}\u0000${variant}`;
@@ -53,7 +53,7 @@ async function loadComparison(
     const key = storyKey(approval.storyId, approval.variant);
     approvals.set(key, [...(approvals.get(key) ?? []), approval]);
   }
-  return { baselines, approvals, threshold: deps.config.diffThreshold };
+  return { baselines, approvals, maxDiffPixels: maxDiffPixelsOf(deps, project) };
 }
 
 /** The capture as `compareSnapshot` sees it. An errored story has no image, so its hash is null. */
@@ -65,8 +65,8 @@ function currentOf(result: StoryResult): CompareSnapshotInput['current'] {
 
 /**
  * One stored snapshot per result. The state and review are the server's (ADR 0016 trusts the
- * CLI's diff ratio, not its classification), so a disagreeing CLI `state` is overwritten. The
- * ratio and diff image are kept only when the CLI measured them against the baseline compared
+ * CLI's measurement, not its classification), so a disagreeing CLI `state` is overwritten. The
+ * measurement and diff image are kept only when the CLI measured them against the baseline compared
  * with here, so that all three refer to the stored `baselineHash` (ADR 0032).
  */
 function recordFor(
@@ -77,12 +77,13 @@ function recordFor(
 ): SnapshotRecord {
   const key = storyKey(result.storyId, result.variant);
   const baselineHash = comparison.baselines.get(key) ?? null;
-  const { diffRatio, diffPixels, diffHash } = pinnedDiff(result, baselineHash);
+  const { diffRatio, diffPixels, sizeChanged, diffHash } = pinnedDiff(result, baselineHash);
   const outcome = compareSnapshot({
     current: currentOf(result),
     baseline: baselineHash === null ? null : { imageHash: baselineHash },
-    diffRatio,
-    threshold: comparison.threshold,
+    diffPixels,
+    sizeChanged,
+    maxDiffPixels: comparison.maxDiffPixels,
     approvals: comparison.approvals.get(key) ?? [],
   });
   return {
@@ -124,8 +125,9 @@ function removedRecord(
     ...compareSnapshot({
       current: null,
       baseline: { imageHash: baselineHash },
-      diffRatio: null,
-      threshold: 0,
+      diffPixels: null,
+      sizeChanged: false,
+      maxDiffPixels: 0,
       approvals: [],
     }),
     id: deps.ids.next(),
@@ -213,17 +215,21 @@ async function requireUploaded(
 }
 
 /**
- * Results measured with another threshold than the server's would let a story be stored as
- * changed with no diff image, so they are refused. Only a server whose threshold changed while
- * the build was open, or a client that ignored `POST /api/builds`, gets here (ADR 0028).
+ * Results judged with another limit than the project's would let a story be stored as changed
+ * with no diff image, so they are refused. Only a limit that changed while the build was open, or
+ * a client that ignored `POST /api/builds`, gets here (ADR 0028).
  */
-function requireSameThreshold(deps: ResultsDeps, request: SubmitResultsRequest): void {
-  const server = deps.config.diffThreshold;
-  if (request.threshold !== server) {
+function requireSameLimit(
+  deps: ResultsDeps,
+  project: Project,
+  request: SubmitResultsRequest,
+): void {
+  const limit = maxDiffPixelsOf(deps, project);
+  if (request.maxDiffPixels !== limit) {
     throw new TargusError(
       'conflict',
-      `the results were diffed with threshold ${request.threshold}, but the server classifies ` +
-        `with ${server}: run \`targus run\` again`,
+      `the results allow ${request.maxDiffPixels} differing pixels in an unchanged story, but ` +
+        `this project allows ${limit}: run \`targus run\` again`,
     );
   }
 }
@@ -245,7 +251,7 @@ export async function submitResults(
   const build = await requireBuild(deps, project, buildId);
   const digest = await resultsDigest(request);
   if (build.status !== 'in_progress') return replayResults(deps, project, build, digest);
-  requireSameThreshold(deps, request);
+  requireSameLimit(deps, project, request);
   await requireUploaded(deps, project, request.results);
   const records = classify(
     deps,

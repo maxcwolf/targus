@@ -2,7 +2,8 @@ import { PNG } from 'pngjs';
 import { describe, expect, it } from 'vitest';
 
 import { decodePng } from './decode-png.ts';
-import { diffImages } from './diff-images.ts';
+import { compareSnapshot, defaultMaxDiffPixels } from '../snapshots/compare-snapshot.ts';
+import { defaultDiffThreshold, diffImages } from './diff-images.ts';
 
 type Rgba = readonly [number, number, number, number];
 
@@ -115,5 +116,70 @@ describe('diffImages options and inputs', () => {
     const strict = diffImages(baseline, current, { includeAntiAliasing: true });
 
     expect(strict.differingPixels).toBeGreaterThan(tolerant.differingPixels);
+  });
+});
+
+describe('diffImages ignored regions', () => {
+  const baseline = makePng(20, 20, white);
+  const current = makePng(20, 20, white, [
+    { x: 2, y: 2, width: 4, height: 4, color: black },
+    { x: 10, y: 10, width: 3, height: 3, color: black },
+  ]);
+
+  it('does not count what is inside one, in either image', () => {
+    const ignoredRegions = [{ x: 2, y: 2, width: 4, height: 4 }];
+
+    expect(diffImages(baseline, current, { ignoredRegions }).differingPixels).toBe(9);
+    expect(diffImages(current, baseline, { ignoredRegions }).differingPixels).toBe(9);
+    expect(diffImages(baseline, current, { ignoredRegions }).ratio).toBe(9 / 400);
+  });
+
+  it('still counts the padding of a size change inside one', () => {
+    const taller = makePng(20, 21, white);
+    const ignoredRegions = [{ x: 0, y: 0, width: 20, height: 21 }];
+
+    expect(diffImages(baseline, taller, { ignoredRegions })).toMatchObject({
+      differingPixels: 20,
+      sizeMismatch: true,
+    });
+  });
+});
+
+describe('diffImages colour tolerance', () => {
+  const from = makePng(10, 10, white);
+
+  // Chromatic's default lets these pass; a story that must catch them lowers `diffThreshold`.
+  it.each([
+    { name: 'a grouped grey background', to: [242, 242, 247, 255] },
+    { name: 'a lighter hairline grey', to: [238, 238, 238, 255] },
+  ] as const)('passes $name by default and catches it at 0.02', ({ to }) => {
+    const current = makePng(10, 10, to);
+
+    expect(defaultDiffThreshold).toBe(0.063);
+    expect(diffImages(from, current).differingPixels).toBe(0);
+    expect(diffImages(from, current, { threshold: 0.02 }).differingPixels).toBe(100);
+  });
+});
+
+describe('a small change on a phone screen', () => {
+  it('is a change, though it is less than a thousandth of the pixels', () => {
+    const [width, height] = [295, 639];
+    const badge = { x: 250, y: 45, width: 12, height: 12, color: [255, 59, 48, 255] } as const;
+    const { differingPixels, sizeMismatch, ratio } = diffImages(
+      makePng(width, height, white, [badge]),
+      makePng(width, height, white),
+    );
+
+    expect(ratio).toBeLessThan(0.001);
+    expect(
+      compareSnapshot({
+        current: { imageHash: 'b'.repeat(64), unstable: false, error: null },
+        baseline: { imageHash: 'a'.repeat(64) },
+        diffPixels: differingPixels,
+        sizeChanged: sizeMismatch,
+        maxDiffPixels: defaultMaxDiffPixels,
+        approvals: [],
+      }),
+    ).toEqual({ state: 'changed', review: 'pending' });
   });
 });

@@ -129,7 +129,7 @@ describe('WsStorybookChannel parameters reports', () => {
     app.send('targus/storyParameters', { bad: true });
     app.send('targus/storyParameters', { storyId: 'chat--mine', targus: { delay: 0, skip: true } });
 
-    expect(await selection).toEqual({ kind: 'rendered', parameters: { delay: 0, skip: true } });
+    expect(await selection).toEqual({ kind: 'rendered', parameters: { delay: null, skip: true } });
   });
 
   it('records an invalid parameters.targus as an error', async () => {

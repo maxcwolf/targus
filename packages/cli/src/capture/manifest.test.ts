@@ -12,6 +12,7 @@ import {
   writeCaptureOutput,
   type CaptureRunInfo,
 } from './manifest.ts';
+import { defaultStoryDiff } from './story-diff.ts';
 
 const run: CaptureRunInfo = {
   platform: 'ios',
@@ -49,7 +50,12 @@ const report: CaptureReport = {
   durationMs: 4200,
   stories: [
     result('a', { captureMs: 900 }),
-    result('b', { stable: false, attempts: 3, captureMs: 4000 }),
+    result('b', {
+      stable: false,
+      attempts: 3,
+      captureMs: 4000,
+      diff: { ...defaultStoryDiff, movingRegions: [{ x: 0, y: 0, width: 16, height: 16 }] },
+    }),
     result('c', { png: null, hash: null, error: 'boom', width: 0, height: 0 }),
     result('d', { hash: 'hash-a', blank: true, captureMs: 1100 }),
   ],

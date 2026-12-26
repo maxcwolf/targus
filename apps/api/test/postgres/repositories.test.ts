@@ -124,6 +124,14 @@ describe('createPostgresImageRepository and deleted projects (Postgres)', () => 
 
     expect(await repositories.images.uploaderOrgs(hash, 'user')).toEqual([]);
   });
+
+  it('reads how many pixels the project lets an unchanged story differ by', async () => {
+    const { id } = await repositories.projects.create(newProject('rows-limit'));
+
+    await postgres.rows('UPDATE projects SET max_diff_pixels = 0 WHERE id = $1', [id]);
+
+    expect((await repositories.projects.findById(id))?.maxDiffPixels).toBe(0);
+  });
 });
 
 // What the interfaces never return, so only the rows can show it.

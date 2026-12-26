@@ -20,9 +20,8 @@ export {
   type CaptureReport,
   type CaptureResult,
   type CaptureStoriesInput,
-  type CompareImages,
-  type ImageComparison,
 } from './capture/capture-stories.ts';
+export type { CompareImages, ImageComparison } from './capture/compare-images.ts';
 export { CaptureManifest, readCaptureManifest, writeCaptureOutput } from './capture/manifest.ts';
 export { runCapture, type CaptureCommandOptions } from './commands/capture.ts';
 export { runCompare, type CompareCommandOptions } from './commands/compare.ts';

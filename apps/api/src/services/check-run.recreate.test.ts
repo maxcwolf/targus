@@ -27,7 +27,7 @@ async function submittedWhileGitHubFailed(
   await markUploaded(deps.images, project.id, results);
   const response = await submitResults(deps, project, build.id, {
     durationMs: 1,
-    threshold: 0.001,
+    maxDiffPixels: 20,
     results,
   });
   const reviewer = await signInReviewer(deps, 'octocat');

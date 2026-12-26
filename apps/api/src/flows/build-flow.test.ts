@@ -33,7 +33,7 @@ async function openBuild(token: string, request: CreateBuildRequest): Promise<Cr
 }
 
 async function submit(token: string, buildId: string, results: StoryResult[]) {
-  const body = { durationMs: 1000, threshold: 0.001, results };
+  const body = { durationMs: 1000, maxDiffPixels: 20, results };
   const response = await postJson(`/api/builds/${buildId}/results`, token, body);
   expect(response.status).toBe(200);
   return SubmitResultsResponse.parse(await response.json());
@@ -116,12 +116,14 @@ const prResults = (flow: Flow) => [
     imageHash: flow.button.hash,
     baselineHash: flow.button.hash,
     diffRatio: 0,
+    diffPixels: 0,
   }),
   storyResult('card', {
     state: 'changed',
     imageHash: flow.cardChanged.hash,
     baselineHash: flow.card.hash,
     diffRatio: 0.25,
+    diffPixels: 900,
   }),
 ];
 

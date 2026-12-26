@@ -3,7 +3,9 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 import {
   defaultContentSize,
-  isBlankPng,
+  homeIndicatorRegions,
+  isBlankScreen,
+  movingRegions,
   type Appearance,
   type Clock,
   type DeviceDriver,
@@ -150,7 +152,9 @@ function captureWhileAppRuns(run: CaptureRun): Promise<CaptureReport> {
       sleep: deps.sleep,
       hash: sha256Hex,
       compareImages: compareWithCore,
-      isBlank: isBlankPng,
+      systemRegions: homeIndicatorRegions,
+      movingRegions,
+      isBlank: isBlankScreen,
       signal,
       onProgress: (progress) => {
         onProgress(progress);

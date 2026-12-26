@@ -24,7 +24,7 @@ const other = imageHash('3');
 const diff = imageHash('d');
 
 async function submit(deps: TestDeps, project: Project, buildId: string, result: StoryResult) {
-  const body = { durationMs: 1, threshold: deps.config.diffThreshold, results: [result] };
+  const body = { durationMs: 1, maxDiffPixels: deps.config.maxDiffPixels, results: [result] };
   await markUploaded(deps.images, project.id, body.results);
   return submitResults(deps, project, buildId, body);
 }
@@ -46,7 +46,9 @@ async function decide(deps: TestDeps, buildId: string, review: 'approved' | 'den
 
 /** Story `s` as the CLI reports it: `capture`, diffed against the `offered` baseline. */
 function cli(capture: string, offered: string, diffRatio: number, diffHash: string | null = null) {
-  return storyResult('s', { imageHash: capture, baselineHash: offered, diffRatio, diffHash });
+  const diffPixels = Math.round(diffRatio * 1179 * 2556);
+  const pinned = { baselineHash: offered, diffRatio, diffPixels };
+  return storyResult('s', { imageHash: capture, ...pinned, diffHash });
 }
 
 /**
@@ -121,11 +123,11 @@ describe('a baseline denied while the run is open', () => {
     expect((await deps.builds.findById(project.id, buildId))?.status).toBe('pending');
   });
 
-  it('drops an under-threshold diff of another image instead of storing unchanged', async () => {
+  it('drops a diff of another image, though it is within the limit, instead of storing unchanged', async () => {
     const { deps, project, baselineBuildId, buildId, stored } = await setup();
     await decide(deps, baselineBuildId, 'denied');
 
-    await submit(deps, project, buildId, cli(other, approved, 0.0005, diff));
+    await submit(deps, project, buildId, cli(other, approved, 0.000001, diff));
 
     expect(stored()).toMatchObject([
       { baselineHash: before, state: 'changed', diffRatio: null, diffHash: null },

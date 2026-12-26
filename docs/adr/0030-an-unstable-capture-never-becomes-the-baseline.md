@@ -2,7 +2,16 @@
 
 ## Status
 
-accepted
+accepted, amended by [0055](0055-a-few-pixels-not-a-share-of-the-image.md)
+
+## Amended by
+
+An `unstable` capture still never becomes the baseline. But not every capture that failed to settle
+is `unstable` any more ([ADR 0055](0055-a-few-pixels-not-a-share-of-the-image.md)): the
+story is judged on the part of the image that held still, and a difference there makes it `changed`.
+A reviewer then decides, and an approved capture becomes the baseline like any other. The regression
+that this ADR leaves for "the first build that captures the story stably" is found at once, unless
+most of the image moved.
 
 ## Date
 

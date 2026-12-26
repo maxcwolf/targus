@@ -121,6 +121,7 @@ export function storyResult(storyId: string, overrides: Partial<StoryResult> = {
     diffHash: null,
     diffRatio: null,
     ...notMeasured,
+    sizeChanged: false,
     error: null,
     blank: false,
     ...overrides,

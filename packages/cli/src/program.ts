@@ -1,4 +1,4 @@
-import { Appearance, defaultThreshold, GitSha, TargusError } from '@targus/core';
+import { Appearance, defaultMaxDiffPixels, GitSha, TargusError } from '@targus/core';
 import { Command, InvalidArgumentError, Option } from 'commander';
 
 import { runCapture, type CaptureCommandOptions } from './commands/capture.ts';
@@ -51,11 +51,11 @@ export interface ProgramOptions {
 
 /**
  * `run` options as Commander parses them: `--api-url` is checked by `loadConfig` at run time,
- * and `--threshold` is parsed only to be refused.
+ * and `--max-diff-pixels` is parsed only to be refused.
  */
 type RunFlags = Omit<RunCommandOptions, 'apiUrl' | 'platforms'> & {
   readonly apiUrl?: string;
-  readonly threshold?: string;
+  readonly maxDiffPixels?: string;
   /** `--platform`, parsed; renamed to `platforms` for the run. */
   readonly platform?: readonly CapturePlatformName[];
 };
@@ -94,14 +94,6 @@ function gitSha(value: string): string {
   const parsed = GitSha.safeParse(value);
   if (!parsed.success) throw new InvalidArgumentError('expected a full 40-character git sha');
   return parsed.data;
-}
-
-function ratio(value: string): number {
-  const parsed = Number(value);
-  if (!Number.isFinite(parsed) || parsed < 0 || parsed > 1) {
-    throw new InvalidArgumentError('expected a number between 0 and 1');
-  }
-  return parsed;
 }
 
 function positiveNumber(value: string): number {
@@ -236,12 +228,12 @@ function runWithConfig(
   run: CommandRunners['run'],
 ) {
   return (flags: RunFlags): Promise<unknown> => {
-    const { threshold, platform, ...options } = flags;
-    if (threshold !== undefined) {
+    const { maxDiffPixels, platform, ...options } = flags;
+    if (maxDiffPixels !== undefined) {
       throw new TargusError(
         'bad_request',
-        '`targus run` takes no --threshold: the server owns the diff threshold and sends it ' +
-          'with the build. Use --threshold with `targus compare`, which runs offline.',
+        '`targus run` takes no --max-diff-pixels: the server owns the limit and sends it with ' +
+          'the build. Use --max-diff-pixels with `targus compare`, which runs offline.',
       );
     }
     const config = load({ apiUrl: options.apiUrl });
@@ -272,7 +264,7 @@ function addRunCommand(
     .option('--pr <n>', 'pull request number (default: from CI env)', positiveInteger)
     .option('--sha <sha>', 'commit of the build (default: git rev-parse HEAD)', gitSha)
     // Refused with a plain message rather than "unknown option": the server owns it (ADR 0028).
-    .addOption(new Option('--threshold <ratio>').hideHelp());
+    .addOption(new Option('--max-diff-pixels <n>').hideHelp());
   addCaptureFlags(command).action(report(run));
 }
 
@@ -296,10 +288,10 @@ function addCompareCommand(program: Command, report: Report, run: CommandRunners
     .requiredOption('--baseline <dir>', 'capture directory to compare against')
     .requiredOption('--out <dir>', 'report directory')
     .option(
-      '--threshold <ratio>',
-      'changed-pixel ratio above which a story changed',
-      ratio,
-      defaultThreshold,
+      '--max-diff-pixels <n>',
+      'how many pixels may differ in an unchanged story',
+      integer,
+      defaultMaxDiffPixels,
     )
     .action(report(run));
 }

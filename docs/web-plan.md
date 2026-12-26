@@ -224,7 +224,7 @@ is ordered in [parity-plan.md](parity-plan.md).
 | Capture, diff, review, approve, PR check | iOS built; web steps W0 to W4 |
 | Modes (viewports × globals) | W5 on web; on iOS appearance is per build today (ADR 0035), font scale needs the decorator |
 | `disable`, `disableSnapshot`, `delay` | W3 |
-| Per-story `diffThreshold` | Needs a server-side setting: the server owns the threshold (ADR 0028) |
+| Per-story `diffThreshold` | Built: a story sets it, the server keeps the limit (ADR 0055) |
 | Ignore regions (`data-chromatic="ignore"`), `pauseAnimationAtEnd` | After W5; ignore regions masked before hashing |
 | Play functions and interaction tests | Storybook should emit `storyRendered` only after the play function finishes, so its end state is captured (the spike confirms); a failing play function is a story error in W3. Reporting interaction results separately comes later |
 | TurboSnap (`onlyChanged`) | Later: `preview-stats.json` plus the git diff picks the stories; unchanged stories carry their baseline hash forward |

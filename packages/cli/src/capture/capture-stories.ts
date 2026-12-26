@@ -8,8 +8,10 @@ import {
   type StorybookChannel,
 } from '@targus/core';
 
+import type { CompareImages } from './compare-images.ts';
 import { readPngSize } from './png.ts';
-import { settle } from './settle.ts';
+import { settle, type SettleInput } from './settle.ts';
+import type { StoryDiff } from './story-diff.ts';
 import { defaultVariant } from './variant.ts';
 
 export interface CaptureOptions {
@@ -24,14 +26,6 @@ export interface CaptureOptions {
   /** Capture at most this many stories (after `filter`). */
   readonly limit?: number;
 }
-
-/** How two captures compare: `ratio` of differing pixels, 0 when identical. */
-export interface ImageComparison {
-  readonly ratio: number;
-  readonly diffPng: Uint8Array | null;
-}
-
-export type CompareImages = (a: Uint8Array, b: Uint8Array) => ImageComparison;
 
 export interface CaptureResult {
   readonly id: string;
@@ -54,6 +48,8 @@ export interface CaptureResult {
   /** Single-colour capture; `null` when no `isBlank` check was supplied. */
   readonly blank: boolean | null;
   readonly error: string | null;
+  /** How to diff the capture (ADR 0055); absent for an error, and in an older capture. */
+  readonly diff?: StoryDiff | undefined;
 }
 
 export interface CaptureReport {
@@ -72,7 +68,7 @@ export interface CaptureProgress {
   readonly skipped: boolean;
 }
 
-export interface CaptureStoriesInput {
+export interface CaptureStoriesInput extends Pick<SettleInput, 'movingRegions' | 'systemRegions'> {
   readonly channel: StorybookChannel;
   /**
    * Takes the screenshots (ADR 0037). A driver that can also set the content size, a device's,
@@ -275,7 +271,7 @@ async function shoot(
   parameters: StoryCaptureParameters | undefined,
   renderMs: number,
 ): Promise<CaptureResult> {
-  const settled = await settle(input, parameters?.delay ?? input.options.settleMs);
+  const settled = await settle(input, parameters);
   return {
     ...emptyResult(at.story),
     variant: at.variant,

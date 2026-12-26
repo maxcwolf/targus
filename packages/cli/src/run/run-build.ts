@@ -34,8 +34,8 @@ export interface RunGitInfo {
   readonly ancestors: readonly string[];
 }
 
-/** The threshold is not an input: the server sends it with the new build (ADR 0028). */
-export interface RunBuildInput extends Omit<StoryJudge, 'api' | 'threshold'> {
+/** The limit on differing pixels is not an input: the server sends it with the new build (ADR 0028). */
+export interface RunBuildInput extends Omit<StoryJudge, 'api' | 'maxDiffPixels'> {
   readonly report: CaptureReport;
   readonly git: RunGitInfo;
   readonly ci: CiContext;
@@ -126,8 +126,8 @@ interface Judged {
 }
 
 async function judgeAll(input: RunBuildInput, created: CreateBuildResponse): Promise<Judged> {
-  const { baselines, threshold } = created;
-  const judge: StoryJudge = { ...input, threshold };
+  const { baselines, maxDiffPixels } = created;
+  const judge: StoryJudge = { ...input, maxDiffPixels };
   const byKey = new Map(
     baselines.map((entry) => [baselineKey(entry.storyId, entry.variant), entry]),
   );
@@ -220,9 +220,9 @@ function requireStories(report: CaptureReport, filter: string | undefined): void
 
 /**
  * The server half of `targus run` (plan.md section 4): refuse an empty capture, open a build,
- * judge every story against its baseline locally (ADR 0003) with the threshold the server
+ * judge every story against its baseline locally (ADR 0003) with the limit the server
  * returned (ADR 0028), upload missing captures and diff images, then submit the results with
- * that threshold, each naming the baseline it was diffed against (ADR 0032). Every effect goes
+ * that limit, each naming the baseline it was diffed against (ADR 0032). Every effect goes
  * through `api`, so this is tested against an in-memory fake.
  */
 export async function runBuild(input: RunBuildInput): Promise<RunBuildOutput> {
@@ -237,7 +237,7 @@ export async function runBuild(input: RunBuildInput): Promise<RunBuildOutput> {
   const response = await input.api.submitResults(created.build.id, {
     results,
     durationMs,
-    threshold: created.threshold,
+    maxDiffPixels: created.maxDiffPixels,
   });
   return {
     build: created.build,

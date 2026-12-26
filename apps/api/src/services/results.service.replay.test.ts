@@ -16,7 +16,7 @@ import { reviewSnapshot } from './review.service.ts';
 
 const request: SubmitResultsRequest = {
   durationMs: 1,
-  threshold: 0.001,
+  maxDiffPixels: 20,
   results: [storyResult('one'), storyResult('two')],
 };
 

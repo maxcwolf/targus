@@ -253,7 +253,7 @@ Vars live in `wrangler.jsonc` and are validated by `src/config.ts`:
 | Name                     | Kind   | Default                  | Meaning                                                                                                   |
 | ------------------------ | ------ | ------------------------ | --------------------------------------------------------------------------------------------------------- |
 | `PUBLIC_URL`             | var    | `http://localhost:8787`  | Review UI origin: links, and the CSRF check on session writes                                             |
-| `DIFF_THRESHOLD`         | var    | `0.001`                  | Changed-pixel ratio at or under which a snapshot is unchanged; the CLI diffs with it (ADR 0028)           |
+| `MAX_DIFF_PIXELS`        | var    | `20`                     | Differing pixels an unchanged snapshot may have, unless its project says (ADR 0055)                       |
 | `ADMIN_TOKEN`            | secret | unset                    | Bearer token for `/api/admin/*`; admin routes answer 401 without it                                       |
 | `GITHUB_APP_ID`          | secret | unset                    | GitHub App id                                                                                             |
 | `GITHUB_APP_PRIVATE_KEY` | secret | unset                    | GitHub App private key, PKCS#8 PEM                                                                        |
@@ -405,10 +405,10 @@ BUILD=...   # the "build.id" field of the response
 curl -s -X PUT $B/api/images/$HASH -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: image/png' --data-binary @button.png
 
-# 4. Submit the results, with the threshold the build was opened with. The server recomputes each
+# 4. Submit the results, with the maxDiffPixels step 2 returned. The server recomputes each
 #    state against the baseline and approvals; baselineHash is the baseline step 2 returned (none).
 curl -s $B/api/builds/$BUILD/results -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
-  -d "{\"durationMs\":1200,\"threshold\":0.001,\"results\":[{\"storyId\":\"button--primary\",
+  -d "{\"durationMs\":1200,\"maxDiffPixels\":20,\"results\":[{\"storyId\":\"button--primary\",
        \"state\":\"new\",\"imageHash\":\"$HASH\",\"width\":1179,\"height\":2556,\"baselineHash\":null,
        \"diffHash\":null,\"diffRatio\":null,\"error\":null,\"blank\":false}]}"
 

@@ -44,6 +44,13 @@ describe('parseStoryParameters', () => {
     }
   });
 
+  it('skips a story whose other parameters are invalid', () => {
+    expect(parseStoryParameters({ skip: true, delay: -1, modes: 'none' })).toEqual({
+      ok: true,
+      parameters: { delay: null, skip: true },
+    });
+  });
+
   it('rejects a non-boolean skip and a parameters.targus that is not an object', () => {
     expect(messageOf(parseStoryParameters({ skip: 'yes' }))).toMatch(
       /^invalid parameters\.targus: skip: /,

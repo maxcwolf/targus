@@ -34,7 +34,7 @@ function capture(channel: StorybookChannel) {
     clock: createFakeClock(),
     sleep: () => Promise.resolve(),
     hash: () => 'h',
-    compareImages: () => ({ ratio: 0, diffPng: null }),
+    compareImages: () => ({ ratio: 0, diffPixels: 0, sizeChanged: false, diffPng: null }),
   });
 }
 
@@ -43,7 +43,7 @@ function submitted(stories: readonly CaptureResult[]) {
   return SubmitResultsRequest.safeParse({
     results: stories.map((story) => errorResult(story, undefined)),
     durationMs: 1,
-    threshold: 0.001,
+    maxDiffPixels: 20,
   });
 }
 
