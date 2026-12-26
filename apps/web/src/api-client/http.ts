@@ -134,7 +134,7 @@ export function postJson<Schema extends z.ZodType>(
 
 /** Any other request that changes something, as `postJson`. `z.null()` is an empty answer (204). */
 export async function sendJson<Schema extends z.ZodType>(
-  method: 'POST' | 'PATCH' | 'DELETE',
+  method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   path: string,
   schema: Schema,
   body?: unknown,

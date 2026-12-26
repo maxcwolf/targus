@@ -18,7 +18,6 @@ import { createBuildRequest, newProject, resultsRequest, sha, storyResult } from
 import { createRecordingGitHub } from '../github-recorder.ts';
 import { signInReviewer } from '../in-memory-auth.ts';
 import { markUploaded } from '../in-memory-images.ts';
-import type { QuarantineRow } from '../in-memory-quarantine.ts';
 import { asProject, createTestDeps } from '../in-memory.ts';
 
 // Runs a project's builds and reviews one after the other through the services, on any storage, and
@@ -63,7 +62,6 @@ export interface Scenario {
 /** The storage a scenario runs on. */
 export interface ScenarioStorage {
   readonly repositories: Omit<StorageDeps, 'imageStore' | 'fileStore'>;
-  readonly quarantine: (row: QuarantineRow) => Promise<unknown>;
 }
 
 /** A sha256-like name for a picture. */
@@ -180,12 +178,18 @@ async function review({ deps }: Run, step: Step, buildId: string): Promise<void>
   await decide('deny', step.deny ?? []);
 }
 
+async function quarantine({ deps, project }: Run, stories: readonly string[]): Promise<void> {
+  const { user } = await signInReviewer(deps, 'octocat');
+  for (const storyId of stories) {
+    const story = { platform: 'ios', storyId, variants: ['default'] } as const;
+    const by = { reason: 'flaky', createdBy: user.id, createdAt: deps.clock.now() };
+    await deps.quarantine.add({ projectId: project.id, ...story, ...by });
+  }
+}
+
 async function runStep(run: Run, step: Step): Promise<void> {
   const { deps, project, checks, builds } = run;
-  for (const storyId of step.quarantine ?? []) {
-    const variant = 'default';
-    await run.storage.quarantine({ projectId: project.id, platform: 'ios', storyId, variant });
-  }
+  await quarantine(run, step.quarantine ?? []);
   const created = await publish(run, step);
   const buildId = created.build.id;
   builds.set(step.name, buildId);

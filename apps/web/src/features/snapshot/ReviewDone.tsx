@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router';
-import type { Snapshot } from '@targus/core/browser';
+import { isSetAside, type Snapshot } from '@targus/core/browser';
 import type { ReactElement } from 'react';
 
 import { Banner } from '../../components/Banner.tsx';
@@ -12,7 +12,7 @@ export function ReviewDone(props: {
   readonly buildNumber: number;
   readonly snapshots: readonly Snapshot[];
 }): ReactElement {
-  const changes = props.snapshots.filter(isReviewable);
+  const changes = props.snapshots.filter((s) => isReviewable(s) && !isSetAside(s));
   const denied = changes.filter((snapshot) => snapshot.review === 'denied').length;
   const approved = changes.length - denied;
   return (

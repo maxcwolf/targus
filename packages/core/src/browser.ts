@@ -17,7 +17,10 @@ export {
   buildStatus,
   buildStatusFromTally,
   emptyTally,
+  holdsBack,
+  isCountedRight,
   isReviewable,
+  isSetAside,
   needsReview,
   sumTallies,
   tallySnapshots,
@@ -57,4 +60,10 @@ export {
   libraryStories,
   type AcceptedStory,
 } from './snapshots/library-stories.ts';
+export {
+  flakyBranches,
+  looksFlaky,
+  storyFlakiness,
+  type StoryCapture,
+} from './snapshots/story-flakiness.ts';
 export { pinnedDiff, type PinnedDiff } from './snapshots/pinned-diff.ts';

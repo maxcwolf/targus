@@ -12,7 +12,7 @@ import type { ApprovalIdentity } from '../ports/approval-repository.ts';
 import type { ApprovalChanges, BuildRecord, SnapshotRecord } from '../ports/build-repository.ts';
 import type { Project } from '../ports/project-repository.ts';
 import type { ServiceDeps } from './deps.ts';
-import { quarantineOf } from './quarantine.ts';
+import { isIn, quarantineOf } from './quarantine.ts';
 
 /** The approval pair of a reviewable snapshot (plan.md section 6, rule 3). */
 export function pairOf(projectId: string, snapshot: SnapshotRecord): ApprovalIdentity {
@@ -50,6 +50,12 @@ export interface Decision {
   readonly approvals: (decided: readonly SnapshotRecord[]) => ApprovalChanges;
 }
 
+/** Which snapshots of a build a decision applies to, knowing which of them are quarantined. */
+type PickSnapshots = (
+  snapshots: readonly SnapshotRecord[],
+  isQuarantined: (snapshot: SnapshotRecord) => boolean,
+) => SnapshotRecord[];
+
 /** What a committed decision changed. */
 export interface Committed {
   readonly build: BuildRecord;
@@ -72,18 +78,20 @@ export async function commitDecision(
   deps: Pick<ServiceDeps, 'builds' | 'clock' | 'quarantine'>,
   project: Project,
   build: BuildRecord,
-  pick: (snapshots: readonly SnapshotRecord[]) => SnapshotRecord[],
+  pick: PickSnapshots,
   decision: Decision,
 ): Promise<Committed> {
   const { review, reviewedBy, reviewedAt } = decision;
   const reviewed = { review, reviewedBy, reviewedAt: reviewedAt?.toISOString() ?? null };
-  const isQuarantined = await quarantineOf(deps, build);
   for (let attempt = 0; attempt < commitAttempts; attempt += 1) {
     const { version, snapshots } = await deps.builds.readForReview(build.id);
-    const picked = pick(snapshots);
+    // Read after the version. Whoever quarantines or releases a story meanwhile counts the build again
+    // themselves, at a later version, so the last tally stored always knows of it.
+    const quarantined = await quarantineOf(deps, build);
+    const picked = pick(snapshots, isIn(quarantined));
     const ids = new Set(picked.map((snapshot) => snapshot.id));
     const after = snapshots.map((s) => (ids.has(s.id) ? { ...s, ...reviewed } : s));
-    const tally = withDeletedStories(build, tallySnapshots(after, isQuarantined));
+    const tally = withDeletedStories(build, tallySnapshots(after, isIn(quarantined)));
     const summary = buildStatusFromTally(tally);
     const { status } = summary;
     const approvals = decision.approvals(picked);

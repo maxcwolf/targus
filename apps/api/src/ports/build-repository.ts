@@ -143,6 +143,11 @@ export interface StoryRef {
   readonly platform: Platform;
 }
 
+/** Some of a story's variants on one platform. */
+export interface StoryVariants extends Omit<StoryRef, 'variant'> {
+  readonly variants: readonly string[];
+}
+
 /** Which part of a story's history to read. */
 export interface StoryHistoryPage {
   readonly limit: number;
@@ -298,6 +303,15 @@ export interface ApiBuildRepository extends BuildRepository {
     projectId: string,
     story: StoryRef,
     page: StoryHistoryPage,
+  ): Promise<StoryHistoryRecord[]>;
+  /**
+   * The snapshots of a story's `variants`, whatever their state, in the last `builds` builds of its
+   * platform, newest build first. A build without the story counts, and has none.
+   */
+  listRecentCaptures(
+    projectId: string,
+    story: StoryVariants,
+    builds: number,
   ): Promise<StoryHistoryRecord[]>;
   findSnapshotById(snapshotId: string): Promise<SnapshotRecord | null>;
   /** The build's snapshots and its review version, read together. */

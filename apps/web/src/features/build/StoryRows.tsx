@@ -2,8 +2,8 @@ import { Link } from '@tanstack/react-router';
 import type { Snapshot, SkipReason } from '@targus/core/browser';
 import { memo, type ReactElement } from 'react';
 
-import { ReviewPill, StateBadge } from '../../components/Badges.tsx';
-import { formatPercent } from '../../components/format.ts';
+import { QuarantineBadge, ReviewPill, StateBadge } from '../../components/Badges.tsx';
+import { formatPercent, quarantinedBy } from '../../components/format.ts';
 import { OpenIcon } from '../../components/icons.tsx';
 import { Initial } from '../../components/StatusCircle.tsx';
 import { Tooltip } from '../../components/Tooltip.tsx';
@@ -32,9 +32,15 @@ function noteOf(snapshot: Snapshot): string | null {
 
 function Notes(props: Pick<StoryRowProps, 'snapshot' | 'failure'>): ReactElement {
   const note = noteOf(props.snapshot);
+  const { quarantine } = props.snapshot;
   return (
     <>
       {note === null ? null : <span className="story-note">{note}</span>}
+      {quarantine === undefined ? null : (
+        <span className="story-note whole">
+          {quarantinedBy(quarantine)}: {quarantine.reason}
+        </span>
+      )}
       {props.failure === null ? null : (
         <span className="story-note error-text">{props.failure}</span>
       )}
@@ -43,13 +49,17 @@ function Notes(props: Pick<StoryRowProps, 'snapshot' | 'failure'>): ReactElement
 }
 
 function Status({ snapshot }: { readonly snapshot: Snapshot }): ReactElement {
-  if (!isReviewable(snapshot)) return <StateBadge state={snapshot.state} />;
   return (
     <span className="status-cell">
-      <ReviewPill review={snapshot.review} />
-      {snapshot.review !== 'pending' && snapshot.reviewedBy ? (
+      {isReviewable(snapshot) ? (
+        <ReviewPill review={snapshot.review} />
+      ) : (
+        <StateBadge state={snapshot.state} />
+      )}
+      {isReviewable(snapshot) && snapshot.review !== 'pending' && snapshot.reviewedBy ? (
         <Initial login={snapshot.reviewedBy} />
       ) : null}
+      {snapshot.quarantine === undefined ? null : <QuarantineBadge />}
     </span>
   );
 }

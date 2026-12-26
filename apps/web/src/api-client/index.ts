@@ -25,6 +25,7 @@ export {
   revokeProjectToken,
   updateProject,
 } from './project-settings.ts';
+export { getFlakiness, listQuarantine, quarantineStory, releaseStory } from './quarantine.ts';
 export { queryKeys } from './query-keys.ts';
 export { reviewSnapshot } from './snapshots.ts';
 export { getStorybook, getStorybookIndex } from './storybooks.ts';

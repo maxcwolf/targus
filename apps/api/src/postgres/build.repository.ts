@@ -20,6 +20,7 @@ import {
   type StoryHistoryPage,
   type StoryHistoryRecord,
   type StoryRef,
+  type StoryVariants,
 } from '../ports/build-repository.ts';
 import { newestPerDevice } from '../ports/newest-per-device.ts';
 import {
@@ -43,7 +44,7 @@ import {
 } from './build-rows.ts';
 import { commitReview, completeWithResults } from './build-writes.ts';
 import { byteOrder, returned, type PostgresDatabase } from './database.ts';
-import { dueChecks, laterSnapshots, newerOnLine } from './later-builds.ts';
+import { dueChecks, laterSnapshots, newerOnLine, recentCaptures } from './later-builds.ts';
 import { pruneBuilds } from './prune-queries.ts';
 import { builds, projects, snapshots } from './schema.ts';
 
@@ -294,6 +295,14 @@ export class PostgresBuildRepository implements ApiBuildRepository {
       .orderBy(desc(builds.number))
       .limit(limit);
     return rows.map(toHistoryRecord);
+  }
+
+  async listRecentCaptures(
+    projectId: string,
+    story: StoryVariants,
+    builds: number,
+  ): Promise<StoryHistoryRecord[]> {
+    return (await recentCaptures(this.db, projectId, story, builds)).map(toHistoryRecord);
   }
 
   async findSnapshotById(snapshotId: string): Promise<SnapshotRecord | null> {

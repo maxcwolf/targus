@@ -53,7 +53,7 @@ describe('summaryLine', () => {
 
   it('mentions the stories that are gone, were left out or do not count', () => {
     expect(line({ status: 'passed' }, { removed: 2, skipped: 40, quarantined: 1 })).toBe(
-      '- | No visual changes, 2 removed, 40 skipped, 1 quarantined',
+      '- | Nothing to review, 2 removed, 40 skipped, 1 quarantined',
     );
   });
 

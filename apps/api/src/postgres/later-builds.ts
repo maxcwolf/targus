@@ -14,13 +14,14 @@ import {
   sql,
 } from 'drizzle-orm';
 
-import type { BuildRecord } from '../ports/build-repository.ts';
+import type { BuildRecord, StoryVariants } from '../ports/build-repository.ts';
 import { isOnLine } from './baseline-queries.ts';
 import { inJson, type PostgresDatabase } from './database.ts';
 import { builds, snapshots } from './schema.ts';
 
-// What came after a build, and whose check GitHub has yet to be told of (ADR 0059). The D1 adapter
-// has the same queries; the build contract suites hold the two to the same answers.
+// What came after a build, how a story did lately, and whose check GitHub has yet to be told of
+// (ADR 0059). The D1 adapter has the same queries; the build contract suites hold the two to the same
+// answers.
 
 /** The SQL form of `findNewerOnLine`: walks the line from its newest build. */
 export function newerOnLine(db: PostgresDatabase, build: BuildRecord) {
@@ -78,6 +79,35 @@ export function laterSnapshots(
         eq(snapshots.review, review),
         gt(builds.number, after),
         ne(builds.status, 'in_progress'),
+      ),
+    )
+    .orderBy(desc(builds.number));
+}
+
+/** The SQL form of `listRecentCaptures`: the project's newest builds, then the story's variants in each. */
+export function recentCaptures(
+  db: PostgresDatabase,
+  projectId: string,
+  { platform, storyId, variants }: StoryVariants,
+  count: number,
+) {
+  const recent = db
+    .select({ id: builds.id })
+    .from(builds)
+    .where(and(eq(builds.projectId, projectId), eq(builds.platform, platform)))
+    .orderBy(desc(builds.number))
+    .limit(count)
+    .as('recent');
+  return db
+    .select({ build: builds, snapshot: snapshots })
+    .from(recent)
+    .innerJoin(builds, eq(builds.id, recent.id))
+    .innerJoin(
+      snapshots,
+      and(
+        eq(snapshots.buildId, recent.id),
+        eq(snapshots.storyId, storyId),
+        inJson(snapshots.variant, variants),
       ),
     )
     .orderBy(desc(builds.number));

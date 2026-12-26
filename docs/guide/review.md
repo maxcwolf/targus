@@ -23,7 +23,7 @@ Turn it off if you speak to your computer. The arrows and `Esc` keep working.
 
 The counters across the top are also filters: **Snapshots**, **Changes**, **Approved**, **Denied**
 and **Unreviewed**, with **New**, **Removed** and **Changed** under **More**. When a build has them,
-**Errors**, **Unstable** and **Skipped** are there too. A snapshot is one capture: a story with a
+**Errors**, **Unstable**, **Skipped** and **Quarantined** are there too. A snapshot is one capture: a story with a
 dark variant has two. **Changes** are the changed and the new ones; removed snapshots are counted
 apart. The page opens on **Unreviewed**, or on **Errors** when a story failed to render: that is
 what keeps the check red. **Find stories** narrows any filter to the stories with those words in
@@ -45,7 +45,7 @@ returns to its row.
 **Approve all** approves every change still pending in the build, whatever the filter shows. It asks
 first, and says how many changes it approves and how many missing snapshots it takes out of the
 baseline. If someone else decides one of them while it runs, their decision stands and the result
-says how many were left that way.
+says how many were left that way. The changes of [quarantined](#flaky-stories) stories are left out.
 
 You can also decide from the table without opening a snapshot. Each changed or new story has a
 **Deny** and an **Approve** button on its row; the one it already has is shown pressed, and the
@@ -136,7 +136,7 @@ Every decision updates the check at once:
 | at least one story threw while rendering | failure: "N stories failed to render"                       |
 
 Stories that are gone, and quarantined ones that would otherwise hold the check back, do not decide
-it. They are counted at the end of its text: "No visual changes, 2 removed, 1 quarantined".
+it. They are counted at the end of its text: "No visual changes, 2 removed".
 A run with `--filter` or `--limit` looked at some of the stories only, so its check ends in "partial
 build".
 
@@ -152,6 +152,38 @@ GitHub does not show its latest state yet. targus sends the check again when som
 reviews a story of it, and once an hour by itself.
 
 Denying is not final. Approve the story later, or push a fix: the next build is compared again.
+
+### Flaky stories
+
+Some stories do not look the same twice: a clock, an animation, data that loads late. Best is to make
+the story hold still ([prepare your app](prepare-your-app.md)). Until then, **quarantine** it: it is
+still captured, compared and shown, but its changes and errors do not hold the check back.
+
+Open a snapshot of the story, and press **Quarantine…** under its images. targus asks for a reason,
+which everybody who meets the story sees, with who quarantined it and when. You can change your reason
+later with **Edit reason**, for example to add the issue. When the story has other variants in the
+build, such as dark or large text, they are quarantined with it unless you untick them.
+
+When a story looks flaky, the page says so. It does when, in the last 50 builds of its platform, the
+story was unstable or went back to an earlier look twice or more, or changed on three branches or pull
+requests, on each in another way. Nothing is quarantined by itself.
+
+A quarantine is for a story on one platform, on every branch and target. Checks that the story holds
+back now are sent again too: at once for the build you are in and up to five others, the newest ones
+that no newer build has replaced, and for any other build when somebody opens it. A pull request that
+is captured for several targets has a build for each.
+
+In a build, stories that would hold the check back without their quarantine are under **Quarantined**
+and not among the changes. The check counts them: "Nothing to review, 1 quarantined". You can still
+approve or deny such a change: once approved, it is an approved change like any other, and what the
+story is compared with from then on. **Approve all** leaves them alone, so that no flaky image becomes a
+baseline by accident.
+
+The project's page has a link to all of its quarantined stories, with the reason of each and the build it
+last differed in. On its snapshot's page, a quarantined story says in how many of its recent captures it
+differed, and for how many it has not. **Release** it there or in the list once it is fixed: from then on
+it decides checks again, in all the variants that were quarantined with it. Whoever can review can do
+both.
 
 ### History
 

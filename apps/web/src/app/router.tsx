@@ -23,6 +23,7 @@ import {
 } from '../features/onboarding/index.ts';
 import { SettingsPage } from '../features/project-settings/index.ts';
 import { BuildsPage, ProjectsPage } from '../features/projects/index.ts';
+import { QuarantinePage } from '../features/quarantine/index.ts';
 import { SnapshotPage } from '../features/snapshot/index.ts';
 import { plainSearch } from './plain-search.ts';
 import { RootLayout } from './RootLayout.tsx';
@@ -106,6 +107,15 @@ const settingsRoute = createRoute({
   },
 });
 
+const quarantineRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/projects/$projectId/quarantine',
+  component: function QuarantineRoute(): ReactElement {
+    const { projectId } = quarantineRoute.useParams();
+    return <QuarantinePage key={projectId} projectId={projectId} />;
+  },
+});
+
 /** A search for stories stays on while moving between a build and its snapshots. */
 const keepQuery = { middlewares: [retainSearchParams<FilterSearch>(['q'])] };
 
@@ -141,6 +151,7 @@ const routeTree = rootRoute.addChildren([
   libraryRoute,
   storybookRoute,
   settingsRoute,
+  quarantineRoute,
   buildRoute,
   snapshotRoute,
 ]);

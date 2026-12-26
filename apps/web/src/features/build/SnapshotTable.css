@@ -128,6 +128,11 @@
   color: var(--muted);
   font-size: var(--fs-sm);
 }
+/* Who quarantined the story, when and why: never cut short. */
+.story-note.whole {
+  display: block;
+  overflow-wrap: anywhere;
+}
 .story-note.error-text {
   -webkit-line-clamp: 4;
   color: var(--negative-text);

@@ -4,7 +4,9 @@ import {
   buildStatus,
   buildStatusFromTally,
   emptyTally,
+  isCountedRight,
   isReviewable,
+  isSetAside,
   sumTallies,
   tallySnapshots,
   type SnapshotOutcome,
@@ -198,10 +200,36 @@ describe('quarantined stories', () => {
     expect(buildStatusFromTally(tally).status).toBe('accepted');
   });
 
+  it('are set aside only when they would hold the check back', () => {
+    const quarantine = {
+      reason: 'flaky',
+      by: { login: 'octocat', avatarUrl: 'https://avatars.test/octocat' },
+      at: '2026-01-01T00:00:00.000Z',
+    };
+    const setAside = all.filter((snapshot) => isSetAside({ ...snapshot, quarantine }));
+
+    expect(setAside).toEqual([changedPending, changedDenied, newPending, errored]);
+    expect(all.some((snapshot) => isSetAside(snapshot))).toBe(false);
+  });
+
   it('leave the other stories to decide the status', () => {
     const tally = tallySnapshots([errored, changedPending], (s) => s.state === 'error');
 
     expect(buildStatusFromTally(tally)).toMatchObject({ status: 'pending', errorCount: 0 });
+  });
+
+  it('make a count wrong when another one is released, though there are as many', () => {
+    const snapshots = [errored, changedPending];
+    const none = tallySnapshots(snapshots);
+    const error = tallySnapshots(snapshots, (s) => s.state === 'error');
+    const change = tallySnapshots(snapshots, (s) => s.state === 'changed');
+
+    expect(isCountedRight(error, error)).toBe(true);
+    expect(isCountedRight(error, change)).toBe(false);
+    expect(isCountedRight(none, change)).toBe(false);
+    expect(isCountedRight(error, none)).toBe(false);
+    // Nothing that a quarantine did, such as a build counted by an older version.
+    expect(isCountedRight(emptyTally, none)).toBe(true);
   });
 });
 

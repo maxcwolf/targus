@@ -9,6 +9,7 @@ import { createCommentRepository } from './comment.repository.ts';
 import { createImageRepository } from './image.repository.ts';
 import { createProjectRepository } from './project.repository.ts';
 import { createProjectTokenRepository } from './project-token.repository.ts';
+import { createQuarantineRepository } from './quarantine.repository.ts';
 import { createStorybookRepository } from './storybook.repository.ts';
 
 // D1 bills every row a query reads, so the lookups that would otherwise walk all of a project's
@@ -108,6 +109,25 @@ describe('query plans on D1', () => {
       'storybooks_project_sha_branch_manifest_unique (project_id=? AND sha=?)',
     );
     expect(byBranch).toContain('storybooks_project_branch_idx (project_id=? AND branch=?)');
+  });
+});
+
+describe('query plans about how stories did', () => {
+  it('reads how a story did lately from the last builds only', async () => {
+    const story = { storyId: 'card', variants: ['default', 'dark'], platform: 'ios' } as const;
+
+    const plan = await planOf((db) => new D1BuildRepository(db).listRecentCaptures('p', story, 50));
+
+    expect(plan).toContain('SEARCH builds USING INDEX builds_project_number_unique (project_id=?)');
+    expect(plan).toContain('snapshots_build_story_variant_unique');
+    expect(plan).not.toMatch(/SCAN (builds|snapshots)/);
+  });
+
+  it('reads the quarantined stories and when each last gave trouble from their indexes', async () => {
+    const plan = await planOf((db) => createQuarantineRepository(db).listForProject('p'));
+
+    expect(plan).toContain('SEARCH s USING INDEX snapshots_story_history_idx');
+    expect(plan).not.toContain('SCAN');
   });
 });
 

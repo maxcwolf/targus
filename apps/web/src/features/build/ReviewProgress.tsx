@@ -1,4 +1,4 @@
-import type { Snapshot } from '@targus/core/browser';
+import { isSetAside, type Snapshot } from '@targus/core/browser';
 import type { ReactElement } from 'react';
 
 import { isReviewable } from './filters.ts';
@@ -12,7 +12,7 @@ export interface ReviewTally {
 }
 
 export function reviewTally(snapshots: readonly Snapshot[]): ReviewTally {
-  const reviewable = snapshots.filter(isReviewable);
+  const reviewable = snapshots.filter((s) => isReviewable(s) && !isSetAside(s));
   const approved = reviewable.filter((s) => s.review === 'approved').length;
   const denied = reviewable.filter((s) => s.review === 'denied').length;
   return {

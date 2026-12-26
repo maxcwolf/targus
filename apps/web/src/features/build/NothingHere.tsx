@@ -17,6 +17,7 @@ const titles: Record<SnapshotFilter, string> = {
   changed: 'No changed stories',
   unstable: 'No unstable stories',
   skipped: 'No skipped stories',
+  quarantined: 'No quarantined story would hold the check back',
 };
 
 function titleOf(filter: SnapshotFilter, query: string, snapshots: readonly Snapshot[]): string {

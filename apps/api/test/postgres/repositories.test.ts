@@ -22,7 +22,6 @@ import { describeStorybookContract } from '../support/contracts/storybook.contra
 import { describeUserContract } from '../support/contracts/user.contract.ts';
 import { newProject, newToken } from '../support/fixtures.ts';
 import { openTestPostgres } from './database.ts';
-import { quarantineInPostgres } from './quarantine-rows.ts';
 
 const postgres = await openTestPostgres('repositories');
 const { repositories } = postgres;
@@ -51,8 +50,9 @@ describeApprovalContract('createPostgresApprovalRepository (Postgres)', () => ({
 
 describeQuarantineContract('createPostgresQuarantineRepository (Postgres)', () => ({
   repository: repositories.quarantine,
+  builds: repositories.builds,
+  users: repositories.users,
   seedProject,
-  add: (row) => quarantineInPostgres(postgres, row),
 }));
 
 const comments = () => ({

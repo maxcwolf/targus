@@ -24,6 +24,8 @@ import { reportCheck } from './check-run.ts';
 import type { ServiceDeps } from './deps.ts';
 import type { Principal, Reviewer } from './principal.ts';
 import { requireProject } from './project-access.service.ts';
+import { quarantineOf, storyKey } from './quarantine.ts';
+import { recountIfWrong } from './recount.ts';
 
 /** Read a build of `project`, or `not_found` (also when it belongs to another project). */
 export async function requireBuild(
@@ -240,14 +242,24 @@ export async function getBuild(
   };
 }
 
-/** `GET /api/builds/:id/snapshots`. */
+/** `GET /api/builds/:id/snapshots`, each with its story's quarantine as it is now. */
 export async function listSnapshots(
-  deps: ReadDeps,
+  deps: ReadDeps & Pick<ServiceDeps, 'config' | 'defer' | 'quarantine'>,
   principal: Principal,
   buildId: string,
 ): Promise<ListSnapshotsResponse> {
-  const { build } = await requireBuildAccess(deps, principal, buildId);
-  return { snapshots: await deps.builds.listSnapshots(build.id) };
+  const { build, project } = await requireBuildAccess(deps, principal, buildId);
+  const [snapshots, quarantined] = await Promise.all([
+    deps.builds.listSnapshots(build.id),
+    quarantineOf(deps, build),
+  ]);
+  await recountIfWrong(deps, project, build, snapshots, quarantined);
+  return {
+    snapshots: snapshots.map((snapshot) => {
+      const quarantine = quarantined.get(storyKey(snapshot));
+      return quarantine === undefined ? snapshot : { ...snapshot, quarantine };
+    }),
+  };
 }
 
 /**

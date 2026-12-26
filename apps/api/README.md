@@ -74,7 +74,11 @@ src/cloudflare/    the Worker edge: bindings, env -> deps (D1, R2 or S3), and th
 | `POST /api/comments/:id/replies`               | session                  | Answer a thread                                                                                                      |
 | `PATCH /api/comments/:id`                      | session                  | Change the text of your own comment                                                                                  |
 | `PUT /api/comments/:id/resolved`               | session                  | `{ "resolved" }`: resolve a thread, or open it again                                                                 |
-| `POST /api/builds/:id/approve-all`             | session                  | Approve every pending change; answers `approvedCount`, `skippedCount`                                                |
+| `PUT /api/snapshots/:id/quarantine`            | session                  | `{ "reason", "allVariants"? }`: the snapshot's story holds no check of its platform back (ADR 0061)                  |
+| `DELETE /api/snapshots/:id/quarantine`         | session                  | Release the story and the variants quarantined with it                                                               |
+| `GET /api/snapshots/:id/flakiness`             | session                  | How often the story differed in recent builds, and what makes it look flaky                                          |
+| `GET /api/projects/:id/quarantine`             | session                  | The project's quarantined stories, with who, when, why and where each last differed                                  |
+| `POST /api/builds/:id/approve-all`             | session                  | Approve every pending change but quarantined ones; answers `approvedCount`, `skippedCount`                           |
 
 Every body and response is a zod contract from `@targus/core`. A JSON body may have 64 KB, except
 those of `POST /api/builds` and `POST /api/builds/:id/results`, which may have 5 MB and name at most

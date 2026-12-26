@@ -31,3 +31,8 @@ export function ReviewBadge({ review }: { readonly review: ReviewState }): React
 export function ReviewPill({ review }: { readonly review: ReviewState }): ReactElement {
   return <span className={`pill review-${review}`}>{reviewLabel(review)}</span>;
 }
+
+/** The story's changes and errors do not hold the check back. */
+export function QuarantineBadge(): ReactElement {
+  return <span className="pill">Quarantined</span>;
+}

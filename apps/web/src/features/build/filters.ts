@@ -1,4 +1,4 @@
-import { isReviewable, needsReview, type Snapshot } from '@targus/core/browser';
+import { isReviewable, isSetAside, needsReview, type Snapshot } from '@targus/core/browser';
 
 import { matchesQuery } from './stories.ts';
 
@@ -17,6 +17,7 @@ const snapshotFilters = [
   'changed',
   'unstable',
   'skipped',
+  'quarantined',
 ] as const;
 export type SnapshotFilter = (typeof snapshotFilters)[number];
 
@@ -40,6 +41,7 @@ const labels: Record<SnapshotFilter, string> = {
   changed: 'Changed',
   unstable: 'Unstable',
   skipped: 'Skipped',
+  quarantined: 'Quarantined',
 };
 
 /** The big counters, and the smaller "More" filters under them. */
@@ -51,10 +53,17 @@ export const counterFilters = [
   'unreviewed',
   'error',
 ] as const;
-export const moreFilters = ['new', 'removed', 'changed', 'unstable', 'skipped'] as const;
+export const moreFilters = [
+  'new',
+  'removed',
+  'changed',
+  'unstable',
+  'skipped',
+  'quarantined',
+] as const;
 
 /** Most builds have none of these, so their filters are shown only when there are some. */
-const rareFilters: readonly SnapshotFilter[] = ['error', 'unstable', 'skipped'];
+const rareFilters: readonly SnapshotFilter[] = ['error', 'unstable', 'skipped', 'quarantined'];
 
 const predicates: Record<SnapshotFilter, (snapshot: Snapshot) => boolean> = {
   changes: (s) => needsReview(s.state),
@@ -67,6 +76,7 @@ const predicates: Record<SnapshotFilter, (snapshot: Snapshot) => boolean> = {
   changed: (s) => s.state === 'changed',
   unstable: (s) => s.state === 'unstable',
   skipped: (s) => s.state === 'skipped',
+  quarantined: isSetAside,
   // What this build captured, as `snapshotCount` counts it; the others have their own filter.
   all: (s) => s.state !== 'removed' && s.state !== 'skipped',
 };
@@ -87,8 +97,18 @@ export function validateFilterSearch(search: Record<string, unknown>): FilterSea
   };
 }
 
+/**
+ * Whether the filter shows the snapshot. One that is set aside, since its story is quarantined, is
+ * under Quarantined only, as the build counts it.
+ */
 export function matchesFilter(snapshot: Snapshot, filter: SnapshotFilter): boolean {
+  if (filter !== 'all' && isSetAside(snapshot)) return filter === 'quarantined';
   return predicates[filter](snapshot);
+}
+
+/** Whether the snapshot waits for a reviewer. */
+export function isUnreviewed(snapshot: Snapshot): boolean {
+  return matchesFilter(snapshot, 'unreviewed');
 }
 
 /**
@@ -100,8 +120,8 @@ export function effectiveFilter(
   snapshots: readonly Snapshot[],
 ): SnapshotFilter {
   if (filter) return filter;
-  if (snapshots.some(predicates.error)) return 'error';
-  return snapshots.some(predicates.unreviewed) ? 'unreviewed' : 'all';
+  if (snapshots.some((s) => matchesFilter(s, 'error'))) return 'error';
+  return snapshots.some(isUnreviewed) ? 'unreviewed' : 'all';
 }
 
 /**
@@ -126,7 +146,11 @@ export function filterTabs(
   active: SnapshotFilter,
 ): FilterTab[] {
   return ids
-    .map((id) => ({ id, label: labels[id], count: snapshots.filter(predicates[id]).length }))
+    .map((id) => ({
+      id,
+      label: labels[id],
+      count: snapshots.filter((s) => matchesFilter(s, id)).length,
+    }))
     .filter(({ id, count }) => count > 0 || id === active || !rareFilters.includes(id));
 }
 

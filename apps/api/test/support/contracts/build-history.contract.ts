@@ -102,11 +102,49 @@ function describeScope(name: string, harness: Harness): void {
   });
 }
 
+function describeRecent(name: string, harness: Harness): void {
+  describe(`${name} listRecentCaptures`, () => {
+    it('reads the story, in any state, in the last builds of its platform', async () => {
+      const h = harness();
+      const projectId = await h.seedProject('recent');
+      const otherProject = await h.seedProject('recent-other');
+      await completedBuild(h, projectId, 'recent-1', [{ state: 'new' }]);
+      await completedBuild(h, projectId, 'recent-2', [
+        { state: 'unchanged' },
+        { state: 'unstable', variant: 'ax5' },
+        { state: 'changed', storyId: 'card--default' },
+      ]);
+      await completedBuild(h, projectId, 'recent-3', [], { branch: 'dev' });
+      await completedBuild(h, projectId, 'recent-4', [{ state: 'skipped' }], { prNumber: 7 });
+      await completedBuild(h, projectId, 'recent-web', [{ state: 'changed' }], { platform: 'web' });
+      await completedBuild(h, otherProject, 'recent-other', [{ state: 'changed' }]);
+
+      const { variant, ...story } = button;
+      const states = async (builds: number, variants = [variant]) =>
+        (await h.repository.listRecentCaptures(projectId, { ...story, variants }, builds)).map(
+          ({ build, snapshot }) => [build.number, build.prNumber, snapshot.state],
+        );
+
+      expect(await states(10)).toEqual([
+        [4, 7, 'skipped'],
+        [2, null, 'unchanged'],
+        [1, null, 'new'],
+      ]);
+      expect(await states(3)).toEqual([
+        [4, 7, 'skipped'],
+        [2, null, 'unchanged'],
+      ]);
+      expect(await states(10, ['ax5', 'none'])).toEqual([[2, null, 'unstable']]);
+    });
+  });
+}
+
 /**
- * `listStoryHistory`, run against every storage adapter and the in-memory double so the double
- * cannot drift from what the databases do.
+ * `listStoryHistory` and `listRecentCaptures`, run against every storage adapter and the in-memory
+ * double so the double cannot drift from what the databases do.
  */
 export function describeBuildHistory(name: string, harness: Harness): void {
   describeOrder(name, harness);
   describeScope(name, harness);
+  describeRecent(name, harness);
 }

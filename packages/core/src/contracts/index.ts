@@ -56,6 +56,14 @@ export {
   MaxDiffPixels,
 } from './create-build.ts';
 export {
+  ListQuarantineResponse,
+  maxQuarantineReasonLength,
+  QuarantinedStory,
+  QuarantineRequest,
+  QuarantineResponse,
+  StoryFlakiness,
+} from './quarantine.ts';
+export {
   Comment,
   CommentBody,
   CommentRequest,
@@ -129,6 +137,7 @@ export {
   type RawCaptureParameters,
 } from './capture-parameters.ts';
 export {
+  Quarantine,
   IgnoredRegion,
   ImageHash,
   maxIgnoredRegions,

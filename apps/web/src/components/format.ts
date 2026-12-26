@@ -1,10 +1,15 @@
-import type { Platform, ReviewState, SnapshotState } from '@targus/core/browser';
+import type { Platform, Quarantine, ReviewState, SnapshotState } from '@targus/core/browser';
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
 /** An absolute, locale-formatted timestamp (the UI never shows relative times). */
 export function formatDateTime(iso: string): string {
   return dateFormat.format(new Date(iso));
+}
+
+/** "Quarantined by octocat on 2 Nov 2026, 11:00". */
+export function quarantinedBy({ by, at }: Quarantine): string {
+  return `Quarantined by ${by.login} on ${formatDateTime(at)}`;
 }
 
 const platformLabels: Record<Platform, string> = { ios: 'iOS', android: 'Android', web: 'Web' };

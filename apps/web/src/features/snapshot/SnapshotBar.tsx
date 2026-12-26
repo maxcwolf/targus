@@ -17,6 +17,7 @@ import {
   type SnapshotFilter,
   storyNameWithVariant,
 } from '../build/index.ts';
+import { QuarantineMark } from '../quarantine/index.ts';
 import type { ViewerMode, ViewerState } from './useViewer.ts';
 
 const modes: readonly { id: ViewerMode; label: string }[] = [
@@ -107,6 +108,7 @@ function TitleBlock(props: SnapshotBarProps): ReactElement {
         <p className="meta">
           <StateBadge state={snapshot.state} />
           {isReviewable(snapshot) ? <ReviewBadge review={snapshot.review} /> : null}
+          <QuarantineMark snapshot={snapshot} />
           {phone ? null : <ReviewedBy snapshot={snapshot} />}
         </p>
         {props.variants}

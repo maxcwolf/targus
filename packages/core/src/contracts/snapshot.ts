@@ -66,6 +66,17 @@ export const diffMeasurement = {
 };
 
 /**
+ * Who quarantined a story, when and why. A quarantined story is captured, compared and shown as any
+ * other, but its changes and errors do not hold the check back (ADR 0061).
+ */
+export const Quarantine = z.object({
+  reason: z.string().min(1),
+  by: z.object({ login: z.string().min(1), avatarUrl: z.url() }),
+  at: z.iso.datetime(),
+});
+export type Quarantine = z.infer<typeof Quarantine>;
+
+/**
  * One story in one build, as stored in the `snapshots` table. The fields with a default are absent
  * from the answers of a server that predates them.
  */
@@ -94,5 +105,10 @@ export const Snapshot = z.object({
   error: z.string().nullable().default(null),
   /** Why a `skipped` snapshot was not captured, else null. */
   skipReason: SkipReason.nullable().default(null),
+  /**
+   * Set while the story is quarantined, and only by `GET /api/builds/:id/snapshots`: it belongs to
+   * the story and not to the build, so it is not stored with the snapshot.
+   */
+  quarantine: Quarantine.optional(),
 });
 export type Snapshot = z.infer<typeof Snapshot>;

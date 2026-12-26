@@ -1,4 +1,4 @@
-import { useNavigate } from '@tanstack/react-router';
+import { Link, useNavigate } from '@tanstack/react-router';
 import type { GetBuildResponse } from '@targus/core/browser';
 import { type ReactElement, useDeferredValue, useEffect } from 'react';
 
@@ -106,11 +106,12 @@ function whyEmpty({ build }: GetBuildResponse): ReactElement | null {
   return prunedAt === null ? null : <EmptyState title="Nothing changed in this build" />;
 }
 
-function Snapshots(props: {
+interface SnapshotsProps {
   readonly data: LoadedBuildData;
   readonly active: SnapshotFilter;
-}): ReactElement {
-  const { data, active } = props;
+}
+
+function Snapshots({ data, active }: SnapshotsProps): ReactElement {
   const { snapshots } = data;
   // The box answers to each key at once; the table follows when there is time for it.
   const query = useDeferredValue(useStoryQuery());
@@ -127,6 +128,28 @@ function Snapshots(props: {
       filter={active}
       query={query}
     />
+  );
+}
+
+/** What the filter's stories have in common, and what becomes of them. */
+function FilterNote({ data, active }: SnapshotsProps): ReactElement | null {
+  const { build, counts } = data.build;
+  if (active === 'error' && counts.error > 0) {
+    return (
+      <p className="filter-note">
+        These stories threw an error while rendering, so there is no image to review. The check
+        passes once a later build renders them.
+      </p>
+    );
+  }
+  if (active !== 'quarantined') return null;
+  return (
+    <p className="filter-note">
+      Changes and errors of quarantined stories do not hold the check back.{' '}
+      <Link to="/projects/$projectId/quarantine" params={{ projectId: build.projectId }}>
+        All quarantined stories
+      </Link>
+    </p>
   );
 }
 
@@ -151,12 +174,7 @@ function LoadedBuild(props: {
       <div className="card snapshots-card">
         <Toolbar data={data} active={active} />
         <ReviewProgress snapshots={snapshots} />
-        {active === 'error' && build.counts.error > 0 ? (
-          <p className="filter-note">
-            These stories threw an error while rendering, so there is no image to review. The check
-            passes once a later build renders them.
-          </p>
-        ) : null}
+        <FilterNote data={data} active={active} />
         <Snapshots data={data} active={active} />
       </div>
     </section>

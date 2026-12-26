@@ -8,7 +8,7 @@ import {
 
 import type { BuildRecord, SnapshotRecord } from '../ports/build-repository.ts';
 import type { CommentRecord } from '../ports/comment-repository.ts';
-import { requireBuildAccess, requireProjectAccess } from './access.service.ts';
+import { requireProjectAccess, requireSnapshotAccess } from './access.service.ts';
 import type { ServiceDeps } from './deps.ts';
 import type { Reviewer } from './principal.ts';
 
@@ -42,18 +42,6 @@ function toThreads(records: readonly CommentRecord[]): CommentThread[] {
         resolvedBy: first.resolvedBy,
       };
     });
-}
-
-async function requireSnapshot(
-  deps: CommentDeps,
-  reviewer: Reviewer,
-  snapshotId: string,
-): Promise<CommentedOn> {
-  const snapshot = await deps.builds.findSnapshotById(snapshotId);
-  if (snapshot === null) throw new TargusError('not_found', `no snapshot ${snapshotId}`);
-  const reader = { kind: 'reviewer', reviewer } as const;
-  const { build } = await requireBuildAccess(deps, reader, snapshot.buildId);
-  return { build, snapshot };
 }
 
 /** A comment of a project the reviewer may open. */
@@ -133,7 +121,7 @@ export async function listComments(
   reviewer: Reviewer,
   snapshotId: string,
 ): Promise<ListCommentsResponse> {
-  const { build, snapshot } = await requireSnapshot(deps, reviewer, snapshotId);
+  const { build, snapshot } = await requireSnapshotAccess(deps, reviewer, snapshotId);
   return { threads: toThreads(await deps.comments.listForSnapshot(build, snapshot)) };
 }
 
@@ -144,7 +132,7 @@ export async function addComment(
   snapshotId: string,
   body: string,
 ): Promise<CommentThreadResponse> {
-  const on = await requireSnapshot(deps, reviewer, snapshotId);
+  const on = await requireSnapshotAccess(deps, reviewer, snapshotId);
   const id = await writeComment(deps, reviewer, on, { parentId: null, kind: 'comment', body });
   return threadResponse(deps, { id, parentId: null });
 }
@@ -157,7 +145,7 @@ export async function replyToThread(
   body: string,
 ): Promise<CommentThreadResponse> {
   const thread = await requireThread(deps, reviewer, threadId);
-  const on = await requireSnapshot(deps, reviewer, thread.snapshotId);
+  const on = await requireSnapshotAccess(deps, reviewer, thread.snapshotId);
   await writeComment(deps, reviewer, on, { parentId: thread.id, kind: 'comment', body });
   return threadResponse(deps, thread);
 }

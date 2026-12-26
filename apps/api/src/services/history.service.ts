@@ -6,7 +6,7 @@ import {
 } from '@targus/core';
 
 import { decodeBuildCursor, encodeBuildCursor } from '../ports/build-page.ts';
-import type { StoryHistoryRecord } from '../ports/build-repository.ts';
+import type { BuildRecord, StoryHistoryRecord } from '../ports/build-repository.ts';
 import { requireProjectAccess } from './access.service.ts';
 import { withSummary } from './build.service.ts';
 import type { ServiceDeps } from './deps.ts';
@@ -21,7 +21,7 @@ type HistoryDeps = Pick<
 const buildsPerPage = 100;
 
 /** What was captured where: builds of other lines, targets or devices come in between. */
-function lineOf({ build }: StoryHistoryRecord): string {
+export function lineOf(build: BuildRecord): string {
   const { prNumber, branch, target, device, appearance } = build;
   return JSON.stringify([prNumber ?? branch, target, device, appearance]);
 }
@@ -47,7 +47,7 @@ function toEntries(
   const latest = new Map<string, OpenEntry>();
   let read = 0;
   for (const record of records) {
-    const line = lineOf(record);
+    const line = lineOf(record.build);
     const event = eventOf(record);
     const open = latest.get(line);
     if (open?.event === event) {

@@ -35,7 +35,8 @@ function headline(
   if (builds.every((build) => build.firstBuild)) {
     return `First build: ${count(counts.new, 'story is', 'stories are')} now the baseline`;
   }
-  return status === 'accepted' ? 'All visual changes approved' : 'No visual changes';
+  if (status === 'accepted') return 'All visual changes approved';
+  return counts.quarantined > 0 ? 'Nothing to review' : 'No visual changes';
 }
 
 /**

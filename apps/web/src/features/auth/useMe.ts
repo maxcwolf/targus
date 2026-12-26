@@ -15,8 +15,16 @@ export function useMe(): UseQueryResult<MeResponse> {
  * what `useMe` fetched and never fetches itself, so it is safe anywhere below the auth gate.
  */
 export function useFeature(feature: FeatureName): boolean {
-  const me = useQuery({ queryKey: queryKeys.me, queryFn: getMe, enabled: false });
-  return me.data?.features[feature] ?? false;
+  return useLoadedMe()?.features[feature] ?? false;
+}
+
+/** The login of the signed-in reviewer, as `useFeature` knows them; undefined until they have loaded. */
+export function useLogin(): string | undefined {
+  return useLoadedMe()?.user.login;
+}
+
+function useLoadedMe(): MeResponse | undefined {
+  return useQuery({ queryKey: queryKeys.me, queryFn: getMe, enabled: false }).data;
 }
 
 /**

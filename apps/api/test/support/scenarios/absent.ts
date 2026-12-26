@@ -159,7 +159,7 @@ export const leftOut: readonly Scenario[] = [
         stories: { clock: 'one', button: 'red' },
         baseline: 'first',
         status: 'passed',
-        check: 'No visual changes, 1 quarantined',
+        check: 'Nothing to review, 1 quarantined',
         states: { clock: pending, button: same },
       },
       {

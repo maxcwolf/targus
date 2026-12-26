@@ -2,7 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 
-import { checkRunName, isReviewable, type Snapshot } from '@targus/core';
+import { checkRunName, isReviewable, isSetAside, type Snapshot } from '@targus/core';
 
 import { cliVersion } from '../version.ts';
 import type { RunBuildOutput } from './run-build.ts';
@@ -13,12 +13,17 @@ export interface PublishedBuild {
   readonly snapshots: readonly Snapshot[];
 }
 
-/** Whether the story holds the check back: a change that nobody approved. */
-const isOpen = (story: Snapshot): boolean => isReviewable(story) && story.review !== 'approved';
+/** Whether the story is a change that nobody approved, which holds the check back. */
+const isOpen = (story: Snapshot): boolean =>
+  isReviewable(story) && story.review !== 'approved' && !isSetAside(story);
+
+/** Whether the story failed to render, which holds the check back too. */
+const isBroken = (story: Snapshot): boolean => story.state === 'error' && !isSetAside(story);
 
 function storyReport(story: Snapshot) {
   const { storyId, variant, title, name, state, review, diffPixels, error } = story;
-  return { storyId, variant, title, name, state, review, diffPixels, error };
+  const quarantined = story.quarantine !== undefined;
+  return { storyId, variant, title, name, state, review, diffPixels, error, quarantined };
 }
 
 function buildReport({ output, snapshots }: PublishedBuild) {
@@ -77,6 +82,12 @@ function element(name: string, attributes: Record<string, string | number>, body
 
 /** What JUnit has to say about the story; nothing when it passed. */
 function verdict(story: Snapshot, reviewUrl: string): string {
+  // A test runner would fail the job for a failure, and quarantine is there to keep it going.
+  if (story.quarantine !== undefined && isSetAside(story)) {
+    return element('skipped', {
+      message: `${story.state}, quarantined: ${story.quarantine.reason}`,
+    });
+  }
   if (story.state === 'error') {
     const [message = ''] = (story.error ?? '').split('\n');
     return element('error', { message }, xml(story.error ?? ''));
@@ -100,8 +111,8 @@ function tally(stories: readonly Snapshot[]) {
   return {
     tests: stories.length,
     failures: stories.filter(isOpen).length,
-    errors: stories.filter(({ state }) => state === 'error').length,
-    skipped: stories.filter(({ state }) => state === 'skipped').length,
+    errors: stories.filter(isBroken).length,
+    skipped: stories.filter((story) => story.state === 'skipped' || isSetAside(story)).length,
   };
 }
 

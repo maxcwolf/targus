@@ -4,6 +4,7 @@ import type { BuildWithSummary, Snapshot } from '@targus/core/browser';
 import {
   fullStoryName,
   isReviewable,
+  isUnreviewed,
   reviewedFilter,
   type SnapshotFilter,
 } from '../build/index.ts';
@@ -138,9 +139,7 @@ export function useSnapshotReview(input: SnapshotReviewInput) {
       notify(blocked ?? 'Still saving the last decision');
       return;
     }
-    const last = !snapshots.some(
-      (other) => other.id !== snapshot.id && isReviewable(other) && other.review === 'pending',
-    );
+    const last = !snapshots.some((other) => other.id !== snapshot.id && isUnreviewed(other));
     // A promise rather than callbacks passed to mutate(), which TanStack Query skips once the
     // observer has moved on. The cache is already updated when this resolves: toast, then go,
     // unless the reviewer has meanwhile moved to another snapshot or left the page.

@@ -32,6 +32,9 @@
   list-style: none;
   overflow: hidden;
 }
+.quarantine-line {
+  font-size: var(--fs-md);
+}
 .load-more {
   display: flex;
   flex-direction: column;

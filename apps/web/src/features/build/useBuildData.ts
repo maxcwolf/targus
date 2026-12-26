@@ -1,6 +1,12 @@
-import { useQuery } from '@tanstack/react-query';
-import type { GetBuildResponse, ProjectSummary, Snapshot } from '@targus/core/browser';
-import { useMemo } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  type GetBuildResponse,
+  isCountedRight,
+  type ProjectSummary,
+  type Snapshot,
+  tallySnapshots,
+} from '@targus/core/browser';
+import { useEffect, useMemo } from 'react';
 
 import { getBuild, listSnapshots, queryKeys, uploadPollInterval } from '../../api-client/index.ts';
 import { useProjects } from '../projects/index.ts';
@@ -58,6 +64,29 @@ function useSnapshots(buildId: string, uploading: boolean) {
 }
 
 /**
+ * Reads the build again when it was counted before a story was quarantined or released. The API
+ * counts it anew when its snapshots are read (ADR 0061), which is at the same time as the build.
+ */
+function useRightCounts(
+  build: GetBuildResponse | undefined,
+  snapshots: readonly Snapshot[] | undefined,
+): void {
+  const queryClient = useQueryClient();
+  const buildId = build?.build.id;
+  const isWrong =
+    build !== undefined &&
+    snapshots !== undefined &&
+    !isCountedRight(
+      { counts: build.counts, ...build.summary },
+      tallySnapshots(snapshots, ({ quarantine }) => quarantine !== undefined),
+    );
+  useEffect(() => {
+    if (!isWrong || buildId === undefined) return;
+    void queryClient.invalidateQueries({ queryKey: queryKeys.build(buildId), exact: true });
+  }, [queryClient, buildId, isWrong]);
+}
+
+/**
  * Everything the build and snapshot pages need: the build, its snapshots and its project. An
  * error replaces the page only while there is nothing to show; once all three have loaded, a
  * failed refetch keeps the cached data and is reported as `refetchError`.
@@ -68,6 +97,7 @@ export function useBuildData(buildId: string): BuildData {
     buildId,
     build.data?.build.status === 'in_progress',
   );
+  useRightCounts(build.data, snapshots);
   const projects = useProjects();
 
   const error = build.error ?? snapshotsQuery.error ?? projects.error;

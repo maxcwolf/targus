@@ -1,3 +1,5 @@
+import { waitUntil } from 'cloudflare:workers';
+
 import { createAppDeps, type AppDeps, type StorageDeps } from '../composition.ts';
 import { loadConfig, type ApiConfig } from '../config.ts';
 import { createApprovalRepository } from '../repositories/approval.repository.ts';
@@ -60,5 +62,9 @@ export function createCloudflareStorage(
 /** Turn the Worker `env` into the app's plain dependencies; throws when the config is invalid. */
 export function createWorkerDeps(env: Bindings): AppDeps {
   const config = loadConfig(env);
-  return createAppDeps(config, createCloudflareStorage(env, config));
+  return createAppDeps(config, createCloudflareStorage(env, config), {
+    defer: (work) => {
+      waitUntil(work());
+    },
+  });
 }

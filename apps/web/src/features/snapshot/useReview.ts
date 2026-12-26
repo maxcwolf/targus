@@ -37,7 +37,8 @@ export function useReview(buildId: string, shownId: string): SnapshotReviewState
     send: (variables) => reviewSnapshot(variables.snapshotId, variables.decision),
     show: ({ snapshot }) => {
       updateSnapshots(queryClient, buildId, (other) =>
-        other.id === snapshot.id ? snapshot : other,
+        // A decision says nothing of the story's quarantine, which stays as it was.
+        other.id === snapshot.id ? { ...snapshot, quarantine: other.quarantine } : other,
       );
       return true;
     },

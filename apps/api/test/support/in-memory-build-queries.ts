@@ -8,7 +8,8 @@ import type {
   BuildRecord,
 } from '../../src/ports/build-repository.ts';
 import { checkBuildPageLimit, decodeBuildCursor, toBuildPage } from '../../src/ports/build-page.ts';
-import { isSameCapture, newestPerDevice } from '../../src/ports/newest-per-device.ts';
+import { newerOnLine } from '../../src/ports/newer-on-line.ts';
+import { newestPerDevice } from '../../src/ports/newest-per-device.ts';
 import { branchesFromBuilds, maxBranches } from '../../src/ports/recent-branches.ts';
 
 const inScope = (build: BuildRecord, scope: BuildScope): boolean =>
@@ -36,21 +37,6 @@ function latestBaselineOnLine(
     .sort((a, b) => a.number - b.number);
   const lastBuiltFirst = [...new Set(onLine.map((b) => b.sha))].reverse();
   return resolveBaseline(scope, lastBuiltFirst, onLine);
-}
-
-/** As `findNewerOnLine` says, of the project's `builds`, newest first. */
-function newerOnLine(builds: readonly BuildRecord[], build: BuildRecord): BuildRecord | undefined {
-  const onLine = builds.filter(
-    (b) => inScope(b, build) && b.branch === build.branch && b.prNumber === build.prNumber,
-  );
-  const builtBefore = new Set(onLine.filter((b) => b.number < build.number).map((b) => b.sha));
-  return onLine.find(
-    (b) =>
-      b.number > build.number &&
-      b.status !== 'in_progress' &&
-      b.abandonedAt === null &&
-      (b.sha === build.sha ? isSameCapture(b, build) : !builtBefore.has(b.sha)),
-  );
 }
 
 type NewestFirst = (projectId: string) => BuildRecord[];

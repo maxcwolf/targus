@@ -22,6 +22,7 @@ import {
   type StoryHistoryPage,
   type StoryHistoryRecord,
   type StoryRef,
+  type StoryVariants,
 } from '../ports/build-repository.ts';
 import { newestPerDevice } from '../ports/newest-per-device.ts';
 import {
@@ -51,7 +52,7 @@ import {
   toSnapshotRecord,
   toSnapshotRow,
 } from './build-rows.ts';
-import { dueChecks, laterSnapshots, newerOnLine } from './later-builds.ts';
+import { dueChecks, laterSnapshots, newerOnLine, recentCaptures } from './later-builds.ts';
 import { pruneBuilds } from './prune-queries.ts';
 import { reviewCommitStatements } from './review-commit.ts';
 
@@ -318,6 +319,14 @@ export class D1BuildRepository implements ApiBuildRepository {
       .orderBy(desc(builds.number))
       .limit(limit);
     return rows.map(toHistoryRecord);
+  }
+
+  async listRecentCaptures(
+    projectId: string,
+    story: StoryVariants,
+    builds: number,
+  ): Promise<StoryHistoryRecord[]> {
+    return (await recentCaptures(this.db, projectId, story, builds)).map(toHistoryRecord);
   }
 
   async findSnapshotById(snapshotId: string): Promise<SnapshotRecord | null> {

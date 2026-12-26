@@ -1,7 +1,7 @@
 import { TargusError, type InstallationAccount } from '@targus/core';
 
 import { failureReason } from '../logging/request-log.ts';
-import type { BuildRecord } from '../ports/build-repository.ts';
+import type { BuildRecord, SnapshotRecord } from '../ports/build-repository.ts';
 import type { CachedMembership } from '../ports/membership-repository.ts';
 import type { Project } from '../ports/project-repository.ts';
 import type { ServiceDeps } from './deps.ts';
@@ -197,4 +197,23 @@ export async function requireBuildAccess(
   }
   await requireProjectAccess(deps, principal, project);
   return { build, project };
+}
+
+/** A snapshot, the build it is in and its project. */
+export interface SnapshotAccess {
+  readonly snapshot: SnapshotRecord;
+  readonly build: BuildRecord;
+  readonly project: Project;
+}
+
+/** As `requireBuildAccess`, for a snapshot and the build it is in. */
+export async function requireSnapshotAccess(
+  deps: AccessDeps & Pick<ServiceDeps, 'builds'>,
+  reviewer: Reviewer,
+  snapshotId: string,
+): Promise<SnapshotAccess> {
+  const snapshot = await deps.builds.findSnapshotById(snapshotId);
+  if (snapshot === null) throw new TargusError('not_found', `no snapshot ${snapshotId}`);
+  const access = await requireBuildAccess(deps, { kind: 'reviewer', reviewer }, snapshot.buildId);
+  return { snapshot, ...access };
 }

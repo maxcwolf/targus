@@ -10,6 +10,7 @@ import { ErrorView, NotFound, RefetchNotice } from '../errors/index.ts';
 import { FirstBuildSteps } from '../onboarding/index.ts';
 import { BuildRow } from './BuildRow.tsx';
 import { LoadMoreBuilds } from './LoadMoreBuilds.tsx';
+import { QuarantineLine } from './QuarantineLine.tsx';
 import { useProjects } from './useProjects.ts';
 import './projects.css';
 
@@ -85,6 +86,7 @@ export function BuildsPage({ projectId }: { readonly projectId: string }): React
         <h1 className="page-title">{project.name}</h1>
         <p className="mono muted">{project.repo}</p>
       </header>
+      <QuarantineLine projectId={project.id} />
       <p className="section-label">Builds</p>
       <BuildsList project={project} />
     </section>

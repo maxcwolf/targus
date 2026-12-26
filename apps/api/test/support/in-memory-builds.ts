@@ -7,6 +7,7 @@ import type {
   StoryHistoryPage,
   StoryHistoryRecord,
   StoryRef,
+  StoryVariants,
 } from '../../src/ports/build-repository.ts';
 import type { ProjectRepository } from '../../src/ports/project-repository.ts';
 import { compareText, foreignKeyViolation, uniqueViolation } from './d1-semantics.ts';
@@ -51,6 +52,37 @@ function storyHistory(
     )
     .filter(({ build }) => build.number < before)
     .slice(0, limit);
+}
+
+/** As the D1 query: the story's variants in the last builds of its platform, newest first. */
+function recentCaptures(
+  builds: readonly BuildRecord[],
+  snapshots: ReadonlyMap<string, readonly SnapshotRecord[]>,
+  projectId: string,
+  { platform, storyId, variants }: StoryVariants,
+  count: number,
+): StoryHistoryRecord[] {
+  return builds
+    .filter((build) => build.projectId === projectId && build.platform === platform)
+    .sort((a, b) => b.number - a.number)
+    .slice(0, count)
+    .flatMap((build) =>
+      (snapshots.get(build.id) ?? [])
+        .filter((snapshot) => snapshot.storyId === storyId && variants.includes(snapshot.variant))
+        .map((snapshot) => ({ build, snapshot })),
+    );
+}
+
+/** What is read of one story across builds. */
+function storyReads(
+  builds: readonly BuildRecord[],
+  snapshots: ReadonlyMap<string, readonly SnapshotRecord[]>,
+): Pick<ApiBuildRepository, 'listStoryHistory' | 'listRecentCaptures'> {
+  return {
+    listStoryHistory: (...request) => Promise.resolve(storyHistory(builds, snapshots, ...request)),
+    listRecentCaptures: (...request) =>
+      Promise.resolve(recentCaptures(builds, snapshots, ...request)),
+  };
 }
 
 /**
@@ -171,7 +203,7 @@ export function createInMemoryBuilds(
     ...buildLifetime({ builds, snapshots, patch, projects, approvals }),
     ...checkRunClaims(builds, patch),
     listSnapshots: (buildId) => Promise.resolve(storyOrder(snapshots.get(buildId) ?? [])),
-    listStoryHistory: (...request) => Promise.resolve(storyHistory(builds, snapshots, ...request)),
+    ...storyReads(builds, snapshots),
     ...snapshotReviews({ builds, snapshots, versions, patch, approvals }),
   };
 }

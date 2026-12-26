@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import {
   effectiveFilter,
   isReviewable,
+  isUnreviewed,
   navigationList,
   type SnapshotFilter,
   useStoryQuery,
@@ -35,7 +36,6 @@ export interface ReviewQueue {
   readonly noteDecision: (snapshotId: string) => void;
 }
 
-const isPending = (s: Snapshot): boolean => isReviewable(s) && s.review === 'pending';
 const isDecided = (s: Snapshot): boolean => isReviewable(s) && s.review !== 'pending';
 
 export interface ReviewQueueInput {
@@ -82,8 +82,8 @@ export function useReviewQueue(input: ReviewQueueInput): ReviewQueue {
     filter: visit.filter,
     list,
     index,
-    nextPending: others.find(isPending),
-    finished: decidedId !== null && !snapshots.some(isPending),
+    nextPending: others.find(isUnreviewed),
+    finished: decidedId !== null && !snapshots.some(isUnreviewed),
     undoable: decided.find((snapshot) => snapshot !== undefined && isDecided(snapshot)),
     noteDecision: (snapshotId) => {
       setKept((current) => ({ ...current, decidedId: snapshotId }));

@@ -7,6 +7,7 @@ export {
   isSessionExpired,
   SessionExpiredContext,
   useFeature,
+  useLogin,
   useMe,
   useSessionExpired,
 } from './useMe.ts';

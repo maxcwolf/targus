@@ -12,6 +12,12 @@ import { getImage, uploadImage } from './image.service.ts';
 import { getLibrary } from './library.service.ts';
 import type { Reviewer } from './principal.ts';
 import { listProjects } from './project.service.ts';
+import {
+  getFlakiness,
+  listQuarantine,
+  quarantineStory,
+  releaseStory,
+} from './quarantine.service.ts';
 import { approveAll, reviewSnapshot } from './review.service.ts';
 
 // The tenancy boundary (ADR 0007, 0011, 0012) between two GitHub orgs: octocat belongs to
@@ -70,6 +76,10 @@ async function everyCall(deps: TestDeps, reviewer: Reviewer, project: Project, k
     () => getImage(deps, principal, hash),
     () => reviewSnapshot(deps, reviewer, snapshotId, 'approve'),
     () => approveAll(deps, reviewer, buildId),
+    () => releaseStory(deps, reviewer, snapshotId),
+    () => quarantineStory(deps, reviewer, snapshotId, { reason: 'flaky', allVariants: false }),
+    () => listQuarantine(deps, reviewer, project.id),
+    () => getFlakiness(deps, reviewer, snapshotId),
   ]);
 }
 
@@ -85,13 +95,18 @@ describe('a member of one org', () => {
       'not_found',
       'forbidden',
       'forbidden',
+      'forbidden',
+      'forbidden',
+      'forbidden',
+      'forbidden',
     ]);
+    expect(await deps.quarantine.listForPlatform(b.id, 'ios')).toEqual([]);
     expect(deps.approvals.all).toEqual([]);
     expect(deps.builds.snapshots.get('build-b')?.[0]).toMatchObject({ review: 'pending' });
     expect(deps.builds.builds.find((build) => build.id === 'build-b')?.status).toBe('pending');
 
     // The same calls on the reviewer's own org succeed, so the refusals above are about the org.
-    expect(await everyCall(deps, octocat, a, 'a')).toEqual(Array(7).fill('ok'));
+    expect(await everyCall(deps, octocat, a, 'a')).toEqual(Array(11).fill('ok'));
     expect(deps.approvals.all.map((approval) => approval.projectId)).toEqual([a.id]);
   });
 

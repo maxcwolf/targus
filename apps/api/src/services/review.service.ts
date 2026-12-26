@@ -1,4 +1,5 @@
 import {
+  holdsBack,
   isReviewable,
   needsReview,
   TargusError,
@@ -23,6 +24,7 @@ import type { ServiceDeps } from './deps.ts';
 import { requireFeature } from './feature.service.ts';
 import { passOnToLaterBuilds } from './later-builds.ts';
 import type { Reviewer } from './principal.ts';
+import { isIn, quarantineOf } from './quarantine.ts';
 import { decisionOf, reviewAfter, type ReviewerDecision } from './review-approvals.ts';
 
 type ReviewDeps = Pick<
@@ -155,8 +157,8 @@ export async function reviewSnapshot(
 /**
  * Approve what still waits on a build that was just stored, in the name of `reviewedBy`, as the run
  * asked with `autoAccept` (ADR 0058). Removals that wait for somebody to confirm them stay pending:
- * they are the sign of a run that found only a few of the stories (ADR 0056). The caller sends the
- * check of the build.
+ * they are the sign of a run that found only a few of the stories (ADR 0056). So do quarantined ones,
+ * as in `approveAll`. The caller sends the check of the build.
  */
 export async function acceptChanges(
   deps: AcceptDeps,
@@ -169,7 +171,8 @@ export async function acceptChanges(
     deps,
     project,
     build,
-    (snapshots) => snapshots.filter((s) => needsReview(s.state) && s.review === 'pending'),
+    (snapshots, isQuarantined) =>
+      snapshots.filter((s) => needsReview(s.state) && s.review === 'pending' && !isQuarantined(s)),
     made,
   );
   await passOnToLaterBuilds(deps, project, committed, made);
@@ -178,7 +181,8 @@ export async function acceptChanges(
 
 /**
  * `POST /api/builds/:id/approve-all`: approve every reviewable snapshot pending when the request
- * reads the build. One that another review decides before this one commits keeps that decision
+ * reads the build, but not a quarantined one: accepting a flaky capture unseen would make it the
+ * baseline (ADR 0061). One that another review decides before this one commits keeps that decision
  * and is counted in `skippedCount` (ADR 0026).
  */
 export async function approveAll(
@@ -188,9 +192,16 @@ export async function approveAll(
 ): Promise<ApproveAllResponse> {
   const reviewed = await requireReviewableBuild(deps, reviewer, buildId);
   const { build, project } = reviewed;
-  const pendingOf = (snapshots: readonly SnapshotRecord[]) =>
-    snapshots.filter((snapshot) => isReviewable(snapshot) && snapshot.review === 'pending');
-  const pending = pendingOf(await deps.builds.listSnapshots(build.id));
+  // A removal that waits to be confirmed does so in quarantine too (ADR 0056).
+  const pendingOf = (
+    snapshots: readonly SnapshotRecord[],
+    isQuarantined: (snapshot: SnapshotRecord) => boolean,
+  ) =>
+    snapshots.filter(
+      (s) => isReviewable(s) && s.review === 'pending' && !(holdsBack(s) && isQuarantined(s)),
+    );
+  const quarantined = await quarantineOf(deps, build);
+  const pending = pendingOf(await deps.builds.listSnapshots(build.id), isIn(quarantined));
   if (pending.length === 0) {
     return { ...(await unchanged(deps, reviewed)), approvedCount: 0, skippedCount: 0 };
   }
@@ -201,7 +212,7 @@ export async function approveAll(
     deps,
     project,
     build,
-    (snapshots) => pendingOf(snapshots).filter((snapshot) => asked.has(snapshot.id)),
+    (...read) => pendingOf(...read).filter((snapshot) => asked.has(snapshot.id)),
     made,
   );
   await announce(deps, project, committed, made);

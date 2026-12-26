@@ -40,7 +40,7 @@ const texts: readonly [string, string | null, BuildRecord][] = [
     build(tallyOf({ unchanged: 1, skipped: 9 }), { partial: true }),
   ],
   // Quarantined stories do not decide the check either.
-  ['No visual changes, 1 quarantined', 'success', build(tallyOf({ quarantined: 1 }))],
+  ['Nothing to review, 1 quarantined', 'success', build(tallyOf({ quarantined: 1 }))],
   [
     'All visual changes approved, 1 removed, 3 quarantined',
     'success',

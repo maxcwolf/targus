@@ -2,7 +2,8 @@
 
 ## Status
 
-accepted, amended by [0059](0059-a-review-reaches-later-builds-and-its-check-is-owed.md)
+accepted, amended by [0059](0059-a-review-reaches-later-builds-and-its-check-is-owed.md) and
+[0061](0061-a-quarantined-story-does-not-hold-the-check-back.md)
 
 ## Date
 

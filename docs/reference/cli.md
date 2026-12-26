@@ -289,12 +289,13 @@ most CI services show as test results, with one test per story:
 | a change that waits for a review, or denied  | failure             |
 | failed to render                             | error               |
 | skipped                                      | skipped             |
+| quarantined, in place of a failure or error  | skipped, says why   |
 
 The JSON has a `version` (now `1`), the `cliVersion`, the `exitCode`, the `error` that kept a
 platform from being published (else `null`) and a list of `builds`, one per platform. Each has its
 `id`, `number`, `platform`, `target`, `sha`, `branch`, `prNumber`, `status`,
 `pendingCount`, `deniedCount`, `errorCount`, `reviewUrl`, `check`, `baseline`, `counts` per state, and
-`stories` with the `storyId`, `variant`, `state`, `review`, `diffPixels` and `error` of each. A run
+`stories` with the `storyId`, `variant`, `state`, `review`, `diffPixels`, `error` and `quarantined` of each. A run
 that published nothing writes no report. One that cannot write a report prints a warning; its exit code
 stays that of the builds.
 

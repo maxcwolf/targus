@@ -8,6 +8,7 @@ export const queryKeys = {
   project: (projectId: string) => ['projects', projectId],
   projectSettings: (projectId: string) => ['projects', projectId, 'settings'],
   projectTokens: (projectId: string) => ['projects', projectId, 'tokens'],
+  quarantine: (projectId: string) => ['projects', projectId, 'quarantine'],
   builds: (projectId: string) => ['projects', projectId, 'builds'],
   /** Per question asked; what is left out of it is the server's pick (ADR 0036). */
   library: (projectId: string, query: GetLibraryQuery = {}) => [
@@ -47,4 +48,5 @@ export const queryKeys = {
   openedBuilds: ['builds'],
   build: (buildId: string) => ['builds', buildId],
   snapshots: (buildId: string) => ['builds', buildId, 'snapshots'],
+  flakiness: (snapshotId: string) => ['flakiness', snapshotId],
 } as const;

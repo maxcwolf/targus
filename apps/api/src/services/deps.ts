@@ -42,6 +42,12 @@ export interface ServiceDeps {
   readonly github: GitHubClient;
   /** Null when GitHub login is not configured; `GET /api/auth/github` then answers 501. */
   readonly oauth: GitHubOAuth | null;
+  /**
+   * Run `work` without holding back the answer, and keep the host alive until it is done. The request's
+   * log line may be written by then, so the work must leave a trace of its own when it fails, as a
+   * check that stays due does (ADR 0059).
+   */
+  readonly defer: (work: () => Promise<void>) => void;
   /** The request's log line, for what a use-case noticed but did not fail on (ADR 0020). */
   readonly log: ServiceLog;
 }

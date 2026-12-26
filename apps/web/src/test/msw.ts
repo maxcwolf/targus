@@ -1,7 +1,7 @@
 import {
   type Build,
   CreateInstallationProjectRequest,
-  buildStatus,
+  buildStatusFromTally,
   defaultFeatureFlags,
   type FeatureFlags,
   type BuildWithSummary,
@@ -10,9 +10,12 @@ import {
   type InstallationRepo,
   type ListInstallationsResponse,
   isReviewable,
+  isSetAside,
+  type ListQuarantineResponse,
   ReviewRequest,
   ReviewSnapshotsRequest,
   type Snapshot,
+  type StoryFlakiness,
   tallySnapshots,
 } from '@targus/core/browser';
 import { http, HttpResponse } from 'msw';
@@ -56,7 +59,19 @@ interface ApiState {
   calls: string[];
   /** Snapshots another reviewer denies while an approve-all runs, so it skips them. */
   deniedDuringApproveAll: string[];
+  /** `GET /api/snapshots/:id/flakiness`, for every snapshot. */
+  flakiness: StoryFlakiness;
 }
+
+/** Of a story that never differed. */
+export const steady: StoryFlakiness = {
+  captures: 20,
+  differed: 0,
+  steady: 20,
+  unstable: 0,
+  returned: 0,
+  scattered: 0,
+};
 
 function initialInstallations(): ListInstallationsResponse {
   return {
@@ -92,6 +107,7 @@ export const apiState: ApiState = {
   installationReposTruncated: false,
   calls: [],
   deniedDuringApproveAll: [],
+  flakiness: steady,
 };
 
 export function resetApiState(): void {
@@ -110,6 +126,7 @@ export function resetApiState(): void {
   apiState.installationReposTruncated = false;
   apiState.calls = [];
   apiState.deniedDuringApproveAll = [];
+  apiState.flakiness = steady;
 }
 resetApiState();
 
@@ -128,17 +145,19 @@ export function apiError(
   return HttpResponse.json({ error }, { status });
 }
 
-function withSummary(build: Build): BuildWithSummary {
+export function withSummary(build: Build): BuildWithSummary {
   const own = apiState.snapshots.filter((s) => s.buildId === build.id);
-  const result = buildStatus(own);
+  const isQuarantined = (s: Snapshot): boolean => s.quarantine !== undefined;
+  const tally = tallySnapshots(own, isQuarantined);
+  const result = buildStatusFromTally(tally);
   return {
     build: { ...build, status: result.status },
     summary: { ...result },
-    counts: tallySnapshots(own).counts,
+    counts: tally.counts,
   };
 }
 
-function findBuild(id: unknown): Build | undefined {
+export function findBuild(id: unknown): Build | undefined {
   return apiState.builds.find((build) => build.id === id);
 }
 
@@ -158,7 +177,26 @@ function decide(snapshot: Snapshot, review: Snapshot['review']): Snapshot {
 
 const notFound = (): HttpResponse<ErrorBody> => apiError(404, 'not_found', 'Build not found');
 
+/** As the API: the quarantined stories with the variants that were quarantined together. */
+function quarantinedStories(): ListQuarantineResponse['stories'] {
+  const stories = new Map<string, ListQuarantineResponse['stories'][number]>();
+  for (const { quarantine, storyId, variant, title, name, ...rest } of apiState.snapshots) {
+    const build = findBuild(rest.buildId);
+    if (quarantine === undefined || !build) continue;
+    const key = `${storyId} ${quarantine.at}`;
+    const variants = [...(stories.get(key)?.variants ?? []), variant];
+    const latest = { snapshotId: rest.id, state: rest.state, build };
+    const { platform } = build;
+    stories.set(key, { platform, storyId, variants, title, name, quarantine, latest });
+  }
+  return [...stories.values()];
+}
+
 export const handlers = [
+  http.get('*/api/projects/:projectId/quarantine', () =>
+    HttpResponse.json({ stories: quarantinedStories() }),
+  ),
+  http.get('*/api/snapshots/:snapshotId/flakiness', () => HttpResponse.json(apiState.flakiness)),
   http.get('*/api/me', () =>
     apiState.signedIn
       ? HttpResponse.json({ user: reviewer, features: apiState.features })
@@ -271,7 +309,7 @@ export const handlers = [
     const build = findBuild(params.buildId);
     if (!build) return notFound();
     const pending = apiState.snapshots.filter(
-      (s) => s.buildId === build.id && isReviewable(s) && s.review === 'pending',
+      (s) => s.buildId === build.id && isReviewable(s) && s.review === 'pending' && !isSetAside(s),
     );
     const denied = pending.filter((s) => apiState.deniedDuringApproveAll.includes(s.id));
     for (const snapshot of pending)

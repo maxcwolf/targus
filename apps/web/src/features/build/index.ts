@@ -1,7 +1,7 @@
 // The public face of features/build: other features and app/ import from here only
 // (.dependency-cruiser.cjs `web-features-through-index`, ADR 0019).
 export { BuildPage } from './BuildPage.tsx';
-export { updateSnapshots } from './cache.ts';
+export { applyBuildUpdate, updateSnapshots } from './cache.ts';
 export {
   reviewMutationKey,
   type ReviewVariables,
@@ -13,6 +13,7 @@ export {
   effectiveFilter,
   type FilterSearch,
   isReviewable,
+  isUnreviewed,
   navigationList,
   reviewedFilter,
   type SnapshotFilter,

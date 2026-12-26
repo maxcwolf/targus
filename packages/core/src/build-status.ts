@@ -1,5 +1,5 @@
 import type { SnapshotCounts } from './contracts/build-summary.ts';
-import type { ReviewState, SnapshotState } from './contracts/snapshot.ts';
+import type { ReviewState, Snapshot, SnapshotState } from './contracts/snapshot.ts';
 
 /** The two snapshot fields `buildStatus` folds over. */
 export interface SnapshotOutcome {
@@ -72,9 +72,17 @@ export function isReviewable(
   return needsReview(state);
 }
 
-/** Whether a snapshot holds the check back, as an error does until the story renders again. */
-function holdsBack({ state, review }: SnapshotOutcome): boolean {
+/**
+ * Whether a snapshot holds the check back unless its story is quarantined, as an error does until the
+ * story renders again.
+ */
+export function holdsBack({ state, review }: SnapshotOutcome): boolean {
   return state === 'error' || (needsReview(state) && review !== 'approved');
+}
+
+/** Whether a snapshot would hold the check back but for its story's quarantine. */
+export function isSetAside(snapshot: Pick<Snapshot, 'state' | 'review' | 'quarantine'>): boolean {
+  return snapshot.quarantine !== undefined && holdsBack(snapshot);
 }
 
 /**
@@ -100,6 +108,21 @@ export function tallySnapshots<T extends SnapshotOutcome>(
     if (snapshot.review === 'denied') deniedCount += 1;
   }
   return { counts, pendingCount, deniedCount };
+}
+
+/**
+ * Whether a build that was `counted` like this says of its check what its snapshots say `now`. Only the
+ * quarantine of a story changes that without a review, so a build that has none counted out, and
+ * would have none, is right whatever its other numbers are.
+ */
+export function isCountedRight(counted: SnapshotTally, now: SnapshotTally): boolean {
+  if (counted.counts.quarantined === 0 && now.counts.quarantined === 0) return true;
+  const states = ['quarantined', 'error', 'changed', 'new'] as const;
+  return (
+    states.every((state) => counted.counts[state] === now.counts[state]) &&
+    counted.pendingCount === now.pendingCount &&
+    counted.deniedCount === now.deniedCount
+  );
 }
 
 /** One tally over several builds, as a commit's check needs that was built on several devices. */

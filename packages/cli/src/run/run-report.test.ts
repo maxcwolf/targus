@@ -61,6 +61,24 @@ describe('junitReport', () => {
     expect(report).toContain('<failure message="removed: waits for a review">');
   });
 
+  it('counts a quarantined story as skipped, whatever became of it', () => {
+    const quarantine = {
+      reason: 'shows the <time>',
+      by: { login: 'octocat', avatarUrl: 'https://avatars.test/octocat' },
+      at: '2026-01-01T00:00:00.000Z',
+    };
+    const quarantined = [
+      story('clock', { state: 'changed', review: 'pending', quarantine }),
+      story('map', { state: 'error', review: 'pending', error: 'boom', quarantine }),
+      story('steady', { quarantine }),
+    ];
+
+    const report = junitReport([{ output: fakeOutput(), snapshots: quarantined }]);
+
+    expect(report).toContain('tests="3" failures="0" errors="0" skipped="2"');
+    expect(report).toContain('<skipped message="changed, quarantined: shows the &lt;time&gt;"/>');
+  });
+
   it('escapes what XML reserves and drops colours and control characters', () => {
     const report = junitReport(builds);
 
@@ -95,6 +113,7 @@ describe('jsonReport', () => {
     expect(report.builds[0]?.stories[2]).toEqual({
       ...{ storyId: 'open', variant: 'dark', title: 'UI/Button', name: 'Primary' },
       ...{ state: 'changed', review: 'pending', diffPixels: 90, error: null },
+      quarantined: false,
     });
   });
 

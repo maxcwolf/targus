@@ -11,10 +11,15 @@ export interface SummaryLine {
   readonly text: string;
 }
 
-function decisions({ summary }: BuildWithSummary, snapshots: readonly Snapshot[]): string[] {
+function decisions(
+  { summary, counts }: BuildWithSummary,
+  snapshots: readonly Snapshot[],
+): string[] {
   const { status, pendingCount, deniedCount } = summary;
   if (status === 'accepted') return ['All changes approved'];
-  if (status === 'passed') return ['No visual changes'];
+  if (status === 'passed') {
+    return [counts.quarantined > 0 ? 'Nothing to review' : 'No visual changes'];
+  }
   const removals = (review: Snapshot['review']): number =>
     snapshots.filter((s) => s.state === 'removed' && isReviewable(s) && s.review === review).length;
   const [denied, pending] = [removals('denied'), removals('pending')];

@@ -26,6 +26,7 @@ import {
 } from '../build/index.ts';
 import { ErrorView, NotFound, RefetchNotice } from '../errors/index.ts';
 import { StoryHistory } from '../history/index.ts';
+import { QuarantineSection } from '../quarantine/index.ts';
 import { ReviewActions } from './ReviewActions.tsx';
 import { ReviewDone } from './ReviewDone.tsx';
 import { SnapshotBar } from './SnapshotBar.tsx';
@@ -109,6 +110,10 @@ function SnapshotContent(props: {
       </div>
       <div className="snapshot-more">
         <SnapshotFacts build={build} snapshot={snapshot} baseline={baseline} />
+        {/* A story that is gone cannot be flaky. */}
+        {snapshot.state === 'removed' && snapshot.quarantine === undefined ? null : (
+          <QuarantineSection key={snapshot.id} {...{ build, snapshots, snapshot }} />
+        )}
         <StoryHistory
           projectId={build.projectId}
           story={{

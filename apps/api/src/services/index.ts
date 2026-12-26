@@ -54,13 +54,15 @@ import { assertSameOrigin, type RequestOrigin } from './origin.service.ts';
 import type { Principal, Reviewer } from './principal.ts';
 import { currentProject } from './project.service.ts';
 import { bindProjectAdmin, type ProjectAdminServices } from './project-admin.ts';
+import { bindQuarantineServices, type QuarantineServices } from './quarantine-services.ts';
 import { submitResults } from './results.service.ts';
 import { approveAll, reviewSnapshot, reviewSnapshots } from './review.service.ts';
 import { skipReview } from './skip.service.ts';
 import { bindStorybookServices, type StorybookServices } from './storybook-services.ts';
 
 /** The use-cases with their dependencies bound: what routes and middleware call. */
-export interface Services extends ProjectAdminServices, StorybookServices, CommentServices {
+export interface Services
+  extends ProjectAdminServices, StorybookServices, CommentServices, QuarantineServices {
   getHealth(): HealthResponse;
   /** Which features are on (ADR 0048). */
   featureFlags(): FeatureFlags;
@@ -124,6 +126,7 @@ export function bindServices(deps: ServiceDeps): Services {
     ...bindProjectAdmin(deps),
     ...bindStorybookServices(deps),
     ...bindCommentServices(deps),
+    ...bindQuarantineServices(deps),
     getHealth: () => getHealth(deps.config),
     featureFlags: () => featureFlags(deps),
     requireFeature: (feature) => {

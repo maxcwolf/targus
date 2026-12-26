@@ -31,7 +31,7 @@ import {
   createInMemoryProjectTokens,
   type InMemoryProjects,
 } from './in-memory-projects.ts';
-import { createInMemoryQuarantine, type InMemoryQuarantine } from './in-memory-quarantine.ts';
+import { createInMemoryQuarantine } from './in-memory-quarantine.ts';
 import {
   createInMemoryFiles,
   createInMemoryStorybooks,
@@ -69,7 +69,6 @@ export interface TestDeps extends ServiceDeps {
   readonly builds: InMemoryBuilds;
   readonly approvals: InMemoryApprovals;
   readonly comments: InMemoryComments;
-  readonly quarantine: InMemoryQuarantine;
   readonly images: InMemoryImages;
   readonly imageStore: InMemoryImages;
   readonly files: InMemoryFiles;
@@ -80,6 +79,8 @@ export interface TestDeps extends ServiceDeps {
   readonly memberships: ReturnType<typeof createInMemoryMemberships>;
   readonly oauth: FakeOAuth | null;
   readonly log: RecordingLog;
+  /** The work that no answer waited for, in the order it was started. */
+  readonly deferred: Promise<void>[];
 }
 
 /** What a test may replace; a replaced projects double is the parent of the other doubles. */
@@ -107,6 +108,7 @@ export function createTestDeps(overrides: TestOverrides = {}): TestDeps {
   }
   const storybooks = createInMemoryStorybooks(projects);
   const files = createInMemoryFiles(projects, { storybooks, builds });
+  const deferred: Promise<void>[] = [];
   return {
     config: testConfig,
     clock: createFakeClock(),
@@ -117,7 +119,7 @@ export function createTestDeps(overrides: TestOverrides = {}): TestDeps {
     builds,
     approvals,
     comments: createInMemoryComments({ builds, users }),
-    quarantine: createInMemoryQuarantine(),
+    quarantine: createInMemoryQuarantine({ builds, users }),
     images,
     imageStore: images,
     files,
@@ -128,6 +130,10 @@ export function createTestDeps(overrides: TestOverrides = {}): TestDeps {
     memberships,
     oauth: createFakeOAuth(),
     log: createRecordingLog(),
+    deferred,
+    defer: (work: () => Promise<void>) => {
+      deferred.push(work());
+    },
     ...overrides,
     github,
   } as TestDeps;

@@ -4,6 +4,7 @@ import {
   tallySnapshots,
   TargusError,
   type BuildStatusSummary,
+  type Quarantine,
   type StoryResult,
   type SubmitResultsRequest,
   type SubmitResultsResponse,
@@ -19,7 +20,8 @@ import { createCheckRun, reviewUrlOf } from './check-run.ts';
 import { classifyResults, loadComparison } from './classify-results.ts';
 import { checkDueNow, commitDecision, pairOf } from './commit-decision.ts';
 import type { ServiceDeps } from './deps.ts';
-import { quarantineOf, storyKey } from './quarantine.ts';
+import { isIn, quarantineOf, storyKey } from './quarantine.ts';
+import { recountIfStale } from './recount.ts';
 import { replayResults, resultsDigest } from './results-replay.ts';
 
 type ResultsDeps = Pick<
@@ -95,13 +97,20 @@ function approveNew(records: readonly SnapshotRecord[], now: Date): SnapshotReco
   );
 }
 
+/** What results are stored with, besides themselves. */
+interface StoredWith {
+  readonly digest: string;
+  /** The stories they are counted without. */
+  readonly quarantined: ReadonlyMap<string, Quarantine>;
+}
+
 /** Classify the results and store them. False when the build got its results meanwhile. */
 async function storeResults(
   deps: ResultsDeps,
   project: Project,
   build: BuildRecord,
   request: SubmitResultsRequest,
-  digest: string,
+  { digest, quarantined }: StoredWith,
 ): Promise<boolean> {
   const now = deps.clock.now();
   const comparison = await loadComparison(deps, build, request, maxDiffPixelsOf(deps, project));
@@ -110,7 +119,7 @@ async function storeResults(
   const partial = request.skipped.some(({ reason }) => reason !== 'parameter');
   const isFirst = await isFirstBuild(deps, project, build, partial);
   const records = isFirst ? approveNew(classified, now) : classified;
-  const tally = tallySnapshots(records, await quarantineOf(deps, build));
+  const tally = tallySnapshots(records, isIn(quarantined));
   return deps.builds.completeWithResults(build.id, records, {
     status: buildStatusFromTally(tally).status,
     tally,
@@ -177,10 +186,12 @@ export async function submitResults(
   if (!awaitsResults(build)) return replayResults(deps, project, build, { request, digest });
   requireSameLimit(deps, project, request);
   await requireUploaded(deps, project, request.results);
-  const isStored = await storeResults(deps, project, build, request, digest);
-  const stored = await requireBuild(deps, project, buildId);
-  if (!isStored) return replayResults(deps, project, stored, { request, digest });
+  const quarantined = await quarantineOf(deps, build);
+  const isStored = await storeResults(deps, project, build, request, { digest, quarantined });
+  const completed = await requireBuild(deps, project, buildId);
+  if (!isStored) return replayResults(deps, project, completed, { request, digest });
 
+  const stored = await recountIfStale(deps, project, completed, quarantined);
   const meanwhile = await approveMeanwhile(deps, project, stored);
   const summary = await acceptIfAsked(deps, project, stored, request, meanwhile);
   const outcome = await createCheckRun(deps, project, stored);

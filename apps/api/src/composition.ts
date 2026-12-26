@@ -50,10 +50,15 @@ function oauthFor(config: ApiConfig): AppDeps['oauth'] {
   });
 }
 
-/** The app's dependencies: the host's storage plus the real clock, ids, tokens and GitHub. */
-export function createAppDeps(config: ApiConfig, storage: StorageDeps): AppDeps {
+/** The app's dependencies: the host's own plus the real clock, ids, tokens and GitHub. */
+export function createAppDeps(
+  config: ApiConfig,
+  storage: StorageDeps,
+  host: Pick<AppDeps, 'defer'>,
+): AppDeps {
   return {
     ...storage,
+    ...host,
     config,
     clock: systemClock,
     ids: cryptoIdGenerator,

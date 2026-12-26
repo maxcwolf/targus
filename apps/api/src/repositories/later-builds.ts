@@ -16,12 +16,14 @@ import {
 import type { DrizzleD1Database } from 'drizzle-orm/d1';
 
 import { builds, snapshots } from '../db/schema.ts';
-import type { BuildRecord } from '../ports/build-repository.ts';
+import type { BuildRecord, StoryVariants } from '../ports/build-repository.ts';
 import { isOnLine } from './baseline-queries.ts';
 import { inStoryHistory } from './build-rows.ts';
+import { inJson } from './json-rows.ts';
 
-// What came after a build, and whose check GitHub has yet to be told of (ADR 0059). The Postgres
-// adapter has the same queries; the build contract suites hold the two to the same answers.
+// What came after a build, how a story did lately, and whose check GitHub has yet to be told of
+// (ADR 0059). The Postgres adapter has the same queries; the build contract suites hold the two to the
+// same answers.
 
 /** The SQL form of `findNewerOnLine`: walks the line from its newest build. */
 export function newerOnLine(db: DrizzleD1Database, build: BuildRecord) {
@@ -82,6 +84,35 @@ export function laterSnapshots(
         eq(builds.id, snapshots.buildId),
         gt(builds.number, after),
         ne(builds.status, 'in_progress'),
+      ),
+    )
+    .orderBy(desc(builds.number));
+}
+
+/** The SQL form of `listRecentCaptures`: the project's newest builds, then the story's variants in each. */
+export function recentCaptures(
+  db: DrizzleD1Database,
+  projectId: string,
+  { platform, storyId, variants }: StoryVariants,
+  count: number,
+) {
+  const recent = db
+    .select({ id: builds.id })
+    .from(builds)
+    .where(and(eq(builds.projectId, projectId), eq(builds.platform, platform)))
+    .orderBy(desc(builds.number))
+    .limit(count)
+    .as('recent');
+  return db
+    .select({ build: builds, snapshot: snapshots })
+    .from(recent)
+    .innerJoin(builds, eq(builds.id, recent.id))
+    .innerJoin(
+      snapshots,
+      and(
+        eq(snapshots.buildId, recent.id),
+        eq(snapshots.storyId, storyId),
+        inJson(snapshots.variant, variants),
       ),
     )
     .orderBy(desc(builds.number));

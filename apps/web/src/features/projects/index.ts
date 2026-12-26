@@ -2,4 +2,5 @@
 // (.dependency-cruiser.cjs `web-features-through-index`, ADR 0019).
 export { BuildsPage } from './BuildsPage.tsx';
 export { ProjectsPage } from './ProjectsPage.tsx';
+export { useQuarantineList } from './useQuarantineList.ts';
 export { useProjects } from './useProjects.ts';
