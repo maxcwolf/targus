@@ -4,6 +4,7 @@ import type { AppEnv } from './app-env.ts';
 import { systemObservability, type AppDeps } from './composition.ts';
 import { errorHandler, notFoundHandler } from './errors.ts';
 import { requestLogger, type Observability } from './middleware/request-log.ts';
+import { requestServices } from './middleware/request-services.ts';
 import { securityHeaders } from './middleware/security-headers.ts';
 import { adminRoute } from './routes/admin.ts';
 import { authRoute } from './routes/auth.ts';
@@ -15,13 +16,13 @@ import { healthRoute } from './routes/health.ts';
 import { imagesRoute } from './routes/images.ts';
 import { installationsRoute } from './routes/installations.ts';
 import { meRoute } from './routes/me.ts';
+import { notificationsRoute } from './routes/notifications.ts';
 import { projectSettingsRoute } from './routes/project-settings.ts';
 import { projectsRoute } from './routes/projects.ts';
 import { projectQuarantineRoute, snapshotQuarantineRoute } from './routes/quarantine.ts';
 import { snapshotsRoute } from './routes/snapshots.ts';
 import { storybookFilesRoute } from './routes/storybook-files.ts';
 import { projectStorybookRoute, storybooksRoute } from './routes/storybooks.ts';
-import { bindServices } from './services/index.ts';
 
 /**
  * The API, built from plain dependencies (ADR 0023): no host type reaches it, so any entry that
@@ -39,10 +40,7 @@ export function createApp(
   app.notFound(notFoundHandler);
   app.use(requestLogger(observe));
   app.use(securityHeaders);
-  app.use('/api/*', async (c, next) => {
-    c.set('services', bindServices({ ...deps, log: c.var.log }));
-    await next();
-  });
+  app.use('/api/*', requestServices(deps, observe));
   app.route('/api/health', healthRoute);
   app.route('/api/admin', adminRoute);
   app.route('/api/auth', authRoute);
@@ -50,6 +48,7 @@ export function createApp(
   app.route('/api/projects', projectsRoute);
   app.route('/api/projects', projectSettingsRoute);
   app.route('/api/projects', projectStorybookRoute);
+  app.route('/api/projects', notificationsRoute);
   app.route('/api/projects', projectQuarantineRoute);
   app.route('/api/builds', buildsRoute);
   app.route('/api/builds', buildStoriesRoute);

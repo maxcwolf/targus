@@ -4,6 +4,7 @@ import { failureReason } from '../logging/request-log.ts';
 import type { ApprovalIdentity } from '../ports/approval-repository.ts';
 import type { BuildRecord, SnapshotRecord } from '../ports/build-repository.ts';
 import type { Project } from '../ports/project-repository.ts';
+import { announceReview, type AnnounceDeps } from './announce.ts';
 import { syncCheckRun } from './check-run.ts';
 import { commitDecision, pairOf, type Committed } from './commit-decision.ts';
 import type { ServiceDeps } from './deps.ts';
@@ -13,7 +14,7 @@ import { withLookalike, type ReviewerDecision } from './review-approvals.ts';
 // build is passed on to the later ones that show the same change (ADR 0059), which then look as if
 // they had come after it.
 
-type LaterDeps = Pick<ServiceDeps, 'builds' | 'clock' | 'config' | 'github' | 'log' | 'quarantine'>;
+type LaterDeps = AnnounceDeps & Pick<ServiceDeps, 'github'>;
 
 /**
  * How many later builds one review reaches, the newest first. Each costs several queries, and a
@@ -75,14 +76,14 @@ function withdrawalFrom(
   };
 }
 
-/** `build` once the review was passed on to it. */
-async function passOnTo(
+/** What passing the review on to `build` changed. */
+function passOnTo(
   deps: LaterDeps,
   project: Project,
   build: BuildRecord,
   { to, isAffected }: PassedOn,
-): Promise<BuildRecord> {
-  const committed = await commitDecision(
+): Promise<Committed> {
+  return commitDecision(
     deps,
     project,
     build,
@@ -94,7 +95,6 @@ async function passOnTo(
       approvals: () => ({ record: [], withdraw: [] }),
     },
   );
-  return committed.build;
 }
 
 /** The later builds with a snapshot the review is to be passed on to, newest first. */
@@ -136,17 +136,18 @@ export async function passOnToLaterBuilds(
   deps: LaterDeps,
   project: Project,
   committed: Committed,
-  { known }: ReviewerDecision,
+  { by, known }: ReviewerDecision,
 ): Promise<void> {
   const passed = known === null ? approvalFrom(committed) : withdrawalFrom(committed, known);
   if (passed.pairs.length === 0) return;
   const affected = await orLogged(deps, [], () =>
     affectedBuilds(deps, project, committed.build, passed),
   );
-  const changed: BuildRecord[] = [];
+  const changed: Committed[] = [];
   for (const build of affected.slice(0, maxLaterBuilds)) {
     const after = await orLogged(deps, null, () => passOnTo(deps, project, build, passed));
     if (after !== null) changed.push(after);
   }
-  await Promise.all(changed.map((build) => syncCheckRun(deps, project, build)));
+  await Promise.all(changed.map((later) => announceReview(deps, project, later, { by })));
+  await Promise.all(changed.map(({ build }) => syncCheckRun(deps, project, build)));
 }

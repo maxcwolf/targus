@@ -14,6 +14,8 @@ type ApprovalDeps = Pick<ServiceDeps, 'approvals' | 'builds' | 'clock' | 'ids'>;
 
 /** A reviewer's decision, with the approvals of the changes it is about as they were before it. */
 export interface ReviewerDecision extends Decision {
+  /** The login of whoever decides, also when they take a decision back. */
+  readonly by: string;
   /** Null for an approval, which does not depend on them. */
   readonly known: ApprovalsByStory | null;
 }
@@ -90,6 +92,7 @@ export async function decisionOf(
     const record = (decided: readonly SnapshotRecord[]) =>
       decided.flatMap(pairs).map((pair) => ({ id: deps.ids.next(), approval: { ...pair, ...by } }));
     return {
+      by: login,
       review,
       reviewedBy: login,
       reviewedAt: now,
@@ -103,6 +106,7 @@ export async function decisionOf(
   const withdrawnOf = (decided: readonly SnapshotRecord[]) =>
     isUndo ? decided.filter((snapshot) => snapshot.review === 'approved') : decided;
   return {
+    by: login,
     review,
     reviewedBy: isUndo ? null : login,
     reviewedAt: isUndo ? null : now,

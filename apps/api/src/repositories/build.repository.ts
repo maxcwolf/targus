@@ -1,5 +1,5 @@
 import { emptyTally, type BuildScope, type ReviewState, type SnapshotTally } from '@targus/core';
-import { and, asc, desc, eq, gt, inArray, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, isNull, lt, or, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/d1';
 
 import { builds, snapshots } from '../db/schema.ts';
@@ -16,6 +16,7 @@ import {
   type BuildRecord,
   type BuildReviewRead,
   type NewApiBuild,
+  type NewsLine,
   type PruneRequest,
   type ReviewCommit,
   type SnapshotRecord,
@@ -24,7 +25,8 @@ import {
   type StoryRef,
   type StoryVariants,
 } from '../ports/build-repository.ts';
-import { newestPerDevice } from '../ports/newest-per-device.ts';
+import { newestPerCapture, newestPerDevice } from '../ports/newest-per-device.ts';
+import { abandonBuilds } from './abandon-builds.ts';
 import {
   baselineForShas,
   baselineScopesOnBranch,
@@ -33,6 +35,7 @@ import {
 } from './baseline-queries.ts';
 import {
   buildsMatching,
+  buildsOfLastCommits,
   completedBuildsOnBranch,
   newestCompletedOnBranch,
   recentBranches,
@@ -138,6 +141,11 @@ export class D1BuildRepository implements ApiBuildRepository {
     return rows.map(toBuildRecord);
   }
 
+  async listNewestOnLine(projectId: string, line: NewsLine): Promise<BuildRecord[]> {
+    const rows = await buildsOfLastCommits(this.db, projectId, line);
+    return newestPerCapture(rows.map(toBuildRecord));
+  }
+
   async listCompletedOnBranch(
     projectId: string,
     scope: BranchScope,
@@ -202,20 +210,8 @@ export class D1BuildRepository implements ApiBuildRepository {
     return results.at(-1)?.results.length === 1;
   }
 
-  /** Reads `builds_in_progress_created_at_idx`, which holds only the builds that wait. */
   async abandon(openedBefore: Date, at: Date, limit: number): Promise<BuildRecord[]> {
-    const isWaiting = sql`${builds.status} = 'in_progress'`;
-    const dead = this.db
-      .select({ id: builds.id })
-      .from(builds)
-      .where(and(isWaiting, lt(builds.createdAt, openedBefore)))
-      .orderBy(asc(builds.createdAt))
-      .limit(limit);
-    const rows = await this.db
-      .update(builds)
-      .set({ status: 'failed', abandonedAt: at })
-      .where(and(inArray(builds.id, dead), isWaiting))
-      .returning();
+    const rows = await abandonBuilds(this.db, openedBefore, at, limit);
     return rows.map(toBuildRecord).sort(openedFirst);
   }
 

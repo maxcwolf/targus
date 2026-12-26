@@ -10,15 +10,14 @@ import { http, type HttpHandler, HttpResponse } from 'msw';
 
 import { project, reviewer } from './fixtures.ts';
 import { apiError, server } from './msw.ts';
+import { notificationHandlers, type NotificationsState } from './notifications-api.ts';
 
 /** What the stub API answers about `project`'s settings, and what it was asked to change. */
-export interface SettingsState {
+export interface SettingsState extends NotificationsState {
   settings: ProjectSettings;
   readOnlyReason: string | null;
   tokens: ProjectToken[];
   deleted: boolean;
-  /** `METHOD what` and the body of every change, in order. */
-  readonly calls: unknown[][];
 }
 
 const createdAt = '2026-11-01T10:00:00Z';
@@ -50,15 +49,19 @@ function projectHandlers(state: SettingsState): HttpHandler[] {
     }),
     http.get(one, () => (state.deleted ? apiError(404, 'not_found', 'no project') : answer())),
     http.patch(one, async ({ request }) => {
-      const { name, defaultBranch, maxDiffPixels } = UpdateProjectRequest.parse(
+      const { name, defaultBranch, maxDiffPixels, prComments } = UpdateProjectRequest.parse(
         await request.json(),
       );
-      state.calls.push(['PATCH', { name, defaultBranch, maxDiffPixels }]);
+      state.calls.push([
+        'PATCH',
+        prComments === undefined ? { name, defaultBranch, maxDiffPixels } : { prComments },
+      ]);
       state.settings = {
         ...state.settings,
         ...(name === undefined ? {} : { name }),
         ...(defaultBranch === undefined ? {} : { defaultBranch }),
         ...(maxDiffPixels === undefined ? {} : { maxDiffPixels }),
+        ...(prComments === undefined ? {} : { prComments }),
       };
       return answer();
     }),
@@ -97,9 +100,12 @@ export function stubSettingsApi(changes: Partial<SettingsState> = {}): SettingsS
     readOnlyReason: null,
     tokens: [projectToken({ id: 'token-1', name: 'GitHub Actions' })],
     deleted: false,
+    webhooks: [],
+    commentAccess: { status: 'ready', settingsUrl: null },
+    failTestsWith: [],
     calls: [],
     ...changes,
   };
-  server.use(...projectHandlers(state), ...tokenHandlers(state));
+  server.use(...projectHandlers(state), ...tokenHandlers(state), ...notificationHandlers(state));
   return state;
 }

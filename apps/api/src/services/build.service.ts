@@ -18,6 +18,7 @@ import type { BuildRecord } from '../ports/build-repository.ts';
 import type { Project } from '../ports/project-repository.ts';
 import { approvedImages, baselineEntries } from './accepted-images.ts';
 import { requireBuildAccess } from './access.service.ts';
+import type { AnnounceDeps } from './announce.ts';
 import { asSeenAt, summaryOf } from './build-lifetime.ts';
 import { repairCheck } from './check-repair.ts';
 import { reportCheck } from './check-run.ts';
@@ -244,7 +245,7 @@ export async function getBuild(
 
 /** `GET /api/builds/:id/snapshots`, each with its story's quarantine as it is now. */
 export async function listSnapshots(
-  deps: ReadDeps & Pick<ServiceDeps, 'config' | 'defer' | 'quarantine'>,
+  deps: ReadDeps & AnnounceDeps & Pick<ServiceDeps, 'defer'>,
   principal: Principal,
   buildId: string,
 ): Promise<ListSnapshotsResponse> {

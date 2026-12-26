@@ -17,6 +17,7 @@ import type {
 } from '../ports/quarantine-repository.ts';
 import { requireSnapshotAccess, type SnapshotAccess } from './access.service.ts';
 import { maxDiffPixelsOf, withSummary } from './build.service.ts';
+import type { AnnounceDeps } from './announce.ts';
 import { bestEffort, syncCheckRun } from './check-run.ts';
 import type { ServiceDeps } from './deps.ts';
 import { lineOf } from './history.service.ts';
@@ -24,10 +25,7 @@ import type { Reviewer } from './principal.ts';
 import { requireProject } from './project-access.service.ts';
 import { recount } from './recount.ts';
 
-type QuarantineDeps = Pick<
-  ServiceDeps,
-  'builds' | 'clock' | 'config' | 'github' | 'log' | 'memberships' | 'projects' | 'quarantine'
->;
+type QuarantineDeps = AnnounceDeps & Pick<ServiceDeps, 'github' | 'memberships' | 'projects'>;
 
 /** In how many of the platform's last builds the ones a story holds back are looked for. */
 const maxSearchedBuilds = 100;

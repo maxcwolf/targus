@@ -1,9 +1,6 @@
 import { z } from 'zod';
 
-import { BranchName, ProjectSummary, RepoFullName } from './project.ts';
-
-/** A name people read in a list: a project's, or a token's. */
-const DisplayName = z.string().trim().min(1).max(100);
+import { BranchName, DisplayName, ProjectSummary, RepoFullName } from './project.ts';
 
 /** The most differing pixels a project may let pass: beyond this the check means nothing. */
 export const maxAllowedDiffPixels = 100_000;

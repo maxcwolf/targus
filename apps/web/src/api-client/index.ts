@@ -17,6 +17,14 @@ export {
   listInstallationRepos,
   listInstallations,
 } from './installations.ts';
+export {
+  createWebhook,
+  deleteWebhook,
+  getCommentAccess,
+  getNotifications,
+  testWebhook,
+  updateWebhook,
+} from './notifications.ts';
 export { uploadPollInterval } from './polling.ts';
 export {
   getLibrary,

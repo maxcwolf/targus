@@ -13,6 +13,7 @@ import { describeFileContract } from '../support/contracts/file.contract.ts';
 import { describeImageContract } from '../support/contracts/image.contract.ts';
 import { describeImageRetention } from '../support/contracts/image-retention.contract.ts';
 import { describeMembershipContract } from '../support/contracts/membership.contract.ts';
+import { describeNotificationContract } from '../support/contracts/notification.contract.ts';
 import { describeProjectContract } from '../support/contracts/project.contract.ts';
 import { describeProjectOrgContract } from '../support/contracts/project-org.contract.ts';
 import { describeProjectTokenContract } from '../support/contracts/project-token.contract.ts';
@@ -20,6 +21,7 @@ import { describeQuarantineContract } from '../support/contracts/quarantine.cont
 import { describeSessionContract } from '../support/contracts/session.contract.ts';
 import { describeStorybookContract } from '../support/contracts/storybook.contract.ts';
 import { describeUserContract } from '../support/contracts/user.contract.ts';
+import { describeWebhookContract } from '../support/contracts/webhook.contract.ts';
 import { newProject, newToken } from '../support/fixtures.ts';
 import { openTestPostgres } from './database.ts';
 
@@ -51,6 +53,18 @@ describeApprovalContract('createPostgresApprovalRepository (Postgres)', () => ({
 describeQuarantineContract('createPostgresQuarantineRepository (Postgres)', () => ({
   repository: repositories.quarantine,
   builds: repositories.builds,
+  users: repositories.users,
+  seedProject,
+}));
+
+describeNotificationContract('createPostgresNotificationRepository (Postgres)', () => ({
+  repository: repositories.notifications,
+  seedProject,
+}));
+
+describeWebhookContract('createPostgresWebhookRepository (Postgres)', () => ({
+  repository: repositories.webhooks,
+  notifications: repositories.notifications,
   users: repositories.users,
   seedProject,
 }));

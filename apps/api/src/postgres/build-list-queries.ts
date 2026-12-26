@@ -1,6 +1,22 @@
-import { and, desc, eq, inArray, isNull, lt, max, ne } from 'drizzle-orm';
+import {
+  aliasedTable,
+  and,
+  desc,
+  eq,
+  getTableColumns,
+  inArray,
+  isNull,
+  lt,
+  max,
+  ne,
+} from 'drizzle-orm';
 
-import type { BranchLibraryOptions, BranchScope, BuildFilter } from '../ports/build-repository.ts';
+import type {
+  BranchLibraryOptions,
+  BranchScope,
+  BuildFilter,
+  NewsLine,
+} from '../ports/build-repository.ts';
 import { branchesFromBuilds, maxBranches } from '../ports/recent-branches.ts';
 import type { PostgresDatabase } from './database.ts';
 import { builds } from './schema.ts';
@@ -61,6 +77,38 @@ export function newestCompletedOnBranch(
     .select()
     .from(builds)
     .where(and(eq(builds.projectId, projectId), inArray(builds.number, newest)))
+    .orderBy(desc(builds.number));
+}
+
+/** The finished, whole builds of a pull request or a branch. */
+const finishedOnLine = (b: typeof builds, projectId: string, line: NewsLine) =>
+  and(
+    eq(b.projectId, projectId),
+    'prNumber' in line
+      ? eq(b.prNumber, line.prNumber)
+      : and(eq(b.branch, line.branch), isNull(b.prNumber)),
+    ne(b.status, 'in_progress'),
+    eq(b.partial, false),
+  );
+
+/** The builds of the commit each platform and target of the line was built from last. */
+export function buildsOfLastCommits(db: PostgresDatabase, projectId: string, line: NewsLine) {
+  const last = aliasedTable(builds, 'last');
+  const newest = db
+    .select({ number: max(builds.number) })
+    .from(builds)
+    .where(finishedOnLine(builds, projectId, line))
+    .groupBy(builds.platform, builds.target);
+  const sameCommit = and(
+    eq(builds.platform, last.platform),
+    eq(builds.target, last.target),
+    eq(builds.sha, last.sha),
+  );
+  return db
+    .select(getTableColumns(builds))
+    .from(last)
+    .innerJoin(builds, and(finishedOnLine(builds, projectId, line), sameCommit))
+    .where(and(eq(last.projectId, projectId), inArray(last.number, newest)))
     .orderBy(desc(builds.number));
 }
 

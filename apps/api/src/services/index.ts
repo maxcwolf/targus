@@ -50,6 +50,7 @@ import {
 } from './login.service.ts';
 import { bindCommentServices, type CommentServices } from './comment-services.ts';
 import { featureFlags, requireFeature } from './feature.service.ts';
+import { bindNotificationServices, type NotificationServices } from './notification-services.ts';
 import { assertSameOrigin, type RequestOrigin } from './origin.service.ts';
 import type { Principal, Reviewer } from './principal.ts';
 import { currentProject } from './project.service.ts';
@@ -62,7 +63,12 @@ import { bindStorybookServices, type StorybookServices } from './storybook-servi
 
 /** The use-cases with their dependencies bound: what routes and middleware call. */
 export interface Services
-  extends ProjectAdminServices, StorybookServices, CommentServices, QuarantineServices {
+  extends
+    ProjectAdminServices,
+    StorybookServices,
+    CommentServices,
+    QuarantineServices,
+    NotificationServices {
   getHealth(): HealthResponse;
   /** Which features are on (ADR 0048). */
   featureFlags(): FeatureFlags;
@@ -126,6 +132,7 @@ export function bindServices(deps: ServiceDeps): Services {
     ...bindProjectAdmin(deps),
     ...bindStorybookServices(deps),
     ...bindCommentServices(deps),
+    ...bindNotificationServices(deps),
     ...bindQuarantineServices(deps),
     getHealth: () => getHealth(deps.config),
     featureFlags: () => featureFlags(deps),

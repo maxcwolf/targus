@@ -8,14 +8,12 @@ import {
 import { sha256Hex } from '../lib/sha256.ts';
 import type { BuildRecord } from '../ports/build-repository.ts';
 import type { Project } from '../ports/project-repository.ts';
+import { announceResults, type AnnounceDeps } from './announce.ts';
 import { acceptIfAsked } from './auto-accept.ts';
 import { createCheckRun, reviewUrlOf, syncCheckRun } from './check-run.ts';
 import type { ServiceDeps } from './deps.ts';
 
-type ReplayDeps = Pick<
-  ServiceDeps,
-  'approvals' | 'builds' | 'clock' | 'config' | 'github' | 'ids' | 'log' | 'quarantine'
->;
+type ReplayDeps = AnnounceDeps & Pick<ServiceDeps, 'approvals' | 'github'>;
 
 type CheckRunPart = Pick<SubmitResultsResponse, 'checkRun' | 'checkRunMissing'>;
 
@@ -72,6 +70,8 @@ export async function replayResults(
   }
   const stored = buildStatusFromTally(build.tally);
   const summary = await acceptIfAsked(deps, project, build, request, stored);
+  // The first attempt may have ended before it could.
+  await announceResults(deps, project, build);
   // Accepted only now, so a check that was created before still asks for the review.
   if (summary !== stored && build.checkRunId !== null) await syncCheckRun(deps, project, build);
   const checkRun = await replayCheckRun(deps, project, build);

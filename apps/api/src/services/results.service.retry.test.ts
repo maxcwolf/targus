@@ -117,6 +117,8 @@ describe('submitResults after a failure', () => {
       installationAccount: vi.fn(),
       listInstallationRepos: vi.fn(),
       repoPermissions: vi.fn(),
+      commentAccess: vi.fn(),
+      putPullRequestComment: vi.fn(),
     };
     const setCheckRunId = vi.fn().mockRejectedValue(new Error('D1 is unavailable'));
     const { deps, project, buildId } = await setup(

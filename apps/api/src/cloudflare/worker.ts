@@ -22,10 +22,14 @@ export function appFor(env: Bindings): Hono<AppEnv> {
 /** The trigger of wrangler.jsonc that only looks after builds and their checks. */
 const everyHour = '17 * * * *';
 
-/** What a Cron Trigger runs. Any schedule but the hourly one also deletes old data. */
+/** The trigger that only sends the messages that could not be sent before. */
+const everyFiveMinutes = '*/5 * * * *';
+
+/** What a Cron Trigger runs. Any schedule but those two also deletes old data. */
 function jobsOf(cron: string): readonly JobName[] {
+  if (cron === everyFiveMinutes) return ['notifications'];
   const always = ['abandoned-builds', 'due-checks'] as const;
-  return cron === everyHour ? always : [...always, 'retention'];
+  return cron === everyHour ? always : [...always, 'retention', 'old-notifications'];
 }
 
 export default {

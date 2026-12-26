@@ -49,6 +49,18 @@ export {
   UpdateProjectRequest,
 } from './project-settings.ts';
 export {
+  CommentAccess,
+  CreateWebhookRequest,
+  CreateWebhookResponse,
+  GetCommentAccessResponse,
+  GetNotificationsResponse,
+  maxWebhooks,
+  UpdateWebhookRequest,
+  Webhook,
+  WebhookKind,
+  WebhookResponse,
+} from './notifications.ts';
+export {
   BaselineEntry,
   CapturedSnapshot,
   CreateBuildRequest,

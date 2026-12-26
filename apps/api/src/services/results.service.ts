@@ -13,6 +13,7 @@ import {
 import type { BuildRecord, SnapshotRecord } from '../ports/build-repository.ts';
 import type { Project } from '../ports/project-repository.ts';
 import { loadApprovals } from './accepted-images.ts';
+import { announceResults, type AnnounceDeps } from './announce.ts';
 import { acceptIfAsked, serverApprover } from './auto-accept.ts';
 import { maxDiffPixelsOf, requireBuild } from './build.service.ts';
 import { awaitsResults } from './build-lifetime.ts';
@@ -24,10 +25,7 @@ import { isIn, quarantineOf, storyKey } from './quarantine.ts';
 import { recountIfStale } from './recount.ts';
 import { replayResults, resultsDigest } from './results-replay.ts';
 
-type ResultsDeps = Pick<
-  ServiceDeps,
-  'approvals' | 'builds' | 'clock' | 'config' | 'github' | 'ids' | 'images' | 'log' | 'quarantine'
->;
+type ResultsDeps = AnnounceDeps & Pick<ServiceDeps, 'approvals' | 'github' | 'images'>;
 
 /**
  * Every image a result names must be one this project uploaded. Images are shared between tenants,
@@ -115,8 +113,8 @@ async function storeResults(
   const now = deps.clock.now();
   const comparison = await loadComparison(deps, build, request, maxDiffPixelsOf(deps, project));
   const classified = classifyResults(deps, build.id, request, comparison);
-  // A story with `skip: true` is not part of the run at all; any other reason is a choice of it.
-  const partial = request.skipped.some(({ reason }) => reason !== 'parameter');
+  // Only a filter leaves out stories that may have changed.
+  const partial = request.skipped.some(({ reason }) => reason === 'filter');
   const isFirst = await isFirstBuild(deps, project, build, partial);
   const records = isFirst ? approveNew(classified, now) : classified;
   const tally = tallySnapshots(records, isIn(quarantined));
@@ -194,6 +192,7 @@ export async function submitResults(
   const stored = await recountIfStale(deps, project, completed, quarantined);
   const meanwhile = await approveMeanwhile(deps, project, stored);
   const summary = await acceptIfAsked(deps, project, stored, request, meanwhile);
+  await announceResults(deps, project, stored);
   const outcome = await createCheckRun(deps, project, stored);
   return {
     build: { id: build.id, number: build.number },

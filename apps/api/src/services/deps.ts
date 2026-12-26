@@ -17,6 +17,9 @@ import type { QuarantineRepository } from '../ports/quarantine-repository.ts';
 import type { SessionRepository } from '../ports/session-repository.ts';
 import type { StorybookRepository } from '../ports/storybook-repository.ts';
 import type { UserRepository } from '../ports/user-repository.ts';
+import type { NotificationRepository } from '../ports/notification-repository.ts';
+import type { WebhookRepository } from '../ports/webhook-repository.ts';
+import type { WebhookSender } from '../ports/webhook-sender.ts';
 
 /** Everything a use-case may touch, as ports. `composition.ts` wires the real adapters. */
 export interface ServiceDeps {
@@ -30,6 +33,9 @@ export interface ServiceDeps {
   readonly approvals: ApprovalRepository;
   readonly comments: CommentRepository;
   readonly quarantine: QuarantineRepository;
+  readonly webhooks: WebhookRepository;
+  readonly notifications: NotificationRepository;
+  readonly webhookSender: WebhookSender;
   readonly images: ImageRepository;
   readonly imageStore: ImageStore;
   readonly files: FileRepository;
@@ -42,6 +48,11 @@ export interface ServiceDeps {
   readonly github: GitHubClient;
   /** Null when GitHub login is not configured; `GET /api/auth/github` then answers 501. */
   readonly oauth: GitHubOAuth | null;
+  /**
+   * Send the messages of the project that are due, once the request has been answered (ADR 0063).
+   * Naming a project more than once sends them once.
+   */
+  readonly deliverSoon: (projectId: string) => void;
   /**
    * Run `work` without holding back the answer, and keep the host alive until it is done. The request's
    * log line may be written by then, so the work must leave a trace of its own when it fails, as a

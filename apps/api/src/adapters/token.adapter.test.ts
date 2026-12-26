@@ -10,6 +10,16 @@ describe('webCryptoTokens', () => {
     for (const token of tokens) expect(token).toMatch(/^[A-Za-z0-9_-]{48}$/);
   });
 
+  it('generates webhook secrets the way Standard Webhooks writes them', () => {
+    const secrets = [webCryptoTokens.webhookSecret(), webCryptoTokens.webhookSecret()];
+
+    expect(secrets[0]).not.toBe(secrets[1]);
+    for (const secret of secrets) {
+      expect(secret).toMatch(/^whsec_[A-Za-z0-9+/]+=*$/);
+      expect(atob(secret.slice('whsec_'.length)).length).toBeGreaterThanOrEqual(24);
+    }
+  });
+
   it('hashes with sha256 hex', async () => {
     expect(await webCryptoTokens.hash('abc')).toBe(
       'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',

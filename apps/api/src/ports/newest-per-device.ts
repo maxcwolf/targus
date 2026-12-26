@@ -16,3 +16,16 @@ export function newestPerDevice(builds: readonly BuildRecord[]): BuildRecord[] {
     (build, index) => builds.findIndex((other) => isSameCapture(other, build)) === index,
   );
 }
+
+/** As `newestPerDevice`, of builds of several platforms and targets. */
+export function newestPerCapture(builds: readonly BuildRecord[]): BuildRecord[] {
+  return builds.filter(
+    (build, index) =>
+      builds.findIndex(
+        (other) =>
+          other.platform === build.platform &&
+          other.target === build.target &&
+          isSameCapture(other, build),
+      ) === index,
+  );
+}

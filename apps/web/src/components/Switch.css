@@ -1,0 +1,48 @@
+.switch {
+  position: relative;
+  width: 36px;
+  height: 20px;
+  margin: 0;
+  border-radius: 10px;
+  background: var(--border-strong);
+  appearance: none;
+  cursor: pointer;
+}
+.switch::before {
+  content: '';
+  position: absolute;
+  inset: 2px auto 2px 2px;
+  width: 16px;
+  border-radius: 50%;
+  background: var(--on-solid);
+  transition: transform 0.12s;
+}
+.switch:checked {
+  background: var(--primary);
+}
+.switch:checked::before {
+  transform: translateX(16px);
+}
+.switch:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+/* Fingers need more room than a pointer. */
+@media (width < 640px), (pointer: coarse) {
+  .switch {
+    width: 48px;
+    height: 28px;
+    border-radius: 14px;
+  }
+  .switch::before {
+    width: 24px;
+  }
+  .switch:checked::before {
+    transform: translateX(20px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .switch::before {
+    transition: none;
+  }
+}

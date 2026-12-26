@@ -114,7 +114,15 @@ request detection.
 | Config and secrets       | Bindings and `wrangler secret`  | Environment variables (the `ConfigVars` list in `apps/api/src/config.ts`)      |
 | GitHub                   | App and OAuth client            | The same App installed on the organisation, with the callback URL updated      |
 | Logs                     | Workers Logs                    | stdout to the host's collector                                                 |
-| Outbound                 | GitHub API                      | The container must reach `api.github.com` and the OAuth endpoints              |
+| Outbound                 | GitHub API, Slack, webhooks     | The container must reach `api.github.com`, the OAuth endpoints, `hooks.slack.com` and whatever webhooks people add |
+| Work after an answer     | `waitUntil`                     | `defer` in `createAppDeps`: start the work, and wait for it before the process stops |
+| Work on a schedule       | Cron Triggers                   | A timer or a second command that calls `runJobs` (`apps/api/src/jobs.ts`), `notifications` every 5 minutes |
+
+**Webhooks need a sender of their own.** People type the addresses. `webhookUrlProblem` refuses the ones that
+are private by their name, but a public name can point to a private address, such as the cloud's metadata
+service. Cloudflare does not connect a Worker to those. In a container nothing does, so its
+`WebhookSender` has to look at the address it connects to, for example in the `lookup` of its HTTP agent, and
+refuse private, loopback and link-local ones. Do not use `createWebhookSender()` with plain `fetch` there.
 
 The database is the only part whose data would have to move; images are content-addressed and
 can be copied bucket to bucket, and everything else is config.

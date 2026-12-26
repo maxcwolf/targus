@@ -1,3 +1,5 @@
+import type { CommentAccess } from '../contracts/notifications.ts';
+
 /** The commit and repository a check belongs to. */
 export interface CheckRunTarget {
   readonly installationId: number;
@@ -42,6 +44,22 @@ export interface AccessibleRepo {
 
 /** What a user may do with a repository; `none` also when they cannot see it. */
 export type RepoPermission = 'none' | 'read' | 'write' | 'admin';
+
+/** Whether the App may comment on a repository's pull requests, and where its owner changes that. */
+export interface CommentAccessAnswer {
+  readonly status: CommentAccess;
+  /** The page of the App's installation; null when there is none, or nothing to change on it. */
+  readonly settingsUrl: string | null;
+}
+
+/** The one comment targus keeps on a pull request. */
+export interface PullRequestCommentText {
+  /** The id GitHub gave it; null when it was not written yet, or when nobody knows. */
+  readonly id: number | null;
+  /** The start of the body, which tells it from the App's other comments. */
+  readonly marker: string;
+  readonly body: string;
+}
 
 /**
  * The GitHub App operations targus needs. The adapter, `OctokitGitHubClient`, mints an
@@ -88,4 +106,16 @@ export interface GitHubClient {
     user: GitHubUserRef,
     repos: readonly string[],
   ): Promise<RepoPermission[]>;
+  /** Whether the App may comment on the pull requests of `repo`. Rejects when GitHub cannot say. */
+  commentAccess(repo: string): Promise<CommentAccessAnswer>;
+  /**
+   * Write the comment on pull request `prNumber`: over the one with its id or, without that, the one
+   * with its marker, else as a new one. Resolves to the id it now has. Rejects with a `status` of 429
+   * or 5xx when it may work later, and with any other when it will not.
+   */
+  putPullRequestComment(
+    target: Pick<CheckRunTarget, 'installationId' | 'repo'>,
+    prNumber: number,
+    comment: PullRequestCommentText,
+  ): Promise<{ id: number }>;
 }

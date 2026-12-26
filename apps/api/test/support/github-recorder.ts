@@ -2,8 +2,10 @@ import type {
   AccessibleRepo,
   CheckRunState,
   CheckRunTarget,
+  CommentAccessAnswer,
   GitHubClient,
   GitHubUserRef,
+  PullRequestCommentText,
   RepoPermission,
 } from '@targus/core';
 
@@ -34,6 +36,12 @@ export interface RecordingGitHub extends GitHubClient {
     readonly state: CheckRunState;
     readonly detailsUrl: string;
   }[];
+  /** The comments written on pull requests, in order; a new one gets id 501, 502, ... */
+  readonly comments: {
+    readonly target: Pick<CheckRunTarget, 'installationId' | 'repo'>;
+    readonly prNumber: number;
+    readonly comment: PullRequestCommentText;
+  }[];
   /** The repositories permission was asked for, in order. */
   readonly permissionChecks: { readonly repo: string; readonly login: string }[];
   /** Where to find the login of an installation the options do not name. */
@@ -46,6 +54,10 @@ export function knowsOrgs(github: GitHubClient): github is RecordingGitHub {
 }
 
 interface RecordingGitHubOptions {
+  /** The error each write of a comment fails with, first to last; the ones after it work. */
+  readonly failComments?: readonly Error[];
+  /** Whether the App may comment; `ready` otherwise. */
+  readonly commentAccess?: CommentAccessAnswer | Error;
   readonly failUpdates?: boolean;
   /** How many of the first check run creations fail, as when GitHub has a hiccup. */
   readonly failCreates?: number;
@@ -99,6 +111,29 @@ function recordStatuses(options: RecordingGitHubOptions): Statuses {
   };
 }
 
+type Comments = Pick<RecordingGitHub, 'comments' | 'commentAccess' | 'putPullRequestComment'>;
+
+/** The part that records comments, failing the ones the options say. */
+function recordComments(options: RecordingGitHubOptions): Comments {
+  const comments: RecordingGitHub['comments'] = [];
+  const failures = [...(options.failComments ?? [])];
+  let created = 0;
+  return {
+    comments,
+    commentAccess() {
+      const answer = options.commentAccess ?? { status: 'ready', settingsUrl: null };
+      return answer instanceof Error ? Promise.reject(answer) : Promise.resolve(answer);
+    },
+    putPullRequestComment(target, prNumber, comment) {
+      const failure = failures.shift();
+      if (failure !== undefined) return Promise.reject(failure);
+      comments.push({ target, prNumber, comment });
+      if (comment.id === null) created += 1;
+      return Promise.resolve({ id: comment.id ?? 500 + created });
+    },
+  };
+}
+
 export function createRecordingGitHub(
   members: OrgMembers = ['octocat'],
   options: RecordingGitHubOptions = {},
@@ -110,6 +145,7 @@ export function createRecordingGitHub(
   const loginNow = (user: GitHubUserRef) => options.renamed?.[user.id] ?? user.login;
   return {
     ...recordStatuses(options),
+    ...recordComments(options),
     permissionChecks,
     nameAccounts(names) {
       accountName = names;

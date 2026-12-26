@@ -78,6 +78,9 @@ export interface BuildLine {
   readonly prNumber: number | null;
 }
 
+/** A pull request, from whatever branch, or a branch without its pull requests. */
+export type NewsLine = { readonly prNumber: number } | { readonly branch: string };
+
 /** A build's snapshots as of one read, and the review version they were read at. */
 export interface BuildReviewRead {
   readonly version: number;
@@ -214,6 +217,13 @@ export interface ApiBuildRepository extends BuildRepository {
     scope: BranchScope,
     options: BranchLibraryOptions & { readonly limit: number },
   ): Promise<BuildRecord[]>;
+  /**
+   * How a pull request or a branch stands: for each platform and target the commit that was built
+   * last, and of that the newest build each device and appearance has, as the check shows them (ADR
+   * 0056). Newest first. A build the server gave up on counts; one that is still running does not,
+   * and neither does a `partial` one, which says nothing about the stories it left out.
+   */
+  listNewestOnLine(projectId: string, line: NewsLine): Promise<BuildRecord[]>;
   /**
    * The branches of the project's newest `branchesFromBuilds` builds, the one built last first, at
    * most `maxBranches` (recent-branches.ts).

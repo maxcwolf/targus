@@ -15,6 +15,7 @@ import {
 import type { BuildRecord, SnapshotRecord } from '../ports/build-repository.ts';
 import type { Project } from '../ports/project-repository.ts';
 import { requireBuildAccess } from './access.service.ts';
+import { announceReview, type AnnounceDeps } from './announce.ts';
 import { withSummary } from './build.service.ts';
 import { awaitsResults } from './build-lifetime.ts';
 import { syncCheckRun } from './check-run.ts';
@@ -27,20 +28,8 @@ import type { Reviewer } from './principal.ts';
 import { isIn, quarantineOf } from './quarantine.ts';
 import { decisionOf, reviewAfter, type ReviewerDecision } from './review-approvals.ts';
 
-type ReviewDeps = Pick<
-  ServiceDeps,
-  | 'approvals'
-  | 'builds'
-  | 'clock'
-  | 'comments'
-  | 'config'
-  | 'github'
-  | 'ids'
-  | 'log'
-  | 'memberships'
-  | 'projects'
-  | 'quarantine'
->;
+type ReviewDeps = AnnounceDeps &
+  Pick<ServiceDeps, 'approvals' | 'comments' | 'github' | 'memberships' | 'projects'>;
 
 /** What accepting the changes of a run by itself needs. */
 export type AcceptDeps = Omit<ReviewDeps, 'comments' | 'memberships' | 'projects'>;
@@ -72,13 +61,18 @@ function requireReviewable(snapshots: readonly SnapshotRecord[]): void {
   );
 }
 
-/** What everything else learns of a committed decision: GitHub, and the later builds. */
+/**
+ * What everything else learns of a committed decision: whoever asked to be told, GitHub, and the later
+ * builds.
+ */
 async function announce(
   deps: ReviewDeps,
   project: Project,
   committed: Committed,
   decision: ReviewerDecision,
+  reason?: string,
 ): Promise<void> {
+  await announceReview(deps, project, committed, { by: decision.by, reason: reason ?? null });
   await Promise.all([
     syncCheckRun(deps, project, committed.build),
     passOnToLaterBuilds(deps, project, committed, decision),
@@ -148,7 +142,7 @@ export async function reviewSnapshot(
     await explain();
   } finally {
     // The denial stands without its reason, and sending both again only adds the reason.
-    await announce(deps, project, committed, made);
+    await announce(deps, project, committed, made, reason);
   }
   const [after = snapshot] = committed.decided;
   return { snapshot: after, ...withSummary(committed.build) };

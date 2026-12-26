@@ -2,7 +2,7 @@ import type { APIRequestContext } from '@playwright/test';
 import { z } from 'zod';
 
 import { e2eConfig } from '../config.ts';
-import type { RecordedCheckRun } from './github-stub.ts';
+import type { RecordedCheckRun, StubComment } from './github-stub.ts';
 
 // Control helpers for the GitHub stub (support/github-stub.ts) a spec drives.
 
@@ -13,6 +13,16 @@ const CheckRuns = z.array(
     repo: z.string(),
     sha: z.string(),
     body: z.record(z.string(), z.unknown()),
+  }),
+);
+
+const Comments = z.array(
+  z.object({
+    id: z.number(),
+    repo: z.string(),
+    prNumber: z.number(),
+    body: z.string(),
+    edits: z.number(),
   }),
 );
 
@@ -32,4 +42,10 @@ export async function checkRunsFor(
 ): Promise<RecordedCheckRun[]> {
   const response = await request.get(`${stubUrl}/__check-runs`, { params: { repo } });
   return CheckRuns.parse(await response.json());
+}
+
+/** The comments on the pull requests of `repo`, as they now are. */
+export async function commentsOn(request: APIRequestContext, repo: string): Promise<StubComment[]> {
+  const response = await request.get(`${stubUrl}/__comments`, { params: { repo } });
+  return Comments.parse(await response.json());
 }

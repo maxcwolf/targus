@@ -6,12 +6,14 @@ import type { PostgresDatabase } from './database.ts';
 import { createPostgresFileRepository } from './file.repository.ts';
 import { createPostgresImageRepository } from './image.repository.ts';
 import { createPostgresMembershipRepository } from './membership.repository.ts';
+import { createPostgresNotificationRepository } from './notification.repository.ts';
 import { createPostgresProjectRepository } from './project.repository.ts';
 import { createPostgresProjectTokenRepository } from './project-token.repository.ts';
 import { createPostgresQuarantineRepository } from './quarantine.repository.ts';
 import { createPostgresSessionRepository } from './session.repository.ts';
 import { createPostgresStorybookRepository } from './storybook.repository.ts';
 import { createPostgresUserRepository } from './user.repository.ts';
+import { createPostgresWebhookRepository } from './webhook.repository.ts';
 
 /** Every repository a host needs, over one Postgres client; the host adds its object stores. */
 export type PostgresRepositories = Omit<StorageDeps, 'imageStore' | 'fileStore'>;
@@ -25,6 +27,8 @@ export function createPostgresRepositories(db: PostgresDatabase): PostgresReposi
     approvals: createPostgresApprovalRepository(db),
     comments: createPostgresCommentRepository(db),
     quarantine: createPostgresQuarantineRepository(db),
+    webhooks: createPostgresWebhookRepository(db),
+    notifications: createPostgresNotificationRepository(db),
     images: createPostgresImageRepository(db),
     files: createPostgresFileRepository(db),
     storybooks: createPostgresStorybookRepository(db),

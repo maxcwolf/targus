@@ -41,7 +41,8 @@ export {
   type FeatureName,
 } from './features.ts';
 export { isTargusError, TargusError, targusErrorCodes, type TargusErrorCode } from './errors.ts';
-export { checkRunName, displayPixelRatio } from './platform.ts';
+export * from './notifications/index.ts';
+export { checkRunName, displayPixelRatio, platformLabel, pullRequestUrl } from './platform.ts';
 export * from './ports/index.ts';
 export { acceptedImageHash } from './snapshots/accepted-image-hash.ts';
 export {

@@ -59,6 +59,10 @@ type PickSnapshots = (
 /** What a committed decision changed. */
 export interface Committed {
   readonly build: BuildRecord;
+  /** The build's status right before it. */
+  readonly before: BuildStatusSummary['status'];
+  /** The build's review version since it. */
+  readonly version: number;
   readonly summary: BuildStatusSummary;
   /** The snapshots the decision applied to, as they now are. */
   readonly decided: SnapshotRecord[];
@@ -109,7 +113,17 @@ export async function commitDecision(
     if (await deps.builds.commitReview(build.id, version, commit)) {
       const decided = after.filter((snapshot) => ids.has(snapshot.id));
       const stored = { ...build, status, tally, checkDueAt: checkDueAt?.toISOString() ?? null };
-      return { build: stored, summary, decided, snapshots: after, approvals };
+      const tallyBefore = withDeletedStories(build, tallySnapshots(snapshots, isIn(quarantined)));
+      const before = buildStatusFromTally(tallyBefore).status;
+      return {
+        build: stored,
+        before,
+        version: version + 1,
+        summary,
+        decided,
+        snapshots: after,
+        approvals,
+      };
     }
   }
   throw new TargusError('conflict', `build ${build.id} is being reviewed concurrently; retry`);

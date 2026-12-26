@@ -52,7 +52,7 @@ describe('the token of a new project', () => {
     const { router } = await createProject();
 
     fireEvent.click(screen.getByRole('link', { name: 'Open the project' }));
-    await screen.findByRole('dialog', { name: 'Leave without the token?' });
+    await screen.findByRole('dialog', { name: 'Leave without the project token?' });
     fireEvent.click(screen.getByRole('button', { name: 'Stay' }));
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();

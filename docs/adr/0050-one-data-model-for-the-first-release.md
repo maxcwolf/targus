@@ -2,13 +2,17 @@
 
 ## Status
 
-accepted, amended by [0056](0056-baselines-are-decided-story-by-story.md)
+accepted, amended by [0056](0056-baselines-are-decided-story-by-story.md) and
+[0063](0063-what-each-channel-was-last-told.md)
 
 ## Amended by
 
 `target` now chooses the baselines, `StoryResult` still refuses `skipped` because skipped stories have
 a list of their own (`SubmitResultsRequest.skipped`), and `quarantined_stories` is read when a build is
 counted ([ADR 0056](0056-baselines-are-decided-story-by-story.md)).
+
+`project_webhooks` is used, beside a new table `notifications`
+([ADR 0063](0063-what-each-channel-was-last-told.md)).
 
 ## Date
 

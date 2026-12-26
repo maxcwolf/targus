@@ -22,6 +22,7 @@ accepted one, and holds a GitHub check until each change is approved.
 - [Review changes](guide/review.md): the review UI, and how baselines and approvals work.
 - [Project settings](guide/project-settings.md): name, default branch, allowed differing pixels,
   tokens, deleting a project.
+- [Notifications](guide/notifications.md): Slack, comments on pull requests, signed webhooks.
 - [Troubleshooting](guide/troubleshooting.md): every error message and its fix.
 
 ## Reference

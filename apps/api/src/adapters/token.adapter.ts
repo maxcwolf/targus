@@ -1,9 +1,12 @@
 import { hmacSha256Hex, sha256Hex } from '../lib/sha256.ts';
+import { webhookSecret } from '../lib/webhook-signature.ts';
 
 /** Bearer tokens and signatures. Only the SHA-256 of a project token is stored. */
 export interface Tokens {
   /** A new 48-character url-safe token (36 random bytes, base64url). */
   generate(): string;
+  /** A new secret that signs the messages of a webhook. */
+  webhookSecret(): string;
   /** Lowercase hex SHA-256 of the token. */
   hash(token: string): Promise<string>;
   /** Compare two secrets in time that does not depend on where they differ. */
@@ -32,6 +35,7 @@ function constantTimeEqual(a: string, b: string): boolean {
 
 export const webCryptoTokens: Tokens = {
   generate: () => base64Url(crypto.getRandomValues(new Uint8Array(36))),
+  webhookSecret: () => webhookSecret(crypto.getRandomValues(new Uint8Array(32))),
   hash: (token) => sha256Hex(token),
   // Hashing first makes both sides the same length, so length leaks nothing either.
   equals: async (presented, expected) =>

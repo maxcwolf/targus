@@ -1,7 +1,12 @@
 import type { NewBuild } from '@targus/core';
 import { describe, expect, it } from 'vitest';
 
-import type { BranchScope, BuildFilter, BuildRecord } from '../../../src/ports/build-repository.ts';
+import type {
+  BranchScope,
+  BuildFilter,
+  BuildRecord,
+  NewsLine,
+} from '../../../src/ports/build-repository.ts';
 import { newBuild } from '../fixtures.ts';
 import type { BuildHarness } from './build-harness.ts';
 
@@ -77,6 +82,32 @@ async function newestOfTheBranch(harness: BuildHarness): Promise<void> {
   expect(await newest('dev', true)).toEqual([7, 6, 2]);
   expect(await newest('dev', false)).toEqual([7, 1]);
   expect(await newest('none', true)).toEqual([]);
+}
+
+async function newestOnLine(harness: BuildHarness): Promise<void> {
+  const { repository } = harness;
+  const [old, now] = ['a'.repeat(40), 'b'.repeat(40)];
+  const pr = { branch: 'dev', prNumber: 7, sha: now } as const;
+  const projectId = await seed(harness, 'bl-line', [
+    { ...pr, status: 'pending', device: 'iPad' },
+    { ...pr, status: 'pending' },
+    { ...pr, status: 'accepted' },
+    { ...pr, status: 'in_progress' },
+    { ...pr, status: 'passed', platform: 'web', sha: old },
+    { ...pr, status: 'failed', target: 'dark', abandonedAt: '2026-01-01T00:00:00.000Z' },
+    { ...pr, status: 'passed', partial: true },
+    { ...pr, status: 'passed', branch: 'renamed', target: 'large', sha: old, device: 'iPad' },
+    { ...pr, status: 'passed', target: 'large' },
+    { ...pr, prNumber: 8, status: 'passed' },
+    { branch: 'dev', status: 'passed', sha: now },
+  ]);
+  await seed(harness, 'bl-line-other', [{ ...pr, status: 'passed' }]);
+  const newest = async (line: NewsLine) =>
+    numbers(await repository.listNewestOnLine(projectId, line));
+
+  expect(await newest({ prNumber: 7 })).toEqual([9, 6, 5, 3, 1]);
+  expect(await newest({ branch: 'dev' })).toEqual([11]);
+  expect(await newest({ prNumber: 9 })).toEqual([]);
 }
 
 async function buildsOfTheBranch(harness: BuildHarness): Promise<void> {
@@ -160,6 +191,8 @@ export function describeBuildLists(name: string, harness: Harness): void {
     it('pages through the builds that match, and no others', () => filteredPages(harness()));
     it('lists the newest build with results of each platform and target of a branch', () =>
       newestOfTheBranch(harness()));
+    it('lists the devices of the last whole build of each platform and target of a pull request', () =>
+      newestOnLine(harness()));
     it('lists the newest builds with results of one platform and target of a branch', () =>
       buildsOfTheBranch(harness()));
   });

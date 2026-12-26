@@ -12,6 +12,7 @@ import { createRecordingGitHub, type RecordingGitHub } from '../../test/support/
 import { asProject, createTestDeps } from '../../test/support/in-memory.ts';
 import { markUploaded } from '../../test/support/in-memory-images.ts';
 import { signInReviewer } from '../../test/support/in-memory-auth.ts';
+import { deliver, notifiedProject } from '../../test/support/webhooks.ts';
 import { failAbandonedBuilds } from './abandoned-builds.ts';
 import { createBuild, getBuild, listBuilds } from './build.service.ts';
 import { sendDueChecks } from './check-repair.ts';
@@ -158,5 +159,24 @@ describe('the results of a build that was given up', () => {
     expect(await getBuild(deps, asProject(project), build.id)).toMatchObject({
       build: { abandonedAt: null },
     });
+  });
+});
+
+describe('the news of a build whose run died', () => {
+  const day = 24 * hour;
+
+  it('is told to the webhooks as a failure, but not when it died long ago', async () => {
+    const setup = await notifiedProject('died');
+    const { deps, project } = setup;
+    await createBuild(deps, project, createBuildRequest(sha('a')));
+    deps.clock.advance(2 * day);
+    await createBuild(deps, project, createBuildRequest(sha('b')));
+    deps.clock.advance(3 * hour);
+
+    expect(await failAbandonedBuilds(deps)).toBe(2);
+
+    expect(await deliver(deps, project.id)).toMatchObject([
+      { type: 'build.failed', data: { outcome: 'unfinished', build: { number: 2 } } },
+    ]);
   });
 });

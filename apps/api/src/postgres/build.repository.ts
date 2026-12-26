@@ -14,6 +14,7 @@ import {
   type BuildRecord,
   type BuildReviewRead,
   type NewApiBuild,
+  type NewsLine,
   type PruneRequest,
   type ReviewCommit,
   type SnapshotRecord,
@@ -22,7 +23,7 @@ import {
   type StoryRef,
   type StoryVariants,
 } from '../ports/build-repository.ts';
-import { newestPerDevice } from '../ports/newest-per-device.ts';
+import { newestPerCapture, newestPerDevice } from '../ports/newest-per-device.ts';
 import {
   baselineForShas,
   baselineScopesOnBranch,
@@ -31,6 +32,7 @@ import {
 } from './baseline-queries.ts';
 import {
   buildsMatching,
+  buildsOfLastCommits,
   completedBuildsOnBranch,
   newestCompletedOnBranch,
   recentBranches,
@@ -142,6 +144,11 @@ export class PostgresBuildRepository implements ApiBuildRepository {
   ): Promise<BuildRecord[]> {
     const rows = await newestCompletedOnBranch(this.db, projectId, branch, options);
     return rows.map(toBuildRecord);
+  }
+
+  async listNewestOnLine(projectId: string, line: NewsLine): Promise<BuildRecord[]> {
+    const rows = await buildsOfLastCommits(this.db, projectId, line);
+    return newestPerCapture(rows.map(toBuildRecord));
   }
 
   async listCompletedOnBranch(

@@ -99,7 +99,10 @@ export const Build = z.object({
   completedAt: z.iso.datetime().nullable(),
   /** The build's `targus/<platform>` GitHub check run, or null when none was created. */
   checkRunId: z.number().int().positive().nullable(),
-  /** The build left stories out on purpose; those are `skipped`, not `removed`. */
+  /**
+   * `--filter` or `--limit` left stories out, which are `skipped`, not `removed`. Leaving out the
+   * ones a change cannot have affected does not make a build partial.
+   */
   partial: z.boolean().default(false),
   /** The first build of its platform and target, whose stories became the baseline unreviewed. */
   firstBuild: z.boolean().default(false),

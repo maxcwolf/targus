@@ -1,9 +1,11 @@
+import { sql } from 'drizzle-orm';
 import {
   index,
   integer,
   primaryKey,
   sqliteTable,
   text,
+  uniqueIndex,
   type AnySQLiteColumn,
 } from 'drizzle-orm/sqlite-core';
 
@@ -82,11 +84,56 @@ export const projectWebhooks = sqliteTable(
       .notNull()
       .references(() => users.id),
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
-    /** How the last delivery ended, in words for the settings page. */
+    /** How the last delivery ended: `ok`, or the code of the error (`deliveryErrorText` of core). */
     lastStatus: text('last_status'),
     lastAttemptAt: integer('last_attempt_at', { mode: 'timestamp_ms' }),
   },
   (table) => [index('project_webhooks_project_id_idx').on(table.projectId)],
+);
+
+/**
+ * What each channel was last told of a subject, and the message it is still to get (ADR 0063): the
+ * memory that keeps a message from being sent twice, and the queue of those to send.
+ */
+export const notifications = sqliteTable(
+  'notifications',
+  {
+    id: text('id').primaryKey(),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id),
+    /** JSON: a line of builds (`laneOf` of core), a comment, or a pull request (`pr:<number>`). */
+    subject: text('subject').notNull(),
+    /** The id of a webhook, or `pr` for the comment on a pull request. */
+    channel: text('channel').notNull(),
+    /** The build the state is of, and its `review_version` then; an older one changes nothing. */
+    buildNumber: integer('build_number').notNull().default(0),
+    buildVersion: integer('build_version').notNull().default(0),
+    state: text('state').notNull(),
+    /** JSON `NotificationEvent` of core; null when the state is not worth a message. */
+    event: text('event'),
+    /** GitHub's id of the comment on the pull request. */
+    remoteId: integer('remote_id'),
+    /** Counts the messages, so that sending one does not settle the next. */
+    rev: integer('rev').notNull().default(1),
+    /** When to send the message; null when there is none to send. */
+    dueAt: integer('due_at', { mode: 'timestamp_ms' }),
+    /** Until when somebody is sending it. */
+    leasedUntil: integer('leased_until', { mode: 'timestamp_ms' }),
+    attempts: integer('attempts').notNull().default(0),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (table) => [
+    // In this order one statement reaches every webhook of a subject.
+    uniqueIndex('notifications_subject_channel_unique').on(
+      table.projectId,
+      table.subject,
+      table.channel,
+    ),
+    index('notifications_due_at_idx')
+      .on(table.dueAt)
+      .where(sql`${table.dueAt} IS NOT NULL`),
+  ],
 );
 
 /**

@@ -66,3 +66,21 @@ describe('runJobs', () => {
     ]);
   });
 });
+
+describe('the jobs of notifications', () => {
+  it('sends the messages that are due, and forgets those of long ago', async () => {
+    const { deps, logger, observe } = await setup();
+    const row = { id: 'n', projectId: 'project-jobs', subject: 'pr:7' };
+    await deps.notifications.touchPullRequest(row, deps.clock.now());
+
+    await runJobs(deps, observe, ['notifications', 'old-notifications']);
+    deps.clock.advance(91 * 24 * 3_600_000);
+    await runJobs(deps, observe, ['old-notifications']);
+
+    expect(parsed(logger.lines)).toMatchObject([
+      { job: 'notifications', counts: { messages: 1 } },
+      { job: 'old-notifications', counts: { forgotten: 0 } },
+      { job: 'old-notifications', counts: { forgotten: 1 } },
+    ]);
+  });
+});

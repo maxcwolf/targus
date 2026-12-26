@@ -89,8 +89,11 @@ export async function publishNewStories(
   return (await targusRun(token, [...cliFlags(apiUrl), ...capture, ...line], checkout.dir)).buildId;
 }
 
-/** Publish a PR build on the checkout's HEAD in which one story (Fixture/Solid : Red) changed. */
-export async function publishPrBuild(published: Published): Promise<string> {
+/**
+ * Publish a PR build on the checkout's HEAD in which one story (Fixture/Solid : Red) changed. Under a
+ * `target` of its own it has no baseline, so all three stories are new.
+ */
+export async function publishPrBuild(published: Published, target?: string): Promise<string> {
   const pr = await targusRun(
     published.token,
     [
@@ -103,6 +106,7 @@ export async function publishPrBuild(published: Published): Promise<string> {
       '7',
       '--sha',
       published.checkout.headSha,
+      ...(target === undefined ? [] : ['--target', target]),
     ],
     published.checkout.dir,
   );

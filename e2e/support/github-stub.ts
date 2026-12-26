@@ -1,8 +1,8 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 
 // A stand-in for github.com and api.github.com, just enough for the review flow: the OAuth
-// login round trip, installation tokens and accounts, org membership, repository permission and
-// commit statuses. The Worker under test is pointed at it through GITHUB_OAUTH_ORIGIN and GITHUB_API_ORIGIN (playwright.config.ts).
+// login round trip, installation tokens and accounts, org membership, repository permission, commit
+// statuses and the comments of pull requests. The Worker under test is pointed at it through GITHUB_OAUTH_ORIGIN and GITHUB_API_ORIGIN (playwright.config.ts).
 // Control routes under /__ let a spec choose who signs in next and read the calls GitHub saw.
 
 /** A commit status the stub received, as a spec asserts on it. */
@@ -10,6 +10,15 @@ export interface RecordedCheckRun {
   readonly repo: string;
   readonly sha: string;
   readonly body: Record<string, unknown>;
+}
+
+/** A comment on a pull request as it now is, and how often it was written over. */
+export interface StubComment {
+  readonly id: number;
+  readonly repo: string;
+  readonly prNumber: number;
+  body: string;
+  edits: number;
 }
 
 /** Logins the stub knows. `octocat` belongs to every org; `outsider` to none. */
@@ -24,6 +33,7 @@ interface StubState {
   nextLogin: string;
   nextCheckRunId: number;
   readonly checkRuns: RecordedCheckRun[];
+  readonly comments: StubComment[];
 }
 
 interface Reply {
@@ -96,7 +106,61 @@ function repoPermission({ match }: Call): Reply {
   return { status: 200, body: { permission: member ? 'write' : 'read' } };
 }
 
+const textOf = (body: Record<string, unknown>): string =>
+  typeof body.body === 'string' ? body.body : '';
+
+function addComment({ match, body, state }: Call): Reply {
+  const id = 5000 + state.comments.length;
+  const [, repo = '', prNumber] = match;
+  state.comments.push({ id, repo, prNumber: Number(prNumber), body: textOf(body), edits: 0 });
+  return { status: 201, body: { id } };
+}
+
+function editComment({ match, body, state }: Call): Reply {
+  const comment = state.comments.find(({ id }) => id === Number(match[1]));
+  if (comment === undefined) return { status: 404, body: { message: 'Not Found' } };
+  comment.body = textOf(body);
+  comment.edits += 1;
+  return { status: 200, body: { id: comment.id } };
+}
+
+/** The App may write to pull requests, and nobody but the App ever comments. */
+const commentRoutes: readonly Route[] = [
+  {
+    method: 'GET',
+    path: /^\/repos\/[^/]+\/[^/]+\/installation$/,
+    reply: () => ({
+      status: 200,
+      body: { suspended_at: null, permissions: { pull_requests: 'write' } },
+    }),
+  },
+  {
+    method: 'GET',
+    path: /^\/repos\/[^/]+\/[^/]+\/issues\/\d+\/comments$/,
+    reply: () => ({ status: 200, body: [] }),
+  },
+  {
+    method: 'POST',
+    path: /^\/repos\/([^/]+\/[^/]+)\/issues\/(\d+)\/comments$/,
+    reply: addComment,
+  },
+  {
+    method: 'PATCH',
+    path: /^\/repos\/[^/]+\/[^/]+\/issues\/comments\/(\d+)$/,
+    reply: editComment,
+  },
+  {
+    method: 'GET',
+    path: /^\/__comments$/,
+    reply: ({ url, state }) => ({
+      status: 200,
+      body: state.comments.filter(({ repo }) => repo === url.searchParams.get('repo')),
+    }),
+  },
+];
+
 const routes: readonly Route[] = [
+  ...commentRoutes,
   { method: 'GET', path: /^\/login\/oauth\/authorize$/, reply: authorize },
   { method: 'POST', path: /^\/login\/oauth\/access_token$/, reply: accessToken },
   { method: 'GET', path: /^\/user$/, reply: user },
@@ -215,6 +279,7 @@ export function startGitHubStub(port: number, account: string): Promise<Server> 
     nextLogin: 'octocat',
     nextCheckRunId: 1000,
     checkRuns: [],
+    comments: [],
   };
   const server = createServer((request, response) => {
     dispatch(state, request, port).then(

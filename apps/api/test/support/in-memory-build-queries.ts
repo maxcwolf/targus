@@ -6,10 +6,11 @@ import type {
   BuildFilter,
   BuildLine,
   BuildRecord,
+  NewsLine,
 } from '../../src/ports/build-repository.ts';
 import { checkBuildPageLimit, decodeBuildCursor, toBuildPage } from '../../src/ports/build-page.ts';
 import { newerOnLine } from '../../src/ports/newer-on-line.ts';
-import { newestPerDevice } from '../../src/ports/newest-per-device.ts';
+import { newestPerCapture, newestPerDevice } from '../../src/ports/newest-per-device.ts';
 import { branchesFromBuilds, maxBranches } from '../../src/ports/recent-branches.ts';
 
 const inScope = (build: BuildRecord, scope: BuildScope): boolean =>
@@ -39,6 +40,19 @@ function latestBaselineOnLine(
   return resolveBaseline(scope, lastBuiltFirst, onLine);
 }
 
+/** As `listNewestOnLine` says, of the project's `builds`, newest first. */
+function newestOnLine(builds: readonly BuildRecord[], line: NewsLine): BuildRecord[] {
+  const isOnLine = (b: BuildRecord) =>
+    'prNumber' in line
+      ? b.prNumber === line.prNumber
+      : b.branch === line.branch && b.prNumber === null;
+  const done = builds.filter((b) => isOnLine(b) && b.status !== 'in_progress' && !b.partial);
+  const last = firstOfEachScope(done);
+  return newestPerCapture(
+    done.filter((b) => last.some((other) => inScope(other, b) && other.sha === b.sha)),
+  );
+}
+
 type NewestFirst = (projectId: string) => BuildRecord[];
 
 /** What the review UI finds builds with. */
@@ -48,6 +62,7 @@ function listQueries(
   ApiBuildRepository,
   | 'listForProject'
   | 'listNewestCompletedOnBranch'
+  | 'listNewestOnLine'
   | 'listCompletedOnBranch'
   | 'listRecentBranches'
   | 'findNewerOnLine'
@@ -82,6 +97,8 @@ function listQueries(
       const completed = completedOnBranch(projectId, branch, options);
       return Promise.resolve(completed.filter((b) => inScope(b, scope)).slice(0, options.limit));
     },
+    listNewestOnLine: (projectId, line) =>
+      Promise.resolve(newestOnLine(newestFirst(projectId), line)),
     listRecentBranches(projectId) {
       const recent = newestFirst(projectId).slice(0, branchesFromBuilds);
       return Promise.resolve([...new Set(recent.map((b) => b.branch))].slice(0, maxBranches));

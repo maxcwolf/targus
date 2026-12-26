@@ -30,6 +30,15 @@ export function GridIcon(): ReactElement {
   );
 }
 
+/** Three dots: what else can be done with it. */
+export function MoreIcon(): ReactElement {
+  return (
+    <Icon>
+      <path d="M3.5 8h.01M8 8h.01M12.5 8h.01" strokeWidth={2.4} />
+    </Icon>
+  );
+}
+
 export function LinkIcon(): ReactElement {
   return (
     <Icon>

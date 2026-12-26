@@ -157,7 +157,7 @@ describe('a new token nobody copied', () => {
     fireEvent.click(screen.getByRole('link', { name: 'Builds' }));
     await screen.findByRole('dialog', { name: 'Leave without saving?' });
     fireEvent.click(screen.getByRole('button', { name: 'Leave' }));
-    await screen.findByRole('dialog', { name: 'Leave without the token?' });
+    await screen.findByRole('dialog', { name: 'Leave without the project token?' });
     expect(screen.getAllByRole('dialog')).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: 'Leave without it' }));
 

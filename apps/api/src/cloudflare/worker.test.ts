@@ -66,6 +66,15 @@ describe('the Cron Triggers', () => {
 
   it('look after builds and their checks every hour, and delete old data on every other schedule', async () => {
     expect(await jobsRunBy('17 * * * *')).toEqual(['abandoned-builds', 'due-checks']);
-    expect(await jobsRunBy('43 3 * * *')).toEqual(['abandoned-builds', 'due-checks', 'retention']);
+    expect(await jobsRunBy('43 3 * * *')).toEqual([
+      'abandoned-builds',
+      'due-checks',
+      'retention',
+      'old-notifications',
+    ]);
+  });
+
+  it('only send messages every 5 minutes', async () => {
+    expect(await jobsRunBy('*/5 * * * *')).toEqual(['notifications']);
   });
 });

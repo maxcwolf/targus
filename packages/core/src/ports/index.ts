@@ -11,9 +11,11 @@ export type {
   AccessibleRepo,
   CheckRunState,
   CheckRunTarget,
+  CommentAccessAnswer,
   GitHubClient,
   GitHubUserRef,
   InstallationAccount,
+  PullRequestCommentText,
   RepoPermission,
 } from './github-client.ts';
 export type { IdGenerator } from './id-generator.ts';

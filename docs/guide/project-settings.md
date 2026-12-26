@@ -37,6 +37,10 @@ the others.
 To replace a token without a gap, create the new one, put it in the secret, wait for a build to use
 it, then revoke the old one.
 
+## Notifications
+
+Slack channels, webhooks and the comment on pull requests have [a page of their own](notifications.md).
+
 ## Delete project
 
 Deleting needs the repository's name typed out. The project's builds, baselines, library and tokens

@@ -119,6 +119,10 @@ export const builds = sqliteTable(
       table.target,
       table.number,
     ),
+    // The newest build of a pull request on each platform and target, for the comment on it.
+    index('builds_pr_idx')
+      .on(table.projectId, table.prNumber, table.platform, table.target, table.number)
+      .where(sql`${table.prNumber} IS NOT NULL`),
     // Builds still waiting for results, oldest first, to find the ones whose run died. Partial, so
     // it holds only those, and used only by a query that says `status = 'in_progress'`
     // literally, not through a bound parameter.

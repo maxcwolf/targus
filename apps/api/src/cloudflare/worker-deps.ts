@@ -8,12 +8,14 @@ import { createCommentRepository } from '../repositories/comment.repository.ts';
 import { createFileRepository } from '../repositories/file.repository.ts';
 import { createImageRepository } from '../repositories/image.repository.ts';
 import { createMembershipRepository } from '../repositories/membership.repository.ts';
+import { createNotificationRepository } from '../repositories/notification.repository.ts';
 import { createProjectRepository } from '../repositories/project.repository.ts';
 import { createProjectTokenRepository } from '../repositories/project-token.repository.ts';
 import { createQuarantineRepository } from '../repositories/quarantine.repository.ts';
 import { createSessionRepository } from '../repositories/session.repository.ts';
 import { createStorybookRepository } from '../repositories/storybook.repository.ts';
 import { createUserRepository } from '../repositories/user.repository.ts';
+import { createWebhookRepository } from '../repositories/webhook.repository.ts';
 import { R2FileStore } from '../storage/r2-file-store.ts';
 import { R2ImageStore } from '../storage/r2-image-store.ts';
 import { S3FileStore } from '../storage/s3-file-store.ts';
@@ -49,6 +51,8 @@ export function createCloudflareStorage(
     approvals: createApprovalRepository(env.DB),
     comments: createCommentRepository(env.DB),
     quarantine: createQuarantineRepository(env.DB),
+    webhooks: createWebhookRepository(env.DB),
+    notifications: createNotificationRepository(env.DB),
     images,
     ...objectStoresFor(config, env.IMAGES, images),
     files: createFileRepository(env.DB),

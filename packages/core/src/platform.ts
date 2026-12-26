@@ -1,4 +1,4 @@
-import type { Build } from './contracts/build.ts';
+import type { Build, Platform } from './contracts/build.ts';
 
 /**
  * The name of the check a build reports under: `targus/<platform>` (ADR 0036), so an iOS build
@@ -16,4 +16,20 @@ export function checkRunName({ platform, target }: Pick<Build, 'platform' | 'tar
  */
 export function displayPixelRatio(build: Pick<Build, 'platform' | 'pixelRatio'>): number {
   return build.pixelRatio ?? (build.platform === 'web' ? 1 : 3);
+}
+
+const platformLabels: Readonly<Record<Platform, string>> = {
+  ios: 'iOS',
+  android: 'Android',
+  web: 'Web',
+};
+
+/** A platform as people write it: `iOS`, `Android`, `Web`. */
+export function platformLabel(platform: Platform): string {
+  return platformLabels[platform];
+}
+
+/** The page of a pull request on GitHub. */
+export function pullRequestUrl(repo: string, prNumber: number): string {
+  return `https://github.com/${repo}/pull/${prNumber}`;
 }

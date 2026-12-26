@@ -291,9 +291,11 @@ users            id, github_id, login, avatar_url, created_at, last_login_at
 sessions         id_hash, user_id, created_at, expires_at   (SHA-256 of the session id; ADR 0015)
 org_memberships  user_id, org_id, member, checked_at  (membership cache, a yes for an hour, a no for a minute; ADR 0053)
 
-Made for features that are not built yet (ADR 0050):
+Added for the features of ADR 0050:
 comments             on a snapshot, in threads
-project_webhooks     where a project's events are sent
+project_webhooks     where a project's events are sent (Slack or signed JSON)
+notifications        project_id, subject, channel, state, event, rev, due_at, leased_until, attempts
+                     (what each channel was last told, and what is due; ADR 0063)
 quarantined_stories  project_id, platform, story_id, variant, reason
 project_files        project_id, hash, size_bytes  (who uploaded which Storybook file)
 storybooks           a published Storybook of one commit

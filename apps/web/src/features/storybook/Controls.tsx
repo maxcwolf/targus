@@ -1,6 +1,7 @@
 import { type ReactElement, useId, useState } from 'react';
 
 import { Button } from '../../components/Button.tsx';
+import { Switch } from '../../components/Switch.tsx';
 import { type ArgControl, type ArgRow, valueText } from './arg-controls.ts';
 import type { LiveStory } from './useLiveStory.ts';
 
@@ -141,18 +142,7 @@ function Field(props: FieldProps & { readonly control: ArgControl }): ReactEleme
     case 'radio':
       return <RadioField {...field} control={control} />;
     case 'boolean':
-      return (
-        <input
-          id={field.id}
-          type="checkbox"
-          role="switch"
-          className="switch"
-          checked={field.value === true}
-          onChange={(event) => {
-            field.onChange(event.target.checked);
-          }}
-        />
-      );
+      return <Switch id={field.id} checked={field.value === true} onChange={field.onChange} />;
     case 'none':
       return <span className="mono arg-value">{valueText(field.value)}</span>;
   }

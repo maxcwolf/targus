@@ -31,6 +31,12 @@ import {
   createInMemoryProjectTokens,
   type InMemoryProjects,
 } from './in-memory-projects.ts';
+import {
+  createInMemoryNotifications,
+  createInMemoryWebhooks,
+  type InMemoryNotifications,
+  type InMemoryWebhooks,
+} from './in-memory-notifications.ts';
 import { createInMemoryQuarantine } from './in-memory-quarantine.ts';
 import {
   createInMemoryFiles,
@@ -39,6 +45,7 @@ import {
   type InMemoryStorybooks,
 } from './in-memory-storybooks.ts';
 import { createRecordingLog, type RecordingLog } from './logs.ts';
+import { createRecordingSender, type RecordingSender } from './webhook-sender.ts';
 
 export { createInMemoryApprovals, type InMemoryApprovals } from './in-memory-approvals.ts';
 export { createInMemoryBuilds, type InMemoryBuilds } from './in-memory-builds.ts';
@@ -69,6 +76,11 @@ export interface TestDeps extends ServiceDeps {
   readonly builds: InMemoryBuilds;
   readonly approvals: InMemoryApprovals;
   readonly comments: InMemoryComments;
+  readonly notifications: InMemoryNotifications;
+  readonly webhooks: InMemoryWebhooks;
+  readonly webhookSender: RecordingSender;
+  /** The projects whose messages were to be sent after the request, in order. */
+  readonly delivering: string[];
   readonly images: InMemoryImages;
   readonly imageStore: InMemoryImages;
   readonly files: InMemoryFiles;
@@ -88,6 +100,22 @@ export type TestOverrides = Partial<Omit<ServiceDeps, 'projects'>> & {
   readonly projects?: InMemoryProjects;
 };
 
+/** Records what a request leaves for after its answer. */
+function afterTheAnswer(): Pick<TestDeps, 'deferred' | 'defer' | 'delivering' | 'deliverSoon'> {
+  const deferred: Promise<void>[] = [];
+  const delivering: string[] = [];
+  return {
+    deferred,
+    defer: (work) => {
+      deferred.push(work());
+    },
+    delivering,
+    deliverSoon: (projectId) => {
+      delivering.push(projectId);
+    },
+  };
+}
+
 /**
  * Service deps of in-memory doubles that check their foreign keys against each other, as D1
  * does: a build, approval or upload needs its project, a cached membership its user and org.
@@ -106,9 +134,9 @@ export function createTestDeps(overrides: TestOverrides = {}): TestDeps {
   if (knowsOrgs(github)) {
     github.nameAccounts((id) => projects.orgs.find((org) => org.installationId === id)?.githubOrg);
   }
+  const notifications = createInMemoryNotifications(projects);
   const storybooks = createInMemoryStorybooks(projects);
   const files = createInMemoryFiles(projects, { storybooks, builds });
-  const deferred: Promise<void>[] = [];
   return {
     config: testConfig,
     clock: createFakeClock(),
@@ -120,6 +148,9 @@ export function createTestDeps(overrides: TestOverrides = {}): TestDeps {
     approvals,
     comments: createInMemoryComments({ builds, users }),
     quarantine: createInMemoryQuarantine({ builds, users }),
+    notifications,
+    webhooks: createInMemoryWebhooks({ users, projects, notifications }),
+    webhookSender: createRecordingSender(),
     images,
     imageStore: images,
     files,
@@ -130,10 +161,7 @@ export function createTestDeps(overrides: TestOverrides = {}): TestDeps {
     memberships,
     oauth: createFakeOAuth(),
     log: createRecordingLog(),
-    deferred,
-    defer: (work: () => Promise<void>) => {
-      deferred.push(work());
-    },
+    ...afterTheAnswer(),
     ...overrides,
     github,
   } as TestDeps;

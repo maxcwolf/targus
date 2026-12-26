@@ -64,7 +64,7 @@ the same change.
 | [0047](0047-play-functions-on-a-device.md) | Play functions on a device go through the story's own handlers | accepted, amended by [0057](0057-an-image-is-saved-only-under-the-story-on-screen.md) |
 | [0048](0048-feature-flags.md) | Unfinished features ship behind a flag | accepted |
 | [0049](0049-members-create-projects-through-the-installation.md) | Members create projects through the App installation | accepted, amended by [0053](0053-access-follows-the-github-account.md) |
-| [0050](0050-one-data-model-for-the-first-release.md) | One data model for the first release's features | accepted, amended by [0056](0056-baselines-are-decided-story-by-story.md) |
+| [0050](0050-one-data-model-for-the-first-release.md) | One data model for the first release's features | accepted, amended by [0056](0056-baselines-are-decided-story-by-story.md) and [0062](0062-what-each-channel-was-last-told.md) |
 | [0051](0051-one-token-file-and-shared-primitives.md) | One token file, a stylesheet per component, and shared primitives | accepted |
 | [0052](0052-published-storybooks-run-in-a-sandbox.md) | Published Storybooks run in a sandbox, behind a signed link | accepted |
 | [0053](0053-access-follows-the-github-account.md) | Access follows the GitHub account and the repository | accepted |
@@ -74,6 +74,7 @@ the same change.
 | [0057](0057-an-image-is-saved-only-under-the-story-on-screen.md) | An image is saved only under the story that is on screen | accepted |
 | [0058](0058-how-a-run-ends.md) | How a run ends, and which commit it is for | accepted |
 | [0059](0059-a-review-reaches-later-builds-and-its-check-is-owed.md) | A review reaches later builds, can be undone, and its check is owed until sent | accepted, amended by [0060](0060-what-a-build-costs-and-how-long-it-is-kept.md) |
-| [0060](0060-what-a-build-costs-and-how-long-it-is-kept.md) | What a build costs, and how long it is kept | accepted |
+| [0060](0060-what-a-build-costs-and-how-long-it-is-kept.md) | What a build costs, and how long it is kept | accepted, amended by [0063](0063-what-each-channel-was-last-told.md) |
 | [0061](0061-a-quarantined-story-does-not-hold-the-check-back.md) | A quarantined story does not hold the check back | accepted |
 | [0062](0062-a-device-capture-holds-the-simulator-still.md) | A device capture holds the simulator still, varies it, and puts it back | accepted |
+| [0063](0063-what-each-channel-was-last-told.md) | Notifications remember what each channel was last told | accepted |

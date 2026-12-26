@@ -7,6 +7,7 @@ import { Skeleton } from '../../components/Skeleton.tsx';
 import { ErrorView, RefetchNotice } from '../errors/index.ts';
 import { DeleteSection } from './DeleteSection.tsx';
 import { GeneralSection } from './GeneralSection.tsx';
+import { NotificationsSection } from './NotificationsSection.tsx';
 import { TokensSection } from './TokensSection.tsx';
 import { useSettings } from './useSettings.ts';
 import './settings.css';
@@ -57,7 +58,7 @@ export function SettingsPage({ projectId }: { readonly projectId: string }): Rea
       ) : null}
       <GeneralSection {...{ project, defaultMaxDiffPixels, readOnly }} />
       <TokensSection projectId={projectId} readOnly={readOnly} />
-      {/* Notifications go here, as a <SettingsSection> of their own. */}
+      <NotificationsSection project={project} readOnly={readOnly} />
       <DeleteSection project={project} readOnly={readOnly} />
     </div>
   );

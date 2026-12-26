@@ -3,10 +3,12 @@ import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 
 import { newBuild } from '../../test/support/fixtures.ts';
+import type { NewsLine } from '../ports/build-repository.ts';
 import { createApprovalRepository } from './approval.repository.ts';
 import { D1BuildRepository } from './build.repository.ts';
 import { createCommentRepository } from './comment.repository.ts';
 import { createImageRepository } from './image.repository.ts';
+import { createNotificationRepository } from './notification.repository.ts';
 import { createProjectRepository } from './project.repository.ts';
 import { createProjectTokenRepository } from './project-token.repository.ts';
 import { createQuarantineRepository } from './quarantine.repository.ts';
@@ -180,7 +182,7 @@ describe('query plans of what came after a build', () => {
   it('finds a newer build of the line straight from its index', async () => {
     const plan = await planOf((db) => new D1BuildRepository(db).findNewerOnLine(build));
 
-    expect(plan).toMatch(/^SEARCH builds USING INDEX builds_branch_platform_target_idx/);
+    expect(plan).toMatch(/^SEARCH builds USING INDEX builds_pr_idx/);
     expect(plan).not.toMatch(/SCAN|USE TEMP B-TREE FOR ORDER BY/);
   });
 
@@ -215,10 +217,42 @@ describe('query plans of what came after a build', () => {
     const [own = '', carried = '', ...threads] = await Promise.all(plans.map(explain));
 
     expect(own).toBe('SEARCH comments USING INDEX comments_snapshot_id_idx (snapshot_id=?)');
-    expect(carried).toContain('SEARCH builds USING INDEX builds_branch_platform_target_idx');
+    expect(carried).toContain('SEARCH builds USING INDEX builds_pr_idx');
     expect(carried).toContain('SEARCH comments USING INDEX comments_project_build_idx');
     expect(threads.join('\n')).toContain('comments_parent_id_idx');
     expect([carried, ...threads].join('\n')).not.toMatch(/SCAN (builds|comments|users)/);
+  });
+});
+
+describe('query plans of notifications', () => {
+  const news = {
+    projectId: 'p',
+    subject: '["pr",7,"ios",""]',
+    buildNumber: 1,
+    buildVersion: 0,
+    state: 'approved',
+    event: null,
+  };
+
+  it('takes on what is due from the due messages alone', async () => {
+    const claim = { at: new Date(1), until: new Date(2), limit: 10 };
+    const plan = await planOf((db) => createNotificationRepository(db).claimDue(claim));
+
+    expect(plan).toContain('SEARCH notifications USING INDEX notifications_due_at_idx (due_at<?)');
+    expect(plan).not.toMatch(/SCAN|USE TEMP B-TREE/);
+  });
+
+  it('finds the rows of a subject, and the newest builds of a pull request, from their index', async () => {
+    const settle = await planOf((db) => createNotificationRepository(db).settle(news, new Date(1)));
+    const planOfLine = (line: NewsLine) =>
+      planOf((db) => new D1BuildRepository(db).listNewestOnLine('p', line));
+    const newest = await planOfLine({ prNumber: 7 });
+    const branch = await planOfLine({ branch: 'dev' });
+
+    expect(settle).toContain('notifications_subject_channel_unique (project_id=? AND subject=?)');
+    expect(newest).toContain('builds_pr_idx (project_id=? AND pr_number=?');
+    expect(branch).toContain('builds_branch_platform_target_idx (project_id=? AND branch=?');
+    expect(`${settle}\n${newest}\n${branch}`).not.toMatch(/SCAN/);
   });
 });
 

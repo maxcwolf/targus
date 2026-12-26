@@ -1,4 +1,12 @@
-import type { Platform, Quarantine, ReviewState, SnapshotState } from '@targus/core/browser';
+import {
+  type Platform,
+  platformLabel,
+  type Quarantine,
+  type ReviewState,
+  type SnapshotState,
+} from '@targus/core/browser';
+
+export { platformLabel, pullRequestUrl } from '@targus/core/browser';
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
@@ -11,8 +19,6 @@ export function formatDateTime(iso: string): string {
 export function quarantinedBy({ by, at }: Quarantine): string {
   return `Quarantined by ${by.login} on ${formatDateTime(at)}`;
 }
-
-const platformLabels: Record<Platform, string> = { ios: 'iOS', android: 'Android', web: 'Web' };
 
 const stateLabels: Record<SnapshotState, string> = {
   unchanged: 'Unchanged',
@@ -38,11 +44,6 @@ const reviewLabels: Record<ReviewState, string> = {
 /** A reviewer's decision on a snapshot, in a word. */
 export function reviewLabel(review: ReviewState): string {
   return reviewLabels[review];
-}
-
-/** A platform as people write it: `iOS`, `Android`, `Web`. */
-export function platformLabel(platform: Platform): string {
-  return platformLabels[platform];
 }
 
 /**
@@ -81,10 +82,6 @@ export function formatPercent(ratio: number): string {
 
 export function commitUrl(repo: string, sha: string): string {
   return `https://github.com/${repo}/commit/${sha}`;
-}
-
-export function pullRequestUrl(repo: string, prNumber: number): string {
-  return `https://github.com/${repo}/pull/${prNumber}`;
 }
 
 /** `1 change` / `3 changes`. */

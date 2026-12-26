@@ -15,13 +15,12 @@ import {
   requireProjectAccess,
   requireSnapshotAccess,
 } from './access.service.ts';
+import { announceComment, type AnnounceDeps } from './announce.ts';
 import type { ServiceDeps } from './deps.ts';
 import type { Reviewer } from './principal.ts';
 
-type CommentDeps = Pick<
-  ServiceDeps,
-  'builds' | 'clock' | 'comments' | 'github' | 'ids' | 'log' | 'memberships' | 'projects'
->;
+type CommentDeps = AnnounceDeps &
+  Pick<ServiceDeps, 'comments' | 'github' | 'memberships' | 'projects'>;
 
 /** What a comment is written on. */
 interface CommentedOn {
@@ -159,6 +158,7 @@ export async function addComment(
 ): Promise<CommentThreadResponse> {
   const on = await requireSnapshotAccess(deps, reviewer, snapshotId);
   const id = await writeComment(deps, reviewer, on, { parentId: null, kind: 'comment', body });
+  await announceComment(deps, on.project, on, { id, author: reviewer.user.login, body });
   return threadResponse(deps, { id, parentId: null });
 }
 
@@ -174,8 +174,9 @@ export async function replyToThread(
 ): Promise<CommentThreadResponse> {
   const thread = await requireThread(deps, reviewer, threadId);
   const on = await requireSnapshotAccess(deps, reviewer, thread.snapshotId);
-  await writeComment(deps, reviewer, on, { parentId: thread.id, kind: 'comment', body });
+  const id = await writeComment(deps, reviewer, on, { parentId: thread.id, kind: 'comment', body });
   if (thread.resolvedAt !== null) await deps.comments.setResolved(thread.id, null);
+  await announceComment(deps, on.project, on, { id, author: reviewer.user.login, body });
   return threadResponse(deps, thread);
 }
 

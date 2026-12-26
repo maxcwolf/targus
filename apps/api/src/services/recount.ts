@@ -3,7 +3,8 @@ import { isCountedRight, tallySnapshots, type Quarantine } from '@targus/core';
 import type { BuildRecord, SnapshotRecord } from '../ports/build-repository.ts';
 import type { Project } from '../ports/project-repository.ts';
 import { bestEffort, syncCheckRun } from './check-run.ts';
-import { commitDecision } from './commit-decision.ts';
+import { announceRecount, type AnnounceDeps } from './announce.ts';
+import { commitDecision, type Committed } from './commit-decision.ts';
 import type { ServiceDeps } from './deps.ts';
 import { isIn, quarantineOf } from './quarantine.ts';
 
@@ -12,19 +13,25 @@ import { isIn, quarantineOf } from './quarantine.ts';
 
 type RecountDeps = Pick<ServiceDeps, 'builds' | 'clock' | 'quarantine'>;
 
-/** Count the stories of `build` again, by a decision on none of them; the caller sends the check. */
-export async function recount(
-  deps: RecountDeps,
-  project: Project,
-  build: BuildRecord,
-): Promise<BuildRecord> {
-  const { build: counted } = await commitDecision(deps, project, build, () => [], {
+/** Count the stories of `build` again, by a decision on none of them. */
+function countAgain(deps: RecountDeps, project: Project, build: BuildRecord): Promise<Committed> {
+  return commitDecision(deps, project, build, () => [], {
     review: 'pending',
     reviewedBy: null,
     reviewedAt: null,
     approvals: () => ({ record: [], withdraw: [] }),
   });
-  return counted;
+}
+
+/** Count the stories of `build` again, and tell who follows it; the caller sends the check. */
+export async function recount(
+  deps: RecountDeps & AnnounceDeps,
+  project: Project,
+  build: BuildRecord,
+): Promise<BuildRecord> {
+  const counted = await countAgain(deps, project, build);
+  await announceRecount(deps, project, counted);
+  return counted.build;
 }
 
 /**
@@ -39,7 +46,8 @@ export async function recountIfStale(
 ): Promise<BuildRecord> {
   const now = await quarantineOf(deps, build);
   const isSame = now.size === counted.size && [...now.keys()].every((key) => counted.has(key));
-  return isSame ? build : recount(deps, project, build);
+  // The caller tells of the results.
+  return isSame ? build : (await countAgain(deps, project, build)).build;
 }
 
 /**
@@ -48,7 +56,7 @@ export async function recountIfStale(
  * reads the build gets it all the same, and does not wait for GitHub.
  */
 export async function recountIfWrong(
-  deps: RecountDeps & Pick<ServiceDeps, 'config' | 'defer' | 'github' | 'log'>,
+  deps: AnnounceDeps & Pick<ServiceDeps, 'defer' | 'github'>,
   project: Project,
   build: BuildRecord,
   snapshots: readonly SnapshotRecord[],

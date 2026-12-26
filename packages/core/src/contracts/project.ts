@@ -1,5 +1,8 @@
 import { z } from 'zod';
 
+/** A name people read in a list: a project's, a token's or a webhook's. */
+export const DisplayName = z.string().trim().min(1).max(100);
+
 /** `owner/name` on github.com. */
 export const RepoFullName = z
   .string()

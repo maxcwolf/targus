@@ -4,12 +4,15 @@ import type {
   AccessibleRepo,
   CheckRunState,
   CheckRunTarget,
+  CommentAccessAnswer,
   GitHubClient,
   GitHubUserRef,
   InstallationAccount,
+  PullRequestCommentText,
   RepoPermission,
 } from '@targus/core';
 
+import { isRateLimit, readCommentAccess, writeComment } from './github-comments.ts';
 import { InstallationTokenCache, type InstallationToken } from './installation-token-cache.ts';
 import { retryTransient } from './retry-transient.ts';
 import { systemClock } from './system-clock.adapter.ts';
@@ -76,6 +79,15 @@ function accountOf(account: unknown, installationId: number): InstallationAccoun
   throw new Error(`installation ${String(installationId)} names no account`);
 }
 
+/** GitHub was asked too often. It says so with a 403, which would read as a refusal. */
+class GitHubBusyError extends Error {
+  readonly status = 429;
+
+  constructor() {
+    super('GitHub was asked too often');
+  }
+}
+
 /** Request headers carrying the installation token (Octokit's headers are an open record). */
 interface AuthHeaders {
   [name: string]: string;
@@ -96,6 +108,7 @@ export class OctokitGitHubClient implements GitHubClient {
   private readonly request: Request;
   private readonly auth;
   private readonly cacheKey: string;
+  private readonly appId: string;
 
   constructor(
     credentials: GitHubAppCredentials,
@@ -114,6 +127,7 @@ export class OctokitGitHubClient implements GitHubClient {
       request: this.request,
     });
     this.cacheKey = `${baseUrl} app ${credentials.appId}`;
+    this.appId = credentials.appId;
   }
 
   /** A fresh token, bypassing `@octokit/auth-app`'s own cache, which reads `Date` directly. */
@@ -122,12 +136,16 @@ export class OctokitGitHubClient implements GitHubClient {
     return { token: auth.token, expiresAt: new Date(auth.expiresAt) };
   }
 
+  private tokenKey(installationId: number): string {
+    return `${this.cacheKey} installation ${String(installationId)}`;
+  }
+
   /** Send a request with the installation's token, dropping the token if GitHub rejects it. */
   private async withToken<T>(
     installationId: number,
     send: (headers: AuthHeaders) => Promise<T>,
   ): Promise<T> {
-    const key = `${this.cacheKey} installation ${String(installationId)}`;
+    const key = this.tokenKey(installationId);
     const token = await this.tokens.get(key, () => this.mint(installationId));
     try {
       return await send({ authorization: `token ${token}` });
@@ -270,6 +288,42 @@ export class OctokitGitHubClient implements GitHubClient {
     };
     return Promise.all(repos.map(permissionOf));
   }
+
+  async commentAccess(repo: string): Promise<CommentAccessAnswer> {
+    const { token } = await this.auth({ type: 'app' });
+    return readCommentAccess(this.request, { authorization: `bearer ${token}` }, splitRepo(repo));
+  }
+
+  /**
+   * A refusal is tried once more with a new token. One that was made before the account accepted the
+   * App's new permission does not have it, and may be kept for the best part of an hour.
+   */
+  async putPullRequestComment(
+    { installationId, repo }: Pick<CheckRunTarget, 'installationId' | 'repo'>,
+    prNumber: number,
+    comment: PullRequestCommentText,
+  ): Promise<{ id: number }> {
+    const calls = {
+      request: this.request,
+      withToken: <T>(send: (headers: AuthHeaders) => Promise<T>) =>
+        this.withToken(installationId, send),
+      appId: this.appId,
+    };
+    const write = async () => {
+      try {
+        return await writeComment(calls, { ...splitRepo(repo), issue_number: prNumber }, comment);
+      } catch (error) {
+        throw isRateLimit(error) ? new GitHubBusyError() : error;
+      }
+    };
+    try {
+      return await write();
+    } catch (error) {
+      if (!hasStatus(error, 401) && !hasStatus(error, 403)) throw error;
+      this.tokens.evict(this.tokenKey(installationId));
+      return write();
+    }
+  }
 }
 
 /**
@@ -304,5 +358,14 @@ export class NoopGitHubClient implements GitHubClient {
     repos: readonly string[],
   ): Promise<RepoPermission[]> {
     return Promise.resolve(repos.map(() => 'none'));
+  }
+
+  commentAccess(): Promise<CommentAccessAnswer> {
+    return Promise.resolve({ status: 'not_configured', settingsUrl: null });
+  }
+
+  /** Writes nothing: 0 is no id of GitHub's. */
+  putPullRequestComment(): Promise<{ id: number }> {
+    return Promise.resolve({ id: 0 });
   }
 }

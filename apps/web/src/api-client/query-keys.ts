@@ -9,6 +9,8 @@ export const queryKeys = {
   project: (projectId: string) => ['projects', projectId],
   projectSettings: (projectId: string) => ['projects', projectId, 'settings'],
   projectTokens: (projectId: string) => ['projects', projectId, 'tokens'],
+  notifications: (projectId: string) => ['projects', projectId, 'notifications'],
+  commentAccess: (projectId: string) => ['projects', projectId, 'comment-access'],
   quarantine: (projectId: string) => ['projects', projectId, 'quarantine'],
   builds: (projectId: string) => ['projects', projectId, 'builds'],
   /** Per question asked; what is left out of it is the server's pick (ADR 0036). */
