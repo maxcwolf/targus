@@ -10,10 +10,26 @@
   color: var(--gold);
   background: var(--gold);
 }
-.dot.review-approved {
-  background: var(--positive);
+/* A tick or a cross, in the room a dot takes. */
+.dot.review-approved,
+.dot.review-denied {
+  width: 14px;
+  height: 14px;
+  margin: 0 -3px;
+  background: none;
 }
-.dot.review-denied,
+.dot svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  stroke-width: 2.4;
+}
+.dot.review-approved {
+  color: var(--positive-text);
+}
+.dot.review-denied {
+  color: var(--negative-text);
+}
 .dot.state-error {
   background: var(--negative);
 }

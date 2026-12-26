@@ -132,3 +132,26 @@ describe('the title of the browser tab', () => {
     });
   });
 });
+
+describe('what is marked as the current page', () => {
+  const marked = (): (string | null)[] =>
+    // The page's own lists mark the story and the build they are at.
+    [...document.querySelectorAll('.rail, .top-bar, .bar-title')]
+      .flatMap((bar) => [...bar.querySelectorAll('[aria-current]')])
+      .map((element) => `${element.textContent}: ${element.getAttribute('aria-current') ?? ''}`);
+
+  it('is the section of the page, not each link whose address the page starts with', async () => {
+    renderApp('/builds/build-12/snapshots/snap-changed');
+    await screen.findByRole('link', { name: /^Back to build/ });
+    await screen.findByRole('link', { name: 'Library' });
+
+    expect(marked()).toEqual(['Builds: true']);
+  });
+
+  it('is the library, not the project it belongs to', async () => {
+    renderApp('/projects/project-1/library');
+    await screen.findByRole('link', { name: 'Library' });
+
+    expect(marked()).toEqual(['Library: page']);
+  });
+});

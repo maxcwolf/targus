@@ -3,12 +3,13 @@ import type { ReactElement } from 'react';
 import { IconButton } from '../../components/IconButton.tsx';
 import { DiffIcon, FitIcon, TargetIcon, ZoomInIcon, ZoomOutIcon } from '../../components/icons.tsx';
 import { releaseFocusOnPointerUp } from '../../components/releaseFocus.ts';
+import { type TabItem, Tabs } from '../../components/Tabs.tsx';
 import type { Zoom } from './useZoom.ts';
 import type { DiffStyle, ViewerState } from './useViewer.ts';
 
 function OpacityRange({ viewer }: { readonly viewer: ViewerState }): ReactElement {
   return (
-    <label className="toolbar-range" title="How strongly the changes are marked">
+    <label className="toolbar-range">
       Diff opacity
       <input
         type="range"
@@ -24,36 +25,11 @@ function OpacityRange({ viewer }: { readonly viewer: ViewerState }): ReactElemen
   );
 }
 
-const diffStyles: readonly {
-  readonly style: DiffStyle;
-  readonly name: string;
-  readonly title: string;
-}[] = [
-  { style: 'highlight', name: 'Highlight', title: 'Tint the changed pixels' },
-  { style: 'focus', name: 'Focus', title: 'Dim everything but the changes' },
-  { style: 'strobe', name: 'Strobe', title: 'Blink the tint, to find a small change' },
+const diffStyles: readonly TabItem<DiffStyle>[] = [
+  { id: 'highlight', label: 'Highlight', tooltip: 'Tint the changed pixels' },
+  { id: 'focus', label: 'Focus', tooltip: 'Dim everything but the changes' },
+  { id: 'strobe', label: 'Strobe', tooltip: 'Blink the tint, to find a small change' },
 ];
-
-function DiffStyles({ viewer }: { readonly viewer: ViewerState }): ReactElement {
-  return (
-    <div className="segmented small" role="group" aria-label="Diff style">
-      {diffStyles.map(({ style, name, title }) => (
-        <button
-          key={style}
-          type="button"
-          className="segment"
-          title={title}
-          aria-pressed={viewer.diffStyle === style}
-          onClick={() => {
-            viewer.setDiffStyle(style);
-          }}
-        >
-          {name}
-        </button>
-      ))}
-    </div>
-  );
-}
 
 function ChangeButton({ viewer }: { readonly viewer: ViewerState }): ReactElement {
   const { shown, next } = viewer.changes;
@@ -125,7 +101,16 @@ function ZoomTools({ zoom }: { readonly zoom: Zoom }): ReactElement {
 export function ViewerTools({ viewer }: { readonly viewer: ViewerState }): ReactElement {
   return (
     <div className="viewer-tools">
-      {viewer.diff ? <DiffStyles viewer={viewer} /> : null}
+      {viewer.diff ? (
+        <Tabs
+          label="Diff style"
+          segmented
+          small
+          items={diffStyles}
+          active={viewer.diffStyle}
+          onSelect={viewer.setDiffStyle}
+        />
+      ) : null}
       {viewer.diff ? <OpacityRange viewer={viewer} /> : null}
       <IconButton
         label="Diff"

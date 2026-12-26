@@ -115,6 +115,18 @@ describe('the stylesheets', () => {
     );
   });
 
+  it('size the shared controls for fingers wherever there are fingers, not only on a phone', () => {
+    const phoneOnly = [...sheets]
+      .filter(([file]) => file.startsWith('components'))
+      .filter(([, css]) =>
+        /@media \(width < 640px\) \{([^{}]*\{[^{}]*\})*?[^{}]*\{[^{}]*\bheight:/.test(css),
+      );
+    assert.deepEqual(
+      phoneOnly.map(([file]) => file),
+      [],
+    );
+  });
+
   it('use no custom property that nothing sets', () => {
     const all = [...sheets.values()].join('\n');
     // Set in a style attribute (Stage.tsx, SnapshotViewer.tsx).

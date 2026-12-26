@@ -79,7 +79,7 @@
   align-items: center;
 }
 /* Fingers need more room than a pointer. */
-@media (width < 640px) {
+@media (width < 640px), (pointer: coarse) {
   .button {
     height: 40px;
   }

@@ -131,8 +131,8 @@ export const snapshots = sqliteTable(
       .notNull()
       .references(() => builds.id),
     /**
-     * The build's project, copied so that a story's history has an index of its own. Null only for
-     * a row written by a Worker that predates the column.
+     * The build's project, copied so that a story's history has an index of its own. Null in a row
+     * older than the column that history does not show (`unchanged`): never filter other queries by it.
      */
     projectId: text('project_id'),
     storyId: text('story_id').notNull(),

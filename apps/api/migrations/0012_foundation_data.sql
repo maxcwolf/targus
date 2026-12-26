@@ -155,10 +155,12 @@ ALTER TABLE `snapshots` ADD `diff_threshold` real;--> statement-breakpoint
 ALTER TABLE `snapshots` ADD `diff_include_anti_aliasing` integer;--> statement-breakpoint
 ALTER TABLE `snapshots` ADD `ignored_regions` text;--> statement-breakpoint
 ALTER TABLE `snapshots` ADD `skip_reason` text;--> statement-breakpoint
--- Hand-written: copy each snapshot's project from its build. Results the old Worker stores between
--- this migration and the deploy miss it: run this statement once more after deploying.
+-- Hand-written: copy each snapshot's project from its build, for the states a story's history shows.
+-- Almost every row is `unchanged`; nothing reads the project of those, and D1 limits the rows written
+-- in a day. Results the old Worker stores between this migration and the deploy miss it: run this
+-- statement once more after deploying.
 UPDATE `snapshots` SET `project_id` = (
 	SELECT `builds`.`project_id` FROM `builds` WHERE `builds`.`id` = `snapshots`.`build_id`
-) WHERE `project_id` IS NULL;--> statement-breakpoint
+) WHERE `project_id` IS NULL AND `state` NOT IN ('unchanged', 'skipped');--> statement-breakpoint
 CREATE INDEX `snapshots_story_history_idx` ON `snapshots` (`project_id`,`story_id`,`variant`) WHERE "snapshots"."state" NOT IN ('unchanged', 'skipped');--> statement-breakpoint
 CREATE INDEX `project_images_hash_idx` ON `project_images` (`hash`);

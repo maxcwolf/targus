@@ -89,6 +89,15 @@
     grid-column: 1 / -1;
   }
 }
+/* While the bar is stuck (not on a phone, below). */
+@media (width >= 640px) and (height >= 500px) {
+  .snapshot-main {
+    --stuck-top: 136px;
+  }
+  .snapshot-bar * {
+    scroll-margin-block: 0;
+  }
+}
 /* A phone on its side: stuck, the two rows would leave no room for the capture. */
 @media (height < 500px) {
   .snapshot-bar {
@@ -96,6 +105,12 @@
   }
 }
 @media (width < 640px) {
+  .snapshot-main {
+    --stuck-bottom: 64px;
+  }
+  .review-actions * {
+    scroll-margin-block: 0;
+  }
   /* The decision has to stay in reach, not the whole bar, which would cover the capture. */
   .snapshot-bar {
     position: static;

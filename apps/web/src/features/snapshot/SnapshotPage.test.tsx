@@ -50,8 +50,8 @@ describe('SnapshotPage header', () => {
 
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Button : Primary (ax5)');
     const sidebar = screen.getByRole('navigation', { name: 'Build snapshots' });
-    expect(within(sidebar).getByRole('link', { name: 'Primary (ax5)' })).toBeInTheDocument();
-    expect(within(sidebar).getByRole('link', { name: 'Large' })).toBeInTheDocument();
+    expect(within(sidebar).getByRole('link', { name: /^Primary \(ax5\),/ })).toBeInTheDocument();
+    expect(within(sidebar).getByRole('link', { name: /^Large,/ })).toBeInTheDocument();
   });
 
   it('says why there is no baseline: none was accepted, or this is the first build', async () => {
@@ -225,8 +225,11 @@ describe('SnapshotPage review', () => {
     await openSnapshot('/builds/build-12/snapshots/snap-changed');
     loadImages();
 
-    expect(screen.getByRole('button', { name: 'Approve' })).toHaveAttribute('title', 'Approve (a)');
-    expect(screen.getByRole('button', { name: 'Deny' })).toHaveAttribute('title', 'Deny (d)');
+    for (const [name, key] of Object.entries({ Approve: 'a', Deny: 'd' })) {
+      const button = screen.getByRole('button', { name });
+      fireEvent.pointerEnter(button);
+      expect(button).toHaveAccessibleDescription(`${name} (${key})`);
+    }
     const nav = screen.getByRole('navigation', { name: 'Snapshots' });
     const previous = within(nav).getByRole('link', { name: 'Previous' });
     fireEvent.pointerEnter(previous);

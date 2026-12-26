@@ -1,7 +1,9 @@
 import { createFakeClock, createFakeIdGenerator } from '@targus/core';
+import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 
 import { createPostgresOrgRepository } from '../../src/postgres/org.repository.ts';
+import { projects } from '../../src/postgres/schema.ts';
 import { describeApprovalContract } from '../support/contracts/approval.contract.ts';
 import { describeFileContract } from '../support/contracts/file.contract.ts';
 import { describeImageContract } from '../support/contracts/image.contract.ts';
@@ -12,7 +14,7 @@ import { describeProjectTokenContract } from '../support/contracts/project-token
 import { describeSessionContract } from '../support/contracts/session.contract.ts';
 import { describeStorybookContract } from '../support/contracts/storybook.contract.ts';
 import { describeUserContract } from '../support/contracts/user.contract.ts';
-import { newProject } from '../support/fixtures.ts';
+import { newProject, newToken } from '../support/fixtures.ts';
 import { openTestPostgres } from './database.ts';
 
 const postgres = await openTestPostgres('repositories');
@@ -183,5 +185,41 @@ describe('createPostgresStorybookRepository rows (Postgres)', () => {
     await postgres.rows("UPDATE projects SET deleted_at = now() WHERE id = 'project-sb-gone'");
 
     expect(await repositories.storybooks.findById('sb-gone')).toBeNull();
+  });
+});
+
+describe('the hash of a revoked token in projects.token_hash (Postgres)', () => {
+  // As in src/repositories/project-token.repository.test.ts.
+  async function migrated(key: string): Promise<string> {
+    const id = await seedProject(key);
+    await postgres.db
+      .update(projects)
+      .set({ tokenHash: `token-hash-${key}` })
+      .where(eq(projects.id, id));
+    await repositories.projectTokens.create(id, newToken(`${key}-2`), at);
+    return id;
+  }
+
+  async function oldHash(id: string): Promise<string | null | undefined> {
+    const [row] = await postgres.db.select().from(projects).where(eq(projects.id, id));
+    return row?.tokenHash;
+  }
+
+  it('stays when another token is revoked, and goes with its own', async () => {
+    const id = await migrated('legacy');
+
+    expect(await repositories.projectTokens.revoke(id, 'token-legacy-2', at)).toBe(true);
+    expect(await oldHash(id)).toBe('token-hash-legacy');
+
+    expect(await repositories.projectTokens.revoke(id, 'token-legacy', at)).toBe(true);
+    expect(await oldHash(id)).toBeNull();
+  });
+
+  it('goes when every token of the project is revoked', async () => {
+    const id = await migrated('legacy-all');
+
+    await repositories.projectTokens.revokeAll(id, at);
+
+    expect(await oldHash(id)).toBeNull();
   });
 });

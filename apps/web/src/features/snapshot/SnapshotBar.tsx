@@ -87,6 +87,8 @@ function TitleBlock(props: SnapshotBarProps): ReactElement {
             params={{ buildId: build.id }}
             search={{ filter: props.backFilter }}
             hash={snapshot.id}
+            // Not where we are: the router would say so of every address this page's starts with.
+            activeOptions={{ exact: true }}
             className="icon-button back"
             aria-label={`Back to build ${build.number}`}
             aria-describedby={describedBy}

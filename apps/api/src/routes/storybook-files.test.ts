@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { appWithFeatures, call } from '../../test/support/api.ts';
+import { sha } from '../../test/support/fixtures.ts';
 import { createRecordingGitHub } from '../../test/support/github-recorder.ts';
 import { createCapturingLogger, fakeObservability } from '../../test/support/logs.ts';
 import { signIn } from '../../test/support/session.ts';
@@ -42,6 +43,7 @@ const sandboxed = {
   'cross-origin-resource-policy': 'cross-origin',
   'referrer-policy': 'no-referrer',
   'cache-control': 'private, max-age=14400, immutable',
+  vary: 'Sec-Fetch-Dest, Sec-Fetch-Site',
 };
 
 describe('GET /api/storybook-files/:token/*', () => {
@@ -82,6 +84,61 @@ describe('GET /api/storybook-files/:token/*', () => {
       ...sandboxed,
       'content-type': 'application/octet-stream',
     });
+  });
+});
+
+describe('who asks for a Storybook file', () => {
+  const asked = (dest: string, site: string) => ({
+    'sec-fetch-dest': dest,
+    'sec-fetch-site': site,
+  });
+
+  it('sends a tab to the review UI, where a page could put any address of ours in the bar', async () => {
+    const { project, baseUrl } = await published();
+
+    for (const site of ['none', 'same-origin', 'cross-site']) {
+      const response = await get(`${baseUrl}iframe.html?id=a--b`, asked('document', site));
+      expect(response.status).toBe(302);
+      expect(response.headers.get('location')).toBe(
+        `http://localhost:8787/projects/${project.id}/library?view=interactive&branch=main&sha=${sha('a')}`,
+      );
+      expect(response.headers.get('cache-control')).toBe('no-store');
+      expect(await response.text()).toBe('');
+    }
+  });
+
+  it('tells a tab nothing about a link that is not valid', async () => {
+    const { linkToken } = await published();
+
+    const forged = `/api/storybook-files/${linkToken.slice(0, -1)}/iframe.html`;
+    const response = await get(forged, asked('document', 'none'));
+
+    expect(response.status).toBe(404);
+  });
+
+  it.each(['script', 'style', 'worker', 'serviceworker', 'object', 'embed', 'image'])(
+    'gives the review UI page itself no %s, which its content policy would let run',
+    async (dest) => {
+      const { baseUrl } = await published();
+
+      const response = await get(`${baseUrl}assets/iframe.js`, asked(dest, 'same-origin'));
+
+      expect(response.status).toBe(404);
+      expect(response.headers.get('content-type')).toContain('application/json');
+    },
+  );
+
+  it.each([
+    ['iframe', 'same-origin'],
+    ['empty', 'same-origin'],
+    ['iframe', 'cross-site'],
+    ['script', 'cross-site'],
+    ['style', 'cross-site'],
+    ['font', 'cross-site'],
+  ])('serves the frame and what is loaded in it (%s, %s)', async (dest, site) => {
+    const { baseUrl } = await published();
+
+    expect((await get(`${baseUrl}iframe.html`, asked(dest, site))).status).toBe(200);
   });
 });
 

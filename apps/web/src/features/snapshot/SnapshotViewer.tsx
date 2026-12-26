@@ -1,6 +1,7 @@
 import type { Snapshot } from '@targus/core/browser';
 import type { CSSProperties, ReactElement } from 'react';
 
+import { Tabs } from '../../components/Tabs.tsx';
 import { DiffFilter } from './Stage.tsx';
 import { captureNames } from './stage-layers.ts';
 import { sizeChange } from './stage-sizes.ts';
@@ -9,6 +10,12 @@ import type { ViewerState } from './useViewer.ts';
 import { ViewerBody, type ViewerLabels } from './ViewerModes.tsx';
 import { ViewerTools } from './ViewerTools.tsx';
 import './viewer.css';
+
+const sides = (['baseline', 'current'] as const).map((side) => ({
+  id: side,
+  label: captureNames[side],
+  tooltip: 'Switch (s)',
+}));
 
 /** Which capture 1 up shows, and the build that is from. */
 function SideSwitch(props: {
@@ -19,23 +26,14 @@ function SideSwitch(props: {
   const { viewer, labels, touchHint } = props;
   return (
     <div className="side-switch">
-      <div className="segmented small" role="group" aria-label="Image">
-        {(['baseline', 'current'] as const).map((side) => (
-          <button
-            key={side}
-            type="button"
-            className="segment"
-            aria-pressed={viewer.side === side}
-            aria-keyshortcuts="s"
-            title="Switch (s)"
-            onClick={() => {
-              viewer.setSide(side);
-            }}
-          >
-            {captureNames[side]}
-          </button>
-        ))}
-      </div>
+      <Tabs
+        label="Image"
+        segmented
+        small
+        items={sides}
+        active={viewer.side}
+        onSelect={viewer.setSide}
+      />
       <span className="side-label">{labels[viewer.side]}</span>
       {touchHint ? <span className="touch-hint">Tap the image to switch</span> : null}
     </div>

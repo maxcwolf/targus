@@ -48,7 +48,7 @@ describe('migration 0012 on existing rows', () => {
     await expect(db.run(build('b0', 'nope'))).rejects.toThrow(/FOREIGN KEY/);
   });
 
-  it('gives each snapshot the project of its build, and each build the defaults', async () => {
+  it('gives the snapshots history shows the project of their build, and each build the defaults', async () => {
     const db = replayMigrations('m12b_');
     await db.applyBefore('0012');
     await db.run(org('o1', 'example-org', 1, 1));
@@ -58,13 +58,16 @@ describe('migration 0012 on existing rows', () => {
     await db.run(build('b2', 'p2'));
     await db.run(snapshot('s1', 'b1', 'unchanged'));
     await db.run(snapshot('s2', 'b2', 'changed'));
+    await db.run(snapshot('s3', 'b1', 'removed'));
 
     await db.apply('0012');
 
     const snapshots = await db.run('SELECT id, project_id FROM `snapshots` ORDER BY id');
     expect(snapshots.results).toEqual([
-      { id: 's1', project_id: 'p1' },
+      // Most rows are unchanged, no query reads their project, and D1 bills each row written.
+      { id: 's1', project_id: null },
       { id: 's2', project_id: 'p2' },
+      { id: 's3', project_id: 'p1' },
     ]);
     const builds = await db.run(
       'SELECT target, runtime, partial, first_build, skipped_count, abandoned_at FROM `builds`',

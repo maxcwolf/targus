@@ -51,6 +51,15 @@
 .failed-decisions li + li {
   margin-top: var(--space-1);
 }
+/* While it is stuck (not on a phone, below). */
+@media (width >= 640px) {
+  .snapshots-card {
+    --stuck-top: 176px;
+  }
+  .toolbar * {
+    scroll-margin-block: 0;
+  }
+}
 @media (width < 640px) {
   /* It would cover half the screen. */
   .toolbar {

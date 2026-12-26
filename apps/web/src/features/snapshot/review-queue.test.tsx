@@ -150,7 +150,9 @@ describe('a decision that cannot be made yet', () => {
   it('says why, instead of losing the key press', async () => {
     await openSnapshot('/builds/build-12/snapshots/snap-changed?filter=all');
     const approve = screen.getByRole('button', { name: 'Approve' });
-    expect(approve).toHaveAttribute('title', 'Waiting for the images to load');
+    fireEvent.pointerEnter(approve);
+    expect(approve).toHaveAccessibleDescription('Waiting for the images to load');
+    fireEvent.pointerLeave(approve);
     press('a');
     expect(screen.getByText('Waiting for the images to load')).toBeInTheDocument();
 
@@ -268,7 +270,7 @@ describe('what the page says about a snapshot', () => {
     await openSnapshot('/builds/build-12/snapshots/snap-unchanged?filter=all');
     expect(screen.getByText(/The run was limited to other stories/)).toBeInTheDocument();
     expect(screen.getByText('No new image: this build skipped the story.')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('link', { name: 'Large' }));
+    fireEvent.click(screen.getByRole('link', { name: /^Large,/ }));
     expect(await screen.findByText(/one solid colour/)).toBeInTheDocument();
   });
 });

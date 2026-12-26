@@ -1,6 +1,10 @@
 .tooltip-anchor {
   display: inline-flex;
 }
+/* Where a layout stretches the anchor, the control fills it. */
+.tooltip-anchor > .button {
+  flex: auto;
+}
 .tooltip {
   position: fixed;
   z-index: 40;

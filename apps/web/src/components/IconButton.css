@@ -36,7 +36,7 @@
   cursor: progress;
 }
 /* Fingers need more room than a pointer. */
-@media (width < 640px) {
+@media (width < 640px), (pointer: coarse) {
   .icon-button {
     min-width: 40px;
     height: 40px;

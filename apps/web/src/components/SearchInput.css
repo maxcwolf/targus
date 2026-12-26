@@ -13,8 +13,8 @@
   color: var(--lighter);
   opacity: 1;
 }
-/* Under 16px, a phone's browser zooms into the field when it gets focus. */
-@media (width < 640px) {
+/* Under 16px, a phone's or tablet's browser zooms into the field when it gets focus. */
+@media (width < 640px), (pointer: coarse) {
   .search-input {
     height: 40px;
     font-size: var(--fs-lg);

@@ -95,6 +95,7 @@ export function Tooltip({ text, children }: TooltipProps): ReactElement {
       }}
       onPointerLeave={hide}
       onPointerDown={hide}
+      onClick={hide}
       onFocus={(event) => {
         if (event.target.matches(':focus-visible')) show();
       }}

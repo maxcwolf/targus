@@ -46,7 +46,7 @@ describe('publishing a Storybook', () => {
       expect(response.status).toBe(200);
       expect(CompleteStorybookResponse.parse(await response.json())).toEqual({
         storybook: { id: storybook.id, status: 'ready' },
-        url: `http://localhost:8787/projects/${project.id}/library?view=interactive&branch=main`,
+        url: `http://localhost:8787/projects/${project.id}/library?view=interactive&branch=main&sha=${sha('a')}`,
       });
     }
   });

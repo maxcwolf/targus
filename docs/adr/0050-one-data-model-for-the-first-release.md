@@ -43,8 +43,9 @@ one. `max_diff_pixels` and `pr_comments` are settings for later features.
 four characters (`hint`), who made it, and when it was last used and revoked. The API authenticates
 from this table only. The migration copies each project's token into it, under the project's id and
 the name `Default`, with no hint, since only the hash was stored. `projects.token_hash` is now
-nullable, and neither read nor written. We keep the column because the Worker that is live while the
-migration runs still authenticates with it; a later migration drops it.
+nullable and never read. We keep the column because the Worker that is live while the migration runs
+still authenticates with it, and so would that Worker after a rollback: revoking a token therefore
+clears its hash there too. A later migration drops the column.
 
 **Builds.** `target` names one of several captures of a platform (`dark`, `ipad`), '' for the only
 one. It is stored, returned and compared on a replayed `idempotencyKey` (ADR 0027), as is
@@ -62,7 +63,9 @@ an image would be stored as `removed`. What the diff measured is stored too: `di
 `snapshots.project_id` repeats the build's project, so that a story's history is one index read.
 `snapshots_story_history_idx` leaves out the states `unchanged` and `skipped`, which history does not
 show: D1 bills every index entry written, and almost every snapshot is unchanged. SQLite uses a
-partial index only when the query repeats its condition as literals, so the history query does.
+partial index only when the query repeats its condition as literals, so the history query does. For
+the same reason the migration fills in `project_id` only for the other states: D1's free plan writes
+100,000 rows a day, for every tenant together.
 
 **New tables.** `comments` (a thread is a comment and its replies through `parent_id`; the platform,
 story and variant are repeated so a story's comments are found without its snapshot),
@@ -87,6 +90,20 @@ loaded before a deploy keeps working after it (ADR 0048).
 4. Run the migration's `UPDATE snapshots SET project_id` again, for the results the old Worker
    stored in between. Until then those are missing from story history.
 
+**Rolling back** to the Worker before this one needs no change to the tables, but it reads tokens
+from `projects.token_hash`, which is empty for a project created since. Fill it in first, or the CI
+of those projects is refused:
+
+```sql
+UPDATE projects SET token_hash = (
+  SELECT token_hash FROM project_tokens
+  WHERE project_id = projects.id AND revoked_at IS NULL ORDER BY created_at DESC LIMIT 1
+) WHERE token_hash IS NULL AND deleted_at IS NULL;
+```
+
+That Worker knows one token per project, so any other token of a project is refused until the new
+Worker is back.
+
 ## Consequences
 
 ### Positive
@@ -102,8 +119,9 @@ loaded before a deploy keeps working after it (ADR 0048).
 
 - Columns and tables exist before the code that uses them. One that turns out wrong costs another
   migration, and one that is never used has to be removed.
-- `snapshots.project_id` can be null (rows of the old Worker, before step 4) and repeats what
-  `builds` says. A build never changes project, so it cannot go stale.
+- `snapshots.project_id` can be null (unchanged rows older than the column, and rows of the old
+  Worker before step 4), so only story history may filter by it. It repeats what `builds` says; a
+  build never changes project, so it cannot go stale.
 - An org row whose account id is unknown can have the same login as another. Creating a project
   takes the oldest, as the only one there was before.
 - An account that was renamed can keep a second org row, which cannot store the account id. Access to

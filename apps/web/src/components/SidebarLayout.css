@@ -41,6 +41,13 @@
   padding: 5px var(--space-4);
   color: var(--text);
 }
+/* It scrolls on its own, under its search box. */
+.sidebar :is(a, button, li) {
+  scroll-margin-block: 64px var(--space-4);
+}
+.sidebar-search * {
+  scroll-margin-block: 0;
+}
 /* The list scrolls, which would cut an outer ring off. */
 .sidebar-link:focus-visible {
   outline-offset: -2px;

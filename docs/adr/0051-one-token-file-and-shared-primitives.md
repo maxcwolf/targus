@@ -32,10 +32,22 @@ were written out by hand on each page.
   components it uses. A feature's rules therefore come after those of the primitives it adjusts.
 - **Three breakpoints**, in width and downwards: phone (640px), tablet (1024px), narrow (1280px).
   The phone one is also `isPhone()` in `components/breakpoints.ts`, for what CSS cannot choose.
+  A width says how much fits, not what points at it, so the size of a shared control asks for
+  `(width < 640px), (pointer: coarse)`: a tablet, and a phone on its side, are touched too.
+- **Bars that stay on screen.** What gets focus stops clear of them through `scroll-margin`
+  (`base.css`). A page with a bar of its own sets `--stuck-top` or `--stuck-bottom` around its content
+  and no margin inside the bar. `scroll-padding` on the page would be shorter, but the page then jumps
+  each time a control in a stuck bar gets focus.
+- **High contrast.** Windows replaces every colour there, so `base.css` marks what is pressed or
+  current with the system's highlight, by its `aria-pressed`, `aria-checked` or `aria-current`. A
+  state that only a class says is not seen.
+- **The web font waits, not the page.** `index.html` only preloads its stylesheet, and
+  `app/webfont.ts` applies it, so a network that blocks the font's host still shows the page at once.
 - **Primitives.** Buttons, icon buttons, dialogs, drawers, menus, search boxes, empty states,
   banners, copy buttons, keys and tooltips come from `components/`. A page does not write its own.
-  An icon button cannot be made without a label. A busy button keeps focus: it is `aria-disabled`,
-  not `disabled`. A dialog is the browser's own modal `<dialog>`, and the page's shortcuts are off
+  An icon button cannot be made without a label. What explains a control is its `tooltip`, which the
+  keyboard shows too, not a `title`; that is for text that is cut off. A busy button keeps focus: it is
+  `aria-disabled`, not `disabled`. A dialog is the browser's own modal `<dialog>`, and the page's shortcuts are off
   while one is open.
 - **Titles.** Every page renders `<PageTitle>`, most specific part first.
 
@@ -43,12 +55,13 @@ were written out by hand on each page.
 
 - A theme or contrast change is made in one file, and `scripts/web-styles.test.mjs` fails when a
   text, button, focus or status pair drops under WCAG AA in either theme, when another stylesheet
-  writes a colour, or when one uses a property that nothing sets.
+  writes a colour, when one uses a property that nothing sets, or when a shared control is sized for
+  fingers on a phone only.
 - `light-dark()` needs a 2024 browser. Vite rewrites it for older ones.
 - Captures keep a white backdrop and a neutral frame in both themes, so a transparent web capture
   looks the same to every reviewer.
 - jsdom has no modal dialogs and no layout. `src/test/setup.ts` stands in for opening and closing
-  one; that focus stays inside, that a phone never scrolls sideways and that no theme flashes are
+  one; that focus stays inside and is not covered, that a phone never scrolls sideways and that no theme flashes are
   checked in `e2e/review.spec.ts`.
 
 ## Alternatives considered

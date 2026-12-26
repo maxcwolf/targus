@@ -44,11 +44,14 @@ function usePressBeside(
 function Modal(props: DialogProps & { readonly className: string }): ReactElement {
   const { title, onClose, className, children } = props;
   const dialog = useRef<HTMLDialogElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   const titleId = useId();
   const pressBeside = usePressBeside(onClose);
   useLayoutEffect(() => {
     const element = dialog.current;
     element?.showModal();
+    // The browser would focus the close button, and its tooltip would cover what was opened.
+    heading.current?.focus();
     return () => {
       element?.close();
     };
@@ -67,7 +70,9 @@ function Modal(props: DialogProps & { readonly className: string }): ReactElemen
     >
       <div className="dialog-content">
         <header className="dialog-header">
-          <h2 id={titleId}>{title}</h2>
+          <h2 ref={heading} id={titleId} tabIndex={-1}>
+            {title}
+          </h2>
           <IconButton label="Close" onClick={onClose}>
             <CloseIcon />
           </IconButton>

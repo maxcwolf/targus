@@ -52,9 +52,10 @@ export const projects = pgTable(
     name: text('name').notNull(),
     defaultBranch: text('default_branch').notNull().default('main'),
     /**
-     * The hash of the project's only token before `project_tokens` existed. No longer read or
-     * written: it stays, nullable, so the Worker that predates `project_tokens` can still
-     * authenticate while the new one rolls out. A later migration drops it (ADR 0050).
+     * The hash of the project's only token before `project_tokens` existed. No longer read, and
+     * only ever cleared, when that token is revoked: it stays so the Worker that predates
+     * `project_tokens` can authenticate while the new one rolls out, or after a rollback. A later
+     * migration drops it (ADR 0050).
      */
     tokenHash: text('token_hash'),
     /** Differing pixels a story may have and still be `unchanged`; null for the server's default. */

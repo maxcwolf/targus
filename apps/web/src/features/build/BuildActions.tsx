@@ -79,7 +79,7 @@ export function BuildActions({ buildId, pending, uploading }: BuildActionsProps)
       <VerifyChanges buildId={buildId} first={pending[0]} />
       <ConfirmButton
         label={pending.length === 0 ? 'Approve all' : `Approve all (${String(pending.length)})`}
-        title="Approve every unreviewed change at once"
+        tooltip="Approve every unreviewed change at once"
         confirmLabel={`Confirm: approve ${plural(pending.length, 'change')}`}
         variant="secondary"
         disabled={uploading || pending.length === 0}

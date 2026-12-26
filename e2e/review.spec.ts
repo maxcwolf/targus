@@ -78,6 +78,12 @@ async function expectZoomToChange(page: Page): Promise<void> {
   expect(await width()).toBe(fitted);
 }
 
+/** Whether the middle of an element is what a click there would reach: nothing covers it. */
+function isOnTop(element: Element): boolean {
+  const { x, y, width, height } = element.getBoundingClientRect();
+  return element.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+}
+
 let dir: string;
 
 /** A main build (all new) on the merge base of a new project; see support/builds.ts. */
@@ -236,6 +242,13 @@ test('a phone reviews without scrolling sideways, with the decision in reach', a
   await expect(page.getByRole('button', { name: 'Approve' })).toBeInViewport({ ratio: 1 });
   expect((await page.locator('.stage').boundingBox())?.width).toBeGreaterThan(0);
 
+  // What was just decided is said above the buttons, which the next story needs at once.
+  const approve = page.getByRole('button', { name: 'Approve' });
+  await approve.click();
+  const said = await page.getByText(/^Approved /).boundingBox();
+  const buttons = await approve.boundingBox();
+  expect(said && said.y + said.height).toBeLessThan(buttons?.y ?? 0);
+
   // The sidebar is a drawer here, and following a link in it closes it.
   await page.getByRole('button', { name: 'Stories' }).click();
   await page.getByRole('dialog', { name: 'Stories' }).getByRole('link').last().click();
@@ -287,6 +300,40 @@ test('the chosen theme is there before the app starts, and a dialog keeps focus'
   await page.route('**/assets/*.js', (route) => route.abort());
   await page.reload();
   await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(22, 24, 27)');
+});
+
+test('the keyboard keeps its place through every decision, in sight', async ({ page, request }) => {
+  test.setTimeout(120_000);
+  await signInNextAs(request, 'octocat');
+  const { mainBuildId } = await publishBuilds(request, dir);
+  await signInOn(page, `/builds/${mainBuildId}`);
+  const focused = page.locator(':focus');
+
+  // Low enough that the rows scroll under the two bars that stay on top.
+  await page.setViewportSize({ width: 1280, height: 420 });
+  await page.getByRole('link', { name: /Red/ }).first().focus();
+  await page.keyboard.press('End');
+  for (let step = 0; step < 14; step += 1) {
+    await page.keyboard.press('Shift+Tab');
+    expect(await focused.evaluate(isOnTop)).toBe(true);
+  }
+
+  await page.getByRole('button', { name: /^Approve .*Blue/ }).focus();
+  await page.keyboard.press('Enter');
+  await expect(focused).toHaveAccessibleName(/^Approve /);
+  await page.getByRole('button', { name: /^Approve all/ }).focus();
+  await page.keyboard.press('Enter');
+  await expect(focused).toHaveText(/^Confirm/);
+  await page.keyboard.press('Escape');
+  await expect(focused).toHaveText(/^Approve all/);
+
+  await page.getByRole('link', { name: 'Verify changes' }).click();
+  const approve = page.getByRole('button', { name: 'Approve' });
+  await expect(approve).not.toHaveAttribute('aria-disabled', 'true');
+  await approve.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByText(/^Approved /)).toBeVisible();
+  await expect(approve).toBeFocused();
 });
 
 test('a GitHub user outside the org cannot review', async ({ page, request }) => {

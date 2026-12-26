@@ -8,6 +8,7 @@
   color: var(--text);
   box-shadow: var(--shadow-raised);
   overflow: auto;
+  overscroll-behavior: contain;
 }
 .dialog::backdrop {
   background: var(--backdrop);
@@ -27,6 +28,8 @@
   margin: 0;
   font-size: var(--fs-lg);
   font-weight: 800;
+  /* It has focus only so that the keyboard and a screen reader start there. */
+  outline: none;
 }
 .dialog-actions {
   display: flex;

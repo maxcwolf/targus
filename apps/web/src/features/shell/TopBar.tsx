@@ -72,7 +72,11 @@ export function TopBar({ project, user }: TopBarProps): ReactElement {
               {project.githubOrg}
               <span className="path-sep">/</span>
             </span>
-            <Link to="/projects/$projectId" params={{ projectId: project.id }}>
+            <Link
+              to="/projects/$projectId"
+              params={{ projectId: project.id }}
+              activeOptions={{ exact: true }}
+            >
               {project.name}
             </Link>
           </span>

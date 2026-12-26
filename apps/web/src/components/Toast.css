@@ -14,6 +14,8 @@
   max-width: calc(100vw - 32px);
   box-shadow: var(--shadow-raised);
   animation: toast-fade 2.5s ease forwards;
+  /* There is nothing on it to press, and a phone has buttons near it. */
+  pointer-events: none;
 }
 @keyframes toast-fade {
   0% {

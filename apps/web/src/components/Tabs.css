@@ -58,7 +58,7 @@
   color: var(--primary-text);
   font-weight: 700;
 }
-@media (width < 640px) {
+@media (width < 640px), (pointer: coarse) {
   .segment {
     height: 32px;
   }

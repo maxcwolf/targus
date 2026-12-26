@@ -138,6 +138,13 @@ describe.each([false, true])('Dialog (drawer: %s)', (drawer) => {
     return screen.getByRole('dialog', { name: 'Settings' });
   };
 
+  it('starts at its title, so that no tooltip opens over it', () => {
+    const dialog = open();
+
+    expect(within(dialog).getByRole('heading', { name: 'Settings' })).toHaveFocus();
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+  });
+
   it('closes with its button and gives focus back', () => {
     const dialog = open();
     expect(dialog).toHaveTextContent('Content');

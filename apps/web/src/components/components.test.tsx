@@ -77,7 +77,7 @@ describe('ConfirmButton look and states', () => {
     render(
       <ConfirmButton
         label="Go"
-        title="Does the thing"
+        tooltip="Does the thing"
         confirmLabel="Confirm"
         variant="secondary"
         onConfirm={vi.fn()}
@@ -85,7 +85,8 @@ describe('ConfirmButton look and states', () => {
     );
     const first = screen.getByRole('button', { name: 'Go' });
     expect(first).not.toHaveClass('primary');
-    expect(first).toHaveAttribute('title', 'Does the thing');
+    fireEvent.pointerEnter(first);
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Does the thing');
     fireEvent.click(first);
     expect(screen.getByRole('button', { name: 'Confirm' })).not.toHaveClass('primary');
   });

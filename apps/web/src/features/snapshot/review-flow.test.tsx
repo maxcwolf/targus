@@ -32,21 +32,21 @@ describe('snapshot sidebar', () => {
     const sidebar = screen.getByRole('navigation', { name: 'Build snapshots' });
     const links = within(sidebar).getAllByRole('link');
     expect(links.map((link) => link.getAttribute('aria-label'))).toEqual([
-      'Large',
-      'Primary',
-      'Default',
-      'Body',
+      'Large, unreviewed',
+      'Primary, unreviewed, 1.23% changed',
+      'Default, approved, 20.00% changed',
+      'Body, unchanged',
     ]);
-    const current = within(sidebar).getByRole('link', { name: 'Primary' });
+    const current = within(sidebar).getByRole('link', { name: /^Primary,/ });
     expect(current).toHaveAttribute('aria-current', 'page');
     expect(current).toHaveClass('current');
     expect(scroll).toHaveBeenCalled();
 
-    fireEvent.click(within(sidebar).getByRole('link', { name: 'Default' }));
+    fireEvent.click(within(sidebar).getByRole('link', { name: /^Default,/ }));
     await waitFor(() => {
       expect(heading()).toHaveTextContent('Card : Default');
     });
-    expect(within(sidebar).getByRole('link', { name: 'Default' })).toHaveAttribute(
+    expect(within(sidebar).getByRole('link', { name: /^Default,/ })).toHaveAttribute(
       'aria-current',
       'page',
     );
@@ -196,12 +196,14 @@ describe('auto-advance and toast', () => {
     expect(router.state.location.pathname).toBe('/builds/build-12/snapshots/snap-changed');
     expect(heading()).toHaveTextContent('Button : Primary');
     const sidebar = screen.getByRole('navigation', { name: 'Build snapshots' });
-    expect(within(sidebar).getByRole('link', { name: 'Primary' })).toHaveAttribute(
+    expect(within(sidebar).getByRole('link', { name: /^Primary,/ })).toHaveAttribute(
       'aria-current',
       'page',
     );
     // Approved, but it keeps its place in this review, so the count goes up and k returns to it.
-    expect(within(sidebar).getByRole('link', { name: 'Large' })).toBeInTheDocument();
+    // The decision is in its name and its shape, not only in a colour.
+    const approved = within(sidebar).getByRole('link', { name: 'Large, approved' });
+    expect(approved.querySelector('.dot svg')).toBeInTheDocument();
     expect(screen.getByText('2 of 2')).toBeInTheDocument();
     expect(reviewBadge()).toHaveTextContent('Unreviewed');
     loadImages();

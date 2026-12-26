@@ -20,11 +20,14 @@ export function AppRail({
 }): ReactElement {
   const library = useFeature('library');
   const section = useRouterState({ select: (state) => railSection(state.location.pathname) });
-  const itemClass = (name: typeof section): string =>
-    section === name ? 'rail-item active' : 'rail-item';
+  const item = (name: typeof section) => ({
+    className: section === name ? 'rail-item active' : 'rail-item',
+    // For the pages inside a section; on its first page the router says `page`.
+    'aria-current': section === name ? ('true' as const) : undefined,
+  });
   return (
     <nav className="rail" aria-label="App">
-      <Link to="/" className={itemClass('projects')}>
+      <Link to="/" {...item('projects')}>
         <GridIcon />
         <span className="rail-label">Projects</span>
       </Link>
@@ -35,7 +38,7 @@ export function AppRail({
             to="/projects/$projectId"
             params={{ projectId: project.id }}
             activeOptions={{ exact: true }}
-            className={itemClass('builds')}
+            {...item('builds')}
           >
             <ListIcon />
             <span className="rail-label">Builds</span>
@@ -44,7 +47,7 @@ export function AppRail({
             <Link
               to="/projects/$projectId/library"
               params={{ projectId: project.id }}
-              className={itemClass('library')}
+              {...item('library')}
             >
               <LibraryIcon />
               <span className="rail-label">Library</span>

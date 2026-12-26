@@ -18,6 +18,7 @@ import {
   getStorybook,
   publishStorybook,
   readStorybookFile,
+  storybookPageOf,
 } from './storybook.service.ts';
 
 /** The use-cases of published Storybooks and story details, part of `Services`. */
@@ -35,6 +36,8 @@ export interface StorybookServices {
   ): Promise<GetStorybookResponse>;
   /** Authorized by the token alone (ADR 0052). */
   readStorybookFile(token: string, path: string): Promise<ReadableStream<Uint8Array>>;
+  /** The review UI page of the Storybook the token opens. */
+  storybookPageOf(token: string): Promise<string>;
   putBuildStories(
     project: Project,
     buildId: string,
@@ -50,6 +53,7 @@ export function bindStorybookServices(deps: ServiceDeps): StorybookServices {
     completeStorybook: (project, storybookId) => completeStorybook(deps, project, storybookId),
     getStorybook: (reviewer, projectId, query) => getStorybook(deps, reviewer, projectId, query),
     readStorybookFile: (token, path) => readStorybookFile(deps, token, path),
+    storybookPageOf: (token) => storybookPageOf(deps, token),
     putBuildStories: (project, buildId, stories) =>
       putBuildStories(deps, project, buildId, stories),
     getBuildStories: (principal, buildId) => getBuildStories(deps, principal, buildId),

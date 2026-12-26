@@ -8,7 +8,9 @@
    Breakpoints (a media query cannot read a custom property, so these are repeated as numbers):
      phone   width < 640px    one column, the rail at the bottom, decisions in reach of a thumb
      tablet  width < 1024px   the story sidebar is a drawer
-     narrow  width < 1280px   the snapshot bar takes two rows */
+     narrow  width < 1280px   the snapshot bar takes two rows
+   A width says how much fits, not what points at it: a tablet, or a phone on its side, is wide and is
+   touched. So the size of a control asks for `(width < 640px), (pointer: coarse)`. */
 :root {
   color-scheme: light dark;
 
@@ -93,6 +95,9 @@
   --rail-w: 56px;
   /* The rail as a bottom bar (phones only). */
   --rail-h: 0px;
+  /* What a page's own bars cover of the window, under the top bar and over the rail. */
+  --stuck-top: 0px;
+  --stuck-bottom: 0px;
 }
 :root[data-theme='light'] {
   color-scheme: light;

@@ -5,8 +5,9 @@ import { queryKeys } from '../../api-client/index.ts';
 
 /**
  * After a review decision: store the build the API answered with (synchronously, so the page
- * shows it at once), and start refetching the lists that show it (its snapshots and the
- * project's builds). The returned promise settles when those refetches do.
+ * shows it at once), and start refetching the lists that show it (its snapshots and the project's
+ * builds, with the story histories under their key). The returned promise settles when those
+ * refetches do.
  */
 export function applyBuildUpdate(
   queryClient: QueryClient,
@@ -21,7 +22,7 @@ export function applyBuildUpdate(
   }));
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: queryKeys.snapshots(build.id), exact: true }),
-    queryClient.invalidateQueries({ queryKey: queryKeys.builds(build.projectId), exact: true }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.builds(build.projectId) }),
   ]).then(() => undefined);
 }
 

@@ -30,7 +30,8 @@ async function seeded(): Promise<PGlite> {
     INSERT INTO builds (id, project_id, number, sha, branch, "trigger", device, status, created_at)
       VALUES ('b1', 'p1', 1, 'sha', 'main', 'main', 'iPhone 16', 'passed', ${at});
     INSERT INTO snapshots (id, build_id, story_id, variant, state, review)
-      VALUES ('s1', 'b1', 'card', 'default', 'changed', 'approved');`);
+      VALUES ('s1', 'b1', 'card', 'default', 'changed', 'approved'),
+        ('s2', 'b1', 'form', 'default', 'unchanged', 'approved');`);
   return db;
 }
 
@@ -54,8 +55,9 @@ describe('Postgres migration 0001 on existing rows', () => {
     expect(await rows('SELECT target, partial, skipped_count FROM builds')).toEqual([
       { target: '', partial: false, skipped_count: 0 },
     ]);
-    expect(await rows('SELECT id, project_id FROM snapshots')).toEqual([
+    expect(await rows('SELECT id, project_id FROM snapshots ORDER BY id')).toEqual([
       { id: 's1', project_id: 'p1' },
+      { id: 's2', project_id: null },
     ]);
   });
 

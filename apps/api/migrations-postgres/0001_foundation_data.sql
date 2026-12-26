@@ -144,10 +144,12 @@ CREATE INDEX "project_images_hash_idx" ON "project_images" USING btree ("hash");
 -- Fails, and the whole migration with it, when two projects name one repository in different
 -- cases: only their owner can say which one stays. See the query at the top of this file.
 CREATE UNIQUE INDEX "projects_repo_lower_unique" ON "projects" USING btree (lower("repo")) WHERE "projects"."deleted_at" IS NULL;--> statement-breakpoint
--- Hand-written: copy each snapshot's project from its build. Results an old host stores after this
--- migration miss it: run this statement once more when the last old host is gone.
+-- Hand-written: copy each snapshot's project from its build, for the states a story's history shows,
+-- as in SQLite. Results an old host stores after this migration miss it: run this statement once more
+-- when the last old host is gone.
 UPDATE "snapshots" SET "project_id" = "builds"."project_id"
-	FROM "builds" WHERE "builds"."id" = "snapshots"."build_id" AND "snapshots"."project_id" IS NULL;--> statement-breakpoint
+	FROM "builds" WHERE "builds"."id" = "snapshots"."build_id" AND "snapshots"."project_id" IS NULL
+		AND "snapshots"."state" NOT IN ('unchanged', 'skipped');--> statement-breakpoint
 CREATE INDEX "snapshots_story_history_idx" ON "snapshots" USING btree ("project_id","story_id","variant") WHERE "snapshots"."state" NOT IN ('unchanged', 'skipped');--> statement-breakpoint
 -- Hand-written: the token each project has becomes its first row in "project_tokens", under the
 -- project's own id. Its last four characters were never stored, so "hint" stays NULL.

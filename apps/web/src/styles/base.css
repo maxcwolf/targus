@@ -1,6 +1,14 @@
 * {
   box-sizing: border-box;
 }
+/* The page stays where it is behind a dialog. Room is kept for its scrollbar all the time, so that it
+   does not move sideways when the bar goes. */
+:root {
+  scrollbar-gutter: stable;
+}
+:root:has(dialog[open]) {
+  overflow: hidden;
+}
 body {
   margin: 0;
   background: var(--bg);
@@ -29,6 +37,13 @@ h1 {
 /* It has focus only so that the keyboard starts there; it cannot be acted on. */
 h1[tabindex='-1']:focus-visible {
   outline: none;
+}
+/* What gets focus stops clear of the bars that stay on screen (WCAG 2.4.11). A page with bars of its
+   own sets `--stuck-top` and `--stuck-bottom` around its content, and no margin inside the bars. Not
+   `scroll-padding`: the page would then jump each time a control in such a bar got focus. */
+main :where(a, button, input, summary, [tabindex]) {
+  scroll-margin-block: calc(var(--topbar-h) + var(--stuck-top) + var(--space-2))
+    calc(var(--rail-h) + var(--stuck-bottom) + var(--space-2));
 }
 p {
   margin: 0;
@@ -152,5 +167,23 @@ code {
   .snapshot-title {
     white-space: normal;
     overflow-wrap: anywhere;
+  }
+}
+/* Windows' high contrast replaces every colour, and with it whatever only a colour tells: which button
+   is on, which page this is, how a story did. */
+@media (forced-colors: active) {
+  :is([aria-pressed='true'], [aria-checked='true'], [aria-current]) {
+    forced-color-adjust: none;
+    border-color: Highlight !important;
+    background: Highlight !important;
+    color: HighlightText !important;
+  }
+  :is([aria-pressed='true'], [aria-checked='true'], [aria-current]) * {
+    color: inherit !important;
+  }
+  .status-circle,
+  .dot,
+  .progress-bar * {
+    forced-color-adjust: none;
   }
 }

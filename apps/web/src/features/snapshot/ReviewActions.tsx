@@ -28,7 +28,7 @@ export function ReviewActions(props: ReviewActionsProps): ReactElement {
       <Button
         className="deny"
         aria-label="Deny"
-        title={blocked ?? 'Deny (d)'}
+        tooltip={blocked ?? 'Deny (d)'}
         aria-pressed={reviewable && review === 'denied'}
         aria-keyshortcuts="d"
         onClick={() => {
@@ -42,7 +42,7 @@ export function ReviewActions(props: ReviewActionsProps): ReactElement {
         variant={reviewable ? 'primary' : 'default'}
         className="approve"
         aria-label="Approve"
-        title={blocked ?? 'Approve (a)'}
+        tooltip={blocked ?? 'Approve (a)'}
         aria-pressed={reviewable && review === 'approved'}
         aria-keyshortcuts="a"
         onClick={() => {

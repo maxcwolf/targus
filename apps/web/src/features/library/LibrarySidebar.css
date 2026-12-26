@@ -7,10 +7,6 @@
   margin: 0;
   padding: 0;
 }
-/* A row scrolled to stops under the search box, not behind it. */
-.library-sidebar li {
-  scroll-margin-block: 64px var(--space-4);
-}
 .tree {
   --depth: 0;
 }

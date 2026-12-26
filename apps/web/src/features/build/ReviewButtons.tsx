@@ -52,7 +52,7 @@ function DecisionButton(
     <Button
       size="small"
       aria-label={`${verb} ${name}`}
-      title={`${verb} every unreviewed change of ${name}`}
+      tooltip={`${verb} every unreviewed change of ${name}`}
       {...shared}
     >
       {`${verb} ${String(snapshots.length)}`}

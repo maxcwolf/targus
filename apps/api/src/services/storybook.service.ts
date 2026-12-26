@@ -45,9 +45,12 @@ export async function publishStorybook(
   };
 }
 
-/** The review UI page that shows a Storybook. It asks for a sign-in, unlike a file link. */
-function pageUrl(publicUrl: string, { projectId, branch }: StorybookRecord): string {
-  const search = new URLSearchParams({ view: 'interactive', branch });
+/**
+ * The review UI page that shows a Storybook. It asks for a sign-in, unlike a file link. It names the
+ * commit, so that the address in an old CI log still opens what that run published.
+ */
+function pageUrl(publicUrl: string, { projectId, branch, sha }: StorybookRecord): string {
+  const search = new URLSearchParams({ view: 'interactive', branch, sha });
   return `${publicUrl}/projects/${encodeURIComponent(projectId)}/library?${search.toString()}`;
 }
 
@@ -119,6 +122,16 @@ export async function getStorybook(
       expiresAt: expiresAt.toISOString(),
     },
   };
+}
+
+/** Where a tab that was pointed at a file of the Storybook is sent instead. */
+export async function storybookPageOf(
+  deps: Pick<ServiceDeps, 'clock' | 'config' | 'storybooks' | 'tokens'>,
+  token: string,
+): Promise<string> {
+  const storybook = await deps.storybooks.findById(await readStorybookToken(deps, token));
+  if (storybook === null) throw new TargusError('not_found', 'the Storybook is gone');
+  return pageUrl(deps.config.publicUrl, storybook);
 }
 
 /**

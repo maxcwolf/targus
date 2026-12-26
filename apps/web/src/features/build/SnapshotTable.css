@@ -71,11 +71,6 @@
   height: calc(var(--rows) * var(--row-h));
   padding: 0;
 }
-/* Where a row lands when the page goes to it: under the two bars that stay on top. */
-.story-row,
-.story-link {
-  scroll-margin: 200px 0 80px;
-}
 .snap-table .story-cell {
   padding-left: 34px;
   overflow-wrap: anywhere;

@@ -5,7 +5,7 @@ export interface ConfirmButtonProps {
   readonly label: string;
   readonly confirmLabel: string;
   /** Tooltip on the first button, for a label too short to explain itself. */
-  readonly title?: string;
+  readonly tooltip?: string;
   /** `secondary` keeps both steps outlined, for a button that sits beside the primary action. */
   readonly variant?: 'primary' | 'secondary';
   readonly disabled?: boolean;
@@ -57,7 +57,7 @@ function ConfirmStep({ variant, label, busy, onAnswer }: ConfirmStepProps): Reac
 export function ConfirmButton({
   label,
   confirmLabel,
-  title,
+  tooltip,
   variant = 'primary',
   disabled = false,
   busy = false,
@@ -81,7 +81,7 @@ export function ConfirmButton({
   return (
     <Button
       variant={look}
-      title={title}
+      tooltip={tooltip}
       autoFocus={step === 'answered'}
       busy={busy}
       // Not `disabled`: what was just confirmed often leaves nothing to do, and focus is on it.

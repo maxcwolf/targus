@@ -21,6 +21,22 @@ describe('Button', () => {
     expect(buttonClass({ variant: 'ghost', size: 'large' })).toBe('button ghost large');
   });
 
+  it('explains itself on keyboard focus too, when it has a tooltip', () => {
+    render(<Button tooltip="Approve (a)">Approve</Button>);
+    const button = screen.getByRole('button', { name: 'Approve' });
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+
+    act(() => {
+      button.focus();
+    });
+
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Approve (a)');
+    expect(button).toHaveAccessibleDescription('Approve (a)');
+    // Pressed from the keyboard: what it does is known by now.
+    fireEvent.click(button);
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+  });
+
   it('does nothing while busy, and keeps focus', () => {
     const onClick = vi.fn();
     const { rerender } = render(<Button onClick={onClick}>Save</Button>);

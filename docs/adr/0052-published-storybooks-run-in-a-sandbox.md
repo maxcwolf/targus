@@ -25,14 +25,25 @@ names or types.
 ## Decision
 
 **Every file is sandboxed by its response.** `GET /api/storybook-files/:token/*` answers every file
-with `Content-Security-Policy: sandbox allow-scripts allow-forms allow-modals`, so a file opened in
-a tab is as confined as one in the review UI's iframe, which sets the `sandbox` attribute too. We
+with `Content-Security-Policy: sandbox allow-scripts allow-forms allow-modals`, whatever loads it;
+the review UI's iframe sets the `sandbox` attribute too. We
 never add `allow-same-origin` while the files are on the review UI's host. The other headers are
 fixed as well (`apps/api/src/routes/storybook-response.ts`): `nosniff`, `no-referrer`,
 `Cross-Origin-Resource-Policy: cross-origin`, a private cache of four hours, and
 `Access-Control-Allow-Origin: *`, which is on this route only and is needed because the page's own
 scripts and fonts are cross-origin to it. There is no `frame-ancestors`: Storybook's manager frames
 its own preview, and the origin of that frame's ancestor is opaque.
+
+**Only a frame gets a file.** The sandbox does not cover two things that follow from the host we
+share. A sandboxed page that is a tab's own page can still call `history.replaceState` with any path
+of its host, and so look like targus at a targus address. And the review UI's `script-src 'self'`
+(ADR 0053) allows a published file as a script of the review UI itself, should an HTML injection
+ever ask for one. So the route reads what the browser says a request is for. `Sec-Fetch-Dest:
+document`, a tab, is redirected to the review UI's page of that Storybook, which asks for a sign-in;
+the whole Storybook, manager included, is shown there in an iframe. A `Sec-Fetch-Site: same-origin`
+request, which only the review UI's page makes since every request from the sandbox is `cross-site`,
+gets a file for an iframe or a `fetch`, and else 404. The answers vary by both headers, so that a
+file cached for the frame is not used for a tab. A browser that sends neither still has the sandbox.
 
 **The link is the permission.** The token in the path is `<storybook id>.<expiry>.<signature>`, the
 signature being the HMAC-SHA256 of `storybook-files:v1:<id>.<expiry>` under `SESSION_SECRET`. The
@@ -70,7 +81,8 @@ part of the sandbox or the flag.
 
 - A script in a Storybook cannot read cookies, call the API as the reviewer, touch the page around
   it, navigate it, open windows or register a service worker. We checked each of these in Chromium
-  with a page made to try them, in the iframe and in a tab. Writes with `Origin: null` were already
+  with a page made to try them, in the iframe and in a tab. It cannot put a targus address over a
+  page of its own either. Writes with `Origin: null` were already
   refused (ADR 0015).
 - An unmodified Storybook works, its manager included.
 - A link shows one Storybook of one project, and the files of a deleted project are not served.
@@ -84,9 +96,10 @@ part of the sandbox or the flag.
   Cloudflare's request logs may hold the URL.
 - IndexedDB, cookies and service workers (MSW) do not work inside a published Storybook. That needs a
   separate domain with a host per Storybook.
-- A page opened in a tab is on our host, so it can be made to look like targus. It can ask for
-  whatever a phishing page can; nothing targus asks for is typed into a page, since sign-in is at
-  GitHub.
+- A browser that sends no `Sec-Fetch` headers (Safari before 16.4, or any over plain http) still opens a file in a tab, on
+  our host, where it can be made to look like targus. Nothing targus asks for is typed into a page,
+  since sign-in is at GitHub.
+- A file cannot be opened or shared by its own address; the address to share is the review UI's page.
 - The sizes, and so the total, are what the publisher says. Each upload is limited on its own, and a
   project token can upload any number of files anyway.
 - Each file is a Worker request and a database read, 28 to 42 for a first visit to a story.

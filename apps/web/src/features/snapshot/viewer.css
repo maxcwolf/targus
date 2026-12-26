@@ -142,8 +142,9 @@
   box-shadow: var(--shadow-raised);
   /* A finger scrolls; two zoom the capture, not the page (pane-gestures.ts). */
   touch-action: pan-x pan-y;
-  /* What covers the top and the bottom of the window when a change is scrolled into view. */
-  scroll-margin: 200px 0 var(--space-4);
+  /* A change is scrolled into view clear of the bars, as focus is (base.css). */
+  scroll-margin-block: calc(var(--topbar-h) + var(--stuck-top) + var(--space-2))
+    calc(var(--rail-h) + var(--stuck-bottom) + var(--space-2));
 }
 .zoom-scaled .frame {
   cursor: grab;
@@ -302,9 +303,6 @@
     --frame-pad: 8px;
     --fit-h: max(var(--fit-min), 100dvh - 230px);
     min-height: 0;
-  }
-  .frame {
-    scroll-margin: calc(var(--topbar-h) + var(--space-2)) 0 calc(var(--rail-h) + 72px);
   }
   .viewer-tools,
   .zoom-tools {

@@ -72,7 +72,7 @@
   font-size: var(--fs-xs);
   font-weight: 700;
 }
-@media (width < 640px) {
+@media (width < 640px), (pointer: coarse) {
   .menu-item {
     min-height: 40px;
   }

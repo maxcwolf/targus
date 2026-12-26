@@ -49,6 +49,8 @@ const fixedHeaders = {
   'referrer-policy': 'no-referrer',
   // A link names one Storybook, whose files never change.
   'cache-control': 'private, max-age=14400, immutable',
+  // Who asks decides whether the file is served, so a copy kept for the frame is not for a tab.
+  vary: 'Sec-Fetch-Dest, Sec-Fetch-Site',
 };
 
 /** The answer for the file at `path` of a Storybook, whose content is `bytes`. */
