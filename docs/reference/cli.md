@@ -427,7 +427,8 @@ Give it a branch to do so only there, for example `--auto-accept-changes main` f
 reviews its pull requests by other means, or `--auto-accept-changes "renovate/*"`, where `*` stands
 for any text. A branch counts only as this repository's own: see
 [Jobs that handle someone else's code](#jobs-that-handle-someone-elses-code). Stories that failed to render still fail the build, and a build that lost most of its
-stories still waits for a reviewer.
+stories still waits for a reviewer. It leaves alone the changes of quarantined stories, and those of
+stories that `--filter` or `--limit` left out and that still wait.
 
 ### Publishing the web Storybook too
 

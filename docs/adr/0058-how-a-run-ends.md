@@ -2,9 +2,12 @@
 
 ## Status
 
-accepted, amended by [0066](0066-a-main-build-needs-proof.md)
+accepted, amended by [0061](0061-a-quarantined-story-does-not-hold-the-check-back.md) and
+[0066](0066-a-main-build-needs-proof.md)
 
 ## Amended by
+
+`--auto-accept-changes` leaves the change of a quarantined story undecided (ADR 0061).
 
 Which job counts as one of the default branch is decided by the event, not by the ref of the job. A run
 that published nothing writes its reports too, with the reason.

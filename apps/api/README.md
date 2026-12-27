@@ -213,8 +213,8 @@ curl -s https://<targus host>/api/admin/projects/token \
   -d '{"repo":"my-org/my-app"}'
 ```
 
-A deleted project is gone from every route at once, and its repository can have a new project. Only
-a link to its Storybook that was already given out works until it expires, at most eight hours. Its
+A deleted project is gone from every route at once, and its repository can have a new project. Links to
+its Storybook stop working too; a browser that had it open may keep its files for up to four hours. Its
 rows and images are kept, marked with `projects.deleted_at`; nothing purges them but the
 [retention job](#jobs), by the same rules as for any project.
 

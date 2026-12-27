@@ -40,9 +40,13 @@ pilot runs on a repository owned by a personal account (ADR 0012).
 
 ## 3. Non-goals for v1
 
+Much of this has been built since v1. [Coming from Chromatic](guide/coming-from-chromatic.md) is the
+current list of what targus has and what is missing.
+
 - Web Storybooks. Planned in [web-plan.md](web-plan.md).
 - Android, dark mode, font-scale modes, iPad. The data model carries a `variant` key so these
-  slot in later. Every snapshot is stored with variant `default` today.
+  slot in later. Dark mode and text sizes have: such a snapshot has a variant such as `dark` or `ax5`,
+  any other has `default` (ADRs 0042, 0062).
 - TurboSnap-style "only changed stories". Every story is captured every run.
 - Chromatic's per-branch baseline ancestry across arbitrary branches. v1 baselines come from
   the PR's merge-base with the default branch.
@@ -117,12 +121,12 @@ Monorepo, TypeScript end to end, Yarn 4 workspaces (the same toolchain the pilot
 targus/
   packages/core        Built. Pure logic, no I/O: types, zod contracts, ports, diff, baseline
                        resolution, approval carry-forward, build status.
-  packages/cli         Built. `targus` binary: device driver (simctl), Storybook channel server,
-                       capture loop, git metadata, API client, local HTML report.
+  packages/cli         Built. `targus` binary: device drivers (simctl, adb), Playwright for
+                       the web, Storybook channel server, capture loop, git metadata, API
+                       client, local HTML report.
   packages/react-native  Partly built. `withTargus` decorator (an error boundary that reports
                        render errors, and a reporter for `parameters.targus` delay and skip,
-                       over the channel). Reduced motion and the locked date are not built
-                       (section 7).
+                       over the channel). The locked date is not built (section 7).
   apps/api             Built. Cloudflare Worker: Hono router, Drizzle + D1, R2 bindings, GitHub
                        App login and check runs. Also serves the built web app as static assets.
   apps/web             Built. React + Vite review UI (TanStack Router + Query), served by apps/api.
@@ -131,10 +135,11 @@ targus/
   docs/
 ```
 
-Tooling: strict TypeScript, Vitest, ESLint + Prettier, Changesets for versioning (no release
-workflow yet), Wrangler for deploys, `@cloudflare/vitest-plugin` for API tests against local D1
-and R2. Architecture rules, code standards, the test layers and the guards that enforce them
-are in [engineering-standards.md](engineering-standards.md).
+Tooling: strict TypeScript, Vitest, ESLint + Prettier, Changesets for versioning, a release
+workflow that a maintainer starts by hand (ADR 0073), Wrangler for deploys,
+`@cloudflare/vitest-plugin` for API tests against local D1 and R2. Architecture rules, code
+standards, the test layers and the guards that enforce them are in
+[engineering-standards.md](engineering-standards.md).
 
 ### 5.1 CLI (`packages/cli`)
 
@@ -150,8 +155,8 @@ Commands (built; `docs/reference/cli.md` has every flag):
 Internals:
 
 - `DeviceDriver` port: `boot`, `install(appPath)`, `launch(bundleId, env)`,
-  `isAppRunning(bundleId)`, `setStatusBar`, `screenshot`, `shutdown`. One implementation in v1, `SimctlDriver`. An `AdbDriver` lands with
-  Android.
+  `isAppRunning(bundleId)`, `setStatusBar`, `screenshot`, `shutdown`, among others.
+  `SimctlDriver` implements it for iOS and `AdbDriver`, in beta, for Android (ADR 0072).
 - `StorybookChannel` port, implemented by `WsStorybookChannel`: a WebSocket server speaking
   Storybook's channel protocol. Storybook RN 10's app connects to it when `enableWebsockets` is
   on. The CLI emits `setCurrentStory` and waits for `storyRendered` or `storyUnchanged`; it
@@ -355,11 +360,11 @@ Native rendering has more noise than react-native-web. Mitigations, cheapest fir
   becomes the baseline, so a regression in such a story surfaces on its next stable capture
   instead of being adopted (section 6, rule 5; ADR 0030). What moved is left out of the diff, so
   a regression in the rest of the story is `changed` at once (ADR 0055).
-- Device pinning (partly built): `targus run --device-name` is stored on the build.
-  **Not built:** pinning the simulator device type and iOS runtime in a project config. A device
+- Device pinning (built): `platforms.ios.devices` and `platforms.ios.runtime` in the config file name
+  the simulator types and the iOS version (ADR 0069), and a build stores its device. A device
   change keeps the baselines and shows the stories that look different (section 6).
-- Reduced motion (**not built**): the `withTargus` decorator is to wrap stories in Reanimated's
-  `ReducedMotionConfig`, and Lottie stories are to render with `autoPlay` off under targus.
+- Reduced motion (built): the CLI turns on the device's own setting for the capture and puts it back
+  (ADR 0062). **Not built:** rendering Lottie stories with `autoPlay` off under targus.
 - Date (**not built**): `MockDate` locked the same way the pilot app's web preview does.
 - Network: stories must not depend on live network. The pilot app's stories already use mock factories.
   This is the consumer's responsibility.
@@ -393,12 +398,12 @@ Changes in the pilot app:
   `EXPO_PUBLIC_TARGUS` is set;
 - the `withTargus` decorator in `.rnstorybook/preview.tsx`.
 
-Once the team trusts it, branch protection adds the `targus/ios` check. The CLI takes flags and
-environment variables only. The `targus.config.ts` at the repo root that this plan once
-listed is not built.
+Once the team trusts it, branch protection adds the `targus/ios` check. What a project
+captures, and with which settings, is in `targus.config.ts` at the repo root (ADRs 0038 and 0039);
+flags override it.
 
 The `@targus/*` packages are not published yet (engineering-standards.md 6.5), so the pilot app would
-consume them from a build of this repository until a release workflow exists.
+consume them from a build of this repository until the first release.
 
 Measured in the capture spike: the pilot app's native index has 354 stories. The capture loop takes about 7
 minutes at a median of 1.0 s per story, and the rebundle step about 30 s. With boot, install and
@@ -437,10 +442,8 @@ its section 6.
 - `web`: component and feature tests with Testing Library and MSW. Playwright drives the review
   flow against the local Worker (`e2e/review.spec.ts`), and `e2e/run.spec.ts` drives the built
   CLI.
-- CI for targus itself runs on GitHub Actions' Linux runners. **Assumption failed:** the plan
-  assumed a public repository, so that macOS runner minutes would be free for the simulator
-  smoke test. The repository is private, so a simulator job needs paid macOS minutes, a
-  self-hosted runner or CircleCI.
+- CI for targus itself runs on GitHub Actions' Linux runners. The repository is public, so the
+  minutes of GitHub's standard macOS runners are free for the simulator smoke test, which is not built.
 
 ## 11. Milestones
 

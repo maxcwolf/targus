@@ -8,7 +8,8 @@ Background: [docs/plan.md](docs/plan.md), [docs/engineering-standards.md](docs/e
 
 ```
 packages/core          pure domain: types, zod contracts, ports, build rules   (no I/O)
-packages/cli           adapters + orchestration: simctl, channel server, API client
+packages/cli           adapters + orchestration: simctl, adb, Playwright, channel server,
+                       API client; the commands, init and doctor among them
 packages/react-native  app-side helper: withTargus decorator, parameters.targus types
 apps/api               createApp(deps): routes -> services -> repositories/ + storage/;
                        Cloudflare only in src/cloudflare/ (Worker entry) and the D1/R2 adapters
@@ -20,7 +21,8 @@ Dependencies point inward: apps and cli depend on core; core depends only on zod
 and pngjs.
 Nothing imports an app. A package is reached only through its `src/index.ts`, except that the web
 app imports `@targus/core/browser` (`src/browser.ts`), which leaves out the Node-only image code
-(ADR 0025).
+(ADR 0025). `@targus/cli/preset` and `@targus/react-native/metro` are entries for a user's
+Storybook and Metro configs; nothing in this repo imports them.
 
 ## Where new code goes
 

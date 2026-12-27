@@ -25,7 +25,8 @@ numbers stable.
 
 ```
 packages/core          pure domain: types, zod contracts, ports, diff, baseline rules   (no I/O)
-packages/cli           adapters + orchestration: simctl, channel server, git, API client
+packages/cli           adapters + orchestration: simctl, adb, Playwright, channel server, git,
+                       API client; the commands, init and doctor among them
 packages/react-native  app-side helper: withTargus decorator, parameters.targus types
 apps/api               createApp(deps): routes -> services -> repositories/ + storage/;
                        Cloudflare only in src/cloudflare/ (Worker entry) and the D1/R2 adapters
@@ -145,7 +146,7 @@ checks either.
 | No unused files, exports or dependencies | `yarn knip` with `knip.json` |
 | Small units: files ≤ 300 lines, functions ≤ 50 lines (blank lines and comments not counted), cyclomatic complexity ≤ 10, nesting ≤ 3 | ESLint `max-lines`, `max-lines-per-function`, `complexity`, `max-depth` as errors |
 | No import cycles | ESLint `import-x/no-cycle`, and dependency-cruiser `no-circular` |
-| A package is reached only through its entry point | each package's `exports` (`development` → `src/index.ts`, else `dist/`, ADR 0010; core also exports `./browser` → `src/browser.ts`, ADR 0025); dependency-cruiser `only-public-package-entry` |
+| A package is reached only through its entry point | each package's `exports` (`development` → `src/index.ts`, else `dist/`, ADR 0010; core also exports `./browser` → `src/browser.ts`, ADR 0025; cli also exports `./preset` and react-native `./metro`, for a user's Storybook and Metro configs); dependency-cruiser `only-public-package-entry` |
 | Browser code loads no Node-only code | the web app imports `@targus/core/browser`, never the root entry with its pngjs image code; dependency-cruiser `web-uses-core-browser-entry`, `web-never-reaches-node-only-code` and `web-no-node-builtins`; `scripts/web-dev-server.test.mjs` walks the Vite dev server's client module graph (ADR 0025) |
 | Only `Error` objects are thrown | ESLint `@typescript-eslint/only-throw-error` |
 | Every `TargusError` code has an HTTP status | `statusByCode` in `apps/api/src/errors.ts` `satisfies Record<TargusErrorCode, …>`, so `yarn typecheck` fails on a missing code; `apps/api/src/errors.test.ts` checks every code maps to an error status |
@@ -368,7 +369,7 @@ targus/
   .dependency-cruiser.cjs  knip.json  lefthook.yml  commitlint.config.js
   .gitleaks.toml  renovate.json  .changeset/
   .github/
-    workflows/check.yml  e2e-review.yml
+    workflows/check.yml  e2e-review.yml  release.yml
     PULL_REQUEST_TEMPLATE.md  CODEOWNERS
   docs/  plan.md  engineering-standards.md  capture-spike.md  adr/
   packages/core  packages/cli  packages/react-native
@@ -407,9 +408,7 @@ app.
 - `e2e/pilot-canary`, a manual workflow that runs the CLI against the pilot app's cached build and
   posts the summary. A feedback loop, not a gate.
 
-These were planned on the assumption that the repository is public, so that macOS runner
-minutes are free (plan.md section 10). The repository is private, so a macOS job costs minutes
-or needs a self-hosted runner.
+The repository is public, so the minutes of GitHub's standard macOS runners are free.
 
 ### 6.3 Branch protection on `main`
 
@@ -427,8 +426,9 @@ nothing checks.
 
 ### 6.5 Release workflow
 
-`.github/workflows/release.yml`: Changesets version PRs and npm publishing of the three public
-packages. Nothing publishes them today.
+Built: a maintainer starts `.github/workflows/release.yml` by hand. It has never run, and nothing is
+published yet ([ADR 0073](adr/0073-the-packages-are-released-together-by-a-maintainer.md),
+[releasing.md](releasing.md)).
 
 ### 6.6 Contracts: OpenAPI and an every-route response test
 
