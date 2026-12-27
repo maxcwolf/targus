@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { chromaticEntry } from './app-dir.fake.ts';
 import { addCaptureMode, channelOptions } from './capture-mode.ts';
 
 const importLine = "import { isTargus } from '@targus/react-native';\n";
@@ -185,5 +186,42 @@ describe('channelOptions and a constant that no semicolon ends', () => {
     const text = `const isCapture = ${value}\nconst UI = getStorybookUI({ enableWebsockets: isCapture })\n`;
 
     expect(channelOptions(text)).toMatchObject({ ownSwitch: null, isIosOnly });
+  });
+});
+
+describe('an entry file that is set up for Chromatic', () => {
+  it('hides the Storybook UI under targus too, and leaves the rest to its variables', () => {
+    const edited = addCaptureMode(chromaticEntry) ?? '';
+
+    expect(edited).toBe(
+      chromaticEntry
+        .replace("requires';\n", `requires';\n${importLine}`)
+        .replace('onDeviceUI: process', 'onDeviceUI: !isTargus() && process')
+        .replace("'true',\n});", "'true',\n  shouldPersistSelection: !isTargus(),\n});"),
+    );
+    expect(addCaptureMode(edited)).toBe(edited);
+  });
+
+  it('puts a choice of the app in brackets, and finds a variable behind a constant', () => {
+    expect(addCaptureMode('getStorybookUI({ onDeviceUI: process.env.UI ?? true });')).toContain(
+      'onDeviceUI: !isTargus() && (process.env.UI ?? true),',
+    );
+    expect(
+      addCaptureMode("const ui = process.env.UI !== 'no';\ngetStorybookUI({ onDeviceUI: ui });"),
+    ).toContain('onDeviceUI: !isTargus() && ui,');
+  });
+
+  it('connects to this Mac, since nothing sets the address outside of Chromatic', () => {
+    expect(channelOptions(chromaticEntry)).toMatchObject({ host: null, port: null });
+    expect(channelOptions("getStorybookUI({ host: process.env.HOST ?? '10.0.0.2' })")?.host).toBe(
+      "process.env.HOST ?? '10.0.0.2'",
+    );
+  });
+
+  it('leaves a capture mode of the app alone, whose one variable turns on the channel too', () => {
+    const own = `const isCapture = process.env.CAPTURE === '1';
+getStorybookUI({ onDeviceUI: !isCapture, enableWebsockets: isCapture, shouldPersistSelection: false });
+`;
+    expect(addCaptureMode(own)).toBe(own);
   });
 });

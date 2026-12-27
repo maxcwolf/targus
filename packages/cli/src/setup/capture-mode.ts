@@ -64,18 +64,50 @@ function findOptions(masked: string): Span | 'none' | null {
   return end === -1 ? null : { start, end };
 }
 
+/**
+ * Whether a variable of the build decides `value` that targus does not set, as in an app that is set up
+ * for Chromatic. Not when the same one opens the channel: that is a capture mode of the app's own.
+ */
+function isLeftToAnother(text: string, object: Span, value: string): boolean {
+  const code = maskComments(text);
+  const decided = decidedBy(code, value);
+  const variable = variableIn(decided);
+  if (variable === null || /targus/i.test(decided)) return false;
+  const channel = valueOf(text, object, 'enableWebsockets');
+  const source = channel === null ? '' : text.slice(channel.start, channel.end);
+  return variableIn(decidedBy(code, source)) !== variable;
+}
+
+/** What an option has to be in place of `value`; null when that suits a capture already. */
+function corrected(
+  text: string,
+  object: Span,
+  { name, on }: (typeof options)[number],
+  value: string,
+  isTargus: string,
+): string | null {
+  if (duringCapture(value) === !on) return on ? isTargus : `!${isTargus}`;
+  if (name !== 'onDeviceUI' || !isLeftToAnother(text, object, value)) return null;
+  return `!${isTargus} && ${/\|\||\?/.test(value) ? `(${value})` : value}`;
+}
+
 /** `text` with every option of the object at `object` set for a capture. */
-function setOptions(text: string, object: Span, during: (on: boolean) => string): string {
+function setOptions(text: string, object: Span, isTargus: string): string {
   let edited = text;
   let close = object.end;
   const missing: string[] = [];
-  for (const { name, on } of options) {
-    const value = valueOf(edited, { start: object.start, end: close }, name);
-    if (value === null) missing.push(`${name}: ${during(on)},`);
-    else if (duringCapture(edited.slice(value.start, value.end)) === !on) {
-      edited = edited.slice(0, value.start) + during(on) + edited.slice(value.end);
-      close = closingBracket(maskCode(edited), object.start);
+  for (const option of options) {
+    const current = { start: object.start, end: close };
+    const value = valueOf(edited, current, option.name);
+    if (value === null) {
+      missing.push(`${option.name}: ${option.on ? isTargus : `!${isTargus}`},`);
+      continue;
     }
+    const source = edited.slice(value.start, value.end);
+    const right = corrected(edited, current, option, source, isTargus);
+    if (right === null) continue;
+    edited = edited.slice(0, value.start) + right + edited.slice(value.end);
+    close = closingBracket(maskCode(edited), object.start);
   }
   if (missing.length === 0) return edited;
   // After the last option, so that a spread before them does not win.
@@ -115,7 +147,7 @@ export function addCaptureMode(text: string): string | null {
   const start = open === null ? 0 : open.index + open[0].length;
   const withObject = found === 'none' ? insertAt(text, start, '{}') : text;
   const object = found === 'none' ? { start, end: start + 1 } : found;
-  const edited = setOptions(withObject, object, (on) => (on ? isTargus : `!${isTargus}`));
+  const edited = setOptions(withObject, object, isTargus);
   if (edited === withObject) return text;
   if (hasSpreadAfterOption(withObject, object)) return null;
   return isTargus === 'isTargus' ? edited : addImport(edited, 'isTargus', '@targus/react-native');
@@ -132,6 +164,9 @@ export interface ChannelOptions {
   /** Whether nothing but `isTargus()` turns the channel on, which is never true on Android. */
   readonly isIosOnly: boolean;
 }
+
+/** This Mac, also as what is left when a variable that only Chromatic sets is not there. */
+const thisMac = /^(?:process\.env\.\w+\s*(?:\|\||\?\?)\s*)?['"`](?:localhost|127\.0\.0\.1)['"`]$/;
 
 const goesOn = /(?:\|\||&&|[?:(])\s*$/;
 const isGoneOnWith = /^\s*(?:\|\||&&|[?:.)])/;
@@ -187,7 +222,7 @@ export function channelOptions(text: string): ChannelOptions | null {
   const source = read('enableWebsockets');
   return {
     port: port === undefined ? null : Number(port),
-    host: host === null || /^['"`](?:localhost|127\.0\.0\.1)['"`]$/.test(host) ? null : host,
+    host: host === null || thisMac.test(host) ? null : host,
     ...(source === null ? { ownSwitch: null, isIosOnly: false } : readSwitch(text, source)),
   };
 }

@@ -154,6 +154,13 @@ const up = (folder: string): string =>
         .map(() => '..')
         .join('/');
 
+/** The guide for a CI service that init writes no job for. */
+const ciGuides = {
+  CircleCI: `${guides}/ci-circleci.md`,
+  'EAS Workflows': `${guides}/ci-eas.md`,
+  'another CI service': `${guides}/ci-github-actions.md#other-ci-services`,
+} as const;
+
 async function planCi(builder: PlanBuilder, app: DetectedApp, appPath: string): Promise<void> {
   if (app.ci === 'GitHub Actions') {
     const file = path.relative(app.root, path.join(app.root, up(app.folder), workflowPath));
@@ -165,8 +172,7 @@ async function planCi(builder: PlanBuilder, app: DetectedApp, appPath: string): 
     }
     return;
   }
-  const page = app.ci === 'CircleCI' ? 'ci-circleci.md' : 'ci-github-actions.md#other-ci-providers';
-  builder.byHand.push(`${app.ci}: add a job for targus, as ${guides}/${page} shows`);
+  builder.byHand.push(`${app.ci}: add a job for targus, as ${ciGuides[app.ci]} shows`);
 }
 
 /** Keep builds and images out of git, when nothing does yet. */

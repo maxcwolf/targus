@@ -1,9 +1,29 @@
 {
   "name": "@targus/cli",
   "version": "0.0.0",
-  "description": "The targus CLI: captures on-device Storybook stories and talks to the targus service.",
+  "description": "Visual review for Storybook: capture every story of a React Native app or a web project, compare it with the accepted one, and publish the changes for review.",
+  "keywords": [
+    "visual-testing",
+    "visual-regression",
+    "storybook",
+    "react-native",
+    "expo",
+    "ios",
+    "screenshot",
+    "cli"
+  ],
+  "homepage": "https://github.com/maxcwolf/targus/tree/main/docs#readme",
+  "bugs": "https://github.com/maxcwolf/targus/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/maxcwolf/targus.git",
+    "directory": "packages/cli"
+  },
   "license": "MIT",
   "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "exports": {
     ".": {
       "development": "./src/index.ts",
@@ -22,7 +42,8 @@
     "targus": "./dist/bin.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "!dist/**/*.map"
   ],
   "publishConfig": {
     "exports": {
@@ -38,6 +59,7 @@
   },
   "scripts": {
     "build": "tsc -b && node ../../scripts/fix-declarations.mjs .",
+    "prepack": "node ../../scripts/check-packer.mjs && yarn build",
     "test": "vitest run --coverage",
     "fixture:capture": "tsc -b tsconfig.lib.json && node ../../scripts/fix-declarations.mjs . && node dist/bin.js fixture-capture"
   },

@@ -26,8 +26,11 @@ const motionPreferences: readonly Preference[] = [
   { domain: 'com.apple.keyboard.preferences', key: 'DidShowContinuousPathIntroduction' },
 ];
 
-/** What `defaults read` says of a key that was never set. Any other failure says nothing of it. */
-const neverSet = 'does not exist';
+/**
+ * What `defaults read` says of a key that was never set: up to iOS 26, and since iOS 27 when the domain
+ * has other keys or none. Any other failure says nothing of the key.
+ */
+const neverSet = /does not exist|Could not find key|Domain '.*' not found/;
 
 /** What `simctl ui` answers when it cannot tell; it is no value to put back. */
 const noAnswer = new Set(['', 'unknown', 'unsupported']);
@@ -85,7 +88,7 @@ export class SimctlSettings {
     ];
     return this.change(key, defaults('write', '-bool', 'true'), async () => {
       const current = await this.run(defaults('read')).catch((error: unknown) => {
-        if (error instanceof ExecError && error.stderr.includes(neverSet)) return null;
+        if (error instanceof ExecError && neverSet.test(error.stderr)) return null;
         throw error;
       });
       return current === null

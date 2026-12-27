@@ -4,8 +4,10 @@ When a pull request changes how a story looks, its `targus/ios` check says how m
 await review. Clicking the check on the pull request opens the build in the targus review UI. Each platform
 reports its own check, named after it (`targus/ios`, and `targus/web` or `targus/android` once
 those are captured), and has its own baselines; branch protection requires each one separately. So
-does each target of a platform, whose check has the target after the platform: `targus/ios (dark)`. A dark capture has the target
-`dark`; for another, such as a tablet, pass [`--target`](../reference/cli.md#targus-run).
+does each target of a platform, whose check has the target after the platform: `targus/ios (ipad)`. You
+name a target with a second [device](several-devices.md#name-the-devices). Dark mode and larger text are
+in the same build as the rest, as [snapshots of their own](dark-mode-and-text-sizes.md), unless a whole run
+is dark: that has the target `dark`.
 
 ## Who can review
 

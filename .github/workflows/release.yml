@@ -1,0 +1,77 @@
+# Publishes the packages to npm. Nothing starts it but a maintainer, by hand (ADR 0073):
+# docs/releasing.md says what to do before.
+name: release
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish to npm. Without it, this is a rehearsal that publishes nothing.
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+
+env:
+  ON_DEFAULT_BRANCH: ${{ github.ref_name == github.event.repository.default_branch && github.ref_type == 'branch' }}
+  STARTED_BY: ${{ github.triggering_actor }}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: Stop unless a maintainer started this on the default branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/check-maintainer.sh
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - run: corepack enable
+      - run: yarn install --immutable
+      - run: node scripts/release-ready.mjs
+      - run: yarn check
+      - name: Rehearse
+        run: yarn workspaces foreach --all --no-private npm publish --dry-run --access public
+
+  publish:
+    needs: check
+    if: inputs.publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # The npm token is a secret of this environment, whose rules say who has to approve the job.
+    environment: npm
+    permissions:
+      contents: write # the tag and the GitHub release
+      id-token: write # npm shows which commit and workflow a package is from
+    steps:
+      - uses: actions/checkout@v7
+      # Again, since GitHub can start this job alone a second time, for somebody else.
+      - name: Stop unless a maintainer started this on the default branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/check-maintainer.sh
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - run: corepack enable
+      - run: yarn install --immutable
+      - run: yarn typecheck # builds the three packages
+      - name: Publish
+        env:
+          YARN_NPM_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          YARN_NPM_PUBLISH_PROVENANCE: 'true'
+        run: yarn changeset publish --no-git-tag
+      - name: Tag the commit and make a GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node scripts/release-ready.mjs)
+          gh release create "v$version" --target "$GITHUB_SHA" --title "v$version" \
+            --notes "What changed is in packages/cli/CHANGELOG.md and packages/react-native/CHANGELOG.md."

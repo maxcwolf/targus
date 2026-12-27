@@ -8,8 +8,10 @@ targus.
 - For an on-device Storybook: a Mac with Xcode, and a React Native app, Expo or bare, whose
   `@storybook/react-native` 10+ already runs in the simulator.
 - For a web Storybook: a Storybook that `storybook build` builds.
-- Node 22 or later, and a project on a targus server for the third command. To try targus without
-  a server, use [`targus capture`](#without-a-server) in its place.
+- Node 22.18 or later. With 22.12 to 22.17 everything works but a config in TypeScript, so `init` writes
+  a `targus.config.json` there.
+- A project on a targus server for the third command. To try targus without a server, use
+  [`targus capture`](#without-a-server) in its place.
 
 In a monorepo, run everything in the app's own folder, the one with its `package.json` and
 `.rnstorybook/`.
@@ -138,8 +140,12 @@ response is the project token. See [apps/api/README.md](../../apps/api/README.md
 
 ## Next
 
-- [Run it in CI](ci-github-actions.md) so every pull request gets a `targus/ios` check.
+- [Run it in CI](ci-github-actions.md) so every pull request gets a `targus/ios` check. There are recipes for
+  [CircleCI](ci-circleci.md) and [EAS](ci-eas.md) too.
+- [Capture dark mode and larger text](dark-mode-and-text-sizes.md) of the same stories.
 - [Capture on several devices](several-devices.md), such as an iPhone and an iPad.
 - [Make stories deterministic](prepare-your-app.md#4-make-stories-deterministic) before you trust
   the results.
 - [Review changes](review.md): the review UI, and how baselines and approvals work.
+- [Get told in Slack](notifications.md) or in the pull request when something waits for a review.
+- [Coming from Chromatic](coming-from-chromatic.md), if your team uses it.

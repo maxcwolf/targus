@@ -21,7 +21,7 @@ import { defineConfig } from '@targus/cli';
 export default defineConfig({
   platforms: {
     ios: {
-      app: 'build/MyApp.app',
+      app: 'build/Storybook.app',
       devices: ['iPhone 16'],
       appearance: 'light',
       bundleId: 'com.example.myapp',
@@ -37,8 +37,10 @@ export default defineConfig({
 ```
 
 Node loads the file itself by stripping the types, which needs **Node 22.18 or later**. That
-leaves out TypeScript that needs compiling, such as `enum`, which a config has no use for. The
-type is also exported as `TargusConfig`, for `satisfies TargusConfig` instead of `defineConfig`.
+leaves out TypeScript that needs compiling, such as `enum`, which a config has no use for. The import
+needs `@targus/cli` among the packages of your project: with the CLI from
+[a checkout](../guide/prepare-your-app.md#1-install-the-packages) write `export default { ... }`, or JSON.
+The type is also exported as `TargusConfig`, for `satisfies TargusConfig` instead of `defineConfig`.
 `--config` loads `.mts`, `.js` and `.mjs` files the same way.
 
 ## JSON
@@ -48,7 +50,7 @@ The same config as JSON, for older Node or a project without TypeScript:
 ```json
 {
   "platforms": {
-    "ios": { "app": "build/MyApp.app", "devices": ["iPhone 16"] },
+    "ios": { "app": "build/Storybook.app", "devices": ["iPhone 16"] },
     "web": { "storybook": "storybook-static", "viewport": "1200x900" }
   }
 }

@@ -22,7 +22,7 @@ import { findOpening, type StorybookOpening } from './opening.ts';
 import { detectPackageManager, type PackageManager } from './package-manager.ts';
 
 /** The CI services init writes a workflow for, or knows by name only. */
-export type CiProvider = 'GitHub Actions' | 'CircleCI' | 'another CI service';
+export type CiProvider = 'GitHub Actions' | 'CircleCI' | 'EAS Workflows' | 'another CI service';
 
 export interface DefaultBranch {
   readonly name: string;
@@ -94,15 +94,17 @@ const otherCiFiles = [
   'Jenkinsfile',
 ];
 
-async function hasWorkflows(repoRoot: string): Promise<boolean> {
-  const files = await readdir(path.join(repoRoot, '.github/workflows')).catch(() => []);
+async function hasWorkflows(dir: string): Promise<boolean> {
+  const files = await readdir(dir).catch(() => []);
   return files.some((file) => /\.ya?ml$/.test(file));
 }
 
 /** GitHub Actions unless another service is set up: every targus project is on GitHub. */
-async function detectCi(repoRoot: string): Promise<CiProvider> {
-  if (await hasWorkflows(repoRoot)) return 'GitHub Actions';
+async function detectCi(repoRoot: string, root: string): Promise<CiProvider> {
+  if (await hasWorkflows(path.join(repoRoot, '.github/workflows'))) return 'GitHub Actions';
   if ((await readText(path.join(repoRoot, '.circleci/config.yml'))) !== null) return 'CircleCI';
+  // EAS looks for them beside the app's eas.json, not at the top of the repository.
+  if (await hasWorkflows(path.join(root, '.eas/workflows'))) return 'EAS Workflows';
   const other = await firstFile(repoRoot, otherCiFiles);
   return other === null ? 'GitHub Actions' : 'another CI service';
 }
@@ -174,7 +176,7 @@ export async function detectApp(cwd: string, exec: Exec): Promise<DetectedApp> {
     targus: targusCommand(packageJson, manager),
     onDevice,
     web,
-    ci: await detectCi(repoRoot),
+    ci: await detectCi(repoRoot, cwd),
     defaultBranch: await defaultBranchOf(exec, cwd),
     metro,
     opening: await findOpening({ root: cwd, app: packageJson, metro, configDir }),

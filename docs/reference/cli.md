@@ -105,7 +105,7 @@ Captures every story to a directory: one `<storyId>.png` per story plus `manifes
 offline: nothing is uploaded and no token is needed.
 
 ```sh
-targus capture --device "iPhone 16" --app build/MyApp.app --out visual/current
+targus capture --device "iPhone 16" --app build/Storybook.app --out visual/current
 ```
 
 `--out` is required, and so are `--app` and `--device`, or `--udid` for a simulator of your own, unless
@@ -253,7 +253,7 @@ published, the run keeps it and prints the command that publishes it without cap
 
 ```sh
 # Capture and publish
-TARGUS_TOKEN=... targus run --device "iPhone 16" --app build/MyApp.app
+TARGUS_TOKEN=... targus run --device "iPhone 16" --app build/Storybook.app
 
 # Publish a capture made earlier with `targus capture`
 TARGUS_TOKEN=... targus run --from-capture visual/current
@@ -481,8 +481,8 @@ build page links to it) come from the service's own variables:
 | EAS            | no     | no                                  | only with `--pr`           |
 
 `--branch`, `--pr` and `--sha` override them, and say it on any other service. On EAS the branch and
-the pull request have to be passed: `--branch "${{ github.ref_name }}"` in a workflow file. Outside
-CI the branch and the commit are git's.
+the pull request have to be passed ([how](../guide/ci-eas.md)). Outside CI the branch and the commit are
+git's.
 
 The build and its check are for the pull request's own commit, also when the service checks out a
 merge of it, as GitHub Actions does. The checkout has to contain that commit, or the run stops:

@@ -51,7 +51,9 @@ Then, in your app's `package.json`:
   to the `package.json` that declares it: for an app in `apps/storybook` of a repository next to
   the targus checkout, it is `portal:../../../targus/packages/react-native`.
 - Add a script `"targus": "node ../targus/packages/cli/dist/bin.js"` (same rule for the path) and
-  run the CLI as `yarn targus ...` wherever these docs say `npx targus ...`. Yarn runs a
+  run the CLI as `yarn targus ...` (with npm, `npm run targus -- ...`) wherever these docs say
+  `npx targus ...`. **Do not run `npx targus` before the packages are on npm**: npx would look for
+  a package of that name there, and run whatever it finds. Yarn runs a
   workspace's script in that workspace's folder, so `--app` and `--out` are relative to it. From
   the repository root of a monorepo, use `yarn workspace <app package name> targus ...`.
 - Tell Metro to watch the package and to resolve `react` from your app, or the bundle gets two
@@ -78,6 +80,10 @@ Then, in your app's `package.json`:
 
   A monorepo that already sets `watchFolders` to its root still needs the line that adds the
   package: the checkout is outside the repository.
+
+- Then run `yarn targus init`. The CLI is not a package of your app this way, so `init` writes a
+  `targus.config.json`. If you prefer a `targus.config.ts`, leave out the import:
+  `export default { platforms: { ... } }`.
 
 Two side effects to expect: Yarn warns `YN0072` about `--preserve-symlinks` on every install,
 which is harmless here, and `yarn install` fails on any machine without the checkout next to the
@@ -186,7 +192,9 @@ that one in both.
 
 targus listens on `localhost:7007`. If `metro.config.js` passes `websockets: 'auto'` or a host to
 `withStorybook`, Storybook writes that address into the app instead. Leave the config as it is, and
-add `export STORYBOOK_WS_HOST=localhost` to both build scripts.
+add `export STORYBOOK_WS_HOST=localhost` to both build scripts. An entry file that reads the address from
+variables, [as Chromatic's guide has it](coming-from-chromatic.md#an-app-that-is-set-up-for-chromatic), is fine
+as long as the two scripts do not set them.
 
 ## 4. Make stories deterministic
 
@@ -280,74 +288,106 @@ A few things to know:
 
 targus installs a **Release** build for the iOS simulator with the JavaScript bundled in, so no
 Metro server is involved. Build it with the variable that switches Storybook on set, so the bundle
-contains Storybook. For an Expo app, save this as `scripts/build-ios-sim.sh` and replace `MyApp` with
-your workspace and scheme name (the `ios/*.xcworkspace` file). Before the first `expo prebuild`
-there is no `ios/` folder yet: Expo names the workspace after `expo.name` in `app.json` with
-everything but letters and digits removed, so `"Wolf UI Storybook"` becomes `WolfUIStorybook`.
-Use an Xcode release that your Expo SDK supports; with an older one the build can fail inside
-Expo's own native modules (see
-[Troubleshooting](troubleshooting.md#the-xcode-build-fails-inside-a-dependency)).
+contains Storybook.
+
+`targus init` writes the two scripts for your app. These are the ones for an Expo app that opens
+Storybook with `EXPO_PUBLIC_STORYBOOK_ENABLED`. The first makes the whole app, `build/Storybook.app`:
+
+<details>
+<summary><code>scripts/build-ios-sim.sh</code></summary>
 
 ```sh
 #!/usr/bin/env bash
-# Builds build/MyApp.app: a Release simulator app with Storybook bundled in.
+# Builds build/Storybook.app, the app targus captures: a Release build for the iOS simulator with
+# Storybook and the JavaScript in it. Run it again when native code changed, such as after adding a
+# package with some; for a change to JavaScript, scripts/bundle-js.sh takes seconds.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# What makes the app open its Storybook, and Storybook leave port 7007 to targus.
 export EXPO_PUBLIC_STORYBOOK_ENABLED=true
+export STORYBOOK_SERVER=false
 export LANG=en_US.UTF-8
+# scripts/bundle-js.sh makes the bundle, at the end, so every capture gets it in the same way.
+export SKIP_BUNDLING=1
 
-# An ios/ folder that you commit is yours, and prebuild would replace it: only install its pods.
-if [ ! -d ios ] || { git check-ignore -q ios && ! git ls-files --error-unmatch ios > /dev/null 2>&1; }; then
+# An ios/ folder that git ignores is Expo's: it is made again, with what is native in the app now.
+# One that you commit is yours: only its pods are installed.
+is_generated() {
+  git check-ignore -q ios 2> /dev/null && ! git ls-files --error-unmatch ios > /dev/null 2>&1
+}
+if [ ! -d ios ] || is_generated; then
   EXPO_NO_GIT_STATUS=1 npx expo prebuild --platform ios
 else
   (cd ios && pod install)
 fi
+workspace=$(ls -d ios/*.xcworkspace | head -n 1)
+name=$(basename "$workspace" .xcworkspace)
 
+mkdir -p build
+echo "building $name for the simulator, which can take 10 minutes; the log is build/xcodebuild.log"
 xcodebuild \
-  -workspace ios/MyApp.xcworkspace \
-  -scheme MyApp \
+  -workspace "$workspace" \
+  -scheme "$name" \
   -configuration Release \
   -sdk iphonesimulator \
   -destination 'generic/platform=iOS Simulator' \
   -derivedDataPath build/derived \
   ONLY_ACTIVE_ARCH=YES ARCHS="$(uname -m)" COMPILER_INDEX_STORE_ENABLE=NO \
-  build
+  build > build/xcodebuild.log 2>&1 || {
+  echo "the build failed: see build/xcodebuild.log" >&2
+  grep -E '(error|fatal):' build/xcodebuild.log | sort -u | head -n 20 >&2 || true
+  exit 1
+}
 
-rm -rf build/MyApp.app
-cp -R build/derived/Build/Products/Release-iphonesimulator/MyApp.app build/MyApp.app
-echo "built build/MyApp.app"
+rm -rf build/Storybook.app
+cp -R "build/derived/Build/Products/Release-iphonesimulator/$name.app" build/Storybook.app
+bash scripts/bundle-js.sh
 ```
 
-In a bare React Native app, keep only the `pod install` of those lines.
+</details>
 
-The native build takes minutes. When only JavaScript changed, re-bundle it and swap it into the
-existing app instead, which takes seconds. Save this as `scripts/bundle-js.sh`:
+The native build takes minutes. When only JavaScript changed, the second puts a new bundle into the
+app that is there, in seconds:
+
+<details>
+<summary><code>scripts/bundle-js.sh</code></summary>
 
 ```sh
 #!/usr/bin/env bash
-# Re-bundles the JavaScript and swaps it into build/MyApp.app.
+# Bundles the JavaScript and puts it into build/Storybook.app.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-APP=build/MyApp.app
-[ -d "$APP" ] || { echo "missing $APP: run scripts/build-ios-sim.sh first" >&2; exit 1; }
+app=build/Storybook.app
+[ -d "$app" ] || { echo "$app is not built: run scripts/build-ios-sim.sh first" >&2; exit 1; }
 
+# What makes the app open its Storybook, and Storybook leave port 7007 to targus.
 export EXPO_PUBLIC_STORYBOOK_ENABLED=true
+export STORYBOOK_SERVER=false
 
 rm -rf build/bundle && mkdir -p build/bundle/assets
-npx expo export:embed --platform ios --dev false --entry-file index.ts \
+entry=$(node -e "require('expo/scripts/resolveAppEntry')" "$PWD" ios relative | tail -n 1)
+npx expo export:embed --platform ios --dev false --entry-file "$entry" \
   --bundle-output build/bundle/main.jsbundle --assets-dest build/bundle/assets
 
-cp build/bundle/main.jsbundle "$APP/main.jsbundle"
-cp -R build/bundle/assets/. "$APP/"
-echo "swapped the bundle into $APP"
+cp build/bundle/main.jsbundle "$app/main.jsbundle"
+cp -R build/bundle/assets/. "$app/"
+echo "$app has the current JavaScript"
 ```
 
-Use your app's entry file for `--entry-file` (`index.ts`, `index.js`, or Expo Router's
-`expo-router/entry`). In a bare app, use `npx react-native bundle` with the same flags. The
-bundling step must see the same environment as the native build, or the app's config resolves
-differently and the bundle drifts from the binary.
+</details>
+
+- **Both set the same variables.** The bundling step must see the environment of the native build, or
+  the app's config resolves differently and the bundle drifts from the binary. If your variable has
+  another name, change it in both.
+- **In a bare app**, `init` writes the same scripts with `pod install` in place of `expo prebuild`, and
+  `react-native bundle` in place of `expo export:embed`.
+- **Xcode** has to be a release that your Expo SDK supports. With an older one the build can fail inside
+  Expo's own native modules ([Troubleshooting](troubleshooting.md#the-xcode-build-fails-inside-a-dependency)).
+- **A build of your own**, from EAS or fastlane, works too, as long as it is a Release build for the
+  simulator with Storybook in it. Name its `.app` as `app` in the
+  [config file](../reference/config-file.md#platformsios).
 
 CI caches the native app and runs only the bundling step on most builds; the
 [GitHub Actions guide](ci-github-actions.md) shows how.
@@ -363,7 +403,7 @@ open visual/current
 ```
 
 This takes the app and the simulator from the [config file](../reference/config-file.md#platformsios):
-`app: 'build/MyApp.app'` and `devices: ['iPhone 16']`. Another iOS version renders differently, so
+`app: 'build/Storybook.app'` and `devices: ['iPhone 16']`. Another iOS version renders differently, so
 set `runtime` there too when your Mac and your CI have different ones.
 
 Each story is a `<storyId>.png` in `visual/current`, next to a `manifest.json`. If a screenshot

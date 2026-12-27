@@ -12,7 +12,7 @@ import { defineConfig } from '@targus/cli';
 export default defineConfig({
   platforms: {
     ios: {
-      app: 'build/MyApp.app',
+      app: 'build/Storybook.app',
       devices: ['iPhone 16', { name: 'iPad mini (A17 Pro)', target: 'ipad' }],
     },
   },
@@ -60,7 +60,7 @@ To run it alone, add --device ipad to the same command
 ```
 
 `--device` takes a target or a name from the config, or any simulator type when the config lists no
-devices: `npx targus run --device "iPhone 16" --app build/MyApp.app`.
+devices: `npx targus run --device "iPhone 16" --app build/Storybook.app`.
 
 ## The iOS version
 
@@ -71,7 +71,7 @@ newest installed when there is no baseline.
 To move to a new version, set it, and review the pull request that does:
 
 ```ts
-ios: { app: 'build/MyApp.app', devices: ['iPhone 16'], runtime: 'iOS 26.2' },
+ios: { app: 'build/Storybook.app', devices: ['iPhone 16'], runtime: 'iOS 26.2' },
 ```
 
 When the Mac no longer has the baseline's version, targus uses the newest and says so.

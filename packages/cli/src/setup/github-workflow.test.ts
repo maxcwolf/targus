@@ -32,3 +32,15 @@ describe('githubWorkflow in a monorepo', () => {
     expect(await monorepoWorkflow('in the app')).toContain('- run: npm ci\n\n');
   });
 });
+
+describe('githubWorkflow', () => {
+  it('leaves out pull requests from forks only, so a merge queue gets its check', async () => {
+    const { exec } = createFakeExec({});
+    const app = await detectApp(await writeAppDir(expoAppFiles), exec);
+
+    expect(githubWorkflow(app, 'build/Storybook.app')).toContain(
+      "if: github.event_name != 'pull_request' || " +
+        'github.event.pull_request.head.repo.full_name == github.repository\n',
+    );
+  });
+});

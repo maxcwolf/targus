@@ -172,6 +172,15 @@ describe('detectApp and its surroundings', () => {
     expect((await detectApp(root, noGit)).ci).toBe('GitHub Actions');
   });
 
+  it("knows EAS by the workflows in the app's own folder", async () => {
+    const top = await writeAppDir({});
+    const root = path.join(top, 'apps/mobile');
+    await addFiles(root, { ...expoAppFiles, '.eas/workflows/build.yml': '' });
+    const { exec } = createFakeExec({ '--show-toplevel': `${top}\n` });
+
+    expect((await detectApp(root, exec)).ci).toBe('EAS Workflows');
+  });
+
   it('types the script of a checkout install as npm needs it', async () => {
     const root = await writeAppDir({
       ...expoAppFiles,

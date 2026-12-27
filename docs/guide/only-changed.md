@@ -38,7 +38,7 @@ file from the `.storybook` folder instead: `'../../targus/packages/cli/dist/stor
 Then turn it on, with the flag or for every run in the [config file](../reference/config-file.md):
 
 ```sh
-npx targus run --only-changed --device "iPhone 16" --app build/MyApp.app
+npx targus run --only-changed --device "iPhone 16" --app build/Storybook.app
 ```
 
 The first run after the setup captures everything, because the baseline has no list yet. Every

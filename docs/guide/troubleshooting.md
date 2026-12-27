@@ -28,8 +28,8 @@ error: the app did not connect within 60s on port 7007: check that it opens Stor
 The app launched but never opened the Storybook channel. In order of likelihood:
 
 1. **The bundle was built without the variable that switches Storybook on**, such as
-   `EXPO_PUBLIC_STORYBOOK_ENABLED=true` (or without `EXPO_PUBLIC_TARGUS=true`, in an app whose
-   capture mode reads it). Rebuild or re-bundle with it set; see
+   `EXPO_PUBLIC_STORYBOOK_ENABLED=true`, or the one that your capture mode reads if it does not use
+   `isTargus()`. Rebuild or re-bundle with it set; see
    [Build the simulator app](prepare-your-app.md#5-build-the-simulator-app).
 2. **`enableWebsockets` is not on** in `.rnstorybook/index.tsx`, or the app was bundled before it was;
    see [Switch Storybook into capture mode](prepare-your-app.md#3-switch-storybook-into-capture-mode).
@@ -89,24 +89,6 @@ Open the newest `.ips` file for your app in `~/Library/Logs/DiagnosticReports` (
 that folder as an artifact). A crash at launch is usually native: a missing native module in the
 cached app (rebuild it), or an iOS runtime the app does not support yet.
 
-```text
-the app com.example.myapp exited while it showed chart--live, probably a crash: look for its crash report in ~/Library/Logs/DiagnosticReports
-the app stopped responding while it showed chart--live: look for an endless loop in that story, or leave it out with `parameters.targus.skip`
-```
-
-One story ended the app, or stopped its JavaScript. targus starts the app again and captures the story once
-more. If it happens again, the story is an `error` with this message in the review, and the capture goes on with the
-next one. When the second try works, the log is the only trace: look into the story all the same.
-
-```text
-error: the app com.example.myapp exited while it showed chart--live, probably a crash: ... It was the last of 3 stories in a row to do so (...); the partial capture was discarded
-```
-
-Then it is probably not the stories, but the app, or what an earlier story left behind. Nothing is
-published from a partial capture.
-
-## A simulator setting cannot be read
-
 **There is no crash report**, and the app was built with Xcode 27: iOS 27 stops an app that was built
 with its SDK and has no `UIApplicationSceneManifest` in its `Info.plist`, which is how `expo prebuild`
 makes one today. Capture on an older iOS. With `devices` and no `runtime` in the
@@ -126,6 +108,24 @@ for iOS 27. Leave `runtime` out, or name an older iOS.
 `node_modules`, and Xcode compiled the JavaScript with the one that does not match. Run
 `bash scripts/bundle-js.sh`, which puts the JavaScript in without compiling it. The build script that
 `targus init` writes does that by itself.
+
+```text
+the app com.example.myapp exited while it showed chart--live, probably a crash: look for its crash report in ~/Library/Logs/DiagnosticReports
+the app stopped responding while it showed chart--live: look for an endless loop in that story, or leave it out with `parameters.targus.skip`
+```
+
+One story ended the app, or stopped its JavaScript. targus starts the app again and captures the story once
+more. If it happens again, the story is an `error` with this message in the review, and the capture goes on with the
+next one. When the second try works, the log is the only trace: look into the story all the same.
+
+```text
+error: the app com.example.myapp exited while it showed chart--live, probably a crash: ... It was the last of 3 stories in a row to do so (...); the partial capture was discarded
+```
+
+Then it is probably not the stories, but the app, or what an earlier story left behind. Nothing is
+published from a partial capture.
+
+## A simulator setting cannot be read
 
 ```text
 error: cannot read what simulator 5C0A... has for content_size, so it is not changed: ...
@@ -185,6 +185,8 @@ The capture prints one line per story and a summary at the end.
   network. What they throw is reported at once, as the story's error.
 - **`ERROR play function: it did not finish within 10000 ms`**: the play function waits for something that
   never comes, such as an element that is not there. Raise `--render-timeout` only if it really is slow.
+- **`ERROR play function: ...`** with another text: the play function threw, and the text is what it
+  threw. On a device it has no `canvas` and no `userEvent`: see [Play functions](play-functions.md#on-a-device).
 - **`ERROR timeout after 10000ms: the app is still rendering <storyId>`**: the story keeps
   JavaScript busy. Raise `--render-timeout` only if it really is slow.
 - **`ERROR timeout after 10000ms: <storyId> never mounted inside withTargus`**: a decorator outside
@@ -333,6 +335,20 @@ warning: there is no build to compare with, so every story is new: run targus on
 The run goes on. Check that the workflow runs on every push to the default branch, and that nothing
 cancels those runs.
 
+## Every story is new
+
+```text
+warning: there is no build to compare with, so every story is new: run targus on the default branch first
+```
+
+There is no baseline yet. On a pull request that is so until the default branch has had a build: merge the
+workflow first, or run `npx targus run` on the default branch yourself. After that, every story is new again only when
+
+- the pull request starts from a commit of before the first build: update the branch;
+- it is captured for a [device](several-devices.md#in-ci) or a target that the default branch does not
+  have yet: that is expected, once;
+- the project's [default branch](project-settings.md#general) in targus is not the one of the repository.
+
 ## The check does not appear on the PR
 
 One of the last lines of `targus run` says what happened to the check:
@@ -345,6 +361,67 @@ One of the last lines of `targus run` says what happened to the check:
 | `check: still being created by an earlier attempt or a review`            | A retried submission or a review is creating it right now. Nothing to do: it appears on the PR shortly. |
 | `check: not created, GitHub failed; the next review of this build creates it` | GitHub was unavailable. Nothing to do: the first review decision on the build creates it.              |
 | ``check: not created, GitHub failed; run `targus run` again to retry``         | GitHub was unavailable and the build has nothing to review, so no review will create it. Re-run the job. |
+
+## A flag or a setting is missing
+
+```text
+error: pass --device and --app
+error: pass --storybook <dir or url> for web, or set platforms.web.storybook in the targus config
+error: `targus capture` captures one platform: pass --platform ios, android or web
+error: --udid is for ios, and --platform names only web: ...
+```
+
+targus found no config file with the setting, usually because it runs in another folder than the one with
+`targus.config.ts`. Run it there, or name the file with `--config`. `targus capture` does one platform at a
+time; `targus run` does all of them.
+
+## The config file
+
+```text
+error: cannot load the targus config targus.config.ts: Cannot find package '@targus/cli' imported from ...
+```
+
+The file imports `defineConfig` from a package that the project does not have, as with a CLI that runs
+from a checkout. Install `@targus/cli`, or leave out the import and `defineConfig( )` around the settings.
+
+```text
+error: cannot load targus.config.ts: a TypeScript config needs Node 22.18 or later ...
+error: targus.config.ts has no default export: end it with `export default defineConfig({ ... })`
+error: . has both targus.config.ts and targus.config.json: keep one
+error: invalid targus.config.ts:
+  - platforms.ios: Unrecognized key: "aps"
+```
+
+Each names its fix. An unknown key is an error on purpose: a typo would otherwise be a setting that does
+nothing. Every key is in the [config file reference](../reference/config-file.md).
+
+## Capture of a web Storybook
+
+```text
+error: web capture needs the playwright-core package: add it to the project that runs targus ...
+error: cannot start Chromium (...): run in the mcr.microsoft.com/playwright image that matches your playwright-core version, or install the browser with `npx playwright-core install chromium`
+```
+
+Each version of `playwright-core` needs the Chromium that was made for it. After an update, install the
+browser again, and in CI change the image to the same version. A CLI that runs from a checkout uses the
+`playwright-core` of the checkout ([what you need](web.md#what-you-need)).
+
+```text
+error: --storybook storybook-static does not exist: ...
+error: --storybook storybook-static has no index.json: pass the directory `storybook build` wrote, or the http:// or https:// URL of a running Storybook
+```
+
+Build the Storybook first, and check the folder: `storybook build` writes to `storybook-static` unless
+`--output-dir` says otherwise.
+
+```text
+error: cannot fetch http://localhost:6006/index.json: is the Storybook reachable?
+error: http://localhost:6006/index.json answered 404: is --storybook a built Storybook (storybook build)?
+error: http://localhost:6006/index.json is not JSON: pass the address of a Storybook, without ?path=...
+```
+
+The address has to be the root of the Storybook, as in `http://localhost:6006`, and the server has to run
+while targus does. One behind a login answers with its sign-in page, which is not JSON.
 
 ## The simulator and the app bundle
 
@@ -365,7 +442,7 @@ Use one of the names in the message, or of `xcrun simctl list devicetypes`. For 
 change `runtime` in the config file, or install it in Xcode under Settings, Components.
 
 ```text
-error: MyApp.app does not support iPad (UIDeviceFamily): iPad mini (A17 Pro) would show it in a small window. ...
+error: Storybook.app does not support iPad (UIDeviceFamily): iPad mini (A17 Pro) would show it in a small window. ...
 ```
 
 Set `ios.supportsTablet` in `app.json` (Expo), or add iPad to the target's devices in Xcode, and build the
@@ -387,8 +464,8 @@ Run `xcrun simctl list devices --json` yourself to see what it prints, and check
 `xcode-select -p` points at the Xcode you expect.
 
 ```text
-error: --app build/MyApp.app does not exist: pass the .app directory built for the iOS simulator
-error: --app build/MyApp.app has no Info.plist: pass the .app directory built for the iOS simulator
+error: --app build/Storybook.app does not exist: pass the .app directory built for the iOS simulator
+error: --app build/Storybook.app has no Info.plist: pass the .app directory built for the iOS simulator
 ```
 
 `--app` is the `.app` directory from a **simulator** build (`-sdk iphonesimulator`), not an

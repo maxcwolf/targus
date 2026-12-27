@@ -82,14 +82,14 @@ job captures. The two meet at the commit:
 jobs:
   publish-storybook:
     # A pull request from a fork gets no secrets, so there is no token to publish with.
-    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
       TARGUS_API_URL: https://<targus host>
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - run: corepack enable

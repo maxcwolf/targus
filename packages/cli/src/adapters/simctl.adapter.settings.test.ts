@@ -8,15 +8,15 @@ const accessibility = 'com.apple.Accessibility';
 
 /**
  * A simulator that keeps its settings: `simctl ui` and `defaults` read and write `values`. A
- * command that contains a text in `failing` fails.
+ * command that contains a text in `failing` fails. `unset` is how it says that a key has no value.
  */
-function fakeSimulator(values: Record<string, string>) {
+function fakeSimulator(values: Record<string, string>, unset = 'does not exist') {
   const commands: string[] = [];
   const failing = new Set<string>();
   const defaults = (verb: string, key: string, value: string | undefined): string => {
     if (verb === 'read') {
       const current = values[key];
-      if (current === undefined) throw new ExecError('no such key', 'does not exist');
+      if (current === undefined) throw new ExecError('no such key', unset);
       return current;
     }
     if (verb === 'delete') Reflect.deleteProperty(values, key);
@@ -76,6 +76,19 @@ describe('SimctlDriver settings', () => {
       PrefersNonBlinkingCursorIndicator: '1',
       DidShowContinuousPathIntroduction: '1',
     });
+  });
+
+  it.each([
+    'The domain/default pair of (com.apple.Accessibility, ReduceMotionEnabled) does not exist',
+    "Error: Could not find key 'ReduceMotionEnabled' in domain 'com.apple.Accessibility'.",
+    "Error: Domain 'com.apple.keyboard.preferences' not found.",
+  ])('takes a setting for one that was never made: %s', async (unset) => {
+    const { driver, values } = fakeSimulator({}, unset);
+
+    await driver.reduceMotion();
+    await driver.restore();
+
+    expect(values).toEqual({});
   });
 
   it('gives the settings a timeout, like every simctl call', async () => {

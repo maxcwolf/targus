@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { createFakeExec, expoAppFiles, packageJson, writeAppDir } from './app-dir.fake.ts';
+import {
+  chromaticEntry,
+  createFakeExec,
+  expoAppFiles,
+  packageJson,
+  writeAppDir,
+} from './app-dir.fake.ts';
 import { detectApp } from './detect-app.ts';
 import type { StorybookOpening } from './opening.ts';
 
@@ -93,6 +99,15 @@ describe('findOpening in an app that opens on its own screen', () => {
     };
 
     expect(await openingOf(files)).toEqual({ switches: isOn, openedBy: null });
+  });
+
+  it("does not set what connects an app to Chromatic's machines", async () => {
+    const files = {
+      'App.tsx': "process.env.EXPO_PUBLIC_STORYBOOK_ENABLED === 'true'",
+      '.rnstorybook/index.tsx': chromaticEntry,
+    };
+
+    expect((await openingOf(files)).switches).toEqual(isOn);
   });
 
   it('does not believe a comment', async () => {

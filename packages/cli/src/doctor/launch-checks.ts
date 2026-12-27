@@ -87,7 +87,7 @@ export const checkCaptureMode =
       return warning(what, captureOptions);
     }
     if (fixed !== entry.text) {
-      const what = `${entry.path} does not open Storybook's websocket channel during a capture`;
+      const what = `${entry.path} does not show the story alone, over Storybook's websocket channel, during a capture`;
       return problem(what, `${app.targus} init`);
     }
     return (

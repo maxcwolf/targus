@@ -1,9 +1,24 @@
 {
   "name": "@targus/core",
   "version": "0.0.0",
-  "description": "Pure domain logic for targus: types, zod contracts, ports and build rules. No I/O.",
+  "description": "The rules, types and API contracts that the targus packages share. Installed by @targus/cli.",
+  "keywords": [
+    "targus",
+    "visual-testing",
+    "storybook"
+  ],
+  "homepage": "https://github.com/maxcwolf/targus/tree/main/docs#readme",
+  "bugs": "https://github.com/maxcwolf/targus/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/maxcwolf/targus.git",
+    "directory": "packages/core"
+  },
   "license": "MIT",
   "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "sideEffects": false,
   "exports": {
     ".": {
@@ -20,7 +35,8 @@
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "files": [
-    "dist"
+    "dist",
+    "!dist/**/*.map"
   ],
   "publishConfig": {
     "exports": {
@@ -36,6 +52,7 @@
   },
   "scripts": {
     "build": "tsc -b && node ../../scripts/fix-declarations.mjs .",
+    "prepack": "node ../../scripts/check-packer.mjs && yarn build",
     "test": "vitest run --coverage"
   },
   "dependencies": {

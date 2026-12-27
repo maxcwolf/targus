@@ -11,8 +11,8 @@ export interface StorybookOpening {
   readonly openedBy: string | null;
 }
 
-/** The names of what only configures Storybook, rather than opens it. */
-const notASwitch = /STORYBOOK_(?:WS|DISABLE|SERVER)|_(?:HOST|PORT|URL)$/;
+/** The names of what only configures Storybook, or connects it to Chromatic, rather than opens it. */
+const notASwitch = /STORYBOOK_(?:WS|WEBSOCKET|DISABLE|SERVER)|_(?:HOST|PORT|URL)$/;
 const readSwitch = /process\.env\.(\w*(?:STORYBOOK|TARGUS)\w*)(?:\s*[!=]==?\s*['"]([\w-]+)['"])?/g;
 /** `NAME=value` in a script, whose quotes JSON may have escaped. */
 const setSwitch = /\b(\w*STORYBOOK\w*)=\\?['"]?([\w-]+)/g;

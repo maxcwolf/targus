@@ -216,6 +216,9 @@ Accepted on 2026-11-08 when implementation started:
 
 ## 8. Toward Chromatic parity
 
+This table is from the plan. [Coming from Chromatic](guide/coming-from-chromatic.md) has what is built and
+what is missing today.
+
 Not needed for the pilot's switch, ordered by value. What comes next, on the web and on native,
 is ordered in [parity-plan.md](parity-plan.md).
 

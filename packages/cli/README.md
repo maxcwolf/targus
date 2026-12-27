@@ -1,30 +1,29 @@
 # @targus/cli
 
-The `targus` binary: captures on-device Storybook stories in an iOS simulator, diffs them against
-the accepted baselines on the CI runner, and publishes the build to the targus service for review.
+Visual review for Storybook, on a device and on the web. The `targus` command captures every story of
+a React Native app in the iOS simulator, or of a web Storybook in Chromium, compares each with the one
+that was accepted, and publishes what changed for your team to review. The check on the pull request
+turns green when somebody has approved it.
 
 ```sh
-targus init     # set this app up: shows every change, and asks first
-targus doctor   # what is missing for a build, with one fix for each problem
-targus capture --device "iPhone 16" --app build/MyApp.app --out visual/current   # offline
-TARGUS_TOKEN=... targus run --device "iPhone 16" --app build/MyApp.app           # CI
-TARGUS_TOKEN=... targus skip   # let the check pass when no story can have changed
-TARGUS_TOKEN=... targus publish --storybook storybook-static   # the web Storybook, live in the review UI
+npx @targus/cli init     # sets the app up: shows every change, and asks first
+npx targus doctor        # says what is missing for a build, with one fix for each problem
+npx targus capture --out visual/current   # captures the stories into a folder, without a server
+npx targus run           # captures, compares and publishes a build; this is what CI runs
 ```
 
-- [CLI reference](../../docs/reference/cli.md): every command and flag (generated from
-  `--help`), environment, timeouts and retries, exit codes.
-- [Quickstart](../../docs/guide/quickstart.md) and
-  [Run targus in GitHub Actions](../../docs/guide/ci-github-actions.md).
-- [Troubleshooting](../../docs/guide/troubleshooting.md): every error message and its fix.
+It needs Node 22.12 or later (22.18 for a config in TypeScript), and a Mac with Xcode for the iOS simulator. A web Storybook can be
+captured on Linux too.
 
-Design background: [docs/plan.md](../../docs/plan.md) sections 4, 5.1 and 8, ADRs 0003 and 0004.
+- [Quickstart](https://github.com/maxcwolf/targus/blob/main/docs/guide/quickstart.md)
+- [Coming from Chromatic](https://github.com/maxcwolf/targus/blob/main/docs/guide/coming-from-chromatic.md)
+- [Run it in CI](https://github.com/maxcwolf/targus/blob/main/docs/guide/ci-github-actions.md)
+- [Every command and flag](https://github.com/maxcwolf/targus/blob/main/docs/reference/cli.md)
+- [Troubleshooting](https://github.com/maxcwolf/targus/blob/main/docs/guide/troubleshooting.md)
 
-## Fixtures
+An app also needs [`@targus/react-native`](https://github.com/maxcwolf/targus/tree/main/packages/react-native#readme)
+in its on-device Storybook. `targus init` installs it.
 
-`yarn workspace @targus/cli fixture:capture <absolute-dir>` builds the package and writes a
-three-story capture (two solid colours and a gradient, 24x48 px) with a valid `manifest.json`, for
-end-to-end tests of `targus run --from-capture`. The same data is available programmatically as
-`fixtureCaptureReport()` and `writeFixtureCapture(dir)`. The path is resolved against
-`packages/cli`, so pass an absolute one. `e2e/run.spec.ts` imports `writeFixtureCapture` and runs
-the built `dist/bin.js` against a local Worker (`yarn e2e` builds the package first).
+## License
+
+[MIT](https://github.com/maxcwolf/targus/blob/main/LICENSE)

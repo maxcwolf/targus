@@ -119,7 +119,7 @@ Start an emulator, from Android Studio or with `emulator -avd <name>`. Name the 
 ```ts
 export default defineConfig({
   platforms: {
-    ios: { app: 'build/MyApp.app', devices: ['iPhone 16'] },
+    ios: { app: 'build/Storybook.app', devices: ['iPhone 16'] },
     android: { app: 'build/app-release.apk' },
   },
 });
@@ -238,17 +238,17 @@ Two runs on one emulator replace each other's app. Give each run an emulator of 
 > officially supported" on its runners.
 
 A job for GitHub Actions, on Linux, beside the one of the
-[iOS guide](ci-github-actions.md#2-add-the-workflow), whose triggers and environment it shares:
+[iOS guide](ci-github-actions.md#1-add-the-workflow), whose triggers and environment it shares:
 
 ```yaml
   visual-android:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - uses: actions/setup-java@v4

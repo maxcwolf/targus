@@ -6,9 +6,9 @@ copy it with the button on the top right of the block, paste it, and read the re
 
 | Step | Prompt                                               | What it does                                                                      |
 | ---- | ---------------------------------------------------- | --------------------------------------------------------------------------------- |
-| 1    | [Prepare my app](setup-app.md)                       | installs the packages, adds the decorator, capture mode and the build scripts     |
+| 1    | [Prepare my app](setup-app.md)                       | runs `targus init`, does what it leaves to you, lists stories that will not hold still |
 | 2    | [Build and run my first capture](first-capture.md)   | builds the simulator app, captures a few stories, checks the screenshots          |
-| 3    | [Add the GitHub Actions job](add-github-actions.md)  | writes `.github/workflows/targus.yml` for your repository                         |
+| 3    | [Add the GitHub Actions job](add-github-actions.md)  | checks the workflow that `targus init` wrote, or writes it, for your repository   |
 | any  | [Fix a flaky story](#fix-a-flaky-story)              | makes one story render the same on every run                                      |
 | any  | [Debug a failed run](#debug-a-failed-run)            | explains a failed `targus capture` or `targus run` log and proposes the fix       |
 
@@ -49,7 +49,7 @@ Then propose the smallest fix, in this order of preference:
 3. for an animation that never stops: parameters: { targus: { skip: true } }.
 Ask me before changing a component (as opposed to the story) or adding a dependency. Make the
 change, run the type check, and give me the command to capture just this story:
-  npx targus capture --device "iPhone 16" --app build/<Name>.app --out visual/current --filter <story id>
+  npx targus capture --platform ios --out visual/current --filter <story id>
 ```
 
 </details>
@@ -72,8 +72,8 @@ awaiting review exits 0; one in which a story failed to render exits 1.
 Explain in two or three sentences what failed and why. Then look at this repository (the CI
 workflow, scripts/build-ios-sim.sh, scripts/bundle-js.sh, .rnstorybook/index.tsx,
 .rnstorybook/preview.tsx) for the cause, and propose the fix as a diff. Common causes:
-- "did not connect": the bundle was built without EXPO_PUBLIC_TARGUS=true, enableWebsockets is
-  off, or the port is not 7007;
+- "did not connect": the bundle was built without the variable that opens Storybook,
+  enableWebsockets is off, or the port is not 7007;
 - "shallow clone": actions/checkout needs fetch-depth: 0;
 - "rejected TARGUS_TOKEN" or "TARGUS_TOKEN is not set": the secret is missing, not passed to the
   step, or revoked;
@@ -88,4 +88,4 @@ The log:
 
 </details>
 
-The full list of messages and their fixes is in [Troubleshooting](../guide/troubleshooting.md).
+Messages and their fixes are in [Troubleshooting](../guide/troubleshooting.md).

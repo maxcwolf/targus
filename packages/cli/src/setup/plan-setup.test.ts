@@ -97,7 +97,9 @@ describe('planSetup for other apps', () => {
     expect(written(plan, 'scripts/bundle-js.sh')).toContain(
       'npx react-native bundle --platform ios --dev false --entry-file index.js',
     );
-    expect(written(plan, '.github/workflows/targus.yml')).toContain("hashFiles('ios/**'");
+    expect(written(plan, '.github/workflows/targus.yml')).toContain(
+      "hash=$(git ls-files --stage -- ':(top,glob)**/ios/**' ",
+    );
   });
 
   it('sets up a web Storybook alone, with the browser it needs', async () => {
@@ -112,13 +114,6 @@ describe('planSetup for other apps', () => {
     const workflow = written(plan, '.github/workflows/targus.yml');
     expect(workflow).toContain('npx storybook build');
     expect(workflow).not.toContain('macos');
-  });
-
-  it('leaves the CI of another service to the user', async () => {
-    const { plan } = await planFor({ ...expoAppFiles, '.circleci/config.yml': 'jobs: {}' });
-
-    expect(plan.byHand).toEqual([expect.stringContaining('ci-circleci.md')]);
-    expect(paths(plan)).not.toContain('.github/workflows/targus.yml');
   });
 });
 

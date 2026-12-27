@@ -64,7 +64,7 @@ the same change.
 | [0047](0047-play-functions-on-a-device.md) | Play functions on a device go through the story's own handlers | accepted, amended by [0057](0057-an-image-is-saved-only-under-the-story-on-screen.md) |
 | [0048](0048-feature-flags.md) | Unfinished features ship behind a flag | accepted |
 | [0049](0049-members-create-projects-through-the-installation.md) | Members create projects through the App installation | accepted, amended by [0053](0053-access-follows-the-github-account.md) |
-| [0050](0050-one-data-model-for-the-first-release.md) | One data model for the first release's features | accepted, amended by [0056](0056-baselines-are-decided-story-by-story.md) and [0062](0062-what-each-channel-was-last-told.md) |
+| [0050](0050-one-data-model-for-the-first-release.md) | One data model for the first release's features | accepted, amended by [0056](0056-baselines-are-decided-story-by-story.md) and [0063](0063-what-each-channel-was-last-told.md) |
 | [0051](0051-one-token-file-and-shared-primitives.md) | One token file, a stylesheet per component, and shared primitives | accepted |
 | [0052](0052-published-storybooks-run-in-a-sandbox.md) | Published Storybooks run in a sandbox, behind a signed link | accepted |
 | [0053](0053-access-follows-the-github-account.md) | Access follows the GitHub account and the repository | accepted |
@@ -87,3 +87,4 @@ the same change.
 | [0070](0070-init-sets-an-app-up-and-doctor-checks-it.md) | `targus init` sets an app up, and `targus doctor` checks it | accepted |
 | [0071](0071-a-tall-story-is-laid-out-on-a-taller-surface.md) | A tall story is laid out on a taller surface | accepted |
 | [0072](0072-android-over-adb-one-session-per-setting.md) | Android is captured over `adb`, one app session per system setting | accepted |
+| [0073](0073-the-packages-are-released-together-by-a-maintainer.md) | The packages are released together, by a maintainer, with Yarn | accepted |

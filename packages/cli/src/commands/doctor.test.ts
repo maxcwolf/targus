@@ -22,7 +22,7 @@ describe('targus doctor', () => {
 
     expect(output).toContain('PROBLEM  there is no targus config\n           fix: npx targus init');
     expect(output).toContain('.rnstorybook/preview.tsx does not use the withTargus decorator');
-    expect(output).toContain("does not open Storybook's websocket channel");
+    expect(output).toContain("does not show the story alone, over Storybook's websocket channel");
     expect(output).toContain('TARGUS_TOKEN is not set');
     expect(output).toContain('4 problems, listed in the order to fix');
     expect(exitCode).toBe(1);
@@ -127,7 +127,7 @@ const launchProblems: [string, Broken, string][] = [
   [
     'a channel that is off in a release build',
     entry('enableWebsockets: __DEV__'),
-    "does not open Storybook's websocket channel during a capture -> npx targus init",
+    "does not show the story alone, over Storybook's websocket channel, during a capture -> npx targus init",
   ],
   [
     'a channel behind a variable that the build script does not set',

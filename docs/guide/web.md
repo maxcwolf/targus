@@ -20,6 +20,10 @@ end of the run. See [Story parameters](../reference/story-parameters.md#stories-
   yarn add -D playwright-core
   ```
 
+  With the CLI from [a checkout](prepare-your-app.md#1-install-the-packages) the checkout's own
+  `playwright-core` is used, so take Chromium, and the image in CI, for the version in its
+  `packages/cli/package.json`.
+
 - Chromium for that `playwright-core` version. In CI, run in the
   `mcr.microsoft.com/playwright` image of the same version, which has it already. On your own
   machine:
@@ -53,9 +57,9 @@ few PNGs to check the crop. Compare two captures offline with
   it. Other requests are waited for up to 5 seconds, since some never end.
 - **Cropped to what the story drew.** The screenshot is the bounding box of `#storybook-root`,
   however tall, together with anything the story put elsewhere on the page, such as a menu or a
-  tooltip in a portal. Of a list that scrolls, it shows what is on screen, and the end of the run and the
-  snapshot's page say that there is more: give the list more height in the story to capture it all. When something has a fixed position, such as a dialog, the capture shows the
-  whole viewport too. A story that renders nothing is captured as the whole viewport. A positioned
+  tooltip in a portal. Of a list that scrolls, it shows what is on screen, and the end of the run and
+  the snapshot's page say that there is more: give the list more height in the story to capture it all.
+  When something has a fixed position, such as a dialog, the capture shows the whole viewport too. A story that renders nothing is captured as the whole viewport. A positioned
   element inside the root that sticks out of it is cut off: give the story a decorator with room for
   it.
 - **Errors are errors.** A story that throws, before or after it has rendered, is an `error` with
@@ -113,13 +117,15 @@ it alone:
 jobs:
   visual-web:
     runs-on: ubuntu-24.04
+    # A pull request from a fork gets no secrets, so there is no token to publish with.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     # The same version as playwright-core in package.json.
     container: mcr.microsoft.com/playwright:v1.64.1-noble
     timeout-minutes: 20
     env:
       TARGUS_API_URL: https://<targus host>
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # targus run needs the history to find the merge base with main
       # The container runs as root on a checkout the runner owns.
@@ -152,7 +158,7 @@ import { defineConfig } from '@targus/cli';
 
 export default defineConfig({
   platforms: {
-    ios: { app: 'build/MyApp.app', deviceName: 'iPhone 16' },
+    ios: { app: 'build/Storybook.app', devices: ['iPhone 16'] },
     web: { storybook: 'storybook-static', viewport: '1200x900' },
   },
 });

@@ -23,30 +23,41 @@ function setup({ packageManager, folder, installFolder }: DetectedApp): string {
     installFolder === ''
       ? ''
       : `\n  working-directory: ${path.posix.join(folder, installFolder).replace(/\/$/, '')}`;
-  return `- uses: actions/checkout@v4
+  return `- uses: actions/checkout@v7
   with:
     fetch-depth: 0 # targus needs the history to find what to compare with
-- uses: actions/setup-node@v4
+- uses: actions/setup-node@v7
   with:
     node-version: 22
 ${tool}- run: ${ciInstall}${elsewhere}`;
 }
 
+/**
+ * The native part of a bare app and of the packages beside it, as git's patterns. Too much rather than
+ * too little: an app that is built again costs minutes, an old one a wrong picture. The GitHub Action
+ * (scripts/native-key.sh) and the CircleCI guide have the same list.
+ */
+export const nativeFiles: readonly string[] = [
+  ':(top,glob)**/ios/**',
+  ':(top,glob)**/cpp/**',
+  ':(top)*.podspec',
+  ':(top,glob)**/patches/**',
+  ':(top)*react-native.config.*',
+  ':(top)*package.json',
+];
+
 /** The key of the cached native app: it is built again only when native code changed. */
-function nativeKey({ isExpo, folder, packageManager }: DetectedApp): string {
-  if (isExpo) {
-    return `- name: Fingerprint the native app
-  id: native
-  run: |
-    hash=$(npx @expo/fingerprint fingerprint:generate --platform ios | node -p 'JSON.parse(fs.readFileSync(0, "utf8")).hash')
-    echo "key=$(xcodebuild -version | awk 'NR==2 {print $3}')-$hash" >> "$GITHUB_OUTPUT"`;
-  }
-  const ios = path.posix.join(folder, 'ios');
+function nativeKey({ isExpo, packageManager }: DetectedApp): string {
+  const files = [...nativeFiles, `:(top)*${packageManager.lockfile}`].map((file) => `'${file}'`);
+  const hash = isExpo
+    ? `npx @expo/fingerprint fingerprint:generate --platform ios | node -p 'JSON.parse(fs.readFileSync(0, "utf8")).hash'`
+    : `git ls-files --stage -- ${files.join(' ')} | git hash-object --stdin`;
   return `- name: Fingerprint the native app
   id: native
-  env:
-    HASH: \${{ hashFiles('${ios}/**', '**/${packageManager.lockfile}') }}
-  run: echo "key=$(xcodebuild -version | awk 'NR==2 {print $3}')-$HASH" >> "$GITHUB_OUTPUT"`;
+  run: |
+    hash=$(${hash})
+    script=$(git hash-object ${buildScriptPath})
+    echo "key=$(xcodebuild -version | awk 'NR==2 {print $3}')-$hash-$script" >> "$GITHUB_OUTPUT"`;
 }
 
 function publishStep({ targus }: DetectedApp, platform: 'ios' | 'web'): string {
@@ -59,7 +70,7 @@ function publishStep({ targus }: DetectedApp, platform: 'ios' | 'web'): string {
 function uploadStep({ folder }: DetectedApp, platform: 'ios' | 'web'): string {
   return `- name: Keep the images
   if: always()
-  uses: actions/upload-artifact@v4
+  uses: actions/upload-artifact@v7
   with:
     name: targus-${platform}
     path: ${path.posix.join(folder, 'visual', platform)}
@@ -74,7 +85,7 @@ function job(app: DetectedApp, name: string, runsOn: string): string {
       ? ''
       : `    defaults:\n      run:\n        working-directory: ${app.folder}\n`;
   return `  ${name}:
-    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     ${runsOn}
     timeout-minutes: 45
 ${folder}    steps:
@@ -83,7 +94,7 @@ ${folder}    steps:
 
 function iosJob(app: DetectedApp, appPath: string): string {
   const cached = path.posix.join(app.folder, appPath);
-  const cache = (action: string, id: string) => `  uses: actions/cache/${action}@v4
+  const cache = (action: string, id: string) => `  uses: actions/cache/${action}@v6
 ${id}  with:
     path: ${cached}
     key: targus-ios-\${{ steps.native.outputs.key }}`;
