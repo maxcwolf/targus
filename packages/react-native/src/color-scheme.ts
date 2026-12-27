@@ -108,8 +108,12 @@ export function putBackColorScheme(): void {
   if (base !== ofApp) tell(true);
 }
 
-/** The story on screen is mounted anew, and Storybook does not know: only what it has set itself goes. */
-export function rewindColorScheme(): void {
+/**
+ * The story on screen is mounted anew, and Storybook does not know: only what it has set itself goes.
+ * One that has ended may still be mounted, but what was set before it is not for the next story.
+ */
+export function rewindColorScheme(storyId: string): void {
+  if (storyId === ended?.storyId) return;
   setScheme(beforeMount);
 }
 

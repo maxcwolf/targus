@@ -114,7 +114,7 @@ export function resizeStory(
   storyId: string,
   resolve: () => Pick<CaptureChannel, 'emit'> | undefined,
 ): void {
-  rewindColorScheme();
+  rewindColorScheme(storyId);
   announceRemount(storyId, resolve);
 }
 

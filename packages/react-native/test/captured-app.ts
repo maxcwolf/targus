@@ -138,12 +138,13 @@ export function enterStory(id: string, beforeEach: () => void = () => undefined)
 export async function forceRemount(
   renderer: ReactTestRenderer,
   Story: ComponentType,
+  id = 'a--b',
 ): Promise<void> {
   await act(() => {
-    app.channelListeners.get('forceRemount')?.({ storyId: 'a--b' });
+    app.channelListeners.get('forceRemount')?.({ storyId: id });
     return Promise.resolve();
   });
-  await rerender(renderer, decorated(Story));
+  await rerender(renderer, decorated(Story, id));
 }
 
 /** Storybook is told to show another story; `beforeEach` is what it does before it renders that. */

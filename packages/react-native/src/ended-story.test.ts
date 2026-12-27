@@ -162,6 +162,30 @@ describe.each(Object.entries(outer))('a story in a decorator with %s that ends e
   });
 });
 
+describe.each(Object.entries(outer))('a story in a decorator with %s that ended', (...at) => {
+  const [, Around] = at;
+
+  it('leaves nothing when the text size changes before the next story is rendered', async () => {
+    const renderer = await endEarly(Around);
+
+    await resize();
+    expect(inForce()).toBe('unspecified');
+    await rerender(renderer, plain());
+    expect(inForce()).toBe('unspecified');
+  });
+
+  it('leaves what the next beforeEach has set when the text size changes before that', async () => {
+    const renderer = await endEarly(Around, () => {
+      setScheme('light');
+    });
+
+    await resize();
+    expect(inForce()).toBe('light');
+    await rerender(renderer, plain());
+    expect(inForce()).toBe('light');
+  });
+});
+
 describe('a story whose next one never renders', () => {
   const Dark = (): null => {
     useEffect(() => {

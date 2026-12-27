@@ -41,7 +41,7 @@ describe('withTargus when a story sets the appearance of the app', () => {
     setScheme('dark');
     app.channelListeners.get('updateGlobals')?.({ globals: {} });
     setScheme('light');
-    await forceRemount(renderer, () => null);
+    await forceRemount(renderer, () => null, 'a--c');
     setScheme('light');
     await resize(2);
 
