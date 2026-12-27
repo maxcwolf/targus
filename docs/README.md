@@ -21,6 +21,8 @@ accepted one, and holds a GitHub check until each change is approved.
   affect.
 - [Play functions](guide/play-functions.md): capture a story after an interaction, on the web
   and on a device.
+- [Several devices](guide/several-devices.md): an iPhone and an iPad in one run, each with its own
+  check.
 - [Review changes](guide/review.md): the review UI, and how baselines and approvals work.
 - [Project settings](guide/project-settings.md): name, default branch, allowed differing pixels,
   tokens, deleting a project.

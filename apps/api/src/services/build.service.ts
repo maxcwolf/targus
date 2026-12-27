@@ -3,6 +3,7 @@ import {
   emptyTally,
   TargusError,
   type Build,
+  type BuildSibling,
   type BuildWithSummary,
   type CreateBuildRequest,
   type CreateBuildResponse,
@@ -214,10 +215,17 @@ type ReadDeps = Pick<
   'builds' | 'clock' | 'github' | 'log' | 'memberships' | 'projects'
 >;
 
+/** What the page of another build of the commit shows of `build`. */
+function toSibling(build: BuildRecord): BuildSibling {
+  const { id, number, platform, target, device, status } = build;
+  const { pendingCount } = summaryOf(build);
+  return { id, number, platform, target, device, status, pendingCount };
+}
+
 /**
  * `GET /api/builds/:id`, for the CLI's project token or a reviewer of the project's org, with the
- * build that makes it outdated, if there is one. Reading a build is also when its check is sent
- * again, if GitHub could not be told of it before (ADR 0059).
+ * build that makes it outdated, if there is one, and the others of its commit. Reading a build is
+ * also when its check is sent again, if GitHub could not be told of it before (ADR 0059).
  */
 export async function getBuild(
   deps: ReadDeps & OwedDeps,
@@ -226,11 +234,16 @@ export async function getBuild(
 ): Promise<GetBuildResponse> {
   const { build: found, project } = await requireBuildAccess(deps, principal, buildId);
   const build = await repairCheck(deps, project, found);
-  const newer = await deps.builds.findNewerOnLine(build);
+  const [newer, siblings] = await Promise.all([
+    deps.builds.findNewerOnLine(build),
+    deps.builds.listSiblings(build),
+  ]);
+  const now = deps.clock.now();
   return {
-    ...withSummary(asSeenAt(build, deps.clock.now())),
+    ...withSummary(asSeenAt(build, now)),
     ...(newer === null ? {} : { newerBuild: { id: newer.id, number: newer.number } }),
     checkOutdated: build.checkDueAt !== null,
+    siblings: siblings.map((other) => toSibling(asSeenAt(other, now))),
   };
 }
 

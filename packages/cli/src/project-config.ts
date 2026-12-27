@@ -2,11 +2,12 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { Appearance, BuildTarget, ContentSize, TargusError } from '@targus/core';
+import { BuildTarget, TargusError } from '@targus/core';
 import { z } from 'zod';
 
 import { isStorybookUrl } from './capture/storybook-dir.ts';
 import { summarizeIssues } from './errors/zod-summary.ts';
+import { IosConfig } from './ios-config.ts';
 
 /** The platforms the CLI captures, in the order a multi-platform run takes them (ADR 0038). */
 export const capturePlatforms = ['ios', 'web'] as const;
@@ -20,18 +21,6 @@ export const ViewportText = z
     const [width = 0, height = 0] = text.split('x').map(Number);
     return { width, height };
   });
-
-const IosConfig = z.strictObject({
-  app: z.string().min(1).optional(),
-  udid: z.string().min(1).optional(),
-  deviceName: z.string().min(1).optional(),
-  appearance: Appearance.optional(),
-  /** What every story is also captured in, unless it sets its own list (ADR 0062). */
-  appearances: z.array(Appearance).optional(),
-  contentSizes: z.array(ContentSize).optional(),
-  bundleId: z.string().min(1).optional(),
-  target: BuildTarget.min(1).optional(),
-});
 
 const WebConfig = z.strictObject({
   storybook: z.string().min(1).optional(),
@@ -83,7 +72,6 @@ export type TargusConfig = z.input<typeof ProjectConfig>;
 export function defineConfig(config: TargusConfig): TargusConfig {
   return config;
 }
-export type IosConfig = z.infer<typeof IosConfig>;
 export type WebConfig = z.infer<typeof WebConfig>;
 type PlatformsConfig = z.infer<typeof PlatformsConfig>;
 

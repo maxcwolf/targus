@@ -210,6 +210,11 @@ export interface ApiBuildRepository extends BuildRepository {
    */
   listNewestForSha(projectId: string, scope: BuildScope, sha: string): Promise<BuildRecord[]>;
   /**
+   * The newest build that each other platform and target has of the commit of `build`, whether or
+   * not it has results, by platform and target, at most `maxBuildSiblings` (ADR 0069).
+   */
+  listSiblings(build: BuildRecord): Promise<BuildRecord[]>;
+  /**
    * The newest build with results that each platform and target has on the branch, newest first,
    * whatever its outcome. One the server gave up on has none.
    */

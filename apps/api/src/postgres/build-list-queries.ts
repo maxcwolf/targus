@@ -1,3 +1,4 @@
+import { maxBuildSiblings } from '@targus/core';
 import {
   aliasedTable,
   and,
@@ -9,12 +10,14 @@ import {
   lt,
   max,
   ne,
+  or,
 } from 'drizzle-orm';
 
 import type {
   BranchLibraryOptions,
   BranchScope,
   BuildFilter,
+  BuildRecord,
   NewsLine,
 } from '../ports/build-repository.ts';
 import { branchesFromBuilds, maxBranches } from '../ports/recent-branches.ts';
@@ -125,6 +128,26 @@ export function completedBuildsOnBranch(
     .from(builds)
     .where(and(completedOnBranch(projectId, branch, options), inScope))
     .orderBy(desc(builds.number));
+}
+
+/** The newest build each other platform and target has of the commit of `build`. */
+export function siblingsOf(
+  db: PostgresDatabase,
+  { projectId, sha, platform, target }: BuildRecord,
+) {
+  const ofCommit = and(eq(builds.projectId, projectId), eq(builds.sha, sha));
+  const newest = db
+    .select({ number: max(builds.number) })
+    .from(builds)
+    .where(ofCommit)
+    .groupBy(builds.platform, builds.target);
+  const isOther = or(ne(builds.platform, platform), ne(builds.target, target));
+  return db
+    .select()
+    .from(builds)
+    .where(and(ofCommit, inArray(builds.number, newest), isOther))
+    .orderBy(builds.platform, builds.target)
+    .limit(maxBuildSiblings);
 }
 
 /** The branches of the project's newest builds, the one built last first. */

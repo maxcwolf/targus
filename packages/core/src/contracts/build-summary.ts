@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { Build, BuildStatus, Platform } from './build.ts';
+import { Build, BuildStatus, BuildTarget, Platform } from './build.ts';
 import { ImageHash, Snapshot } from './snapshot.ts';
 
 /**
@@ -45,17 +45,34 @@ export const BuildWithSummary = z.object({
 });
 export type BuildWithSummary = z.infer<typeof BuildWithSummary>;
 
+/** The newest build that another platform or target has of the same commit. */
+export const BuildSibling = z.object({
+  id: z.string().min(1),
+  number: z.number().int().positive(),
+  platform: Platform,
+  target: BuildTarget,
+  device: z.string().min(1),
+  status: BuildStatus,
+  pendingCount: z.number().int().nonnegative(),
+});
+export type BuildSibling = z.infer<typeof BuildSibling>;
+
+/** The most siblings a build is answered with. */
+export const maxBuildSiblings = 20;
+
 /**
  * `GET /api/builds/:id` response: the build, and the newest completed build of the same pull request
  * (or, without one, the same branch) and platform when that is a later one. A reviewer who followed
  * an old link is sent there. Absent when there is none, or from a server that does not look for one.
  * `checkOutdated` says that GitHub does not show the build's latest state yet, since it could not be
- * told; the server tries again each time the build is read.
+ * told; the server tries again each time the build is read. `siblings` are what the same commit has
+ * on other platforms and targets, one still being captured included; absent from an older server.
  */
 export const GetBuildResponse = z.object({
   ...BuildWithSummary.shape,
   newerBuild: z.object({ id: z.string().min(1), number: z.number().int().positive() }).optional(),
   checkOutdated: z.boolean().optional(),
+  siblings: z.array(BuildSibling).max(maxBuildSiblings).optional(),
 });
 export type GetBuildResponse = z.infer<typeof GetBuildResponse>;
 

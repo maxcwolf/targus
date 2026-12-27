@@ -61,6 +61,8 @@ describe('POST /api/builds/baseline', () => {
       id: buildId,
       number: 1,
       sha: sha('a'),
+      device: 'iPhone 17',
+      runtime: null,
       hasModules: false,
       partial: false,
       stories: [{ storyId: 'button', variant: 'default', carriesOver: true }],

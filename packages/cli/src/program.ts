@@ -1,7 +1,12 @@
 import { defaultMaxDiffPixels, TargusError } from '@targus/core';
 import { Command, Option } from 'commander';
 
-import { runCapture, type CaptureCommandOptions } from './commands/capture.ts';
+import { runCaptures, type CaptureCommandOptions } from './commands/capture.ts';
+import {
+  captureAction,
+  type CaptureFlagValues,
+  type LoadProject,
+} from './commands/capture-target.ts';
 import { runWebCapture, type WebCaptureOptions } from './commands/capture-web.ts';
 import { runCompare, type CompareCommandOptions } from './commands/compare.ts';
 import { runPublish, type PublishCommandOptions } from './commands/publish.ts';
@@ -25,17 +30,13 @@ import {
   type CapturePlatformName,
   type ProjectConfig,
 } from './project-config.ts';
-import {
-  iosCaptureSettings,
-  resolveCaptureTarget,
-  webCaptureSettings,
-  type TargetFlags,
-} from './run/run-targets.ts';
+import { defaultPrepareDeps } from './run/prepare-deps.ts';
+import type { PrepareDeps } from './run/prepare-target.ts';
 import { cliVersion } from './version.ts';
 
 /** What each command does once its options are parsed. Tests swap these out. */
 export interface CommandRunners {
-  readonly capture: (options: CaptureCommandOptions) => Promise<unknown>;
+  readonly capture: (devices: readonly CaptureCommandOptions[]) => Promise<unknown>;
   readonly captureWeb: (options: WebCaptureOptions) => Promise<unknown>;
   readonly compare: (options: CompareCommandOptions) => Promise<unknown>;
   readonly run: (options: RunCommandOptions, config: CliConfig) => Promise<RunResult>;
@@ -45,7 +46,7 @@ export interface CommandRunners {
 }
 
 const defaultRunners: CommandRunners = {
-  capture: (options) => runCapture(options),
+  capture: (devices) => runCaptures(devices),
   captureWeb: (options) => runWebCapture(options),
   compare: (options) => runCompare(options),
   run: (options, config) => runRun(options, config),
@@ -68,6 +69,8 @@ export interface ProgramOptions {
   readonly runners?: Partial<CommandRunners>;
   /** Reads `targus.config.ts`, `.json` or `--config` (ADR 0038). Default: `loadProjectConfig`. */
   readonly loadProjectConfig?: (file: string | undefined) => Promise<ProjectConfig | null>;
+  /** What `capture` looks at to choose a simulator. Default: this Mac. */
+  readonly prepareDeps?: PrepareDeps;
 }
 
 /**
@@ -99,46 +102,6 @@ function reportErrors<T>(
 
 type Report = <T>(action: (options: T) => Promise<unknown>) => (options: T) => Promise<void>;
 
-/** `capture` options as Commander parses them, before the target is resolved (ADR 0038). */
-type CaptureFlagValues = Omit<CaptureCommandOptions, 'udid' | 'app' | 'appearance'> &
-  Omit<TargetFlags, 'platforms' | 'fromCapture' | 'deviceName' | 'target'> & {
-    readonly platform?: readonly CapturePlatformName[];
-    readonly config?: string;
-  };
-
-type LoadProject = (file: string | undefined) => Promise<ProjectConfig | null>;
-
-/** Pick the one platform `capture` runs and hand its options to that platform's runner. */
-function captureAction(load: LoadProject, runners: CommandRunners) {
-  return async (flags: CaptureFlagValues): Promise<unknown> => {
-    const { platform, config, ...rest } = flags;
-    const target = resolveCaptureTarget(
-      { ...rest, ...(platform === undefined ? {} : { platforms: platform }) },
-      await load(config),
-    );
-    const tuning = {
-      out: flags.out,
-      settle: flags.settle,
-      stabilityGap: flags.stabilityGap,
-      renderTimeout: flags.renderTimeout,
-      attempts: flags.attempts,
-      ...(flags.filter === undefined ? {} : { filter: flags.filter }),
-      ...(flags.limit === undefined ? {} : { limit: flags.limit }),
-    };
-    if (target.kind === 'web') {
-      return runners.captureWeb({ ...tuning, ...webCaptureSettings(target) });
-    }
-    return runners.capture({
-      ...tuning,
-      ...iosCaptureSettings(target),
-      port: flags.port,
-      ...(flags.host === undefined ? {} : { host: flags.host }),
-      connectTimeout: flags.connectTimeout,
-      ...(target.bundleId === undefined ? {} : { bundleId: target.bundleId }),
-    });
-  };
-}
-
 function addCaptureCommand(
   program: Command,
   report: Report,
@@ -147,8 +110,6 @@ function addCaptureCommand(
   const command = program
     .command('capture')
     .description('Capture every story to a directory with a manifest.json (works offline).')
-    .option('--udid <id>', 'ios: simulator UDID (xcrun simctl list devices)')
-    .option('--app <path>', 'ios: path to the built simulator .app')
     .requiredOption('--out <dir>', 'output directory');
   addCaptureFlags(command).action(report(run));
 }
@@ -239,11 +200,12 @@ function addRunCommand(
   const command = program
     .command('run')
     .description('Capture, diff against the baselines and publish a build (what CI calls).')
-    .option('--udid <id>', 'simulator UDID (not needed with --from-capture)')
-    .option('--app <path>', 'path to the built simulator .app (not needed with --from-capture)')
     .option('--out <dir>', 'where to write the capture (default: a temp directory)')
-    .option('--from-capture <dir>', 'skip the simulator and use a `targus capture` directory')
-    .option('--device-name <name>', 'device the build is for (default: the simulator name)')
+    .option(
+      '--from-capture <dir>',
+      'publish a `targus capture` or `--out` directory, without a simulator',
+    )
+    .option('--device-name <name>', 'what the build calls the device (default: its simulator type)')
     .option(
       '--target <name>',
       'keeps the baselines and the check of this capture apart, e.g. ipad (default: dark for a ' +
@@ -332,7 +294,11 @@ export function createProgram(options: ProgramOptions = {}): Command {
   const loadProject: LoadProject =
     options.loadProjectConfig ??
     ((file) => loadProjectConfig({ cwd: process.cwd(), ...(file === undefined ? {} : { file }) }));
-  addCaptureCommand(program, report, captureAction(loadProject, allRunners));
+  addCaptureCommand(
+    program,
+    report,
+    captureAction(loadProject, allRunners, options.prepareDeps ?? defaultPrepareDeps),
+  );
   addCompareCommand(program, report, allRunners.compare);
   addRunCommand(program, report, runWithConfig(environment, allRunners.run, setExitCode));
   addSkipCommand(program, report, skipWithConfig(environment, allRunners.skip));

@@ -17,7 +17,8 @@ import {
   selectionTimeout,
   undeclared,
 } from './channel-errors.ts';
-import { ChannelServer } from './channel-server.ts';
+import type { ChannelTimeouts, WsStorybookChannelOptions } from './channel-options.ts';
+import { ChannelServer, type ChannelConnections } from './channel-server.ts';
 import { Departure } from './departure.ts';
 import { SettingsFollower } from './settings-follower.ts';
 import { countdown, Waits } from './waits.ts';
@@ -35,18 +36,6 @@ const maxSelections = 3;
  * that each had a whole interval to be answered, and the one just sent, which had no time yet.
  */
 const hungAfterPings = 3;
-
-export interface WsStorybookChannelOptions {
-  /** Port the app connects to; Storybook RN defaults to 7007. Pass 0 for any free port. */
-  readonly port: number;
-  /** Address to listen on; without one, only this machine can connect. */
-  readonly host?: string | undefined;
-  /** How long `getIndex` waits for the app to connect, to answer and to open its first story. */
-  readonly connectTimeoutMs: number;
-  readonly reportGraceMs?: number;
-  /** Where a warning goes; stderr by default. */
-  readonly warn?: (line: string) => void;
-}
 
 /** How long Storybook gets to redraw, in other globals, a story that is on its way out. */
 const redrawTimeoutMs = 2000;
@@ -86,8 +75,8 @@ export class WsStorybookChannel implements StorybookChannel {
   private readonly warn: (line: string) => void;
 
   private constructor(
-    private readonly server: ChannelServer,
-    options: WsStorybookChannelOptions,
+    private readonly server: ChannelConnections,
+    options: ChannelTimeouts,
   ) {
     this.connectTimeoutMs = options.connectTimeoutMs;
     this.reportGraceMs = options.reportGraceMs ?? defaultReportGraceMs;
@@ -106,6 +95,11 @@ export class WsStorybookChannel implements StorybookChannel {
     return new WsStorybookChannel(await ChannelServer.listen(options.port, options.host), options);
   }
 
+  /** Speak to the app that `connections` hands over, such as one simulator's on a shared port. */
+  static on(connections: ChannelConnections, options: ChannelTimeouts): WsStorybookChannel {
+    return new WsStorybookChannel(connections, options);
+  }
+
   /** The port the server is bound to (useful when it was started on port 0). */
   get port(): number {
     return this.server.port;
@@ -113,7 +107,7 @@ export class WsStorybookChannel implements StorybookChannel {
 
   async getIndex(): Promise<readonly StoryIndexEntry[]> {
     const app = await this.waits.until(() => this.app, this.connectTimeoutMs);
-    if (app === undefined) throw notConnected(this.port, this.connectTimeoutMs);
+    if (app === undefined) throw notConnected(this.server, this.connectTimeoutMs);
     app.index = undefined;
     // The app may connect before its channel listeners are attached; ask again until it answers.
     const ask = (): void => {

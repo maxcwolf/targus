@@ -77,6 +77,7 @@ describe('buildManifest', () => {
 
     expect(manifest.summary).toEqual({
       platform: 'ios',
+      target: null,
       device: { udid: 'SIM', appearance: 'dark', name: null, runtime: null },
       app: { bundleId: 'co.example', path: '/apps/Example.app' },
       storybook: null,

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
 import type { ProjectConfig } from '../project-config.ts';
+import { iosCaptureSettings } from './ios-targets.ts';
 import {
-  iosCaptureSettings,
-  resolveCaptureTarget,
+  resolveCaptureTargets,
   resolveChecks,
   resolveTargets,
   withConfiguredNames,
@@ -20,20 +20,20 @@ const both: ProjectConfig = {
 describe('resolveTargets', () => {
   it('keeps the flag-only iOS run as it was', () => {
     expect(resolveTargets({ udid: 'SIM', app: 'A.app' }, null)).toEqual([
-      { kind: 'ios', udid: 'SIM', app: 'A.app', appearance: 'light' },
+      { kind: 'ios', simulator: { udid: 'SIM' }, app: 'A.app', appearance: 'light' },
     ]);
     expect(() => resolveTargets({}, null)).toThrow(
-      'pass --udid and --app, or --from-capture <dir>',
+      'pass --device and --app, or --from-capture <dir>',
     );
     expect(() => resolveTargets({ udid: 'SIM' }, null)).toThrow(/^pass --app, or --from-capture/);
-    expect(() => resolveCaptureTarget({ udid: 'SIM' }, null)).toThrow(/^pass --app$/);
+    expect(() => resolveCaptureTargets({ udid: 'SIM' }, null)).toThrow(/^pass --app$/);
   });
 
   it('runs every configured platform, flags over the file', () => {
     expect(resolveTargets({ udid: 'SIM', pixelRatio: 2, concurrency: 3 }, both)).toEqual([
       {
         kind: 'ios',
-        udid: 'SIM',
+        simulator: { udid: 'SIM' },
         app: '/repo/App.app',
         appearance: 'dark',
         deviceName: 'iPhone 16',
@@ -70,7 +70,7 @@ describe('resolveTargets variants of every story', () => {
   it('takes them from the config, and hands them to the capture', () => {
     const variants = { appearances: ['light', 'dark'], contentSizes: ['ax5'] } as const;
     const ios = { app: 'A.app', udid: 'SIM' };
-    const target = resolveCaptureTarget(
+    const targets = resolveCaptureTargets(
       {},
       {
         platforms: {
@@ -83,8 +83,11 @@ describe('resolveTargets variants of every story', () => {
       },
     );
 
-    if (target.kind !== 'ios') throw new Error('expected an iOS target');
-    expect(iosCaptureSettings(target)).toEqual({ ...ios, appearance: 'light', ...variants });
+    if ('kind' in targets) throw new Error('expected iOS targets');
+    expect(iosCaptureSettings(targets[0])).toEqual({
+      ...{ app: 'A.app', appearance: 'light' },
+      ...variants,
+    });
   });
 });
 
@@ -124,7 +127,7 @@ describe('the platform of a run that does not name one', () => {
     expect(platforms({ storybook: 'sb' })).toEqual(['web']);
     expect(platforms({ udid: 'SIM', app: 'A.app' })).toEqual(['ios']);
     expect(platforms({ udid: 'SIM', app: 'A.app', storybook: 'sb' })).toEqual(['ios', 'web']);
-    expect(resolveCaptureTarget({ storybook: 'sb' }, null)).toMatchObject({ kind: 'web' });
+    expect(resolveCaptureTargets({ storybook: 'sb' }, null)).toMatchObject({ kind: 'web' });
   });
 
   it('is what the config names, and a flag for the other one is refused', () => {
@@ -133,7 +136,9 @@ describe('the platform of a run that does not name one', () => {
         '--udid out',
     );
     expect(() => platforms({ storybook: 'sb' }, ios)).toThrow(/^--storybook is for web, and/);
-    expect(() => resolveCaptureTarget({ storybook: 'sb' }, ios)).toThrow(/^--storybook is for web/);
+    expect(() => resolveCaptureTargets({ storybook: 'sb' }, ios)).toThrow(
+      /^--storybook is for web/,
+    );
   });
 
   it('refuses a flag of another platform than --platform names', () => {
@@ -173,20 +178,20 @@ describe('--from-capture with a choice of stories', () => {
   });
 });
 
-describe('resolveCaptureTarget', () => {
+describe('resolveCaptureTargets', () => {
   it('captures the one platform asked for or configured', () => {
-    expect(resolveCaptureTarget({ udid: 'SIM', app: 'A.app' }, null)).toMatchObject({
-      kind: 'ios',
-    });
-    expect(resolveCaptureTarget({ platforms: ['web'] }, both)).toMatchObject({ kind: 'web' });
-    expect(resolveCaptureTarget({}, { platforms: { web: { storybook: 'sb' } } })).toMatchObject({
+    expect(resolveCaptureTargets({ udid: 'SIM', app: 'A.app' }, null)).toMatchObject([
+      { kind: 'ios' },
+    ]);
+    expect(resolveCaptureTargets({ platforms: ['web'] }, both)).toMatchObject({ kind: 'web' });
+    expect(resolveCaptureTargets({}, { platforms: { web: { storybook: 'sb' } } })).toMatchObject({
       kind: 'web',
       storybook: 'sb',
     });
   });
 
   it('needs --platform when the config names two platforms', () => {
-    expect(() => resolveCaptureTarget({}, both)).toThrow(
+    expect(() => resolveCaptureTargets({}, both)).toThrow(
       '`targus capture` captures one platform: pass --platform ios or --platform web',
     );
   });

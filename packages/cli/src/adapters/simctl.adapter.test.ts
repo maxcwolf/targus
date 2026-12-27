@@ -1,5 +1,5 @@
 import { TargusError } from '@targus/core';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { ExecError, type Exec, type ExecOptions } from './exec.adapter.ts';
 import { isProcessAlive, SimctlDriver, simctlTimeoutsMs } from './simctl.adapter.ts';
@@ -44,7 +44,7 @@ describe('SimctlDriver timeouts', () => {
       ['bootstatus', 300_000],
       ['install', 180_000],
       ['terminate', 30_000],
-      ['launch', 60_000],
+      ['launch', 180_000],
       ['shutdown', 60_000],
     ]);
     expect(Object.values(simctlTimeoutsMs).every((ms) => ms > 0)).toBe(true);
@@ -222,44 +222,37 @@ describe('SimctlDriver shutdown', () => {
     expect(fake.argv()).toEqual([['xcrun', 'simctl', 'shutdown', udid]]);
   });
 
+  it('waits for a boot under way, which would else turn it on again, and allows no other', async () => {
+    const calls: string[] = [];
+    let booted = (): void => undefined;
+    const exec: Exec = (_file, args) => {
+      calls.push(args[1] ?? '');
+      const answer = { stdout: Buffer.from(''), stderr: '' };
+      if (args[1] !== 'boot') return Promise.resolve(answer);
+      return new Promise((resolve) => {
+        booted = () => {
+          calls.push('booted');
+          resolve(answer);
+        };
+      });
+    };
+    const driver = new SimctlDriver({ udid, exec });
+    const booting = driver.boot();
+    await vi.waitFor(() => {
+      expect(calls).toContain('boot');
+    });
+    const shutdown = driver.shutdown();
+    booted();
+    await Promise.all([booting, shutdown]);
+
+    expect(calls.indexOf('shutdown')).toBeGreaterThan(calls.indexOf('booted'));
+    await expect(driver.boot()).rejects.toThrow('is not started again');
+    await expect(driver.launch('co.example', {})).rejects.toThrow('is not started again');
+  });
+
   it('rethrows errors that are not ExecErrors', async () => {
     const exec: Exec = () => Promise.reject(new Error('spawn xcrun ENOENT'));
 
     await expect(new SimctlDriver({ udid, exec }).shutdown()).rejects.toThrow('ENOENT');
-  });
-});
-
-describe('SimctlDriver deviceName', () => {
-  const list = {
-    devices: {
-      'com.apple.CoreSimulator.SimRuntime.iOS-18-0': [
-        { udid: 'OTHER', name: 'iPhone SE' },
-        { udid, name: 'iPhone 16' },
-      ],
-    },
-  };
-
-  it('looks the UDID up in simctl list', async () => {
-    const fake = fakeExec({}, Buffer.from(JSON.stringify(list)));
-
-    expect(await new SimctlDriver({ udid, exec: fake.exec }).deviceName()).toBe('iPhone 16');
-    expect(fake.argv()).toEqual([['xcrun', 'simctl', 'list', 'devices', '--json']]);
-  });
-
-  it('returns null for an unknown UDID', async () => {
-    const fake = fakeExec({}, Buffer.from(JSON.stringify(list)));
-
-    expect(await new SimctlDriver({ udid: 'NOPE', exec: fake.exec }).deviceName()).toBeNull();
-  });
-
-  it('describes the simulator with the system it runs', async () => {
-    const fake = fakeExec({}, Buffer.from(JSON.stringify(list)));
-    const describeDevice = (id: string) =>
-      new SimctlDriver({ udid: id, exec: fake.exec }).describe();
-
-    expect(await describeDevice(udid)).toEqual({
-      ...{ name: 'iPhone 16', runtime: 'iOS 18.0', deviceType: null },
-    });
-    expect(await describeDevice('NOPE')).toBeNull();
   });
 });

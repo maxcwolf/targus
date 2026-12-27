@@ -113,8 +113,7 @@ Rules:
 Finish with: the check (or type check) result, every file you changed, the exact commands to
 build and capture three stories, run from the app folder:
   bash scripts/build-ios-sim.sh
-  xcrun simctl list devices available | grep "iPhone 16"
-  npx targus capture --udid <udid> --app build/<Name>.app --out visual/current --limit 3
+  npx targus capture --device "iPhone 16" --app build/<Name>.app --out visual/current --limit 3
 (`yarn targus` instead of `npx targus` if you added the script), and anything you could not
 verify. If you stopped early, say at which step and why.
 ```

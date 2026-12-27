@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { ExecError, execFileBuffer, type Exec } from './exec.adapter.ts';
-import { parseDeviceList, type ListedDevice, type SimulatorInfo } from './simctl-device-list.ts';
+import { parseDeviceList } from './simctl-device-list.ts';
 import { SimctlSettings } from './simctl-settings.ts';
 
 const alreadyBooted = 'Unable to boot device in current state: Booted';
@@ -66,7 +66,8 @@ export const simctlTimeoutsMs = {
   bootstatus: 5 * minutes,
   install: 3 * minutes,
   terminate: 30 * seconds,
-  launch: 1 * minutes,
+  // On a Mac that is starting other simulators too it can take more than one.
+  launch: 3 * minutes,
   status_bar: 30 * seconds,
   ui: 30 * seconds,
   spawn: 30 * seconds,
@@ -137,7 +138,10 @@ export class SimctlDriver implements DeviceDriver {
   /** The pid each bundle id was last launched with. */
   private readonly pids = new Map<string, number>();
   private launched: string | null = null;
-  private restored = false;
+  /** Nobody is to start the app or the simulator any more. */
+  private ended = false;
+  /** The `simctl boot` under way. */
+  private starting: Promise<unknown> = Promise.resolve();
   private readonly settings: SimctlSettings;
 
   constructor({
@@ -172,9 +176,9 @@ export class SimctlDriver implements DeviceDriver {
     if (!firstBoot) return;
     try {
       await this.silenceSystemNotices();
-      await this.shutdown();
+      await this.turnOff();
     } catch (error) {
-      await this.shutdown().catch(() => undefined);
+      await this.turnOff().catch(() => undefined);
       const retry = `shut it down with \`xcrun simctl shutdown ${this.udid}\` if it is still booted`;
       const what = `the first boot of simulator ${this.udid} did not finish; ${retry}, then run again`;
       throw new TargusError('internal', what, { cause: error });
@@ -191,7 +195,7 @@ export class SimctlDriver implements DeviceDriver {
    * arguments that `isTargus()` in `@targus/react-native` looks for, and in a fixed region.
    */
   async launch(bundleId: string, env: Readonly<Record<string, string>>): Promise<void> {
-    if (this.restored) throw new Error('the capture has ended: its app is not started again');
+    if (this.ended) throw new Error('the capture has ended: its app is not started again');
     // Until the new pid is known: a relaunch must not look like an exit to whoever polls.
     this.pids.delete(bundleId);
     this.launched = bundleId;
@@ -272,7 +276,7 @@ export class SimctlDriver implements DeviceDriver {
    */
   async restore(): Promise<void> {
     const { launched } = this;
-    this.restored = true;
+    this.ended = true;
     const [failed] = await Promise.all([
       this.settings.restore(),
       // Fails when the app is no longer running, which is what is wanted.
@@ -305,23 +309,14 @@ export class SimctlDriver implements DeviceDriver {
     }
   }
 
-  /**
-   * The simulator's name (e.g. "iPhone 16"), or `null` when simctl does not list the UDID. Output
-   * that cannot be read is a plain TargusError from `parseDeviceList`, not a parser dump.
-   */
-  async deviceName(): Promise<string | null> {
-    return (await this.listed())?.name ?? null;
-  }
-
-  /** The simulator's name and system, or null when simctl does not list the UDID. */
-  async describe(): Promise<SimulatorInfo | null> {
-    const device = await this.listed();
-    if (device === undefined) return null;
-    const { name, runtime, deviceType } = device;
-    return { name, runtime, deviceType };
-  }
-
   async shutdown(): Promise<void> {
+    this.ended = true;
+    // A boot that ends after the shutdown would leave the simulator on.
+    await this.starting.catch(() => undefined);
+    await this.turnOff();
+  }
+
+  private async turnOff(): Promise<void> {
     await this.tolerate(alreadyShutDown, this.simctl(['shutdown', this.udid]));
   }
 
@@ -331,22 +326,24 @@ export class SimctlDriver implements DeviceDriver {
   }
 
   private async bootOnce(): Promise<void> {
-    await this.tolerate(alreadyBooted, this.simctl(['boot', this.udid]));
+    if (this.ended) throw new Error('the capture has ended: its simulator is not started again');
+    this.starting = this.simctl(['boot', this.udid]);
+    await this.tolerate(alreadyBooted, this.starting);
     await this.simctl(['bootstatus', this.udid, '-b']);
   }
 
   /**
-   * Whether simctl lists this simulator with no `lastBootedAt`. A list that fails or does not
+   * Whether simctl lists this simulator as one that never booted. A list that fails or does not
    * name the UDID answers `false`: the boot that follows reports the real problem.
    */
   private async neverBooted(): Promise<boolean> {
-    const device = await this.listed().catch(() => undefined);
-    return device !== undefined && device.lastBootedAt === undefined;
-  }
-
-  private async listed(): Promise<ListedDevice | undefined> {
-    const { stdout } = await this.simctl(['list', 'devices', '--json']);
-    return parseDeviceList(stdout.toString('utf8')).find((entry) => entry.udid === this.udid);
+    try {
+      const { stdout } = await this.simctl(['list', 'devices', '--json']);
+      const devices = parseDeviceList(stdout.toString('utf8'));
+      return devices.some(({ udid, wasBooted }) => udid === this.udid && !wasBooted);
+    } catch {
+      return false;
+    }
   }
 
   private launchctl(subcommand: 'disable' | 'bootout', target: string) {

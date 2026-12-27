@@ -18,13 +18,15 @@ import type { Exec } from './adapters/exec.adapter.ts';
 import type { GitMetadata } from './adapters/git.adapter.ts';
 import { WsStorybookChannel } from './adapters/ws-channel.adapter.ts';
 import { writeFakeApp } from './capture/app-bundle.fake.ts';
-import { runCapture } from './commands/capture.ts';
+import { portOf } from './commands/capture.fake.ts';
+import { captureDevices } from './commands/capture-devices.ts';
 import { runRun, type RunCommandDeps } from './commands/run.ts';
 import { loadConfig } from './config.ts';
 import { failureExitCode } from './errors/exit-codes.ts';
 import { writeFixtureCapture } from './fixtures/fixture-capture.ts';
 import { createProgram } from './program.ts';
 import { createFakeTargusApi, type FakeTargusApi } from './run/targus-api.fake.ts';
+import { fakeMac } from './run/this-mac.fake.ts';
 
 /**
  * Whole-run failures of `targus run`, from argv to exit code and stderr: the real command, the
@@ -108,19 +110,20 @@ function deps(override: Override = () => null): RunCommandDeps {
   const exec: Exec = () => Promise.reject(new Error('no exec in tests'));
   const log = (line: string) => lines.push(line);
   return {
+    ...fakeMac,
     exec,
     clock: createFakeClock(),
     ids: createFakeIdGenerator('run'),
     log,
-    capture: (options) =>
-      runCapture(options, {
+    captureDevices: (requests) =>
+      captureDevices(requests, {
         exec,
         clock: createFakeClock(),
         sleep: () => Promise.resolve(),
         log,
         // Any free port: nothing will connect to it, like an app that never started.
-        openChannel: ({ connectTimeoutMs }) =>
-          WsStorybookChannel.listen({ port: 0, connectTimeoutMs }),
+        openPort: async ({ connectTimeoutMs }) =>
+          portOf(await WsStorybookChannel.listen({ port: 0, connectTimeoutMs })),
         createDriver: () => driver,
         describeSimulator: () => Promise.resolve(null),
       }),
@@ -139,9 +142,6 @@ function deps(override: Override = () => null): RunCommandDeps {
     createGit: () => git,
     captureWeb: () => Promise.reject(new Error('no web capture in this test')),
     loadProjectConfig: () => Promise.resolve(null),
-    simulatorName: () => Promise.resolve('iPhone 16'),
-    checkStorybook: () => Promise.resolve(),
-    checkApp: (_app, bundleId) => Promise.resolve(bundleId ?? 'co.example'),
   };
 }
 

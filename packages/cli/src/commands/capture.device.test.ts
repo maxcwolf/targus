@@ -15,6 +15,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Exec } from '../adapters/exec.adapter.ts';
 import { writeFakeApp } from '../capture/app-bundle.fake.ts';
 import { encodeSolidPng } from '../capture/solid-png.fake.ts';
+import { portOf } from './capture.fake.ts';
 import { runCapture, type CaptureCommandDeps, type CaptureCommandOptions } from './capture.ts';
 
 const white = encodeSolidPng(2, 2, [255, 255, 255, 255]);
@@ -44,17 +45,20 @@ function deps(plutilOutput = 'co.example.app\n'): CaptureCommandDeps {
       return Promise.resolve();
     },
     log: (line) => lines.push(line),
-    openChannel: () => Promise.resolve(channel),
+    openPort: () => Promise.resolve(portOf(channel)),
     createDriver: () => driver,
     describeSimulator: () =>
-      Promise.resolve({ name: 'iPhone 17', runtime: 'iOS 26.0', deviceType: 'iPhone-17' }),
+      Promise.resolve({
+        ...{ name: 'iPhone 17', runtime: 'iOS 26.0', deviceType: 'iPhone-17' },
+        ...{ pixelRatio: 3, isIpad: false },
+      }),
     appPollMs: 5,
   };
 }
 
 function options(overrides: Partial<CaptureCommandOptions> = {}): CaptureCommandOptions {
   return {
-    udid: 'SIM',
+    simulator: { udid: 'SIM' },
     app: path.join(dir, 'Example.app'),
     out: path.join(dir, 'out'),
     appearance: 'light',

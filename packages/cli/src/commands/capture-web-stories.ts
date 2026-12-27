@@ -20,7 +20,7 @@ import { inParallel } from '../capture/in-parallel.ts';
 import { sha256Hex } from '../capture/png.ts';
 import { selectStories, type StorySelection } from '../capture/select-stories.ts';
 import { mergeDetails } from '../capture/story-details.ts';
-import { progressLine } from './capture.ts';
+import { progressLine } from './capture-output.ts';
 
 /**
  * Half the processors, from 2 to 8. A story mostly waits, but a machine that is too busy to draw

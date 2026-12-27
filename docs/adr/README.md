@@ -35,7 +35,7 @@ the same change.
 | [0018](0018-squash-merges-only.md) | Squash merges only, so every commit on main is a Conventional Commit | accepted |
 | [0019](0019-web-features-meet-through-their-index.md) | Web features meet only through their index.ts | accepted |
 | [0020](0020-one-structured-log-line-per-request.md) | One structured log line per request, with a request id and no secrets | accepted |
-| [0021](0021-stop-the-capture-when-the-app-dies.md) | Stop the capture as soon as the app dies | accepted, amended by [0062](0062-a-device-capture-holds-the-simulator-still.md) and [0065](0065-a-capture-proves-what-it-shows.md) |
+| [0021](0021-stop-the-capture-when-the-app-dies.md) | Stop the capture as soon as the app dies | accepted, amended by [0062](0062-a-device-capture-holds-the-simulator-still.md), [0065](0065-a-capture-proves-what-it-shows.md) and [0069](0069-several-devices-share-one-run-and-one-port.md) |
 | [0022](0022-story-parameters-reported-by-the-decorator.md) | The decorator reports `parameters.targus` over the channel | accepted, amended 2026-11-06, 2026-11-07 and by [0056](0056-baselines-are-decided-story-by-story.md) and [0057](0057-an-image-is-saved-only-under-the-story-on-screen.md) |
 | [0023](0023-api-built-from-plain-dependencies.md) | The API is built from plain dependencies behind a thin Worker entry | accepted |
 | [0024](0024-personal-account-owner-by-github-account-id.md) | The owner of a personal account is recognised by GitHub account id | accepted, amended by [0050](0050-one-data-model-for-the-first-release.md) and [0053](0053-access-follows-the-github-account.md) |
@@ -52,7 +52,7 @@ the same change.
 | [0035](0035-the-cli-pins-the-simulator-appearance.md) | The CLI pins the simulator appearance | accepted, amended by [0056](0056-baselines-are-decided-story-by-story.md) and [0062](0062-a-device-capture-holds-the-simulator-still.md) |
 | [0036](0036-builds-belong-to-a-platform.md) | Builds belong to a platform | accepted, amended by [0056](0056-baselines-are-decided-story-by-story.md) |
 | [0037](0037-web-capture-with-playwright-on-the-runner.md) | Web capture with Playwright on the runner | accepted, amended by [0054](0054-each-web-story-has-a-page-of-its-own.md) and [0055](0055-a-few-pixels-not-a-share-of-the-image.md) |
-| [0038](0038-a-config-file-chooses-the-platforms.md) | A config file chooses the platforms a run captures | accepted, amended by [0039](0039-a-typed-typescript-config-file.md) |
+| [0038](0038-a-config-file-chooses-the-platforms.md) | A config file chooses the platforms a run captures | accepted, amended by [0039](0039-a-typed-typescript-config-file.md) and [0069](0069-several-devices-share-one-run-and-one-port.md) |
 | [0039](0039-a-typed-typescript-config-file.md) | A typed TypeScript config file | accepted |
 | [0040](0040-the-build-check-is-a-commit-status.md) | The build's check is a commit status | accepted |
 | [0041](0041-the-image-store-is-chosen-by-config.md) | The image store is chosen by config | accepted |
@@ -83,3 +83,4 @@ the same change.
 | [0066](0066-a-main-build-needs-proof.md) | A build is one of the default branch only when the CI event proves it | accepted |
 | [0067](0067-what-storybook-knows-of-a-story.md) | What Storybook knows of a story comes with its capture | accepted |
 | [0068](0068-lists-show-thumbnails-the-cli-made.md) | Lists show thumbnails that the CLI made | accepted |
+| [0069](0069-several-devices-share-one-run-and-one-port.md) | Several devices share one run and one port | accepted |

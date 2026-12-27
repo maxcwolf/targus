@@ -10,9 +10,22 @@ describe('SkipReviewRequest', () => {
       sha,
       platform: 'ios',
       target: '',
+      outcome: 'skipped',
+      ciUrl: null,
     });
     expect(SkipReviewRequest.safeParse({ sha: 'abc', platform: 'ios' }).success).toBe(false);
     expect(SkipReviewRequest.safeParse({ sha }).success).toBe(false);
+  });
+});
+
+describe('SkipReviewRequest of a run that did not finish', () => {
+  it('says so, and links to the CI job only over http', () => {
+    const failed = { sha, platform: 'ios', target: 'ipad', outcome: 'failed' };
+    const ciUrl = 'https://ci.example.com/jobs/7';
+
+    expect(SkipReviewRequest.parse({ ...failed, ciUrl })).toEqual({ ...failed, ciUrl });
+    expect(SkipReviewRequest.safeParse({ ...failed, ciUrl: 'javascript:1' }).success).toBe(false);
+    expect(SkipReviewRequest.safeParse({ ...failed, outcome: 'passed' }).success).toBe(false);
   });
 });
 

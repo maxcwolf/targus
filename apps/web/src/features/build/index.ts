@@ -19,6 +19,7 @@ export {
   type SnapshotFilter,
   validateFilterSearch,
 } from './filters.ts';
+export { nextToReview, type OtherBuild } from './siblings.ts';
 export {
   componentTitle,
   fullStoryName,

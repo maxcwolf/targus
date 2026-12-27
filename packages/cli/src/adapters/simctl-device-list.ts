@@ -13,19 +13,19 @@ export interface SimulatorInfo {
 /** One simulator from `xcrun simctl list devices --json`, with the fields targus reads. */
 export interface ListedDevice extends SimulatorInfo {
   readonly udid: string;
-  /** When the simulator last booted; absent (or null) for one that never has. */
-  readonly lastBootedAt?: string | undefined;
+  /** `Booted`, `Shutdown` or on its way to either; empty when simctl does not say. */
+  readonly state: string;
+  readonly wasBooted: boolean;
 }
 
 const Device = z.object({
   udid: z.string(),
   name: z.string(),
-  // simctl leaves the key out for a simulator that never booted; null is read the same way, so
-  // that a change in simctl's output cannot fail the whole list.
-  lastBootedAt: z
-    .string()
-    .nullish()
-    .transform((value) => value ?? undefined),
+  state: z.string().default(''),
+  // simctl leaves these out for a simulator that never booted; Xcode 27 has only the second. Null is
+  // read the same way, so that a change in simctl's output cannot fail the whole list.
+  lastBootedAt: z.string().nullish(),
+  lastUsedAt: z.string().nullish(),
   deviceTypeIdentifier: z.string().nullish(),
 });
 const DeviceList = z.object({ devices: z.record(z.string(), z.array(z.unknown())) });
@@ -45,8 +45,8 @@ function unreadable(reason: string, output: string, detail: string): TargusError
   return new TargusError(
     'internal',
     `could not read the simulator list: ${reason}\n` +
-      `  run \`${listCommand}\` yourself to see what it prints, check that \`xcode-select -p\` ` +
-      'points at the Xcode you expect, or pass --device-name to skip the lookup',
+      `  run \`${listCommand}\` yourself to see what it prints, and check that \`xcode-select -p\` ` +
+      'points at the Xcode you expect',
     { cause },
   );
 }
@@ -76,10 +76,11 @@ function devicesOf(runtime: string, entries: readonly unknown[], output: string)
   return entries.map((entry) => {
     const parsed = Device.safeParse(entry);
     if (parsed.success) {
-      const { deviceTypeIdentifier, ...device } = parsed.data;
+      const { deviceTypeIdentifier, lastBootedAt, lastUsedAt, ...device } = parsed.data;
       // `com.apple.CoreSimulator.SimDeviceType.iPhone-17`
       const deviceType = deviceTypeIdentifier?.split('.').at(-1) ?? null;
-      return { ...device, runtime: runtimeName(runtime), deviceType };
+      const wasBooted = (lastBootedAt ?? lastUsedAt ?? null) !== null;
+      return { ...device, wasBooted, runtime: runtimeName(runtime), deviceType };
     }
     const reason = `a device under "${runtime}" has no string "udid" and "name"`;
     throw unreadable(reason, output, z.prettifyError(parsed.error));

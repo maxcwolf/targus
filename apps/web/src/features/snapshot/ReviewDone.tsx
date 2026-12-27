@@ -4,14 +4,28 @@ import type { ReactElement } from 'react';
 
 import { Banner } from '../../components/Banner.tsx';
 import { buttonClass } from '../../components/button-class.ts';
-import { isReviewable, reviewedFilter } from '../build/index.ts';
+import { isReviewable, reviewedFilter, type OtherBuild } from '../build/index.ts';
 import { hasUnresolvedComments } from '../comments/index.ts';
+
+/** The way to the next device or platform of the commit that waits for a review. */
+function NextBuild({ sibling, name }: OtherBuild): ReactElement {
+  return (
+    <>
+      {' '}
+      Next:{' '}
+      <Link to="/builds/$buildId" params={{ buildId: sibling.id }}>
+        {name}, {sibling.pendingCount} to review
+      </Link>
+    </>
+  );
+}
 
 /** The end of a review: how the build's changes were decided, and the way back to it. */
 export function ReviewDone(props: {
   readonly buildId: string;
   readonly buildNumber: number;
   readonly snapshots: readonly Snapshot[];
+  readonly next: OtherBuild | undefined;
 }): ReactElement {
   const changes = props.snapshots.filter((s) => isReviewable(s) && !isSetAside(s));
   const denied = changes.filter((snapshot) => snapshot.review === 'denied').length;
@@ -45,6 +59,7 @@ export function ReviewDone(props: {
           .
         </>
       )}
+      {props.next === undefined ? null : <NextBuild {...props.next} />}
     </Banner>
   );
 }

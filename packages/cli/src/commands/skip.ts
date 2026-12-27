@@ -73,7 +73,11 @@ export async function runSkip(
   await checkProject(api, options.apiUrl, deps.log);
   const failed: string[] = [];
   for (const scope of scopes) {
-    const { check, notPosted } = await api.skipReview({ sha, ...scope });
+    const { check, notPosted } = await api.skipReview({
+      ...{ sha, ...scope },
+      outcome: 'skipped',
+      ciUrl: null,
+    });
     deps.log(`${check} on ${shortSha(sha)} ${outcomes[notPosted ?? 'posted']}`);
     if (notPosted === 'failed') failed.push(check);
   }

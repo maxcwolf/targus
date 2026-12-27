@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router';
-import type { BuildWithSummary, ProjectSummary, Snapshot } from '@targus/core/browser';
+import type { GetBuildResponse, ProjectSummary, Snapshot } from '@targus/core/browser';
 import type { ReactElement, ReactNode } from 'react';
 
 import {
@@ -13,12 +13,13 @@ import {
 } from '../../components/format.ts';
 import { StatusChip } from '../../components/StatusChip.tsx';
 import { StatusCircle } from '../../components/StatusCircle.tsx';
+import { BuildSiblings } from './BuildSiblings.tsx';
 import { summaryLine } from './summary.ts';
 import { useBaseline } from './useBaseline.ts';
 import './BuildHeader.css';
 
 export interface BuildHeaderProps {
-  readonly item: BuildWithSummary;
+  readonly item: GetBuildResponse;
   readonly project: ProjectSummary | undefined;
   readonly snapshots: readonly Snapshot[];
 }
@@ -138,6 +139,7 @@ export function BuildHeader(props: BuildHeaderProps): ReactElement {
           <Stat value={snapshotCount(counts)} caption="Snapshots" />
         </div>
       </div>
+      <BuildSiblings item={item} />
       <InfoCard item={item} project={project} />
     </>
   );

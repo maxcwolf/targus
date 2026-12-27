@@ -10,10 +10,8 @@ export {
 } from './errors/exit-codes.ts';
 export { describeError, type ErrorReport } from './errors/describe-error.ts';
 export { SimctlDriver, type SimctlDriverOptions } from './adapters/simctl.adapter.ts';
-export {
-  WsStorybookChannel,
-  type WsStorybookChannelOptions,
-} from './adapters/ws-channel.adapter.ts';
+export type { WsStorybookChannelOptions } from './adapters/channel-options.ts';
+export { WsStorybookChannel } from './adapters/ws-channel.adapter.ts';
 export {
   captureStories,
   type CaptureOptions,

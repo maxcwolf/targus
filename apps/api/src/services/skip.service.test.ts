@@ -7,7 +7,10 @@ import { createTestDeps } from '../../test/support/in-memory.ts';
 import { NoopGitHubClient } from '../adapters/github-client.adapter.ts';
 import { skipReview } from './skip.service.ts';
 
-const ios: SkipReviewRequest = { sha: sha('a'), platform: 'ios', target: '' };
+const ios: SkipReviewRequest = {
+  ...{ sha: sha('a'), platform: 'ios', target: '' },
+  ...{ outcome: 'skipped', ciUrl: null },
+};
 
 async function setup(github = createRecordingGitHub(), installationId: number | null = 42) {
   const deps = createTestDeps({ github });
@@ -63,6 +66,38 @@ describe('skipReview', () => {
     await deps.builds.create(newBuild('dead', project.id, { status: 'failed', abandonedAt }));
 
     expect((await skipReview(deps, project, ios)).notPosted).toBeNull();
+  });
+});
+
+describe('skipReview of a run that did not finish', () => {
+  const failed: SkipReviewRequest = { ...ios, outcome: 'failed' };
+
+  it('fails the check, and links to the CI job', async () => {
+    const { deps, github, project } = await setup();
+    const ciUrl = 'https://ci.example.com/jobs/7';
+
+    expect((await skipReview(deps, project, { ...failed, ciUrl })).notPosted).toBeNull();
+    await skipReview(deps, project, failed);
+
+    expect(github.creates[0]?.state).toEqual({
+      status: 'completed',
+      conclusion: 'failure',
+      summary: 'The run did not finish',
+    });
+    expect(github.creates.map(({ detailsUrl }) => detailsUrl)).toEqual([
+      ciUrl,
+      `https://targus.test/projects/${project.id}`,
+    ]);
+  });
+
+  it('leaves the check of a build with results alone, but not of one still without', async () => {
+    const { deps, github, project, addBuild } = await setup();
+    await deps.builds.create(newBuild('waiting', project.id));
+    expect((await skipReview(deps, project, failed)).notPosted).toBeNull();
+
+    await addBuild('b1');
+    expect((await skipReview(deps, project, failed)).notPosted).toBe('has_build');
+    expect(github.creates).toHaveLength(1);
   });
 });
 

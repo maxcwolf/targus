@@ -7,7 +7,7 @@ your own Mac. Nothing is uploaded until the last, optional step.
 > Prefer to have an AI agent do this? Paste the [setup prompt](../prompts/setup-app.md) into
 > Claude Code or Codex in your app's repository.
 
-**You need:** macOS with Xcode and an "iPhone 16" simulator, Node 22+, and a React Native app
+**You need:** macOS with Xcode and an iOS simulator runtime, Node 22+, and a React Native app
 whose on-device Storybook (`@storybook/react-native` 10+) already runs in the simulator. The
 steps below are for Expo; [Prepare your app](prepare-your-app.md) covers bare React Native and
 explains every step. In a monorepo, run everything from the app's own folder (see
@@ -67,10 +67,11 @@ minutes.
 ## 4. Capture
 
 ```sh
-xcrun simctl list devices available | grep "iPhone 16"   # copy a UDID in parentheses
-npx targus capture --udid <udid> --app build/MyApp.app --out visual/current --limit 3
+npx targus capture --device "iPhone 16" --app build/MyApp.app --out visual/current --limit 3
 open visual/current
 ```
+
+targus creates the simulator the first time, which takes a minute or two more.
 
 You should see three full-screen PNGs, one per story, and a `manifest.json`. Drop `--limit 3` to
 capture everything; expect about a second per story. Add `visual/` to `.gitignore`.
@@ -125,10 +126,10 @@ response is the project token. See [apps/api/README.md](../../apps/api/README.md
 Capture every story first, without `--limit`: a build made with it is partial.
 
 ```sh
-npx targus capture --udid <udid> --app build/MyApp.app --out visual/current
+npx targus capture --device "iPhone 16" --app build/MyApp.app --out visual/current
 export TARGUS_API_URL=https://<targus host>
 read -rs TARGUS_TOKEN && export TARGUS_TOKEN    # paste the token; it is not echoed
-npx targus run --from-capture visual/current --device-name "iPhone 16"
+npx targus run --from-capture visual/current
 ```
 
 It prints `project: my-app (my-org/my-app)`, a count per state, a review URL and what to do next.
@@ -142,6 +143,7 @@ Open the URL and sign in with GitHub to see the build.
 ## Next
 
 - [Run it in CI](ci-github-actions.md) so every pull request gets a `targus/ios` check.
+- [Capture on several devices](several-devices.md), such as an iPhone and an iPad.
 - [Make stories deterministic](prepare-your-app.md#4-make-stories-deterministic) before you trust
   the results.
 - [Review changes](review.md): the review UI, and how baselines and approvals work.

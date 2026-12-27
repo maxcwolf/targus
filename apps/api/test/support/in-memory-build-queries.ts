@@ -1,4 +1,4 @@
-import { canBeBaseline, resolveBaseline, type BuildScope } from '@targus/core';
+import { canBeBaseline, maxBuildSiblings, resolveBaseline, type BuildScope } from '@targus/core';
 
 import type {
   ApiBuildRepository,
@@ -53,6 +53,13 @@ function newestOnLine(builds: readonly BuildRecord[], line: NewsLine): BuildReco
   );
 }
 
+/** As `listSiblings` says, of the project's `builds`, newest first. */
+const siblingsOf = (builds: readonly BuildRecord[], build: BuildRecord): BuildRecord[] =>
+  firstOfEachScope(builds.filter(({ sha }) => sha === build.sha))
+    .filter((other) => !inScope(other, build))
+    .sort((a, b) => a.platform.localeCompare(b.platform) || a.target.localeCompare(b.target))
+    .slice(0, maxBuildSiblings);
+
 type NewestFirst = (projectId: string) => BuildRecord[];
 
 /** What the review UI finds builds with. */
@@ -63,6 +70,7 @@ function listQueries(
   | 'listForProject'
   | 'listNewestCompletedOnBranch'
   | 'listNewestOnLine'
+  | 'listSiblings'
   | 'listCompletedOnBranch'
   | 'listRecentBranches'
   | 'findNewerOnLine'
@@ -99,6 +107,7 @@ function listQueries(
     },
     listNewestOnLine: (projectId, line) =>
       Promise.resolve(newestOnLine(newestFirst(projectId), line)),
+    listSiblings: (build) => Promise.resolve(siblingsOf(newestFirst(build.projectId), build)),
     listRecentBranches(projectId) {
       const recent = newestFirst(projectId).slice(0, branchesFromBuilds);
       return Promise.resolve([...new Set(recent.map((b) => b.branch))].slice(0, maxBranches));

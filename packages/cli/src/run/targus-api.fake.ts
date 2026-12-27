@@ -74,10 +74,10 @@ export interface FakeTargusApiOptions {
   /** The commit of the baseline build; one of `ancestors` or another. Default: the merge base. */
   readonly baselineSha?: string;
   /**
-   * What `findBaseline` answers; null, for no baseline, if unset, and `old` for a server that does
-   * not have the route.
+   * What `findBaseline` answers, or the error it rejects with; null, for no baseline, if unset, and
+   * `old` for a server that does not have the route.
    */
-  readonly baseline?: FindBaselineResponse['baseline'] | 'old';
+  readonly baseline?: FindBaselineResponse['baseline'] | 'old' | Error;
   /** What `getModules` answers, or the error it rejects with; `not_found` if unset. */
   readonly modules?: Uint8Array | Error;
   /** What `putModules` rejects with; it stores the list if unset. */
@@ -175,18 +175,18 @@ function moduleCalls(
   options: FakeTargusApiOptions,
   calls: FakeApiCall[],
 ): Pick<TargusApi, 'findBaseline' | 'getModules' | 'putModules'> {
-  const missing = () => Promise.reject(new TargusError('not_found', 'Not found'));
+  const notFound = new TargusError('not_found', 'Not found');
   return {
     findBaseline: (request) => {
       calls.push({ method: 'findBaseline', request });
       const { baseline = null } = options;
-      return baseline === 'old' ? missing() : Promise.resolve({ baseline });
+      if (baseline instanceof Error) return Promise.reject(baseline);
+      return baseline === 'old' ? Promise.reject(notFound) : Promise.resolve({ baseline });
     },
     getModules: (buildId) => {
       calls.push({ method: 'getModules', buildId });
-      const { modules } = options;
-      if (modules instanceof Error) return Promise.reject(modules);
-      return modules === undefined ? missing() : Promise.resolve(modules);
+      const { modules = notFound } = options;
+      return modules instanceof Error ? Promise.reject(modules) : Promise.resolve(modules);
     },
     putModules: (buildId, modules) => {
       calls.push({ method: 'putModules', buildId, modules });

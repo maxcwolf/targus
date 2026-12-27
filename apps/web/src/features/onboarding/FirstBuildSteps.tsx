@@ -4,9 +4,6 @@ import type { ReactElement } from 'react';
 import { CommandBlock } from '../../components/CommandBlock.tsx';
 import './onboarding.css';
 
-const findSimulator =
-  'UDID=$(xcrun simctl list devices available | grep -m1 "iPhone 16 (" | grep -oE "[0-9A-F-]{36}")';
-
 /** For the CLI to know which branch the baselines come from, which it takes to be `main`. */
 function baseBranchFlag(branch: string): string {
   if (branch === 'main') return '';
@@ -36,12 +33,12 @@ export function FirstBuildSteps(props: {
         command={`export TARGUS_API_URL=${origin}\nread -rs TARGUS_TOKEN && export TARGUS_TOKEN`}
       />
       <p>
-        <strong>On-device Storybook.</strong> Capture every story in an iOS simulator, with the
-        simulator build of your app that has targus turned on:
+        <strong>On-device Storybook.</strong> Capture every story in an iOS simulator, which targus
+        creates, with the simulator build of your app that has targus turned on:
       </p>
       <CommandBlock
         label="the iOS run"
-        command={`${findSimulator}\nnpx targus run --udid "$UDID" --app build/MyApp.app${baseBranch}`}
+        command={`npx targus run --device "iPhone 16" --app build/MyApp.app${baseBranch}`}
       />
       <p>
         <strong>Storybook for the web.</strong> Capture it in Chromium instead. This needs{' '}

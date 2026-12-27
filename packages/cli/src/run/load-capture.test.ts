@@ -63,6 +63,7 @@ describe('loadCapture', () => {
     await writeCaptureOutput(dir, report, run);
 
     expect(await loadCapture(dir)).toEqual({
+      target: null,
       report,
       appearance: 'dark',
       platform: 'ios',

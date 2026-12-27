@@ -4,8 +4,8 @@ The `targus` binary: captures on-device Storybook stories in an iOS simulator, d
 the accepted baselines on the CI runner, and publishes the build to the targus service for review.
 
 ```sh
-targus capture --udid <simulator-udid> --app build/MyApp.app --out visual/current   # offline
-TARGUS_TOKEN=... targus run --udid <simulator-udid> --app build/MyApp.app           # CI
+targus capture --device "iPhone 16" --app build/MyApp.app --out visual/current   # offline
+TARGUS_TOKEN=... targus run --device "iPhone 16" --app build/MyApp.app           # CI
 TARGUS_TOKEN=... targus skip   # let the check pass when no story can have changed
 TARGUS_TOKEN=... targus publish --storybook storybook-static   # the web Storybook, live in the review UI
 ```

@@ -41,10 +41,13 @@ Captures every story to a directory: one `<storyId>.png` per story plus `manifes
 offline: nothing is uploaded and no token is needed.
 
 ```sh
-targus capture --udid <simulator-udid> --app build/MyApp.app --out visual/current
+targus capture --device "iPhone 16" --app build/MyApp.app --out visual/current
 ```
 
-`--udid`, `--app` and `--out` are required.
+`--out` is required, and so are `--app` and `--device`, or `--udid` for a simulator of your own, unless
+the [config file](config-file.md) has them. With several devices in the config it captures each into a
+directory of its own in `--out`, such as `visual/current/ios-ipad`; `--device` picks one. An earlier
+capture in `--out` is replaced.
 
 <!-- cli-help: capture -->
 ```text
@@ -53,13 +56,19 @@ Usage: targus capture [options]
 Capture every story to a directory with a manifest.json (works offline).
 
 Options:
-  --udid <id>             ios: simulator UDID (xcrun simctl list devices)
-  --app <path>            ios: path to the built simulator .app
   --out <dir>             output directory
   --platform <list>       ios, web, or ios,web for both (default: the config,
                           else ios)
   --config <path>         project config file (default: targus.config.ts or
                           .json, if present)
+  --app <path>            ios: path to the built simulator .app
+  --device <name>         ios: simulator type, such as 'iPhone 16', or the
+                          target or name of one of the devices in the config;
+                          targus creates the simulator (default: every device in
+                          the config)
+  --udid <id>             ios: a simulator of your own, instead of --device
+  --simulators <n>        ios: how many simulators may run at once, 1 to 8
+                          (default: 1)
   --storybook <dir|url>   web: built Storybook directory, or the URL of one
   --viewport <WxH>        web: browser viewport in CSS pixels (default:
                           1200x900)
@@ -87,6 +96,11 @@ Options:
   -h, --help              display help for command
 ```
 <!-- /cli-help -->
+
+With `--device` the CLI finds the simulator it made earlier or creates one, on the newest iOS that has
+the type, and shuts it down at the end if it started it
+([Several devices](../guide/several-devices.md#the-simulators-targus-creates)). `--udid booted` is the
+only simulator that is on.
 
 Before the first story, the CLI boots the simulator (an already booted one is fine), switches off
 the simulator services that post system notices such as "Ready for Apple Intelligence", puts the
@@ -165,10 +179,10 @@ published, the run keeps it and prints the command that publishes it without cap
 
 ```sh
 # Capture and publish
-TARGUS_TOKEN=... targus run --udid <simulator-udid> --app build/MyApp.app
+TARGUS_TOKEN=... targus run --device "iPhone 16" --app build/MyApp.app
 
 # Publish a capture made earlier with `targus capture`
-TARGUS_TOKEN=... targus run --from-capture visual/current --device-name "iPhone 16"
+TARGUS_TOKEN=... targus run --from-capture visual/current
 ```
 
 <!-- cli-help: run -->
@@ -178,16 +192,12 @@ Usage: targus run [options]
 Capture, diff against the baselines and publish a build (what CI calls).
 
 Options:
-  --udid <id>                     simulator UDID (not needed with
-                                  --from-capture)
-  --app <path>                    path to the built simulator .app (not needed
-                                  with --from-capture)
   --out <dir>                     where to write the capture (default: a temp
                                   directory)
-  --from-capture <dir>            skip the simulator and use a `targus capture`
-                                  directory
-  --device-name <name>            device the build is for (default: the
-                                  simulator name)
+  --from-capture <dir>            publish a `targus capture` or `--out`
+                                  directory, without a simulator
+  --device-name <name>            what the build calls the device (default: its
+                                  simulator type)
   --target <name>                 keeps the baselines and the check of this
                                   capture apart, e.g. ipad (default: dark for a
                                   dark capture, else none)
@@ -210,6 +220,15 @@ Options:
                                   config, else ios)
   --config <path>                 project config file (default: targus.config.ts
                                   or .json, if present)
+  --app <path>                    ios: path to the built simulator .app
+  --device <name>                 ios: simulator type, such as 'iPhone 16', or
+                                  the target or name of one of the devices in
+                                  the config; targus creates the simulator
+                                  (default: every device in the config)
+  --udid <id>                     ios: a simulator of your own, instead of
+                                  --device
+  --simulators <n>                ios: how many simulators may run at once, 1 to
+                                  8 (default: 1)
   --storybook <dir|url>           web: built Storybook directory, or the URL of
                                   one
   --viewport <WxH>                web: browser viewport in CSS pixels (default:
@@ -346,10 +365,18 @@ The directory of `--publish-storybook` has to be there, or the run stops before 
 in the config may be missing: in a macOS job that only captures, the run says so and goes on. A run
 publishes only what one of these two names, never a `storybook-static` it happens to find.
 
+### Several devices
+
+With several [devices in the config](config-file.md#devices) a run captures each, on the iOS version of its
+baseline, and publishes it under its own check. `--device` captures one of them, by target or name.
+`--simulators <n>` lets up to 8 run at once; the default is 1. When one fails, the others are published,
+its check fails and the exit code is that of the failure. See
+[Several devices](../guide/several-devices.md).
+
 ### Checks before anything slow
 
 Before the git work and before the simulator boots, `targus run` checks what it can in seconds:
-the flags and environment, that the simulator exists, that `--app` is a directory with an `Info.plist`
+the flags and environment, that the simulator type and its iOS version are there, that `--app` is a directory with an `Info.plist`
 holding a `CFBundleIdentifier` (unless `--bundle-id` is given), that `--storybook` is a built
 Storybook, and the token, by asking the API which project it belongs to. It then prints
 `project: <name> (<owner/repo>)`. A token the API
@@ -460,7 +487,7 @@ Options:
 <!-- /cli-help -->
 
 It finds the commit as `targus run` does, and sets the checks the same flags and
-[config file](config-file.md) would make `targus run` set: one per platform. No build is made, so
+[config file](config-file.md) would make `targus run` set: one for each platform and device. No build is made, so
 later builds keep the baselines they had. A commit that already has a build keeps its check, so
 skipping cannot turn a denied change green. How to use it in a workflow is in the
 [CI guide](../guide/ci-github-actions.md#skip-a-change-that-cannot-affect-a-story).

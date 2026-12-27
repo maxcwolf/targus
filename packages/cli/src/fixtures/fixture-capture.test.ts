@@ -54,6 +54,7 @@ describe('fixture capture', () => {
     expect(manifest.summary).toMatchObject({ storyCount: 3, captured: 3, failed: 0 });
     expect(manifest.summary.blank).toEqual(['fixture-solid--red', 'fixture-solid--blue']);
     expect(await loadCapture(dir)).toEqual({
+      target: null,
       report: fixtureCaptureReport(),
       appearance: 'light',
       platform: 'ios',

@@ -20,7 +20,7 @@ import { createFakeTargusApi, type FakeTargusApiOptions } from '../run/targus-ap
 import { shortHash } from '../storybook/list-vite-modules.ts';
 import { cliBuild } from '../version.ts';
 import { runCapture, type CaptureCommandDeps, type CaptureCommandOptions } from './capture.ts';
-import { fakeRunDeps, runOptions } from './run.fake.ts';
+import { eachDevice, fakeRunDeps, runOptions } from './run.fake.ts';
 import { runRun, type RunCommandDeps, type RunCommandOptions } from './run.ts';
 
 const build = await cliBuild();
@@ -56,7 +56,10 @@ const bundle = (modules: SourceModules) =>
 
 /** What `describeSimulator` answers for a simulator of the type `deviceType`. */
 const simulator = (deviceType: string | null) => () =>
-  Promise.resolve({ name: 'CI phone', runtime: 'iOS 26.0', deviceType });
+  Promise.resolve({
+    ...{ name: 'CI phone', runtime: 'iOS 26.0', deviceType },
+    ...{ pixelRatio: 3, isIpad: false },
+  });
 
 /** `targus capture` with a simulator that draws the same for every story. */
 function capture(options: CaptureCommandOptions, overrides: Partial<CaptureCommandDeps> = {}) {
@@ -69,10 +72,14 @@ function capture(options: CaptureCommandOptions, overrides: Partial<CaptureComma
     clock: createFakeClock(),
     sleep: () => Promise.resolve(),
     log: (line) => lines.push(line),
-    openChannel: () => {
-      started.push('channel');
-      return Promise.resolve(channel);
-    },
+    openPort: () =>
+      Promise.resolve({
+        channelOf: () => {
+          started.push('channel');
+          return channel;
+        },
+        close: () => Promise.resolve(),
+      }),
     createDriver: () => {
       started.push('simulator');
       return driver;
@@ -115,7 +122,7 @@ async function run(
 ) {
   const api = createFakeTargusApi(server);
   const deps = fakeRunDeps(dir, api, (line) => lines.push(line), {
-    capture: (captureOptions) => capture(captureOptions),
+    captureDevices: eachDevice((captureOptions) => capture(captureOptions)),
     ...overrides,
   });
   const result = await runRun(runOptions({ app, ...options }), cli, deps);
@@ -162,7 +169,7 @@ describe('targus run', () => {
     ['has no type', simulator(null)],
   ])('captures an app without a list on a simulator that %s', async (_why, describeSimulator) => {
     const { modules, results } = await run({ onlyChanged: true }, baseline, {
-      capture: (options) => capture(options, { describeSimulator }),
+      captureDevices: eachDevice((options) => capture(options, { describeSimulator })),
     });
 
     expect(modules).toBeNull();
@@ -229,8 +236,9 @@ describe('targus run --only-changed', () => {
 describe('when targus run --only-changed applies', () => {
   it('captures everything on another type of simulator with the same name', async () => {
     const { results } = await run({ onlyChanged: true }, baseline, {
-      capture: (options) =>
+      captureDevices: eachDevice((options) =>
         capture(options, { describeSimulator: simulator('iPhone-SE-3rd-generation') }),
+      ),
     });
 
     expect(results).toHaveLength(2);

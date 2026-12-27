@@ -39,7 +39,7 @@ export interface TargusApi {
   submitResults(buildId: string, request: SubmitResultsRequest): Promise<SubmitResultsResponse>;
   /** Every story of a build as the server stored it, with its review. Asked for the reports. */
   listSnapshots(buildId: string): Promise<ListSnapshotsResponse>;
-  /** Let the check of a commit pass without a build. */
+  /** Let the check of a commit without a build pass, or fail with the `outcome` `failed`. */
   skipReview(request: SkipReviewRequest): Promise<SkipReviewResponse>;
   /** Open the Storybook of a commit; `not_found` when the server takes none (ADR 0052). */
   publishStorybook(request: PublishStorybookRequest): Promise<PublishStorybookResponse>;

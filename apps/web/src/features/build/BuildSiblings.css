@@ -1,0 +1,43 @@
+.siblings {
+  display: flex;
+  gap: var(--space-2);
+  /* Room for a focus ring, which the scrolling row would cut off. */
+  margin: var(--space-3) -2px 0;
+  padding: 2px;
+  overflow-x: auto;
+}
+.sibling {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  white-space: nowrap;
+  text-decoration: none;
+}
+.sibling:hover {
+  background: var(--fill);
+}
+.sibling-state {
+  color: var(--muted);
+  font-weight: 400;
+}
+.sibling[data-status='pending'] .sibling-state {
+  color: var(--gold-text);
+  font-weight: 700;
+}
+.sibling[data-status='failed'] .sibling-state,
+.sibling[data-status='denied'] .sibling-state {
+  color: var(--negative-text);
+}
+@media (width < 640px), (pointer: coarse) {
+  .sibling {
+    padding: 8px 12px;
+  }
+}

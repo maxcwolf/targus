@@ -31,37 +31,48 @@ describe('isBlankPng', () => {
 });
 
 describe('isBlankScreen', () => {
-  const [width, height] = [100, 200];
+  const phone = [100, 210] as const;
+  const pad = [140, 200] as const;
   const black: Rgba = [0, 0, 0, 255];
 
   /** A white screen as iOS draws it: a clock, the home indicator and rounded corners. */
-  function screen(...dots: readonly (readonly [number, number])[]): Uint8Array {
+  function screen(
+    [width, height]: readonly [number, number],
+    ...dots: readonly (readonly [number, number])[]
+  ): Uint8Array {
     const png = new PNG({ width, height });
     png.data.fill(255);
     const chrome = [
       [20, 5],
-      [50, 197],
+      [50, height - 3],
       [0, 0],
-      [99, 0],
+      [width - 1, 0],
       [1, 190],
-      [98, 190],
+      [width - 2, 190],
     ] as const;
     for (const [x, y] of [...chrome, ...dots]) png.data.set(black, (y * width + x) * 4);
     return new Uint8Array(PNG.sync.write(png));
   }
 
   it('sees past what the system draws', () => {
-    expect(isBlankPng(screen())).toBe(false);
-    expect(isBlankScreen(screen())).toBe(true);
+    for (const size of [phone, pad]) {
+      expect(isBlankPng(screen(size))).toBe(false);
+      expect(isBlankScreen(screen(size))).toBe(true);
+    }
+  });
+
+  it('looks higher up on an iPad, whose status bar is a smaller part of the screen', () => {
+    expect(isBlankScreen(screen(pad, [20, 8]))).toBe(false);
+    expect(isBlankScreen(screen(phone, [20, 8]))).toBe(true);
   });
 
   it('is false when the story drew anything, up to the edges of its area', () => {
     for (const dot of [
       [50, 100],
       [3, 15],
-      [96, 191],
+      [96, 200],
     ] as const) {
-      expect(isBlankScreen(screen(dot))).toBe(false);
+      expect(isBlankScreen(screen(phone, dot))).toBe(false);
     }
   });
 });

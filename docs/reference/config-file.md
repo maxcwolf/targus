@@ -22,7 +22,7 @@ export default defineConfig({
   platforms: {
     ios: {
       app: 'build/MyApp.app',
-      deviceName: 'iPhone 16',
+      devices: ['iPhone 16'],
       appearance: 'light',
       bundleId: 'com.example.myapp',
     },
@@ -48,7 +48,7 @@ The same config as JSON, for older Node or a project without TypeScript:
 ```json
 {
   "platforms": {
-    "ios": { "app": "build/MyApp.app", "deviceName": "iPhone 16" },
+    "ios": { "app": "build/MyApp.app", "devices": ["iPhone 16"] },
     "web": { "storybook": "storybook-static", "viewport": "1200x900" }
   }
 }
@@ -70,10 +70,10 @@ file: they belong in the environment and in flags.
 A flag for a platform that is then not captured, such as `--udid` with a config that names only `web`, is
 an error.
 
-`targus run` publishes each platform as its own build with its own check, `targus/ios` or
-`targus/web`. When one platform fails, it still publishes the others, then exits with the first
-error. `targus capture` writes one capture, so with a config that names both it needs
-`--platform`.
+`targus run` publishes each platform, and each of its [devices](#devices), as its own build with its
+own check: `targus/ios`, `targus/ios (ipad)`, `targus/web`. When one fails, it still publishes the
+others, then exits with the first error. `targus capture` captures every device too, but not iOS and
+the web in one go: with a config that names both it needs `--platform`.
 
 A flag always wins over the config: `--app`, `--udid`, `--storybook` and the rest override the
 value in the file for that run. `--device-name` names one device, so a run of both platforms
@@ -91,8 +91,10 @@ the default branch too. `--no-only-changed` captures everything for one run. It 
 | Key          | Flag            | Meaning                                                           |
 | ------------ | --------------- | ----------------------------------------------------------------- |
 | `app`        | `--app`         | The simulator `.app` to install and launch.                       |
-| `udid`       | `--udid`        | The simulator to capture on.                                      |
-| `deviceName` | `--device-name` | The device recorded on the build; default: the simulator's name.  |
+| `devices`    | `--device`      | The simulator types to capture on; see [Devices](#devices).       |
+| `runtime`    | none            | Their iOS version, `26.0`; default: the one of the baseline.      |
+| `udid`       | `--udid`        | A simulator of your own to capture on, in place of `devices`.     |
+| `deviceName` | `--device-name` | The device recorded on the build; default: the simulator type.    |
 | `appearance` | `--appearance`  | `light` or `dark`, pinned for the capture; default `light`.       |
 | `appearances` | none           | Capture every story in these appearances, `["light", "dark"]`, in one run; see [Appearances](story-parameters.md#appearances). |
 | `contentSizes` | none          | Capture every story at these text sizes too, `["ax5"]`; see [Content sizes](story-parameters.md#content-sizes). |
@@ -100,6 +102,20 @@ the default branch too. `--no-only-changed` captures everything for one run. It 
 | `target`     | `--target`      | Keeps the baselines and the check of this capture apart from the platform's others; default: `dark` for a dark capture, else none. |
 
 A story's own `appearances` or `contentSizes` takes the place of the list here.
+
+### Devices
+
+```ts
+devices: ['iPhone 16', { name: 'iPad mini (A17 Pro)', target: 'ipad' }],
+```
+
+- A `name` is a simulator type, in upper or lower case, and is listed once. A plain string is a name.
+- A `target` keeps the baselines and the check of the device apart, up to 32 lowercase letters,
+  digits and dashes. Only one device may have none, and no two the same.
+- `udid`, `deviceName` and `target` of `platforms.ios` are for one device, and are refused beside
+  `devices`; so are `--target` and `--device-name` when the list has several.
+
+targus finds or creates the simulators: [Several devices](../guide/several-devices.md).
 
 ## `platforms.web`
 

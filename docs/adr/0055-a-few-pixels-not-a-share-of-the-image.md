@@ -69,8 +69,10 @@ We will count differing pixels, and leave out of the count what is not the story
   for review. When over half of the image moved, or the movement cannot be described in 20
   rectangles, nothing says what held still, and the story stays `unstable` unjudged.
 - **`blank` looks at the app, not at the system.** On iOS a capture is blank when it has one colour
-  between the status bar (top 7%) and the home indicator (bottom 4%), without 3% at each side, where
-  the corners of the screen are. A web capture has no such margins and is judged whole.
+  between the status bar and the home indicator (bottom 4%), without 3% at each side, where the
+  corners of the screen are. The status bar is the top 7% of an iPhone without a home button and 3%
+  of any other screen: with 7% an iPad's small components were taken for a blank capture. A web
+  capture has no such margins and is judged whole.
 
 ## Consequences
 

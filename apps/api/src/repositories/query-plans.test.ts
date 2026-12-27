@@ -193,6 +193,13 @@ describe('query plans of what came after a build', () => {
     expect(plan).not.toMatch(/SCAN|USE TEMP B-TREE FOR ORDER BY/);
   });
 
+  it('finds the other builds of a commit from those of the commit', async () => {
+    const plan = await planOf((db) => new D1BuildRepository(db).listSiblings(build));
+
+    expect(plan).toContain('SEARCH builds USING INDEX builds_project_sha_idx');
+    expect(plan).not.toMatch(/SCAN builds/);
+  });
+
   it('finds the same change in later builds from the stories, not from the builds', async () => {
     const plan = await planOf((db) =>
       new D1BuildRepository(db).listLaterSnapshots('p', 1, ['card'], 'pending', 10),

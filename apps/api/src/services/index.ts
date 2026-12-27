@@ -3,8 +3,6 @@ import type {
   CreateBuildRequest,
   CreateBuildResponse,
   CurrentProjectResponse,
-  FindBaselineRequest,
-  FindBaselineResponse,
   GetBuildResponse,
   GetLibraryQuery,
   GetLibraryResponse,
@@ -26,6 +24,8 @@ import type {
   UploadImageResponse,
   FeatureFlags,
   FeatureName,
+  FindBaselineRequest,
+  FindBaselineResponse,
 } from '@targus/core';
 
 import type { Project } from '../ports/project-repository.ts';

@@ -49,7 +49,7 @@ Then propose the smallest fix, in this order of preference:
 3. for an animation that never stops: parameters: { targus: { skip: true } }.
 Ask me before changing a component (as opposed to the story) or adding a dependency. Make the
 change, run the type check, and give me the command to capture just this story:
-  npx targus capture --udid <udid> --app build/<Name>.app --out visual/current --filter <story id>
+  npx targus capture --device "iPhone 16" --app build/<Name>.app --out visual/current --filter <story id>
 ```
 
 </details>

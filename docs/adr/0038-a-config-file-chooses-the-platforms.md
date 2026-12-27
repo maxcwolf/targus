@@ -2,13 +2,17 @@
 
 ## Status
 
-accepted, amended by [0039](0039-a-typed-typescript-config-file.md)
+accepted, amended by [0039](0039-a-typed-typescript-config-file.md) and
+[0069](0069-several-devices-share-one-run-and-one-port.md)
 
 ## Amended by
 
 The decision still holds. One alternative below was overtaken: a TypeScript config file,
 `targus.config.ts`, is now read as well as `targus.config.json`, loaded by Node's own type
 stripping with no loader dependency. See [ADR 0039](0039-a-typed-typescript-config-file.md).
+
+iOS can be several targets, one for each of `platforms.ios.devices`, and a `--device` or a UDID is no
+longer needed to name one: see [ADR 0069](0069-several-devices-share-one-run-and-one-port.md).
 
 Without `--platform` and a config that names platforms, the flags choose: `--storybook` means web
 (2026-12-26). A flag for a platform that is not captured is refused.

@@ -7,6 +7,7 @@ import type { CompareCommandOptions } from './commands/compare.ts';
 import { debugEnabled, loadConfig, simulatorTestTarget } from './config.ts';
 import { exitCodeFor, notImplementedExitCode, unauthorizedExitCode } from './errors/exit-codes.ts';
 import { createProgram, type CommandRunners, type ProgramOptions } from './program.ts';
+import { fakeMac } from './run/this-mac.fake.ts';
 import { cliVersion } from './version.ts';
 
 interface RunResult {
@@ -32,9 +33,10 @@ async function run(
     loadConfig: () => loadConfig({}),
     loadProjectConfig: () => Promise.resolve(null),
     debug: false,
+    prepareDeps: { ...fakeMac, exec: () => Promise.reject(new Error('no exec in tests')) },
     ...options,
     runners: {
-      capture: (options) => Promise.resolve(captured.push(options)),
+      capture: (devices) => Promise.resolve(captured.push(...devices)),
       compare: (options) => Promise.resolve(compared.push(options)),
       ...runners,
     },
@@ -69,7 +71,8 @@ describe('targus program', () => {
     expect(error).toBeUndefined();
     expect(captured).toEqual([
       {
-        udid: 'SIM',
+        simulator: { udid: 'SIM' },
+        bundleId: 'co.example',
         app: 'build/ExampleApp.app',
         out: 'out',
         appearance: 'light',
@@ -89,7 +92,7 @@ describe('targus capture options', () => {
     const { captured } = await run([
       ...captureArgs,
       '--bundle-id',
-      'co.example',
+      'co.other',
       '--port',
       '7100',
       '--settle',
@@ -104,7 +107,7 @@ describe('targus capture options', () => {
 
     expect(captured[0]).toMatchObject({
       appearance: 'dark',
-      bundleId: 'co.example',
+      bundleId: 'co.other',
       port: 7100,
       settle: 500,
       limit: 5,

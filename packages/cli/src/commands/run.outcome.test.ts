@@ -10,7 +10,7 @@ import { fixtureCaptureReport } from '../fixtures/fixture-capture.ts';
 import type { CiEnv } from '../run/ci-jobs.ts';
 import { createFakeTargusApi, type FakeTargusApi } from '../run/targus-api.fake.ts';
 import { cliVersion } from '../version.ts';
-import { fakeGit, fakeRunDeps, headSha, runOptions } from './run.fake.ts';
+import { eachDevice, fakeGit, fakeRunDeps, headSha, runOptions } from './run.fake.ts';
 import { runRun, type RunCommandDeps, type RunCommandOptions } from './run.ts';
 
 // What a run tells the server about itself, and how it ends.
@@ -43,7 +43,7 @@ const opened = () => api.callsOf('createBuild')[0]?.request;
 const submitted = () => api.callsOf('submitResults')[0]?.request;
 
 /** A capture of the fixture on a described simulator, of which one story failed to render. */
-const captureWithError: RunCommandDeps['capture'] = ({ out, appearance }) => {
+const captureWithError = eachDevice(({ out, appearance }) => {
   const report = fixtureCaptureReport();
   const [first, ...rest] = report.stories;
   if (first === undefined) throw new Error('the fixture has no stories');
@@ -56,7 +56,7 @@ const captureWithError: RunCommandDeps['capture'] = ({ out, appearance }) => {
       ...{ bundleId: 'co.example', appPath: null, settleMs: 0, stabilityGapMs: 0 },
     },
   );
-};
+});
 
 describe('runRun and the base branch', () => {
   it("is on the project's default branch unless --base-branch names another", async () => {
@@ -97,7 +97,10 @@ describe('runRun and the commit', () => {
   };
 
   it('is the one pushed to the pull request, not the merge that is checked out', async () => {
-    await run({}, env, { createGit: () => fakeGit('main', merged), capture: captureWithError });
+    await run({}, env, {
+      createGit: () => fakeGit('main', merged),
+      captureDevices: captureWithError,
+    });
 
     expect(opened()).toMatchObject({
       sha: merged,
@@ -120,7 +123,7 @@ describe('runRun and the commit', () => {
 
 describe('runRun and its exit code', () => {
   it('ends with 1 when a story failed, says why, and 0 with --exit-zero', async () => {
-    const broken = { capture: captureWithError };
+    const broken = { captureDevices: captureWithError };
 
     expect((await run({}, {}, broken)).exitCode).toBe(1);
     expect(lines.at(-1)).toBe('exit code 1: 1 story failed to render (--exit-zero ignores that)');

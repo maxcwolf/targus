@@ -198,18 +198,15 @@ describe('TargusApiClient reading a build back and skipping one', () => {
     const api = client(stub.fetch);
 
     expect(await api.listSnapshots('b/1')).toEqual({ snapshots: [] });
-    expect(await api.skipReview({ sha, platform: 'ios', target: '' })).toEqual({
+    const skipped = { sha, platform: 'ios', target: '', outcome: 'skipped', ciUrl: null } as const;
+    expect(await api.skipReview(skipped)).toEqual({
       check: 'targus/ios',
       notPosted: null,
     });
 
     expect(stub.calls.map(({ url, init }) => [init.method, url, init.body])).toEqual([
       ['GET', 'https://targus.test/api/builds/b%2F1/snapshots', undefined],
-      [
-        'POST',
-        'https://targus.test/api/builds/skip',
-        JSON.stringify({ sha, platform: 'ios', target: '' }),
-      ],
+      ['POST', 'https://targus.test/api/builds/skip', JSON.stringify(skipped)],
     ]);
   });
 });

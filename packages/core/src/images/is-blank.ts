@@ -1,4 +1,5 @@
 import { decodePng } from './decode-png.ts';
+import { isTallPhone } from './device-screen.ts';
 import type { Bitmap } from './padded-canvas.ts';
 
 /** The first and last column and row looked at; the last ones are not. */
@@ -31,8 +32,9 @@ export function isBlankPng(png: Uint8Array): boolean {
 
 /**
  * `isBlankPng` for a screenshot of a whole device, which is never one colour: true when the app's
- * own part of it is. The top 7% (status bar), the bottom 4% (home indicator) and 3% at either side
- * (what is left there of the rounded corners) are not looked at (ADR 0055).
+ * own part of it is. The status bar (the top 7% of a tall iPhone, 3% of an iPad or an iPhone with a
+ * home button), the bottom 4% (home indicator) and 3% at either side (what is left there of the
+ * rounded corners) are not looked at (ADR 0055).
  */
 export function isBlankScreen(png: Uint8Array): boolean {
   const image = decodePng(png);
@@ -40,7 +42,7 @@ export function isBlankScreen(png: Uint8Array): boolean {
   return isOneColor(image, {
     left: Math.ceil(width * 0.03),
     right: Math.floor(width * 0.97),
-    top: Math.ceil(height * 0.07),
+    top: Math.ceil(height * (isTallPhone(image) ? 0.07 : 0.03)),
     bottom: Math.floor(height * 0.96),
   });
 }

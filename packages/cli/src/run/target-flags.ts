@@ -1,7 +1,8 @@
 import { TargusError, type Appearance } from '@targus/core';
 
 import type { Viewport } from '../adapters/chromium.adapter.ts';
-import type { CapturePlatformName, IosConfig } from '../project-config.ts';
+import type { IosConfig } from '../ios-config.ts';
+import type { CapturePlatformName } from '../project-config.ts';
 
 /** The flags that say what to capture, before the project config fills the gaps (ADR 0038). */
 export interface TargetFlags {
@@ -10,6 +11,9 @@ export interface TargetFlags {
   readonly deviceName?: string;
   readonly target?: string;
   readonly udid?: string;
+  /** `--device`: one device, by its target or name in the config, or any simulator type. */
+  readonly device?: string;
+  readonly simulators?: number;
   readonly app?: string;
   readonly appearance?: Appearance;
   readonly bundleId?: string;

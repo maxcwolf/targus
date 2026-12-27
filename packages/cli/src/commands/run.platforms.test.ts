@@ -12,7 +12,9 @@ import { loadConfig, type CliConfig } from '../config.ts';
 import { fixtureCaptureReport, writeFixtureCapture } from '../fixtures/fixture-capture.ts';
 import type { ProjectConfig } from '../project-config.ts';
 import { createFakeTargusApi, type FakeTargusApi } from '../run/targus-api.fake.ts';
+import { fakeMac } from '../run/this-mac.fake.ts';
 import type { WebCaptureOptions } from './capture-web.ts';
+import { eachDevice } from './run.fake.ts';
 import { runRun, type RunCommandDeps, type RunCommandOptions } from './run.ts';
 
 const head = 'a'.repeat(40);
@@ -52,14 +54,15 @@ async function writeWebCapture(out: string, pixelRatio = 1): Promise<void> {
 function deps(projectConfig: ProjectConfig | null, overrides: Partial<RunCommandDeps> = {}) {
   let temp = 0;
   const value: RunCommandDeps = {
+    ...fakeMac,
     exec: () => Promise.reject(new Error('no exec in tests')),
     clock: createFakeClock(),
     ids: createFakeIdGenerator('run'),
     log: (line) => lines.push(line),
-    capture: async (options) => {
+    captureDevices: eachDevice(async (options) => {
       iosCaptures.push(options.out);
       await writeFixtureCapture(options.out, 'base', options.appearance);
-    },
+    }),
     captureWeb: async (options) => {
       webCaptures.push(options);
       await writeWebCapture(options.out, options.pixelRatio);
@@ -67,9 +70,6 @@ function deps(projectConfig: ProjectConfig | null, overrides: Partial<RunCommand
     makeTempDir: () => Promise.resolve(path.join(dir, `tmp-${(temp += 1)}`)),
     createApi: () => api,
     createGit: () => git,
-    simulatorName: () => Promise.resolve('iPhone 16'),
-    checkStorybook: () => Promise.resolve(),
-    checkApp: () => Promise.resolve('co.example'),
     loadProjectConfig: () => Promise.resolve(projectConfig),
     ...overrides,
   };
@@ -188,14 +188,16 @@ describe('runRun with both platforms', () => {
   });
 
   it('publishes the other platform when one fails, then fails with the first error', async () => {
-    const failingIos = deps(both, { capture: () => Promise.reject(new Error('simulator broke')) });
+    const failingIos = deps(both, {
+      captureDevices: eachDevice(() => Promise.reject(new Error('simulator broke'))),
+    });
     expect(await messageOf(runRun(options(), config, failingIos))).toBe('simulator broke');
     expect(lines).toContain('ios failed: simulator broke');
     expect(api.callsOf('createBuild').map((call) => call.request.platform)).toEqual(['web']);
   });
 
   it('checks every platform before capturing any', async () => {
-    const noSimulator = deps(both, { simulatorName: () => Promise.resolve(null) });
+    const noSimulator = deps(both, { findSimulator: () => Promise.resolve(null) });
     expect(await messageOf(runRun(options(), config, noSimulator))).toMatch(
       /^no simulator with UDID SIM/,
     );
@@ -207,7 +209,7 @@ describe('runRun with both platforms', () => {
 describe('runRun when a capture is stopped', () => {
   it('captures no other platform after Ctrl-C', async () => {
     const stopped = new InterruptedError('SIGINT');
-    const stoppedIos = deps(both, { capture: () => Promise.reject(stopped) });
+    const stoppedIos = deps(both, { captureDevices: eachDevice(() => Promise.reject(stopped)) });
 
     await expect(runRun(options(), config, stoppedIos)).rejects.toBe(stopped);
     expect(webCaptures).toEqual([]);
@@ -219,7 +221,7 @@ describe('runRun when a capture is stopped', () => {
       await mkdir(out);
       throw new InterruptedError('SIGTERM');
     };
-    const stoppedIos = deps(both, { capture: fail });
+    const stoppedIos = deps(both, { captureDevices: eachDevice(fail) });
     const kept = path.join(dir, 'kept');
 
     await expect(runRun(options(), config, stoppedIos)).rejects.toThrow('SIGTERM');

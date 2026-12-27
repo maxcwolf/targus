@@ -2,14 +2,18 @@ import { TargusError, type CaptureMode } from '@targus/core';
 
 import { unfinishedPlay } from '../capture/play-error.ts';
 import { formatDuration } from '../duration.ts';
+import type { ChannelConnections } from './channel-server.ts';
 import type { StoryProgress } from './story-tracker.ts';
 
-export function notConnected(port: number, timeoutMs: number): TargusError {
+export function notConnected(
+  { port, unmatched = null }: Pick<ChannelConnections, 'port' | 'unmatched'>,
+  timeoutMs: number,
+): TargusError {
   return new TargusError(
     'internal',
     `the app did not connect within ${formatDuration(timeoutMs)} on port ${port}: check that ` +
       'it launched, was bundled with EXPO_PUBLIC_TARGUS=true and uses this port, or raise ' +
-      '--connect-timeout',
+      `--connect-timeout${unmatched === null ? '' : `\n  ${unmatched}`}`,
   );
 }
 

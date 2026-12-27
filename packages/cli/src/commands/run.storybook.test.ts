@@ -9,7 +9,7 @@ import { loadConfig } from '../config.ts';
 import { writeBuiltStorybook } from '../publish/storybook-dir.fake.ts';
 import type { CiEnv } from '../run/ci-jobs.ts';
 import { createFakeTargusApi, type FakeTargusApi } from '../run/targus-api.fake.ts';
-import { fakeGit, fakeRunDeps, headSha, runOptions } from './run.fake.ts';
+import { eachDevice, fakeGit, fakeRunDeps, headSha, runOptions } from './run.fake.ts';
 import { runRun, type RunCommandDeps, type RunCommandOptions } from './run.ts';
 
 // The Storybook a run publishes after its builds.
@@ -80,9 +80,9 @@ describe('runRun --publish-storybook', () => {
   });
 
   it('is an error before the capture when there is no Storybook in it', async () => {
-    const capture = () => Promise.reject(new Error('captured'));
+    const captureDevices = eachDevice(() => Promise.reject(new Error('captured')));
 
-    await expect(run({ publishStorybook: dir }, { capture })).rejects.toThrow(
+    await expect(run({ publishStorybook: dir }, { captureDevices })).rejects.toThrow(
       `--publish-storybook ${dir} has no index.json`,
     );
     expect(api.calls).toEqual([]);
@@ -112,9 +112,9 @@ describe('runRun --publish-storybook and failures', () => {
   });
 
   it('publishes it when a capture failed, which is still what the run ends with', async () => {
-    const capture = () => Promise.reject(new Error('the app crashed'));
+    const captureDevices = eachDevice(() => Promise.reject(new Error('the app crashed')));
 
-    const failed = run({ publishStorybook: await writeBuiltStorybook(dir) }, { capture });
+    const failed = run({ publishStorybook: await writeBuiltStorybook(dir) }, { captureDevices });
 
     await expect(failed).rejects.toThrow('the app crashed');
     expect(api.callsOf('completeStorybook')).toHaveLength(1);

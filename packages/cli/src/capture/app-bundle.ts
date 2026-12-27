@@ -2,6 +2,7 @@ import { stat } from 'node:fs/promises';
 import path from 'node:path';
 
 import { TargusError } from '@targus/core';
+import { z } from 'zod';
 
 import { ExecError, type Exec } from '../adapters/exec.adapter.ts';
 
@@ -79,4 +80,39 @@ export async function checkAppBundle(app: string, options: CheckAppBundleOptions
     throw new TargusError('bad_request', `--app ${app} has no Info.plist: ${buildHint}`);
   }
   return options.bundleId ?? (await bundleIdOf(options.exec, app, appPath));
+}
+
+/** `UIDeviceFamily` of the app: 1 for iPhone, 2 for iPad. Null when its Info.plist does not say. */
+export async function appDeviceFamilies(app: string, exec: Exec): Promise<number[] | null> {
+  const plist = path.join(path.resolve(app), 'Info.plist');
+  const args = ['-extract', 'UIDeviceFamily', 'json', '-o', '-', plist];
+  try {
+    const { stdout } = await exec('plutil', args);
+    return z
+      .array(z.number())
+      .min(1)
+      .parse(JSON.parse(stdout.toString('utf8')));
+  } catch {
+    return null;
+  }
+}
+
+/** The first iOS that only launches apps with the scene life cycle, if its SDK built them. */
+const sceneSdk = 27;
+
+/**
+ * The iOS version from which on this app does not launch, or null when there is none. iOS 27 stops
+ * an app built with its SDK at launch, without a crash report, when it has no scene life cycle, and
+ * an app that `expo prebuild` made has none yet. Null too for an app that cannot be read:
+ * `checkAppBundle` says what is wrong with it.
+ */
+export async function firstIosRefusing(app: string, exec: Exec): Promise<number | null> {
+  const plist = path.join(path.resolve(app), 'Info.plist');
+  const xml = await exec('plutil', ['-convert', 'xml1', '-o', '-', plist]).then(
+    ({ stdout }) => stdout.toString('utf8'),
+    () => '',
+  );
+  const sdk = /<key>DTPlatformVersion<\/key>\s*<string>(\d+)/.exec(xml)?.[1];
+  const hasScenes = xml.includes('<key>UIApplicationSceneManifest</key>');
+  return sdk === undefined || Number(sdk) < sceneSdk || hasScenes ? null : sceneSdk;
 }

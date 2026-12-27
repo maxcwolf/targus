@@ -7,6 +7,7 @@ import type { RunCommandOptions } from './commands/run.ts';
 import { loadConfig } from './config.ts';
 import { createProgram } from './program.ts';
 import type { ProjectConfig } from './project-config.ts';
+import { fakeMac } from './run/this-mac.fake.ts';
 
 interface Parsed {
   readonly output: string;
@@ -32,8 +33,9 @@ async function parse(args: string[], project: ProjectConfig | null = null): Prom
       return Promise.resolve(project);
     },
     debug: false,
+    prepareDeps: { ...fakeMac, exec: () => Promise.reject(new Error('no exec in tests')) },
     runners: {
-      capture: (options) => Promise.resolve(parsed.native.push(options)),
+      capture: (devices) => Promise.resolve(parsed.native.push(...devices)),
       captureWeb: (options) => Promise.resolve(parsed.web.push(options)),
       run: (options) => {
         parsed.runs.push(options);
@@ -141,7 +143,7 @@ describe('targus capture with a config', () => {
       {
         ...tuning,
         out: 'out',
-        udid: 'SIM',
+        simulator: { udid: 'SIM' },
         app: '/repo/App.app',
         appearance: 'dark',
         port: 7007,
@@ -157,6 +159,32 @@ describe('targus capture with a config', () => {
     });
     expect(error?.exitCode).toBe(1);
     expect(output).toContain('`targus capture` captures one platform');
+  });
+});
+
+describe('targus capture --device', () => {
+  const capture = ['capture', '--app', 'A.app', '--out', 'out', '--device'];
+
+  it('captures on a simulator of its own, on the newest iOS version', async () => {
+    const { native, output } = await parse([...capture, 'iPhone 16', '--simulators', '2']);
+
+    expect(output).toBe('');
+    expect(native).toEqual([
+      expect.objectContaining({
+        simulator: expect.objectContaining({
+          type: expect.objectContaining({ name: 'iPhone 16' }) as object,
+          runtime: expect.objectContaining({ name: 'iOS 26.2' }) as object,
+        }) as object,
+        bundleId: 'co.example',
+        simulators: 2,
+      }),
+    ]);
+  });
+
+  it('refuses a device that is none, and more simulators than it runs', async () => {
+    expect((await parse([...capture, 'iPhone'])).output).toContain('no simulator type is called');
+    const many = await parse([...capture, 'iPhone 16', '--simulators', '9']);
+    expect(many.output).toContain('expected a number from 1 to 8');
   });
 });
 

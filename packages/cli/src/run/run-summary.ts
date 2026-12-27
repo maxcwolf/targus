@@ -43,7 +43,7 @@ function isFirstBuild({ request, response, baselineBuildId }: RunBuildOutput): b
 }
 
 /** What came of the build, in words. */
-function outcome(output: RunBuildOutput): string {
+export function outcome(output: RunBuildOutput): string {
   const { errorCount, deniedCount, pendingCount, status } = output.response.summary;
   const open = [
     ...(errorCount > 0 ? [`${plural(errorCount, 'story', 'stories')} failed to render`] : []),

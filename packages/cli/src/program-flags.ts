@@ -1,6 +1,7 @@
 import { Appearance, BuildTarget, GitSha } from '@targus/core';
 import { InvalidArgumentError, Option, type Command } from 'commander';
 
+import { defaultPort } from './adapters/simulators.adapter.ts';
 import { parsePlatformList, ViewportText, type CapturePlatformName } from './project-config.ts';
 
 // What more than one command takes: the parsers of flag values, and the flags they share.
@@ -103,9 +104,37 @@ export function addConfigFlags(command: Command): Command {
   );
 }
 
+/** The most simulators a run may use at once. */
+const maxSimulators = 8;
+
+function simulatorCount(value: string): number {
+  const parsed = positiveInteger(value);
+  if (parsed > maxSimulators) {
+    throw new InvalidArgumentError(`expected a number from 1 to ${maxSimulators}`);
+  }
+  return parsed;
+}
+
+/** The app, and what it is captured on (ADR 0069). */
+function addDeviceFlags(command: Command): Command {
+  return command
+    .option('--app <path>', 'ios: path to the built simulator .app')
+    .option(
+      '--device <name>',
+      "ios: simulator type, such as 'iPhone 16', or the target or name of one of the devices in " +
+        'the config; targus creates the simulator (default: every device in the config)',
+    )
+    .option('--udid <id>', 'ios: a simulator of your own, instead of --device')
+    .option(
+      '--simulators <n>',
+      `ios: how many simulators may run at once, 1 to ${maxSimulators} (default: 1)`,
+      simulatorCount,
+    );
+}
+
 /** The flags that choose platforms and say where each one's app or Storybook is (ADR 0038). */
 function addTargetFlags(command: Command): Command {
-  return addConfigFlags(command)
+  return addDeviceFlags(addConfigFlags(command))
     .option('--storybook <dir|url>', 'web: built Storybook directory, or the URL of one')
     .option('--viewport <WxH>', 'web: browser viewport in CSS pixels (default: 1200x900)', viewport)
     .option('--pixel-ratio <n>', 'web: device pixels per CSS pixel (default: 1)', positiveNumber)
@@ -121,7 +150,7 @@ export function addCaptureFlags(command: Command): Command {
   return addTargetFlags(command)
     .addOption(appearanceOption())
     .option('--bundle-id <id>', 'bundle id (default: read from the app Info.plist)')
-    .option('--port <n>', 'Storybook channel port the app connects to', port, 7007)
+    .option('--port <n>', 'Storybook channel port the app connects to', port, defaultPort)
     .option('--host <address>', 'address the channel listens on (default: this machine only)')
     .option('--settle <ms>', 'wait after storyRendered before the first screenshot', integer, 300)
     .option('--stability-gap <ms>', 'gap between the first two stability screenshots', integer, 150)

@@ -110,6 +110,32 @@ async function newestOnLine(harness: BuildHarness): Promise<void> {
   expect(await newest({ prNumber: 9 })).toEqual([]);
 }
 
+async function siblings(harness: BuildHarness): Promise<void> {
+  const { repository } = harness;
+  const [old, now] = ['a'.repeat(40), 'b'.repeat(40)];
+  const projectId = await seed(harness, 'bl-siblings', [
+    { sha: now, status: 'pending' },
+    { sha: now, status: 'pending', target: 'ipad' },
+    { sha: now, status: 'in_progress', target: 'ipad' },
+    { sha: now, status: 'passed', platform: 'web' },
+    { sha: now, status: 'failed', target: 'dark', abandonedAt: '2026-01-01T00:00:00.000Z' },
+    { sha: old, status: 'passed', platform: 'android' },
+    { sha: now, status: 'passed' },
+  ]);
+  const otherId = await seed(harness, 'bl-siblings-other', [{ sha: now, platform: 'android' }]);
+  const of = async (project: string, number: number) => {
+    const build = await repository.findById(project, `${project}-${String(number)}`);
+    if (build === null) throw new Error(`no build ${String(number)}`);
+    return numbers(await repository.listSiblings(build));
+  };
+
+  // By platform and target, so that a link stays where it is while the builds come in.
+  expect(await of(projectId, 1)).toEqual([5, 3, 4]);
+  expect(await of(projectId, 2)).toEqual([7, 5, 4]);
+  expect(await of(projectId, 6)).toEqual([]);
+  expect(await of(otherId, 1)).toEqual([]);
+}
+
 async function buildsOfTheBranch(harness: BuildHarness): Promise<void> {
   const { repository } = harness;
   const projectId = await seed(harness, 'bl-completed', [
@@ -193,6 +219,8 @@ export function describeBuildLists(name: string, harness: Harness): void {
       newestOfTheBranch(harness()));
     it('lists the devices of the last whole build of each platform and target of a pull request', () =>
       newestOnLine(harness()));
+    it('lists what the commit of a build has on other platforms and targets', () =>
+      siblings(harness()));
     it('lists the newest builds with results of one platform and target of a branch', () =>
       buildsOfTheBranch(harness()));
   });

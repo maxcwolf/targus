@@ -80,6 +80,8 @@ export async function findBaseline(
       id: build.id,
       number: build.number,
       sha: build.sha,
+      device: build.device,
+      runtime: build.runtime,
       hasModules: build.modulesHash !== null,
       partial: build.partial,
       stories: snapshots

@@ -61,6 +61,6 @@ export interface DeviceDriver {
   restore(): Promise<void>;
   /** Capture the full screen as PNG bytes at device resolution. */
   screenshot(): Promise<Uint8Array>;
-  /** Shut the device down. Safe to call when it is not booted. */
+  /** Shut the device down, for good: it is not started again. Safe to call when it is not booted. */
   shutdown(): Promise<void>;
 }

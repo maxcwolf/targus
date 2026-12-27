@@ -146,8 +146,9 @@ describe('SimctlDriver first boot', () => {
     ]);
   });
 
-  it('boots once a simulator that booted before', async () => {
-    const booted = deviceList({ lastBootedAt: '2026-11-07T22:47:10Z' });
+  // The key that Xcode 26 has, and the one of Xcode 27.
+  it.each(['lastBootedAt', 'lastUsedAt'])('boots once a simulator with %s', async (key) => {
+    const booted = deviceList({ [key]: '2026-11-07T22:47:10Z' });
     const fake = fakeExec((args) => (args.includes('list') ? booted : null));
 
     await new SimctlDriver({ udid, exec: fake.exec }).boot();
@@ -176,10 +177,9 @@ describe('SimctlDriver first boot', () => {
 });
 
 describe('SimctlDriver first boot edge cases', () => {
-  it('reads a null lastBootedAt as never booted', async () => {
-    const fake = fakeExec((args) =>
-      args.includes('list') ? deviceList({ lastBootedAt: null }) : null,
-    );
+  it('reads a null as never booted', async () => {
+    const never = deviceList({ lastBootedAt: null, lastUsedAt: null });
+    const fake = fakeExec((args) => (args.includes('list') ? never : null));
 
     await new SimctlDriver({ udid, exec: fake.exec }).boot();
 

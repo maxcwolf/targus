@@ -67,6 +67,8 @@ describe('findBaseline', () => {
         id: main,
         number: 1,
         sha: sha('a'),
+        device: 'iPhone 17',
+        runtime: null,
         hasModules: true,
         partial: false,
         stories: [{ storyId: 'button', variant: 'default', carriesOver: true }],

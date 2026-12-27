@@ -28,7 +28,7 @@ Then write .github/workflows/targus.yml with exactly these parts:
 - concurrency: group targus-${{ github.ref }}, cancel-in-progress only for pull_request
   (never cancel default-branch builds: they become the baseline).
 - permissions: contents: read.
-- env: TARGUS_API_URL: https://<targus host>, DEVICE_TYPE: iPhone 16, APP: build/<Name>.app.
+- env: TARGUS_API_URL: https://<targus host>, APP: build/<Name>.app.
 - one job on runs-on: macos-26 (pinned, never macos-latest: another Xcode renders differently),
   timeout-minutes: 45, with these steps:
   1. actions/checkout@v4 with fetch-depth: 0 (targus refuses shallow clones).
@@ -40,16 +40,14 @@ Then write .github/workflows/targus.yml with exactly these parts:
   4. actions/cache/restore@v4 of ${{ env.APP }} with that key; on a miss, run
      scripts/build-ios-sim.sh and then actions/cache/save@v4.
   5. Always run scripts/bundle-js.sh.
-  6. Create a simulator with udid=$(xcrun simctl create targus-ci "$DEVICE_TYPE") and write udid
-     to $GITHUB_OUTPUT. Do not boot it and do not sleep: targus run boots it and keeps system
-     notices out of the screenshots.
-  7. Capture and publish, with env TARGUS_TOKEN: ${{ secrets.TARGUS_TOKEN }}:
-     npx targus run --udid <udid> --device-name "$DEVICE_TYPE" --app "$APP" --out visual/current
+  6. Capture and publish, with env TARGUS_TOKEN: ${{ secrets.TARGUS_TOKEN }}:
+     npx targus run --device "iPhone 16" --app "$APP" --out visual/current
        --connect-timeout 120000
-     (targus reads the commit, the branch and the pull request from GitHub Actions itself; use the
+     (targus creates and boots the simulator, and reads the commit, the branch and the pull
+     request from GitHub Actions; use the
      package manager's script runner if package.json has a "targus" script).
-  8. actions/upload-artifact@v4 of visual/current with if: always(), retention-days: 7.
-Add a one-line comment on fetch-depth, the unbooted simulator and the pinned runner saying why.
+  7. actions/upload-artifact@v4 of visual/current with if: always(), retention-days: 7.
+Add a one-line comment on fetch-depth and the pinned runner saying why.
 
 Adapt it to the repository:
 - If the app folder is not the repository root: set defaults.run.working-directory to it, run the

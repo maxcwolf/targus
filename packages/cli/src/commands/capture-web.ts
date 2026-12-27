@@ -21,7 +21,7 @@ import { modulesInfo, withCaptureFacts } from '../only-changed/capture-modules.t
 import type { ChooseStories } from '../only-changed/choose-stories.ts';
 import { findOrExplain, type FoundModules } from '../only-changed/module-list.ts';
 import { readStorybookModules } from '../only-changed/read-storybook-modules.ts';
-import { formatCaptureSummary } from './capture.ts';
+import { formatCaptureSummary } from './capture-output.ts';
 import {
   captureWebStories,
   defaultConcurrency,
@@ -32,6 +32,8 @@ export interface WebCaptureOptions extends Omit<WebStoriesOptions, 'concurrency'
   /** A built Storybook directory, or the URL of a running one. */
   readonly storybook: string;
   readonly out: string;
+  /** What keeps the build apart from the platform's others, for the manifest. */
+  readonly target?: string;
   /** `defaultConcurrency` if unset. */
   readonly concurrency?: number;
   /** Given by `targus run --only-changed`: which stories need no capture. */
@@ -149,6 +151,7 @@ async function captureStorybook(
     storybook: options.storybook,
     viewport: options.viewport,
     pixelRatio: options.pixelRatio,
+    ...(options.target === undefined ? {} : { target: options.target }),
     settleMs: options.settle,
     stabilityGapMs: options.stabilityGap,
     ...modulesInfo(found, choice),

@@ -100,8 +100,11 @@ test('a reviewer denies with a reason, and resolves it on the next build from a 
   await page.keyboard.type('Fixed');
   await page.keyboard.press('Control+Enter');
   await expect(drawer.getByText('Fixed', { exact: true })).toBeVisible();
+  // It shows as resolved before it is stored, and a reload meanwhile would cut the request off.
+  const stored = page.waitForResponse((response) => response.url().endsWith('/resolved'));
   await drawer.getByRole('button', { name: 'Resolve', exact: true }).click();
   await expect(drawer.getByRole('button', { name: 'Open again' })).toBeVisible();
+  await stored;
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 
   // It is stored: the page says so when it is loaded again.

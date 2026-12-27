@@ -8,10 +8,12 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Exec } from '../adapters/exec.adapter.ts';
 import type { GitMetadata } from '../adapters/git.adapter.ts';
 import { writeCaptureOutput } from '../capture/manifest.ts';
-import type { CaptureCommandOptions } from './capture.ts';
 import { loadConfig, type CliConfig } from '../config.ts';
 import { fixtureCaptureReport, writeFixtureCapture } from '../fixtures/fixture-capture.ts';
 import { createFakeTargusApi, type FakeTargusApi } from '../run/targus-api.fake.ts';
+import { fakeMac } from '../run/this-mac.fake.ts';
+import type { CaptureCommandOptions } from './capture.ts';
+import { eachDevice } from './run.fake.ts';
 import { runRun, type RunCommandDeps, type RunCommandOptions } from './run.ts';
 
 const head = 'a'.repeat(40);
@@ -42,22 +44,20 @@ let captures: CaptureCommandOptions[];
 function deps(overrides: Partial<RunCommandDeps> = {}): RunCommandDeps {
   const exec: Exec = () => Promise.reject(new Error('no exec in tests'));
   return {
+    ...fakeMac,
     exec,
     clock: createFakeClock(),
     ids: createFakeIdGenerator('run'),
     log: (line) => lines.push(line),
-    capture: async (options) => {
+    captureDevices: eachDevice(async (options) => {
       captures.push(options);
       await writeFixtureCapture(options.out, 'base', options.appearance);
-    },
+    }),
     makeTempDir: () => Promise.resolve(path.join(dir, 'tmp-capture')),
     createApi: () => api,
     createGit: () => fakeGit(),
     captureWeb: () => Promise.reject(new Error('no web capture in this test')),
     loadProjectConfig: () => Promise.resolve(null),
-    simulatorName: () => Promise.resolve('iPhone 16'),
-    checkStorybook: () => Promise.resolve(),
-    checkApp: (_app, bundleId) => Promise.resolve(bundleId ?? 'co.example'),
     ...overrides,
   };
 }
@@ -110,7 +110,7 @@ describe('runRun --from-capture', () => {
         ...config,
         ci: { CIRCLE_BRANCH: 'feature/x', CIRCLE_PULL_REQUEST: 'https://github.com/o/r/pull/5' },
       },
-      deps({ simulatorName: () => Promise.reject(new Error('should not be called')) }),
+      deps({ findSimulator: () => Promise.reject(new Error('should not be called')) }),
     );
 
     expect(captures).toEqual([]);
@@ -183,7 +183,7 @@ describe('runRun capturing', () => {
 
     expect(captures).toEqual([
       expect.objectContaining({
-        udid: 'SIM',
+        simulator: { udid: 'SIM' },
         app: 'Example.app',
         out: path.join(dir, 'tmp-capture'),
         limit: 2,
@@ -234,7 +234,7 @@ describe('runRun failures', () => {
       /^unauthorized: TARGUS_TOKEN/,
     );
     expect(await codeOf(runRun(options({ deviceName: 'X' }), config, deps()))).toMatch(
-      /^bad_request: pass --udid and --app/,
+      /^bad_request: pass --device and --app/,
     );
     expect(await codeOf(runRun(options({ fromCapture: dir }), config, deps()))).toMatch(
       /^bad_request: no manifest.json in .*pass a directory `targus capture` wrote/,
@@ -251,7 +251,7 @@ describe('runRun failures', () => {
   });
 
   it('fails when there is no such simulator, also when --device-name says what to call it', async () => {
-    const unknown = deps({ simulatorName: () => Promise.resolve(null) });
+    const unknown = deps({ findSimulator: () => Promise.resolve(null) });
 
     const absent = { udid: 'SIM', app: 'A.app', deviceName: 'iPhone 16' };
     expect(await codeOf(runRun(options(absent), config, unknown))).toMatch(
@@ -300,17 +300,17 @@ describe('runRun with an empty capture', () => {
       stabilityGapMs: 0,
     };
     const emptyIndex = deps({
-      capture: async (capture) => {
+      captureDevices: eachDevice(async (capture) => {
         captures.push(capture);
         await writeCaptureOutput(capture.out, empty, run);
-      },
+      }),
     });
 
     expect(
       await codeOf(runRun(options({ udid: 'SIM', app: 'A.app' }), config, emptyIndex)),
     ).toMatch(/^bad_request: the story index is empty/);
     expect(captures).toHaveLength(1);
-    expect(api.calls).toEqual([{ method: 'currentProject' }]);
+    expect(api.calls.map(({ method }) => method)).toEqual(['currentProject', 'skipReview']);
     expect(await readdir(dir)).toEqual([]);
     expect(lines.join('\n')).not.toContain('--from-capture');
   });

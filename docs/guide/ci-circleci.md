@@ -18,7 +18,6 @@ jobs:
       xcode: 26.2.0 # pin it: another Xcode renders a little differently
     resource_class: m4pro.medium
     environment:
-      DEVICE_TYPE: iPhone 16
       APP: build/MyApp.app
     steps:
       - checkout # clones the full history, which targus run needs
@@ -43,15 +42,9 @@ jobs:
           name: Re-bundle the JavaScript and swap it into the app
           command: bash scripts/bundle-js.sh
       - run:
-          name: Create the simulator
-          # Left shut down: targus run boots it and keeps system notices out of the screenshots.
+          name: Capture and publish # targus creates the simulator
           command: |
-            udid=$(xcrun simctl create targus-ci "$DEVICE_TYPE")
-            echo "export UDID=$udid" >> "$BASH_ENV"
-      - run:
-          name: Capture and publish
-          command: |
-            npx targus run --udid "$UDID" --device-name "$DEVICE_TYPE" --app "$APP" \
+            npx targus run --device "iPhone 16" --app "$APP" \
               --out visual/current --connect-timeout 120000
       - store_artifacts:
           path: visual/current

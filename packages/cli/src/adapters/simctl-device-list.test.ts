@@ -30,8 +30,14 @@ describe('parseDeviceList', () => {
     });
 
     expect(parseDeviceList(output)).toEqual([
-      { udid: 'A', name: 'CI phone', runtime: 'iOS 18.0', deviceType: 'iPhone-16' },
-      { udid: 'B', name: 'iPhone SE', runtime: 'iOS 17.5', deviceType: null },
+      {
+        ...{ udid: 'A', name: 'CI phone', state: 'Shutdown', wasBooted: false },
+        ...{ runtime: 'iOS 18.0', deviceType: 'iPhone-16' },
+      },
+      {
+        ...{ udid: 'B', name: 'iPhone SE', state: '', wasBooted: false },
+        ...{ runtime: 'iOS 17.5', deviceType: null },
+      },
     ]);
   });
 

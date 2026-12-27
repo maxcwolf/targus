@@ -18,12 +18,14 @@ import { WsStorybookChannel } from './adapters/ws-channel.adapter.ts';
 import { writeFakeApp } from './capture/app-bundle.fake.ts';
 import { crashReportDir } from './capture/app-watch.ts';
 import { encodeSolidPng } from './capture/solid-png.fake.ts';
-import { runCapture } from './commands/capture.ts';
+import { portOf } from './commands/capture.fake.ts';
+import { captureDevices } from './commands/capture-devices.ts';
 import { runRun, type RunCommandDeps } from './commands/run.ts';
 import { loadConfig } from './config.ts';
 import { failureExitCode } from './errors/exit-codes.ts';
 import { createProgram } from './program.ts';
 import { createFakeTargusApi, type FakeTargusApi } from './run/targus-api.fake.ts';
+import { fakeMac } from './run/this-mac.fake.ts';
 
 /**
  * `targus run` when the app under test crashes, from argv to exit code and stderr: the real
@@ -66,20 +68,21 @@ function deps(app: AppScript): RunCommandDeps {
     app(port);
   };
   return {
+    ...fakeMac,
     exec,
     clock: createFakeClock(),
     ids: createFakeIdGenerator('run'),
     log,
-    capture: (options) =>
-      runCapture(options, {
+    captureDevices: (requests) =>
+      captureDevices(requests, {
         exec,
         clock: createFakeClock(),
         sleep: () => Promise.resolve(),
         log,
-        openChannel: async ({ connectTimeoutMs }) => {
+        openPort: async ({ connectTimeoutMs }) => {
           const channel = await WsStorybookChannel.listen({ port: 0, connectTimeoutMs });
           port = channel.port;
-          return channel;
+          return portOf(channel);
         },
         createDriver: () => driver,
         describeSimulator: () => Promise.resolve(null),
@@ -90,9 +93,6 @@ function deps(app: AppScript): RunCommandDeps {
     createGit: () => git,
     captureWeb: () => Promise.reject(new Error('no web capture in this test')),
     loadProjectConfig: () => Promise.resolve(null),
-    simulatorName: () => Promise.resolve('iPhone 16'),
-    checkStorybook: () => Promise.resolve(),
-    checkApp: (_app, bundleId) => Promise.resolve(bundleId ?? 'co.example'),
   };
 }
 
@@ -188,7 +188,8 @@ describe('targus run when the app crashes', () => {
       'error: the app co.example exited before any story was captured, probably a crash: look ' +
         `for its crash report in ${crashReportDir}\n`,
     );
-    expect(api.calls).toEqual([{ method: 'currentProject' }]);
+    expect(api.calls.map(({ method }) => method)).toEqual(['currentProject', 'skipReview']);
+    expect(api.callsOf('skipReview')[0]?.request).toMatchObject({ outcome: 'failed' });
   });
 
   it('publishes the other stories when one ends the app, and exits 1 for that one', async () => {

@@ -10,6 +10,7 @@ import { TargusApiClient, type Fetch } from './adapters/api-client.adapter.ts';
 import { ExecError, type Exec } from './adapters/exec.adapter.ts';
 import type { GitMetadata } from './adapters/git.adapter.ts';
 import { defaultRunDeps, runRun, type RunCommandDeps } from './commands/run.ts';
+import { eachDevice } from './commands/run.fake.ts';
 import { loadConfig } from './config.ts';
 import { failureExitCode, unauthorizedExitCode } from './errors/exit-codes.ts';
 import { createProgram } from './program.ts';
@@ -72,7 +73,7 @@ function deps(overrides: Partial<RunCommandDeps> = {}): RunCommandDeps {
     exec: exec('co.example.exampleapp\n'),
     clock: createFakeClock(),
     log: () => undefined,
-    capture: () => {
+    captureDevices: () => {
       captures += 1;
       return driver.boot();
     },
@@ -185,10 +186,10 @@ describe('targus run with a bad --app', () => {
     const app = await appBundle();
     const bundleIds: (string | undefined)[] = [];
     const runDeps = deps({
-      capture: (options) => {
+      captureDevices: eachDevice((options) => {
         bundleIds.push(options.bundleId);
         return Promise.reject(new Error('stop after the checks'));
-      },
+      }),
     });
 
     await targus(run(app), runDeps);
@@ -240,13 +241,13 @@ describe('targus run with a token or URL the API rejects', () => {
     const lines: string[] = [];
     const runDeps = deps({
       log: (line) => lines.push(line),
-      capture: () => Promise.reject(new Error('stop after the checks')),
+      captureDevices: () => Promise.reject(new Error('stop after the checks')),
     });
 
     await targus(run(await appBundle()), runDeps);
 
     expect(lines[0]).toBe('project: example-app (example-org/example-app)');
-    expect(api.calls).toEqual([{ method: 'currentProject' }]);
+    expect(api.calls.map(({ method }) => method)).toEqual(['currentProject', 'skipReview']);
     expect(gitCalls).toBeGreaterThan(0);
   });
 });

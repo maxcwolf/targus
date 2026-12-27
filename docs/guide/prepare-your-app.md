@@ -284,8 +284,7 @@ Capture a few stories; `targus capture` boots the simulator itself. Nothing is u
 token is needed:
 
 ```sh
-xcrun simctl list devices available | grep "iPhone 16"   # copy a UDID in parentheses
-npx targus capture --udid <udid> --app build/MyApp.app --out visual/current --limit 3
+npx targus capture --device "iPhone 16" --app build/MyApp.app --out visual/current --limit 3
 open visual/current
 ```
 

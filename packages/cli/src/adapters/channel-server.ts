@@ -72,8 +72,17 @@ async function listenOnIpv6(first: WebSocketServer): Promise<WebSocketServer[]> 
   }
 }
 
+/** Where the connections of a `WsStorybookChannel` come from. */
+export interface ChannelConnections {
+  readonly port: number;
+  onConnection(listener: (socket: WebSocket) => void): void;
+  close(): Promise<void>;
+  /** What was seen instead of the app, for the error of a channel that nothing connected to. */
+  readonly unmatched?: string | null;
+}
+
 /** The websocket listeners behind one channel port. */
-export class ChannelServer {
+export class ChannelServer implements ChannelConnections {
   private constructor(private readonly servers: readonly [WebSocketServer, ...WebSocketServer[]]) {}
 
   /**
@@ -90,7 +99,7 @@ export class ChannelServer {
     return portOf(this.servers[0]);
   }
 
-  onConnection(listener: (socket: WebSocket) => void): void {
+  onConnection(listener: (socket: WebSocket, request: IncomingMessage) => void): void {
     for (const server of this.servers) server.on('connection', listener);
   }
 

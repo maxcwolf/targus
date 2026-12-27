@@ -34,7 +34,9 @@ The header shows the platform and device, the PR, the commit with its CI job, an
 build the build was compared with. A line above it says when a newer build of the branch is the one
 to review, when there was nothing to compare with (in a project's first build, or on a pull
 request whose starting point has no build yet), and when the build was compared with an earlier one
-of the same pull request. While a run is still capturing, the page refreshes
+of the same pull request. Below it are links to what the same commit has on other
+[devices](several-devices.md) and platforms, with how much each has left to review; once a build is
+reviewed, the end of the review links to the next one that waits. While a run is still capturing, the page refreshes
 by itself. When a build lost most of its snapshots, a notice says how many are missing: if the run
 stopped early, run it again instead of approving that.
 

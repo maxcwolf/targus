@@ -48,7 +48,6 @@ permissions:
 
 env:
   TARGUS_API_URL: https://<targus host>
-  DEVICE_TYPE: iPhone 16
   APP: build/MyApp.app
 
 jobs:
@@ -98,21 +97,13 @@ jobs:
       - name: Re-bundle the JavaScript and swap it into the app
         run: bash scripts/bundle-js.sh
 
-      # Create the simulator, but leave it shut down: `targus run` boots it and keeps system
-      # notices, such as "Ready for Apple Intelligence", out of the screenshots. No wait is needed.
-      - name: Create the simulator
-        id: simulator
-        run: |
-          udid=$(xcrun simctl create targus-ci "$DEVICE_TYPE")
-          echo "udid=$udid" >> "$GITHUB_OUTPUT"
-
+      # targus creates the simulator, on the iOS version of the baseline.
       - name: Capture and publish
         env:
           TARGUS_TOKEN: ${{ secrets.TARGUS_TOKEN }}
         run: |
           npx targus run \
-            --udid "${{ steps.simulator.outputs.udid }}" \
-            --device-name "$DEVICE_TYPE" \
+            --device "iPhone 16" \
             --app "$APP" \
             --out visual/current \
             --connect-timeout 120000
@@ -131,12 +122,14 @@ Why the less obvious lines are there:
 
 - **`fetch-depth: 0`.** `targus run` finds the commit your branch started from to pick the
   baseline, and refuses a shallow clone, which would make every story `new`.
-- **`--device-name`.** It is recorded on the build. Baselines are not kept per device, so
-  capture every build on the same device type and iOS runtime, or each switch shows every story
-  as changed. To review a second device next to the first, give it its own baselines with `--target`.
+- **`--device`.** Any simulator type. targus creates the simulator and boots it, on the iOS version
+  the baseline was captured on. Baselines are not kept per device, so another type shows every story
+  as changed. To review an iPad next to the iPhone, list both in the config:
+  [Several devices](several-devices.md).
 - **`--connect-timeout 120000`.** The first launch of a freshly installed app on a cold CI
   simulator can take longer than the default minute.
-- **`runs-on: macos-26`.** Its default Xcode has to be one your Expo SDK supports; check the
+- **`runs-on: macos-26`.** The image has several iOS versions, and drops the old ones in time. Its
+  default Xcode has to be one your Expo SDK supports; check the
   image's Xcode list in [actions/runner-images](https://github.com/actions/runner-images), and
   select another installed Xcode with `sudo xcode-select -s` in a step if needed.
 - **Pull requests from forks** get no secrets, so `targus run` stops with `TARGUS_TOKEN is not
@@ -230,12 +223,13 @@ keeps the check of the build.
 
 A self-hosted runner keeps its state between jobs, so:
 
-- Create the simulator once under a unique name and reuse it, rather than creating one per job;
-  shut it down at the end of the job (`if: always()`).
-- Keep a single iOS runtime for it. Two simulators named "iPhone 16" on different runtimes render
-  differently.
+- targus uses the simulators it created before, and shuts them down again. Nobody else should use
+  the ones named `targus ...`.
+- Keep the iOS runtime the baseline was captured on until you
+  [move to another](several-devices.md#the-ios-version).
 - Make sure nothing else listens on port 7007, the Storybook channel port, when the job starts.
-- Run one targus job at a time per machine: two captures cannot share the port.
+- Run one targus job at a time per machine: two captures cannot share the port. Two devices of one
+  job can: [Several devices](several-devices.md#faster-several-simulators-at-once).
 
 ## Until the packages are on npm
 
@@ -278,7 +272,7 @@ Run the CLI as `yarn targus run ...` instead of `npx targus run ...`.
 ## Other CI providers
 
 [CircleCI](ci-circleci.md) has its own recipe. Anywhere else, the job is the same five steps:
-full git history, build or restore the simulator app, re-bundle the JavaScript, create a simulator
-(left shut down: targus boots it), and `targus run` with `TARGUS_TOKEN` set. On Bitrise, Buildkite,
+full git history, install, build or restore the simulator app, re-bundle the JavaScript, and
+`targus run` with `TARGUS_TOKEN` set. On Bitrise, Buildkite,
 Codemagic and GitLab CI targus reads the branch and the pull request itself. On EAS and any other
 service pass `--branch` and `--pr` ([what is read where](../reference/cli.md#branch-pull-request-and-baseline)).

@@ -9,7 +9,7 @@ import { loadConfig } from '../config.ts';
 import { writeBuiltStorybook } from '../publish/storybook-dir.fake.ts';
 import type { CiEnv } from '../run/ci-jobs.ts';
 import { createFakeTargusApi, type FakeTargusApi } from '../run/targus-api.fake.ts';
-import { fakeRunDeps, runOptions } from './run.fake.ts';
+import { eachDevice, fakeRunDeps, runOptions } from './run.fake.ts';
 import { runRun, type RunCommandDeps, type RunCommandOptions } from './run.ts';
 
 // The files --json and --junit-report name.
@@ -89,9 +89,9 @@ describe('runRun reports of a run that published nothing', () => {
 
   it('say why, whether the capture failed or the run got no further than its flags', async () => {
     const files = reports();
-    const capture = () => Promise.reject(new Error('the app crashed'));
+    const captureDevices = eachDevice(() => Promise.reject(new Error('the app crashed')));
 
-    await expect(run(files, {}, { capture })).rejects.toThrow('the app crashed');
+    await expect(run(files, {}, { captureDevices })).rejects.toThrow('the app crashed');
     expect(JSON.parse(await read(files.json))).toMatchObject({
       ...{ version: 1, exitCode: 1, error: 'the app crashed', builds: [] },
     });

@@ -36,6 +36,7 @@ import {
   completedBuildsOnBranch,
   newestCompletedOnBranch,
   recentBranches,
+  siblingsOf,
 } from './build-list-queries.ts';
 import {
   checkRunClaim,
@@ -149,6 +150,10 @@ export class PostgresBuildRepository implements ApiBuildRepository {
   async listNewestOnLine(projectId: string, line: NewsLine): Promise<BuildRecord[]> {
     const rows = await buildsOfLastCommits(this.db, projectId, line);
     return newestPerCapture(rows.map(toBuildRecord));
+  }
+
+  async listSiblings(build: BuildRecord): Promise<BuildRecord[]> {
+    return (await siblingsOf(this.db, build)).map(toBuildRecord);
   }
 
   async listCompletedOnBranch(

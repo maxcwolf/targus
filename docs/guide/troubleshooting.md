@@ -49,8 +49,23 @@ loads stops that, and the app shows a spinner for ever: open the app by hand and
 warning: a second app connected to port 7007; it is ignored while the first one is connected
 ```
 
-Another simulator is running a targus build. The capture goes on with the first app; shut the
-other simulator down, or give each its own `--port`.
+Two apps with Storybook run on the simulator that is being captured. The capture goes on with the
+first one.
+
+```text
+ignored an app on another simulator (<udid>)
+```
+
+An app with Storybook is running on a simulator that this run does not capture. It is turned away and
+does no harm.
+
+```text
+ignored a program on port 7007 that is not on a simulator: ...
+```
+
+Something on this Mac, such as an Android emulator or a browser with Storybook open, connected to the
+port of the capture. It is turned away too. When the app reaches the CLI through a proxy of your own,
+pass `--host`, and such a connection is taken.
 
 ## The app crashes
 
@@ -298,12 +313,35 @@ One of the last lines of `targus run` says what happened to the check:
 ## The simulator and the app bundle
 
 ```text
-error: no simulator with UDID <udid> in `xcrun simctl list devices`: check --udid, or pass --device-name
+error: no simulator with UDID <udid>: `xcrun simctl list devices available` shows the UDID of each one
 error: xcrun simctl boot <udid> failed: Invalid device or device pair: <udid>
 ```
 
-UDIDs differ on every machine. Find yours with `xcrun simctl list devices available`, or create
-one in the job, as the [CI guide](ci-github-actions.md) does.
+UDIDs differ on every machine. Pass the type instead, `--device "iPhone 16"`, and targus finds or
+creates the simulator ([Several devices](several-devices.md#the-simulators-targus-creates)).
+
+```text
+error: no simulator type is called "iPad mini": use "iPad mini (A17 Pro)" or "iPad mini (6th generation)"
+error: iPhone 16 needs a runtime this Mac does not have for it: iOS 26.0. Installed: iOS 26.2, iOS 27.2
+```
+
+Use one of the names in the message, or of `xcrun simctl list devicetypes`. For a missing iOS version,
+change `runtime` in the config file, or install it in Xcode under Settings, Components.
+
+```text
+error: MyApp.app does not support iPad (UIDeviceFamily): iPad mini (A17 Pro) would show it in a small window. ...
+```
+
+Set `ios.supportsTablet` in `app.json` (Expo), or add iPad to the target's devices in Xcode, and build the
+app again.
+
+```text
+warning: the baseline was captured on iOS 26.0, which this Mac cannot use for iPhone 16: using iOS 26.2. ...
+```
+
+Another iOS version draws text and shadows a little differently, so every story may show as changed.
+Install the version, or [move to a new one](several-devices.md#the-ios-version) in a pull request of
+its own.
 
 ```text
 error: could not read the simulator list: its output is not JSON (it starts with "xcrun: warning: ...")

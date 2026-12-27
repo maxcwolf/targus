@@ -1,10 +1,11 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { access, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import {
   Appearance,
   BuildRuntime,
   BuildStories,
+  BuildTarget,
   Platform,
   SkippedStory,
   TargusError,
@@ -67,6 +68,8 @@ const Viewport = z.object({
 
 const Summary = z.object({
   platform: CapturePlatform.default('ios'),
+  /** What keeps the build apart from the platform's others; null when the run did not say. */
+  target: BuildTarget.nullable().default(null),
   /**
    * `udid` is the simulator's (null for web); `appearance` the light or dark mode it was pinned
    * to (null in older manifests); `name` the simulator's, or the browser and version of a web
@@ -83,7 +86,7 @@ const Summary = z.object({
   /** The Storybook directory or URL a web capture opened; null for native. */
   storybook: z.string().nullable().default(null),
   viewport: Viewport.nullable().default(null),
-  /** Device pixels per CSS pixel of a web capture; null when the CLI does not know it. */
+  /** Device pixels per point, or per CSS pixel for web; null when the CLI does not know it. */
   pixelRatio: z.number().positive().nullable().default(null),
   settleMs: Ms,
   stabilityGapMs: Ms,
@@ -123,10 +126,13 @@ export const modulesFileName = 'modules.json.gz';
 /** A simulator capture: the device and app. */
 export interface NativeRunInfo {
   readonly platform: 'ios';
-  readonly udid: string;
+  /** Null when every story was left out, so that no simulator was started. */
+  readonly udid: string | null;
   /** The simulator's name and system; null when simctl did not say. */
   readonly name?: string | null;
   readonly runtime?: string | null;
+  /** Device pixels per point; null when the device type does not say. */
+  readonly pixelRatio?: number | null;
   readonly appearance: Appearance;
   readonly bundleId: string;
   readonly appPath: string | null;
@@ -145,6 +151,7 @@ export interface WebRunInfo {
 
 /** Facts about the run that the capture loop itself does not know. */
 export type CaptureRunInfo = (NativeRunInfo | WebRunInfo) & {
+  readonly target?: string;
   readonly settleMs: number;
   readonly stabilityGapMs: number;
   readonly baselineBuildId?: string | null;
@@ -178,7 +185,7 @@ function targetOf(run: CaptureRunInfo): Target {
     app: { bundleId: run.bundleId, path: run.appPath },
     storybook: null,
     viewport: null,
-    pixelRatio: null,
+    pixelRatio: run.pixelRatio ?? null,
   };
 }
 
@@ -226,6 +233,7 @@ export function buildManifest(report: CaptureReport, run: CaptureRunInfo): Captu
     version: 1,
     summary: {
       ...targetOf(run),
+      target: run.target ?? null,
       settleMs: run.settleMs,
       stabilityGapMs: run.stabilityGapMs,
       storyCount: report.stories.length,
@@ -277,6 +285,22 @@ function parseJson(text: string, file: string): unknown {
       cause: error,
     });
   }
+}
+
+/**
+ * Forget the capture that an earlier run left in `dir`: if this one fails, publishing the directory
+ * would otherwise show old images for a new commit.
+ */
+export async function clearCapture(dir: string): Promise<void> {
+  await rm(path.join(dir, manifestFileName), { force: true });
+}
+
+/** Whether `dir` is a capture, whatever is in its manifest. */
+export async function hasCaptureManifest(dir: string): Promise<boolean> {
+  return access(path.join(dir, manifestFileName)).then(
+    () => true,
+    () => false,
+  );
 }
 
 /** Read and validate `dir/manifest.json`; a bad one is a `bad_request` naming the file. */

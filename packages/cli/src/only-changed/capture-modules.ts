@@ -1,6 +1,5 @@
-import type { Clock, SkippedStory, SourceModules } from '@targus/core';
+import type { SourceModules } from '@targus/core';
 
-import type { CaptureReport } from '../capture/capture-stories.ts';
 import type { CaptureRunInfo } from '../capture/manifest.ts';
 import { cliBuild } from '../version.ts';
 import type { StoryChoice } from './choose-stories.ts';
@@ -37,9 +36,4 @@ export function modulesInfo(
 ): Pick<CaptureRunInfo, 'baselineBuildId' | 'modules'> {
   const modules: SourceModules | null = 'modules' in found ? found.modules : null;
   return { baselineBuildId: choice?.baselineBuildId ?? null, modules };
-}
-
-/** The report of a capture that has nothing to capture. */
-export function leftOutReport(skipped: readonly SkippedStory[], clock: Clock): CaptureReport {
-  return { stories: [], skipped, startedAt: clock.now().toISOString(), durationMs: 0 };
 }

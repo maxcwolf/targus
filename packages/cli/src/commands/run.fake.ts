@@ -2,9 +2,13 @@ import path from 'node:path';
 
 import { createFakeClock, createFakeIdGenerator } from '@targus/core';
 
+import { InterruptedError } from '../capture/interrupt.ts';
 import type { GitMetadata } from '../adapters/git.adapter.ts';
 import { writeFixtureCapture } from '../fixtures/fixture-capture.ts';
 import type { TargusApi } from '../run/targus-api.ts';
+import { fakeMac } from '../run/this-mac.fake.ts';
+import type { DeviceOptions } from './capture-device.ts';
+import type { DeviceRequest } from './capture-devices.ts';
 import type { RunCommandDeps, RunCommandOptions } from './run.ts';
 
 /** Test-only: the commit that is checked out, and where it left the base branch. */
@@ -28,6 +32,20 @@ export function fakeGit(base = 'main', merged?: string): GitMetadata {
   };
 }
 
+/** Test-only: a `captureDevices` that captures each device in turn with `capture`. */
+export function eachDevice(capture: (options: DeviceOptions) => Promise<unknown>) {
+  return async (requests: readonly DeviceRequest[]): Promise<void> => {
+    for (const { options, ended } of requests) {
+      const error = await capture(options).then(
+        () => null,
+        (caught: unknown) => (caught instanceof Error ? caught : new Error(String(caught))),
+      );
+      if (error instanceof InterruptedError) throw error;
+      await ended(error);
+    }
+  };
+}
+
 /** Test-only: `targus run` against `api`, where a capture is the three-story fixture. */
 export function fakeRunDeps(
   dir: string,
@@ -36,18 +54,18 @@ export function fakeRunDeps(
   overrides: Partial<RunCommandDeps> = {},
 ): RunCommandDeps {
   return {
+    ...fakeMac,
     exec: () => Promise.reject(new Error('no exec in tests')),
     clock: createFakeClock(),
     ids: createFakeIdGenerator('run'),
     log,
-    capture: (options) => writeFixtureCapture(options.out, 'base', options.appearance),
+    captureDevices: eachDevice(({ out, appearance }) =>
+      writeFixtureCapture(out, 'base', appearance),
+    ),
     captureWeb: () => Promise.reject(new Error('no web capture in this test')),
     makeTempDir: () => Promise.resolve(path.join(dir, 'capture')),
     createApi: () => api,
     createGit: () => fakeGit(),
-    simulatorName: () => Promise.resolve('iPhone 16'),
-    checkApp: (_app, bundleId) => Promise.resolve(bundleId ?? 'co.example'),
-    checkStorybook: () => Promise.resolve(),
     loadProjectConfig: () => Promise.resolve(null),
     ...overrides,
   };

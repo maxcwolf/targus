@@ -33,6 +33,8 @@ export interface LoadedCapture {
   readonly appearance: Appearance | null;
   /** The platform the capture is for; `ios` for captures written before web capture. */
   readonly platform: CapturePlatform;
+  /** The target the capture was made for; null for one that predates it. */
+  readonly target: string | null;
   /** The simulator or browser; null for a simulator capture that predates its name. */
   readonly deviceName: string | null;
   /** The system the device or browser ran on; null for a capture that predates it. */
@@ -59,13 +61,13 @@ export async function loadCapture(dir: string): Promise<LoadedCapture> {
     startedAt: manifest.summary.startedAt,
     durationMs: manifest.summary.durationMs,
   };
-  const { device, platform, pixelRatio, baselineBuildId, hasModules } = manifest.summary;
+  const { device, platform, pixelRatio, target, baselineBuildId, hasModules } = manifest.summary;
   const modules = hasModules
     ? new Uint8Array(await readFile(path.join(dir, modulesFileName)))
     : null;
   const { appearance, name, runtime } = device;
   return {
-    ...{ report, appearance, platform, deviceName: name, runtime, pixelRatio },
+    ...{ report, appearance, platform, target, deviceName: name, runtime, pixelRatio },
     ...{ baselineBuildId, modules },
   };
 }

@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router';
 import {
   type BuildWithSummary,
+  type GetBuildResponse,
   displayPixelRatio,
   type ProjectSummary,
   type Snapshot,
@@ -18,6 +19,7 @@ import {
   FailedDecisions,
   fullStoryName,
   isReviewable,
+  nextToReview,
   type SnapshotFilter,
   storyNameWithVariant,
   useBaseline,
@@ -55,7 +57,7 @@ export interface SnapshotPageProps {
 }
 
 interface DetailProps {
-  readonly item: BuildWithSummary;
+  readonly item: GetBuildResponse;
   readonly project: ProjectSummary | undefined;
   readonly snapshots: readonly Snapshot[];
   readonly snapshot: Snapshot;
@@ -65,7 +67,7 @@ interface DetailProps {
 }
 
 /** Which build each capture is from, the baseline's as a link to it. */
-function viewerLabels(item: BuildWithSummary, baseline: Baseline): ViewerLabels {
+function viewerLabels(item: GetBuildResponse, baseline: Baseline): ViewerLabels {
   const on = ({ build }: BuildWithSummary): string => `Build ${build.number} on ${build.branch}`;
   return {
     baseline: baseline ? (
@@ -141,7 +143,12 @@ function SnapshotContent(props: {
             shownId={props.detail.commentsOpen ? snapshot.id : undefined}
           />
           {props.finished ? (
-            <ReviewDone buildId={build.id} buildNumber={build.number} snapshots={snapshots} />
+            <ReviewDone
+              buildId={build.id}
+              buildNumber={build.number}
+              snapshots={snapshots}
+              next={nextToReview(item)}
+            />
           ) : null}
           <StateNotice snapshot={snapshot} />
           <SnapshotViewer

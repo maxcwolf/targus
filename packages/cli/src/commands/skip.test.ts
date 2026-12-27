@@ -35,12 +35,14 @@ async function skip(
   return { outcome, lines, requests: api.callsOf('skipReview').map(({ request }) => request) };
 }
 
+const skipped = { outcome: 'skipped', ciUrl: null };
+
 describe('runSkip', () => {
   it('passes the check of the commit that is checked out', async () => {
     const { outcome, lines, requests } = await skip();
 
     expect(outcome).toBeNull();
-    expect(requests).toEqual([{ sha: head, platform: 'ios', target: '' }]);
+    expect(requests).toEqual([{ sha: head, platform: 'ios', target: '', ...skipped }]);
     expect(lines).toEqual([
       'project: example-app (example-org/example-app)',
       'targus/ios on aaaaaaa passes without a capture',
@@ -56,11 +58,11 @@ describe('runSkip', () => {
     const { requests } = await skip({ config: 'targus.config.ts' }, { ci });
 
     expect(requests).toEqual([
-      { sha: pushed, platform: 'ios', target: 'dark' },
-      { sha: pushed, platform: 'web', target: '' },
+      { sha: pushed, platform: 'ios', target: 'dark', ...skipped },
+      { sha: pushed, platform: 'web', target: '', ...skipped },
     ]);
     expect((await skip({ sha: head, target: 'ipad' }, { ci })).requests).toEqual([
-      { sha: head, platform: 'ios', target: 'ipad' },
+      { sha: head, platform: 'ios', target: 'ipad', ...skipped },
     ]);
   });
 

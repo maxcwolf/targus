@@ -13,6 +13,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest';
 import { FakeBrowser } from '../adapters/browser-page.fake.ts';
 import { writeFakeApp } from '../capture/app-bundle.fake.ts';
 import { encodeRgbaPng, type Rgba } from '../capture/solid-png.fake.ts';
+import { portOf } from './capture.fake.ts';
 import { captureWebStories } from './capture-web-stories.ts';
 import { defaultCaptureDeps, runCapture } from './capture.ts';
 
@@ -49,7 +50,7 @@ async function captureOnDevice(shots: readonly Uint8Array[]) {
   driver.queueScreenshots(...shots);
   const manifest = await runCapture(
     {
-      ...{ udid: 'SIM', app, bundleId: 'co.example.app', out, port: 7007 },
+      ...{ simulator: { udid: 'SIM' }, app, bundleId: 'co.example.app', out, port: 7007 },
       ...{ appearance: 'light', settle: 0, stabilityGap: 0, attempts: 1 },
       ...{ renderTimeout: 1000, connectTimeout: 1000 },
     },
@@ -58,7 +59,7 @@ async function captureOnDevice(shots: readonly Uint8Array[]) {
       clock,
       sleep,
       log: () => undefined,
-      openChannel: () => Promise.resolve(createFakeStorybookChannel([story])),
+      openPort: () => Promise.resolve(portOf(createFakeStorybookChannel([story]))),
       createDriver: () => driver,
     },
   );

@@ -28,6 +28,7 @@ function manifest(stories: StoryRecord[], skipped: string[] = []): CaptureManife
     version: 1,
     summary: {
       platform: 'ios',
+      target: null,
       device: { udid: 'SIM', appearance: 'light', name: null, runtime: null },
       app: { bundleId: 'co.example', path: null },
       storybook: null,

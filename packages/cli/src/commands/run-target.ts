@@ -1,192 +1,140 @@
 import { rm } from 'node:fs/promises';
 import path from 'node:path';
 
-import { isBlankPng, isBlankScreen, TargusError, type Clock, type IdGenerator } from '@targus/core';
-
-import { compareWithCore } from '../capture/compare-images.ts';
 import { isEmptyCapture } from '../capture/empty-capture.ts';
-import { sha256Hex } from '../capture/png.ts';
-import { chooserFor } from '../only-changed/choose-for-target.ts';
-import type {
-  ChooseStories,
-  OnlyChanged,
-  OnlyChangedReport,
-} from '../only-changed/choose-stories.ts';
-import type { BranchContext } from '../run/ci-context.ts';
-import { loadCapture } from '../run/load-capture.ts';
-import { noDeviceName, type PreparedTarget } from '../run/prepare-target.ts';
-import { runBuild, type RunBuildOutput, type RunGitInfo } from '../run/run-build.ts';
+import { InterruptedError } from '../capture/interrupt.ts';
+import { chooserFor, type TargetChooser } from '../only-changed/choose-for-target.ts';
+import type { OnlyChanged, OnlyChangedReport } from '../only-changed/choose-stories.ts';
+import { loadCapture, type LoadedCapture } from '../run/load-capture.ts';
+import type { PreparedTarget } from '../run/prepare-target.ts';
+import { publishCapture, type PublishContext, type PublishDeps } from '../run/publish-capture.ts';
+import type { RunBuildOutput } from '../run/run-build.ts';
 import { formatRunSummary } from '../run/run-summary.ts';
-import {
-  checkCapturePlatform,
-  iosCaptureSettings,
-  webCaptureSettings,
-  type IosTarget,
-  type RunTarget,
-  type WebTarget,
-} from '../run/run-targets.ts';
-import type { TargusApi } from '../run/targus-api.ts';
-import { cliVersion } from '../version.ts';
-import type { CaptureCommandOptions } from './capture.ts';
-import type { WebCaptureOptions } from './capture-web.ts';
-
-/** The capture tuning flags; the device and Storybook come from the targets (ADR 0038). */
-export interface CaptureFlags extends Omit<
-  CaptureCommandOptions,
-  'udid' | 'app' | 'out' | 'appearance' | 'choose'
-> {
-  /** Where the capture is written; a fresh temp directory by default, per platform. */
-  readonly out?: string;
-}
-
-export interface CaptureTargetDeps {
-  readonly clock: Clock;
-  readonly ids: IdGenerator;
-  readonly log: (line: string) => void;
-  readonly capture: (options: CaptureCommandOptions) => Promise<unknown>;
-  readonly captureWeb: (options: WebCaptureOptions) => Promise<unknown>;
-  readonly makeTempDir: () => Promise<string>;
-}
-
-/** What the targets of one run have in common. */
-export interface RunShared {
-  readonly options: CaptureFlags;
-  readonly deps: CaptureTargetDeps;
-  readonly api: TargusApi;
-  readonly git: RunGitInfo;
-  readonly ci: BranchContext;
-  /** The build accepts its own changes. */
-  readonly autoAccept: boolean;
-  readonly onlyChanged: OnlyChanged;
-  /** More than one platform: each capture goes to its own subdirectory of `--out`. */
-  readonly several: boolean;
-}
-
-function captureFlags(options: CaptureFlags) {
-  const { settle, stabilityGap, renderTimeout, attempts, filter, limit } = options;
-  return {
-    ...{ settle, stabilityGap, renderTimeout, attempts },
-    ...(filter === undefined ? {} : { filter }),
-    ...(limit === undefined ? {} : { limit }),
-  };
-}
-
-/** Capture the target into `dir`. */
-async function captureInto(
-  dir: string,
-  target: IosTarget | WebTarget,
-  { bundleId }: PreparedTarget,
-  { options, deps }: RunShared,
-  choose: ChooseStories | undefined,
-): Promise<void> {
-  const flags = { ...captureFlags(options), ...(choose === undefined ? {} : { choose }) };
-  if (target.kind === 'web') {
-    await deps.captureWeb({ ...flags, ...webCaptureSettings(target), out: dir });
-    return;
-  }
-  await deps.capture({
-    ...flags,
-    ...iosCaptureSettings(target),
-    out: dir,
-    port: options.port,
-    ...(options.host === undefined ? {} : { host: options.host }),
-    connectTimeout: options.connectTimeout,
-    ...(bundleId === undefined ? {} : { bundleId }),
-  });
-}
-
-const discard = (dir: string): Promise<void> => rm(dir, { recursive: true, force: true });
-
-/** How to publish the capture in `dir` when the server, or the way to it, let the run down. */
-function howToPublish(dir: string, { deviceName, buildTarget }: RunTarget): string {
-  const names = [
-    ...(deviceName === undefined ? [] : [` --device-name "${deviceName}"`]),
-    ...(buildTarget === undefined ? [] : [` --target "${buildTarget}"`]),
-  ];
-  return (
-    'the capture is complete; to publish it without capturing again: ' +
-    `targus run --from-capture "${dir}"${names.join('')}`
-  );
-}
-
-/** The capture directory: a `--from-capture` one as given, or a fresh capture of the target. */
-async function captureDir(
-  prepared: PreparedTarget,
-  out: string | undefined,
-  shared: RunShared,
-  choose: ChooseStories | undefined,
-): Promise<string> {
-  const { target } = prepared;
-  if (target.kind === 'dir') return path.resolve(target.dir);
-  const dir = out ?? (await shared.deps.makeTempDir());
-  try {
-    await captureInto(dir, target, prepared, shared, choose);
-  } catch (error) {
-    // A capture that failed or was stopped has nothing in it, and nobody knows of this directory.
-    if (out === undefined) await discard(dir);
-    throw error;
-  }
-  return path.resolve(dir);
-}
+import type { TargetOutcome } from '../run/targets-summary.ts';
 
 /** A published build, and what `--only-changed` made of its capture. */
 export interface PublishedTarget extends RunBuildOutput {
   readonly onlyChanged: OnlyChangedReport | null;
 }
 
-/** The directory in `--out` for the target; undefined for a temporary one. */
-function outputDir({ kind }: RunTarget, { options: { out }, several }: RunShared) {
-  return out === undefined || !several ? out : path.join(out, kind);
+/** One target of a run, from its capture directory to its build. */
+export interface TargetRunOptions {
+  readonly prepared: PreparedTarget;
+  /** What the log calls it, when the run has several. */
+  readonly label: string;
+  readonly dir: string;
+  /** Nobody else knows of `dir`, so it is removed with a capture that failed. */
+  readonly isTemporary: boolean;
+  /** The run has no other target, so its error is the error of the run. */
+  readonly isAlone: boolean;
+  /** Its lines are mixed with those of others, so each says whose it is. */
+  readonly isMixed: boolean;
+  readonly onlyChanged: OnlyChanged;
+  readonly context: PublishContext;
+  readonly deps: PublishDeps;
 }
 
-/** Capture the target, unless its capture is given, and publish it as a build. */
-export async function publishTarget(
-  prepared: PreparedTarget,
-  shared: RunShared,
-): Promise<PublishedTarget> {
-  const { deps } = shared;
-  const { target } = prepared;
-  const platformOut = outputDir(target, shared);
-  const chooser = chooserFor(target, { ...shared, log: deps.log });
-  const dir = await captureDir(prepared, platformOut, shared, chooser.choose);
-  deps.log(`loading capture from ${dir}`);
-  const loaded = await loadCapture(dir);
-  checkCapturePlatform(target, dir, loaded.platform);
-  const device = prepared.device ?? loaded.deviceName;
-  if (device === null) throw new TargusError('bad_request', noDeviceName);
-  // Nobody else knows of a directory that this run made.
-  const isOwn = target.kind !== 'dir' && platformOut === undefined;
-  const publishing = runBuild({
-    report: loaded.report,
-    git: shared.git,
-    ci: shared.ci,
-    ciUrl: shared.ci.url,
-    runtime: loaded.runtime,
-    cliVersion,
-    autoAccept: shared.autoAccept,
-    device,
-    appearance: loaded.appearance,
-    ...(target.buildTarget === undefined ? {} : { target: target.buildTarget }),
-    platform: loaded.platform,
-    pixelRatio: loaded.pixelRatio,
-    api: shared.api,
-    clock: deps.clock,
-    ids: deps.ids,
-    compareImages: compareWithCore,
-    hash: sha256Hex,
-    leftOutAgainst: loaded.baselineBuildId,
-    modules: loaded.modules,
-    warn: deps.log,
-    log: deps.log,
-    isBlank: loaded.platform === 'web' ? isBlankPng : isBlankScreen,
-  });
-  const output = await publishing.catch(async (error: unknown) => {
-    const isEmpty = isEmptyCapture(loaded.report);
-    if (isOwn && isEmpty) await discard(dir);
-    if (target.kind !== 'dir' && !isEmpty) deps.log(howToPublish(dir, target));
-    throw error;
-  });
-  if (isOwn) await discard(dir);
-  for (const line of formatRunSummary(output)) deps.log(line);
-  return { ...output, onlyChanged: chooser.report() };
+/**
+ * Whatever goes wrong with a target stays with it: its check fails and `error` says why, and the
+ * others go on (ADR 0038, ADR 0069).
+ */
+export class TargetRun implements TargetOutcome {
+  output: PublishedTarget | null = null;
+  error: Error | null = null;
+  /** The directory holds a capture that is worth publishing, whatever comes of it now. */
+  private isCaptured = false;
+  readonly prepared: PreparedTarget;
+  readonly label: string;
+  readonly dir: string;
+  /** Which stories the capture may leave out. */
+  readonly chooser: TargetChooser;
+
+  constructor(private readonly options: TargetRunOptions) {
+    this.prepared = options.prepared;
+    this.label = options.label;
+    this.dir = path.resolve(options.dir);
+    const { prepared, context, onlyChanged } = options;
+    this.chooser = chooserFor(prepared, { ...context, onlyChanged, log: this.log });
+  }
+
+  /** The capture is over: publish it, or with `error` give the target up. */
+  async captured(error: Error | null): Promise<void> {
+    if (error !== null) return this.failed(error);
+    try {
+      this.log(`loading capture from ${this.dir}`);
+      const capture = await loadCapture(this.dir);
+      this.isCaptured = !isEmptyCapture(capture.report);
+      this.output = await this.publish(capture);
+    } catch (caught) {
+      this.sayHowToPublish();
+      await this.failed(caught instanceof Error ? caught : new Error(String(caught)));
+      return;
+    }
+    await this.discard();
+  }
+
+  /** Every capture of the run has ended early, for a reason that is not of this target. */
+  async stopped(error: Error): Promise<void> {
+    if (this.output !== null || this.error !== null) return;
+    if (this.isCaptured) this.sayHowToPublish();
+    else if (error instanceof InterruptedError) await this.discard();
+    else await this.failed(error);
+  }
+
+  private readonly log = (line: string): void => {
+    const { isMixed, label, deps } = this.options;
+    deps.log(isMixed ? `[${label}] ${line}` : line);
+  };
+
+  private async publish(capture: LoadedCapture): Promise<PublishedTarget> {
+    const { context, deps, isMixed, label } = this.options;
+    const { log } = this;
+    const output = await publishCapture(capture, this.prepared, context, { ...deps, log });
+    // At once, so that no line of another device comes between.
+    const summary = formatRunSummary(output);
+    for (const line of isMixed ? [`== ${label} ==`, ...summary] : summary) deps.log(line);
+    return { ...output, onlyChanged: this.chooser.report() };
+  }
+
+  get publishCommand(): string | null {
+    if (!this.isCaptured) return null;
+    const { deviceName, buildTarget } = this.prepared.target;
+    const names = [
+      ...(deviceName === undefined ? [] : [` --device-name "${deviceName}"`]),
+      ...(buildTarget === undefined ? [] : [` --target "${buildTarget}"`]),
+    ];
+    return `targus run --from-capture "${this.dir}"${names.join('')}`;
+  }
+
+  /** When the server, or the way to it, let the run down after the capture. */
+  private sayHowToPublish(): void {
+    const { publishCommand } = this;
+    if (publishCommand === null || this.prepared.target.kind === 'dir') return;
+    this.log(`the capture is complete; to publish it without capturing again: ${publishCommand}`);
+  }
+
+  private async failed(error: Error): Promise<void> {
+    const { isAlone, isMixed, label } = this.options;
+    this.error = error;
+    const failure = `failed: ${error.message}`;
+    if (!isAlone) this.log(isMixed ? failure : `${label} ${failure}`);
+    if (!this.isCaptured) await this.discard();
+    await this.failCheck();
+  }
+
+  /** Remove a directory that nobody else knows of, once nothing in it is needed any more. */
+  private async discard(): Promise<void> {
+    if (!this.options.isTemporary) return;
+    await rm(this.dir, { recursive: true, force: true }).catch(() => undefined);
+  }
+
+  /**
+   * Without a build there would be no check, and a pull request that requires it would wait for
+   * ever without a word. Only an attempt: the run fails as it is.
+   */
+  private async failCheck(): Promise<void> {
+    const { api, git, ci } = this.options.context;
+    const request = { sha: git.sha, ...this.prepared.scope, ciUrl: ci.url };
+    await api.skipReview({ ...request, outcome: 'failed' }).catch(() => undefined);
+  }
 }

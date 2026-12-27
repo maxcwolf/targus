@@ -27,12 +27,17 @@ interface Indicator {
 }
 
 /**
- * The indicator of a screen, measured on simulators of iOS 18.3 (ADR 0055). Every iPhone without a
- * home button is more than twice as tall as it is wide, and no other iPhone is; its indicator is
+ * Whether it is the screen of an iPhone without a home button, whose status bar goes around a camera.
+ * Each of them is more than twice as tall as it is wide, and no other iPhone and no iPad is.
+ */
+export const isTallPhone = ({ width, height }: Size): boolean => height > 2 * width;
+
+/**
+ * The indicator of a screen, measured on simulators of iOS 18.3 (ADR 0055). That of a tall iPhone is
  * 5 points tall, 8 from the bottom, and 0.357 of the width.
  */
 function indicatorOf({ width, height }: Size): Indicator | null {
-  if (height > 2 * width) {
+  if (isTallPhone({ width, height })) {
     const pixelsPerPoint = width < 1000 ? 2 : 3;
     const ofWidth = Math.ceil(width * 0.357);
     return { width: ofWidth, height: 5 * pixelsPerPoint, bottom: 8 * pixelsPerPoint };

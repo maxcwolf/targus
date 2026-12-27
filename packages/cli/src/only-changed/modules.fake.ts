@@ -55,6 +55,8 @@ export function fakeBaseline(
     id: 'build-41',
     number: 41,
     sha: 'd'.repeat(40),
+    device: 'iPhone 17',
+    runtime: 'iOS 26.0',
     hasModules: true,
     partial: false,
     stories: fakeIndex.map(({ id }) => ({

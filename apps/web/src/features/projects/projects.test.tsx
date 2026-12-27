@@ -104,7 +104,7 @@ describe('BuildsPage edge cases', () => {
     const steps = await screen.findByRole('region', { name: 'No builds yet' });
     expect(steps).toHaveTextContent('acme/mobile');
     expect(steps).toHaveTextContent(`export TARGUS_API_URL=${globalThis.location.origin}`);
-    expect(steps).toHaveTextContent('npx targus run --udid "$UDID" --app build/MyApp.app');
+    expect(steps).toHaveTextContent('npx targus run --device "iPhone 16" --app build/MyApp.app');
     expect(steps).not.toHaveTextContent('--base-branch');
     expect(within(steps).getAllByRole('button', { name: /^Copy the/ })).toHaveLength(3);
     expect(screen.getByRole('link', { name: "project's settings" })).toHaveAttribute(
