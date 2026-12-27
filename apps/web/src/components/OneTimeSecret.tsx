@@ -24,16 +24,13 @@ export function OneTimeSecret({ secret, name, children }: OneTimeSecretProps): R
   };
   return (
     <>
-      <Banner action={<CopyButton text={secret} label={`Copy the ${name}`} onCopied={onCopied} />}>
-        Copy it now: it is shown only this once. {children}
-      </Banner>
-      <pre
-        className="one-time-secret"
-        aria-label={`${name.slice(0, 1).toUpperCase()}${name.slice(1)}`}
-        onCopy={onCopied}
-      >
-        {secret}
-      </pre>
+      <Banner>Copy it now: it is shown only this once. {children}</Banner>
+      <div className="one-time-secret">
+        <pre aria-label={`${name.slice(0, 1).toUpperCase()}${name.slice(1)}`} onCopy={onCopied}>
+          {secret}
+        </pre>
+        <CopyButton text={secret} label={`Copy the ${name}`} onCopied={onCopied} />
+      </div>
       <LeaveGuard
         active={!copied}
         title={`Leave without the ${name}?`}

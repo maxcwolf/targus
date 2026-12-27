@@ -19,6 +19,8 @@ export interface ComposerProps {
   readonly onSubmit: (text: string) => void;
   /** Another button beside it. It gets the text, or null while that cannot be sent. */
   readonly secondary?: (text: string | null) => ReactNode;
+  /** The reviewer has opened it since the comments are shown; it was not simply there. */
+  readonly justOpened?: boolean;
   readonly ref?: Ref<HTMLTextAreaElement>;
 }
 
@@ -30,7 +32,7 @@ function lengthProblem(text: string): string | undefined {
 
 /** A box to write a comment in, and the button that sends it. Ctrl or Cmd with Enter sends it too. */
 export function Composer(props: ComposerProps): ReactElement {
-  const { label, draftKey, submitLabel, error, onSubmit, secondary, ...box } = props;
+  const { label, draftKey, submitLabel, error, onSubmit, secondary, justOpened, ...box } = props;
   const draft = useDraft(draftKey) ?? '';
   const problem = lengthProblem(draft);
   const text = draft.trim() === '' || problem !== undefined ? null : draft.trim();
@@ -39,7 +41,7 @@ export function Composer(props: ComposerProps): ReactElement {
   };
   return (
     <form
-      className="composer"
+      className={justOpened ? 'composer just-opened' : 'composer'}
       onSubmit={(event) => {
         event.preventDefault();
         submit();

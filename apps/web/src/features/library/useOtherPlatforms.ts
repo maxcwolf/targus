@@ -10,9 +10,13 @@ import type {
 import type { LibraryPlace } from './LibraryLink.tsx';
 import { libraryOptions, libraryQuery } from './useLibrary.ts';
 
-/** One picture of a story, the build it is from, and whether that captured or only accepted it. */
+/**
+ * One picture of a story, the build it is from, and whether that captured or only accepted it, with all
+ * the `stories` of its library, which tell how large the screen is (`firstScreen`).
+ */
 export interface Capture {
   readonly story: LibraryStory;
+  readonly stories: readonly LibraryStory[];
   readonly build: Build;
   readonly basis: LibraryBasis;
 }
@@ -58,9 +62,9 @@ export function useOtherPlatforms(
   });
   return libraries.flatMap(({ data }) => {
     if (!data?.build) return [];
-    const { build, basis } = data;
-    return data.stories
+    const { build, basis, stories } = data;
+    return stories
       .filter((story) => story.storyId === storyId)
-      .map((story) => ({ story, build, basis }));
+      .map((story) => ({ story, stories, build, basis }));
   });
 }

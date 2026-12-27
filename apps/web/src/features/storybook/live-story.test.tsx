@@ -322,14 +322,18 @@ describe('the panel of the controls', () => {
   });
 
   it.each([
-    ['no args', {}],
-    ['args that have no control', { icon: { control: false } }],
-  ])('says when a story has none: %s', async (_, argTypes) => {
+    ['no args', {}, {}, 'This story has no controls.'],
+    [
+      'args that cannot be changed',
+      { icon: { control: false } },
+      { icon: 'star' },
+      'None of its values can be changed here.',
+    ],
+  ])('says when a story has none: %s', async (_, argTypes, args, text) => {
     renderApp(page);
-    const args = { icon: 'star' };
     say(await liveFrame(), 'storyPrepared', { id: 'button--primary', argTypes, args });
 
-    expect(screen.getByText('This story has no controls.')).toBeInTheDocument();
+    expect(screen.getByText(text)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Reset' })).not.toBeInTheDocument();
   });
 });

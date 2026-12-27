@@ -183,7 +183,13 @@ export function Controls({ live }: { readonly live: LiveStory }): ReactElement {
           </Button>
         ) : null}
       </header>
-      {live.args && !canChange ? <p className="muted">This story has no controls.</p> : null}
+      {live.args && !canChange ? (
+        <p className="muted">
+          {args.length === 0
+            ? 'This story has no controls.'
+            : 'None of its values can be changed here.'}
+        </p>
+      ) : null}
       {args.map((row) => (
         <Row key={row.name} row={row} setArg={setArg} />
       ))}

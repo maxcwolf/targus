@@ -82,6 +82,15 @@ describe('a build that is still uploading', () => {
 });
 
 describe('the filter a build opens on', () => {
+  it('is its own when the address has one that is none', async () => {
+    renderApp('/builds/build-12?filter=Unreviewed');
+
+    expect(
+      await screen.findByRole('button', { name: '2 Unreviewed', pressed: true }),
+    ).toBeInTheDocument();
+    expect(rowNames()).toEqual(['Large', 'Primary']);
+  });
+
   it('stays when the last change is decided, and says the review is done', async () => {
     const { router } = renderApp('/builds/build-12');
     await waitFor(() => {

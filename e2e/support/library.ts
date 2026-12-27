@@ -20,6 +20,13 @@ export async function expectLibraryOfThreeStories(page: Page): Promise<void> {
   const drawer = page.getByRole('dialog', { name: 'Stories' });
   await expect(drawer.getByRole('link', { name: 'Red' })).toBeInViewport({ ratio: 1 });
   await page.keyboard.press('Escape');
+  // Where the story is further down than the window, the way out and the search stay over it.
+  await page.setViewportSize({ width: 390, height: 300 });
+  await page.getByRole('button', { name: 'Stories' }).click();
+  await expect(drawer.getByRole('link', { name: 'Red' })).toBeInViewport({ ratio: 1 });
+  await expect(drawer.getByRole('button', { name: 'Close' })).toBeInViewport({ ratio: 1 });
+  await expect(drawer.getByRole('searchbox')).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('Escape');
   if (wide) await page.setViewportSize(wide);
 }
 

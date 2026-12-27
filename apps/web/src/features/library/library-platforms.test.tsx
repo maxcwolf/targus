@@ -45,6 +45,14 @@ async function switchTo(label: string): Promise<void> {
 }
 
 describe('LibraryPage platforms', () => {
+  it('shows the first one when the address asks for one that is none', async () => {
+    twoPlatforms();
+    renderApp(`${library}?platform=windows`);
+
+    const platforms = await screen.findByLabelText('Platform');
+    expect(within(platforms).getByRole('button', { pressed: true })).toHaveTextContent('iOS');
+  });
+
   it('has no platform switch when only one platform has a library', async () => {
     renderApp(library);
 

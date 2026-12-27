@@ -53,6 +53,7 @@ export function SidebarLayout(props: SidebarLayoutProps): ReactElement {
           }}
         >
           <div
+            className="sidebar-drawer"
             onClick={(event) => {
               if (event.target instanceof Element && event.target.closest('a')) setOpen(false);
             }}

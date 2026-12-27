@@ -37,6 +37,14 @@ describe('QuarantinePage', () => {
     expect(error).toHaveTextContent(/Last differed in build 11 on Nov 1, 2026.*Error/);
   });
 
+  it('names the target it last differed in, which another one knows nothing of', async () => {
+    apiState.builds = apiState.builds.map((build) => ({ ...build, target: 'ipad' }));
+    setQuarantined('snap-new', 'Its clock runs');
+    const [row] = await openRows();
+
+    expect(row).toHaveTextContent(/since it was new in build 12 \(ipad\) on Nov 2, 2026/);
+  });
+
   it('shows variants that were quarantined together as one story, with when it was steady', async () => {
     const [first] = apiState.snapshots.filter(({ id }) => id === 'snap-new');
     if (!first) throw new Error('story missing');

@@ -1,5 +1,6 @@
 import type { GetLibraryResponse, LibraryStory } from '@targus/core/browser';
 
+import { ScreenOnlyNotice } from '../../components/ScreenOnlyNotice.tsx';
 import { isDevice } from './capture-sizes.ts';
 import { Captures } from './Captures.tsx';
 import { CaptureTools } from './CaptureTools.tsx';
@@ -28,9 +29,9 @@ export interface CapturesViewOptions {
  */
 export function capturesView(options: CapturesViewOptions): StoryView | null {
   const { place, library, entry, variant, settings, elsewhere } = options;
-  const { basis, build } = library;
+  const { basis, build, stories } = library;
   if (build === null || variant === undefined) return null;
-  const captures = entry.variants.map((story) => ({ story, build, basis }));
+  const captures = entry.variants.map((story) => ({ story, stories, build, basis }));
   const currentKey = storyKey(variant);
   const canFrame = [...captures, ...elsewhere].some((capture) => isDevice(capture.build));
   return {
@@ -45,6 +46,7 @@ export function capturesView(options: CapturesViewOptions): StoryView | null {
     content: (
       <>
         <StoryNote {...{ basis, build }} story={variant} />
+        <ScreenOnlyNotice build={build} height={variant.height} />
         <Captures {...{ place, captures, elsewhere, currentKey, settings }} />
       </>
     ),

@@ -59,7 +59,11 @@
 .drawer-bottom::backdrop {
   background: none;
 }
+/* Its title and close button stay in reach: what is under them scrolls. */
 .drawer .dialog-content {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
   padding: var(--space-2) 0 0;
 }
 .drawer .dialog-header {

@@ -293,6 +293,10 @@
   padding: var(--frame-pad);
   background: var(--surface);
 }
+/* Zoomed, the capture beside it has the size of the zoom and scrolls, and this keeps to its column. */
+.zoom-scaled .missing.stage {
+  width: min(280px, var(--col-w) - var(--frame-edge));
+}
 @media (prefers-reduced-motion: reduce) {
   /* Still a strobe, or the button would seem broken, but a slow fade in place of the blink. */
   .stage .diff-layer.diff-strobe {

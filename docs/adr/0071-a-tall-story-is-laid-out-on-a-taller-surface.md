@@ -64,7 +64,8 @@ keeps to the screen, and the run says why once, or beside the story when it is a
 does with an older `withTargus`, on the old architecture, or with `storyViewWrapper: false`. When it is about
 the whole app, nobody knows which stories are cut, so no story can be marked. The reason is then
 `notMeasured` on the manifest and the build: `targus capture` and `targus run` repeat it at their end,
-and the build page shows it as one notice.
+and the build page shows it as one notice. A line above each picture of such a build, in the review and in
+the library, says that its end is cut off if the story is taller than the screen.
 
 **What is not in the picture is said**: `clipped` on the result, the snapshot and the manifest is `{
 reason, hidden }`, in points, or CSS pixels on the web. `limit` is a story that is too tall, `modal`

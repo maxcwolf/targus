@@ -116,11 +116,12 @@ interface RunningStory {
 
 function interactiveView(options: LiveViewsOptions, running: RunningStory): StoryView {
   const { place, variant, settings, fullScreen } = options;
-  const { build, basis } = options.library;
-  const captured = build && variant ? { story: variant, build, basis } : undefined;
+  const { build, basis, stories } = options.library;
+  const captured = build && variant ? { story: variant, stories, build, basis } : undefined;
   const { storybook, live, pixels } = running;
   // Of a capture taller than its screen the live story gets a screen, and scrolls as on the device.
-  const device = build && isDevice(build) ? firstScreen(pointSize(pixels, build)) : null;
+  const device =
+    build && isDevice(build) ? firstScreen(pointSize(pixels, build), { build, stories }) : null;
   const viewports = viewportsFor(device);
   const viewport = currentViewport(viewports, settings.viewport, build);
   return {
@@ -148,7 +149,7 @@ function compareView(options: LiveViewsOptions, beside: Capture, running: Runnin
   const { storybook, live, pixels } = running;
   const { build, story: variant } = beside;
   const points = pointSize(pixels, build);
-  const size = isDevice(build) ? firstScreen(points) : points;
+  const size = isDevice(build) ? firstScreen(points, beside) : points;
   return {
     id: 'compare',
     label: 'Compare',
@@ -187,5 +188,5 @@ export function useLiveViews(options: LiveViewsOptions): StoryView[] {
   const running = { storybook: published.storybook, live, pixels };
   const interactive = interactiveView(options, running);
   if (!build || !variant) return [interactive];
-  return [interactive, compareView(options, { story: variant, build, basis }, running)];
+  return [interactive, compareView(options, { story: variant, stories, build, basis }, running)];
 }

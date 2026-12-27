@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { BuildWithSummary } from './build-summary.ts';
-import { Platform } from './build.ts';
+import { BuildTarget, Platform } from './build.ts';
 import { Quarantine, SnapshotState } from './snapshot.ts';
 import { storable } from './text.ts';
 
@@ -52,6 +52,8 @@ export const QuarantinedStory = z.object({
     build: z.object({
       id: z.string().min(1),
       number: z.number().int().positive(),
+      /** Absent from the answers of a server that names the build alone. */
+      target: BuildTarget.default(''),
       createdAt: z.iso.datetime(),
     }),
   }),

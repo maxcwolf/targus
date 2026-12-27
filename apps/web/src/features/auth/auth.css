@@ -22,6 +22,10 @@
   padding: var(--space-8);
   text-align: center;
 }
+/* It is all there is on the page, so it is in the middle of the window. */
+.page:has(> .sign-in) {
+  max-width: none;
+}
 .sign-in h1 {
   margin-bottom: var(--space-2);
 }

@@ -20,6 +20,7 @@ export interface QuarantineHarness {
 }
 
 const day = (date: number): Date => new Date(Date.UTC(2026, 0, date));
+const onIpad = { target: 'ipad' };
 let githubId = 9600;
 
 async function seedUser({ users }: QuarantineHarness, login: string): Promise<string> {
@@ -189,7 +190,7 @@ function describeList(name: string, harness: Harness): void {
       const createdBy = await seedUser(h, 'qc-eve');
       const names = { title: 'Kit/Clock', name: 'Ticking' };
       await seedBuild(h, projectId, 'qc-f1', { state: 'new', ...names });
-      await seedBuild(h, projectId, 'qc-f2', { state: 'unstable', ...names });
+      await seedBuild(h, projectId, 'qc-f2', { state: 'unstable', ...names }, onIpad);
       await seedBuild(h, projectId, 'qc-f3', { state: 'unchanged', ...names });
       await seedBuild(h, projectId, 'qc-f4', { state: 'skipped', ...names });
       await seedBuild(h, projectId, 'qc-f5', { state: 'error', variant: 'dark' });
@@ -226,7 +227,7 @@ function describeList(name: string, harness: Harness): void {
         latest: {
           snapshotId: 'qc-f2-s',
           state: 'unstable',
-          build: { id: 'qc-f2', number: 2, createdAt: '2026-01-01T00:00:00.000Z' },
+          build: { id: 'qc-f2', number: 2, createdAt: day(1).toISOString(), ...onIpad },
         },
       });
     });

@@ -65,8 +65,8 @@ export function createInMemoryQuarantine({
         const [last] = await builds.listStoryHistory(projectId, row, { limit: 1 });
         if (last === undefined) return [];
         const { id: snapshotId, title, name, state } = last.snapshot;
-        const { id, number, createdAt } = last.build;
-        const latest = { snapshotId, state, build: { id, number, createdAt } };
+        const { id, number, target, createdAt } = last.build;
+        const latest = { snapshotId, state, build: { id, number, target, createdAt } };
         return [{ ...(await toRecord(row)), title, name, latest }];
       });
       return (await Promise.all(listed)).flat();

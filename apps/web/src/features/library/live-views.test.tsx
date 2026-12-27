@@ -190,9 +190,9 @@ describe('a story that was captured taller than its screen', () => {
 
     const frame = await liveFrame();
     await waitFor(() => {
-      expect(screen.getByLabelText('Viewport')).toHaveDisplayValue('Device (393 × 865)');
+      expect(screen.getByLabelText('Viewport')).toHaveDisplayValue('Device (393 × 852)');
     });
-    expect(screenOf(frame)).toBe('393px 865px');
+    expect(screenOf(frame)).toBe('393px 759px');
   });
 
   it('is compared one screen at a time, or both would be slivers', async () => {
@@ -201,11 +201,46 @@ describe('a story that was captured taller than its screen', () => {
 
     const frame = await liveFrame();
     await waitFor(() => {
-      expect(screenOf(frame)).toBe('393px 865px');
+      expect(screenOf(frame)).toBe('393px 759px');
     });
     expect(screen.getByRole('group', { name: 'Button : Primary, scrollable' })).toBeVisible();
     const strip = document.querySelector<HTMLElement>('.captures');
-    expect(strip?.style.getPropertyValue('--max-h')).toBe('865');
+    expect(strip?.style.getPropertyValue('--max-h')).toBe('852');
+  });
+});
+
+describe('a story that was captured a little taller than its screen', () => {
+  /** An iPhone 16 whose first story is 873 points tall. */
+  function slightlyTaller(): void {
+    imagesOf(1179, 2619);
+    const { stories, ...rest } = initialLibrary();
+    apiState.library = {
+      ...rest,
+      stories: stories.map((story, index) => ({
+        ...story,
+        width: 1179,
+        height: index === 0 ? 2619 : 2556,
+      })),
+    };
+  }
+
+  it('runs in the screen of the device, between the bars of that', async () => {
+    slightlyTaller();
+    renderApp(`${library}?story=button--primary&view=interactive`);
+
+    expect(screenOf(await liveFrame())).toBe('393px 759px');
+    expect(screen.getByLabelText('Viewport')).toHaveDisplayValue('Device (393 × 852)');
+  });
+
+  it('is compared with it on that screen, and scrolls there', async () => {
+    slightlyTaller();
+    renderApp(`${library}?story=button--primary&view=compare`);
+
+    expect(screenOf(await liveFrame())).toBe('393px 759px');
+    const capture = await screen.findByRole('group', { name: 'Button : Primary, scrollable' });
+    expect(capture.closest<HTMLElement>('.capture')?.style.getPropertyValue('--screen-h')).toBe(
+      '852',
+    );
   });
 });
 

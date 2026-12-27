@@ -40,6 +40,8 @@
   --surface: light-dark(#ffffff, #1e2125);
   --subtle: light-dark(#fbfcfd, #1b1e21);
   --fill: light-dark(#f3f3f3, #2a2e33);
+  /* The chosen one of a row of `--fill`: raised from it, so lighter than it in the dark too. */
+  --segment: light-dark(#ffffff, #4c535b);
   --border: light-dark(rgb(0 0 0 / 10%), rgb(255 255 255 / 13%));
   /* The edge of a text field, which has to be seen (3:1). */
   --border-strong: light-dark(#83888d, #7d848b);

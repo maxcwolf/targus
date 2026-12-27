@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { http } from 'msw';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { comment, commentState, hubot, storeThread } from '../../test/comments-api.ts';
 import { box, button, holdAnswers, open, panel, texts, type } from '../../test/comments-page.ts';
@@ -8,6 +8,10 @@ import { apiState, server } from '../../test/msw.ts';
 
 beforeEach(() => {
   apiState.features = { ...apiState.features, comments: true };
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 describe('writing', () => {
@@ -32,6 +36,18 @@ describe('writing', () => {
       ['POST /api/snapshots/snap-changed/comments', { body: 'Too low' }],
     ]);
     expect(await screen.findByRole('button', { name: /1 comment, 1 unresolved/ })).toBeVisible();
+  });
+});
+
+describe('the box of a reply', () => {
+  it('is in sight with its buttons, wherever the thread is', async () => {
+    storeThread('snap-changed', [comment('a', { author: hubot })]);
+    await open();
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Reply' }));
+
+    expect(scroll.mock.contexts).toEqual([box('Reply').closest('form')]);
   });
 });
 

@@ -42,7 +42,12 @@ function selectWithLatest(db: PostgresDatabase, projectId: string) {
       title: snapshots.title,
       name: snapshots.name,
       latest: { snapshotId: snapshots.id, state: snapshots.state },
-      build: { id: builds.id, number: builds.number, createdAt: builds.createdAt },
+      build: {
+        id: builds.id,
+        number: builds.number,
+        target: builds.target,
+        createdAt: builds.createdAt,
+      },
     })
     .from(q)
     .innerJoin(users, eq(users.id, q.createdBy))

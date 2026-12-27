@@ -139,7 +139,7 @@
   .bar-title {
     align-items: center;
   }
-  /* The component and the story on a line each, and under them the build and the badges on another. */
+  /* The component and the story on a line each, and under them the build and the badges. */
   .bar-title-text {
     display: flex;
     flex: 1;
@@ -165,8 +165,9 @@
     overflow: hidden;
     clip-path: inset(50%);
   }
+  /* Whole while there is room for that: the badges then go under it. */
   .snapshot-bar .subline {
-    flex: 1 1 80px;
+    flex: 0 1 auto;
     min-width: 0;
   }
   .snapshot-bar .meta {

@@ -2,4 +2,4 @@
 // (.dependency-cruiser.cjs `web-features-through-index`, ADR 0019).
 export { FullStorybookPage } from './FullStorybookPage.tsx';
 export { LibraryPage } from './LibraryPage.tsx';
-export { validateLibrarySearch } from './stories.ts';
+export { librarySearchParams, validateLibrarySearch } from './stories.ts';

@@ -61,6 +61,25 @@ async function expectCaptureAbove(page: Page, drawer: Locator): Promise<void> {
     .toBe(true);
 }
 
+/** Writes a reply in the sheet of a phone, after leaving one open: there is room for one box at a time. */
+async function replyOnPhone(page: Page, drawer: Locator, text: string): Promise<void> {
+  const reply = drawer.getByRole('button', { name: 'Reply' });
+  const cancel = drawer.getByRole('button', { name: 'Cancel' });
+  await reply.click();
+  // The one box, with its buttons.
+  await expect(drawer.getByRole('textbox')).toHaveCount(1);
+  await expect(cancel).toBeInViewport({ ratio: 1 });
+  // A reply that was left open does not keep the box for a new comment away the next time.
+  await drawer.getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('button', { name: 'Comments: 1 comment' }).click();
+  await expect(drawer.getByRole('textbox', { name: 'New comment' })).toBeInViewport({ ratio: 1 });
+  await cancel.click();
+  await reply.click();
+  await expect(drawer.getByRole('textbox')).toHaveCount(1);
+  await page.keyboard.type(text);
+  await page.keyboard.press('Control+Enter');
+}
+
 test('a reviewer denies with a reason, and resolves it on the next build from a phone', async ({
   page,
   request,
@@ -96,9 +115,7 @@ test('a reviewer denies with a reason, and resolves it on the next build from a 
   await expect(drawer).toBeVisible();
   await expectCaptureAbove(page, drawer);
   await expect(drawer.getByText('Carried over from build 2')).toBeVisible();
-  await drawer.getByRole('button', { name: 'Reply' }).click();
-  await page.keyboard.type('Fixed');
-  await page.keyboard.press('Control+Enter');
+  await replyOnPhone(page, drawer, 'Fixed');
   await expect(drawer.getByText('Fixed', { exact: true })).toBeVisible();
   // It shows as resolved before it is stored, and a reload meanwhile would cut the request off.
   const stored = page.waitForResponse((response) => response.url().endsWith('/resolved'));

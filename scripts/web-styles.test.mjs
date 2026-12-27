@@ -69,6 +69,7 @@ const rules = [
     atLeast: 4.5,
     pairs: [
       ...on('text muted lighter primary-text', surfaces),
+      ...on('text', 'segment'),
       ...on('positive-text negative-text gold-text', 'bg surface fill'),
       ...on('positive-text', 'positive-tint'),
       ...on('negative-text', 'negative-tint'),
@@ -101,6 +102,10 @@ for (const theme of /** @type {const} */ (['light', 'dark'])) {
         assert.deepEqual(low, []);
       });
     }
+
+    it('raises the chosen segment from its row', () => {
+      assert.ok(luminance(color('segment', theme)) > luminance(color('fill', theme)));
+    });
   });
 }
 

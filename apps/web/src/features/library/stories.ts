@@ -32,6 +32,19 @@ export interface LibrarySearch {
   readonly full?: true;
 }
 
+/** Their names. */
+export const librarySearchParams = [
+  'story',
+  'platform',
+  'target',
+  'branch',
+  'build',
+  'basis',
+  'sha',
+  'view',
+  'full',
+] as const satisfies readonly (keyof LibrarySearch)[];
+
 type SearchValues = { readonly [Key in keyof LibrarySearch]: LibrarySearch[Key] | undefined };
 
 /**

@@ -124,4 +124,12 @@ test('a phone keeps the words for a missing capture inside a box that is next to
     return text.getBoundingClientRect().height - box.clientHeight;
   });
   expect(spill).toBeLessThanOrEqual(0);
+
+  // Zoomed, it still ends before the capture beside it starts.
+  await page.keyboard.press('+');
+  await expect(page.locator('.viewer-pane')).not.toHaveAttribute('data-zoom', 'fit');
+  const box = await missing.boundingBox();
+  const beside = await page.locator('.frame').boundingBox();
+  if (!box || !beside) throw new Error('No placeholder, or no capture, on the page');
+  expect(box.x + box.width).toBeLessThanOrEqual(beside.x);
 });

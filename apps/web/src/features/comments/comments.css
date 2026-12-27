@@ -48,6 +48,13 @@
   padding: var(--space-3) var(--space-4);
   border-top: 1px solid var(--border);
 }
+/*
+ * A sheet has room for one box: that of a reply takes the place of this one, unless this was asked for.
+ * Not that of a reply left open earlier, which may be out of sight: nothing would say where this went.
+ */
+.drawer-bottom .discussion:not(.asked):has(.composer.just-opened) > .composer {
+  display: none;
+}
 .threads,
 .comments {
   margin: 0;
@@ -151,9 +158,4 @@
 }
 .comments-toggle[aria-expanded='true'] {
   background: var(--primary-tint);
-}
-.drawer-bottom .dialog-content {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
 }

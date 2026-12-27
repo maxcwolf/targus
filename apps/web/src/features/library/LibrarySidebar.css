@@ -1,7 +1,3 @@
-/* To the bottom of the window however few stories there are, unless it is in the drawer. */
-.sidebar-layout > .library-sidebar {
-  min-height: calc(100vh - var(--topbar-h));
-}
 .library-sidebar ul {
   list-style: none;
   margin: 0;

@@ -109,17 +109,18 @@ describe('a picture that does not load', () => {
   });
 });
 
+/** The default of the Card story fits its screen, and that with large text is four of them tall. */
+function captureTallCard(): void {
+  captureCardVariants();
+  apiState.library = {
+    ...apiState.library,
+    stories: apiState.library.stories.map((story) =>
+      story.variant === 'ax5' ? { ...story, height: 10_596 } : story,
+    ),
+  };
+}
+
 describe('a story that was captured taller than its screen', () => {
-  /** The default of the Card story fits its screen, and that with large text is four of them tall. */
-  function captureTallCard(): void {
-    captureCardVariants();
-    apiState.library = {
-      ...apiState.library,
-      stories: apiState.library.stories.map((story) =>
-        story.variant === 'ax5' ? { ...story, height: 10_596 } : story,
-      ),
-    };
-  }
   const labels = (): (string | null)[] =>
     [...document.querySelectorAll('.capture-label')].map((label) => label.textContent);
 
@@ -158,6 +159,41 @@ describe('a story that was captured taller than its screen', () => {
 
     await screen.findByRole('heading', { level: 1 });
     expect(document.querySelector('.folded')).not.toBeInTheDocument();
+  });
+});
+
+describe('the frame of a story that is taller than its screen', () => {
+  it('is that of the device, as around its other variants', async () => {
+    captureTallCard();
+    const { build, stories } = apiState.library;
+    apiState.library = {
+      ...apiState.library,
+      build: build && { ...build, pixelRatio: 2 },
+      // An iPhone SE, on which the story is as tall as a larger phone.
+      stories: stories.map((story) => ({
+        ...story,
+        width: 750,
+        height: story.variant === 'ax5' ? 1650 : 1334,
+      })),
+    };
+    renderApp(cardPage);
+
+    await screen.findByRole('heading', { level: 1 });
+    expect(document.querySelectorAll('.captures .device')).toHaveLength(3);
+    expect(document.querySelector('.device.tall')).not.toBeInTheDocument();
+  });
+});
+
+describe('a story of a build that could not measure the app', () => {
+  it('says that its end may be cut off', async () => {
+    const { build } = apiState.library;
+    apiState.library = {
+      ...apiState.library,
+      build: build && { ...build, notMeasured: 'update @targus/react-native' },
+    };
+    renderApp(cardPage);
+
+    expect(await screen.findByText(/its end is cut off/)).toBeVisible();
   });
 });
 

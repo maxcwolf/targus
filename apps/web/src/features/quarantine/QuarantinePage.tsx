@@ -22,10 +22,11 @@ function nameOf({ variants, ...story }: QuarantinedStory): string {
   return fullStoryName({ ...story, variant: others.length > 0 ? 'default' : variant });
 }
 
-/** When the story last gave trouble. One that was only ever `new` never did. */
+/** When the story last gave trouble, and in which target. One that was only ever `new` never did. */
 function Latest({ latest }: Pick<QuarantinedStory, 'latest'>): ReactElement {
   const { build, state } = latest;
-  const where = `in build ${String(build.number)} on ${formatDateTime(build.createdAt)}`;
+  const target = build.target === '' ? '' : ` (${build.target})`;
+  const where = `in build ${String(build.number)}${target} on ${formatDateTime(build.createdAt)}`;
   if (state === 'new') return <>Has not differed since it was new {where}</>;
   return (
     <>

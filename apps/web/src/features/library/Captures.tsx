@@ -1,10 +1,17 @@
 import { Link } from '@tanstack/react-router';
-import type { LibraryStory } from '@targus/core/browser';
 import { type CSSProperties, type ReactElement, useEffect, useRef, useState } from 'react';
 
 import { StateBadge } from '../../components/Badges.tsx';
 import { platformLabel } from '../../components/format.ts';
-import { bounds, firstScreen, isDevice, isTall, pointSize, type Size } from './capture-sizes.ts';
+import {
+  bounds,
+  firstScreen,
+  isDevice,
+  isTall,
+  knownSize,
+  pointSize,
+  type Size,
+} from './capture-sizes.ts';
 import { LibraryLink, type LibraryPlace } from './LibraryLink.tsx';
 import { storyKey, storyTitle } from './stories.ts';
 import { badgeOf } from './story-state.ts';
@@ -80,8 +87,8 @@ function CaptureScreen(props: CaptureFigureProps & { readonly scrolls: boolean }
 export function CaptureFigure(props: CaptureFigureProps): ReactElement {
   const { points, current } = props;
   const { story, build, basis } = props.capture;
-  const { height: screenHeight } = firstScreen(points);
-  const isFolded = props.folds === true && isDevice(build) && screenHeight < points.height;
+  const screen = isDevice(build) ? firstScreen(points, props.capture) : points;
+  const isFolded = props.folds === true && screen.height < points.height;
   const classes = ['capture', ...(current ? ['current'] : []), ...(isFolded ? ['folded'] : [])];
   const row = useRef<HTMLLIElement>(null);
   useEffect(() => {
@@ -90,7 +97,7 @@ export function CaptureFigure(props: CaptureFigureProps): ReactElement {
     if (!current || !item || !strip) return;
     strip.scrollLeft = item.offsetLeft - (strip.clientWidth - item.offsetWidth) / 2;
   }, [current]);
-  const device = isTall(points) ? 'device tall' : 'device';
+  const device = isTall(screen) ? 'device tall' : 'device';
   const badge = badgeOf(basis, { variants: [story] });
   return (
     <li
@@ -100,7 +107,7 @@ export function CaptureFigure(props: CaptureFigureProps): ReactElement {
         {
           '--w': String(points.width),
           '--h': String(points.height),
-          '--screen-h': String(screenHeight),
+          '--screen-h': String(screen.height),
         } as CSSProperties
       }
     >
@@ -116,11 +123,6 @@ export function CaptureFigure(props: CaptureFigureProps): ReactElement {
   );
 }
 
-/** The size the API gave, so that nothing moves when the picture arrives. */
-function knownSize({ width, height }: LibraryStory): Size | undefined {
-  return width === null || height === null ? undefined : { width, height };
-}
-
 /**
  * Every capture of a story, side by side at one scale, so that a tablet is larger than a phone and
  * larger text looks larger. To fit means that the captures of the platform shown do; those of the
@@ -131,6 +133,7 @@ function knownSize({ width, height }: LibraryStory): Size | undefined {
 export function Captures(props: CapturesProps): ReactElement {
   const { place, captures, elsewhere, currentKey, settings } = props;
   const [loaded, setLoaded] = useState<ReadonlyMap<string | null, Size>>(new Map());
+  // The size the API gave is there first, so that nothing moves when the picture arrives.
   const pointsOf = ({ story, build }: Capture): Size =>
     pointSize(loaded.get(story.imageHash) ?? knownSize(story), build);
   const shared = {
@@ -140,7 +143,7 @@ export function Captures(props: CapturesProps): ReactElement {
       setLoaded((before) => new Map([...before, [hash, size]]));
     },
   };
-  const { width, height } = bounds(captures.map(pointsOf));
+  const { width, height } = bounds(captures.map((one) => firstScreen(pointsOf(one), one)));
   const several = captures.length + elsewhere.length > 1;
   const classes = [
     'captures',

@@ -26,7 +26,7 @@
   color: var(--text);
 }
 .segment[aria-pressed='true'] {
-  background: var(--surface);
+  background: var(--segment);
   color: var(--text);
   box-shadow: var(--shadow);
 }

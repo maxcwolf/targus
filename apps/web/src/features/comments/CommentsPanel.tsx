@@ -139,7 +139,7 @@ function Discussion(props: CommentsPanelProps & { readonly user: ReviewerUser })
     send({ ...change, snapshotId });
   };
   return (
-    <div className="discussion">
+    <div className={props.writeRequest > 0 ? 'discussion asked' : 'discussion'}>
       <div className="discussion-threads">
         {threads ? (
           <Threads

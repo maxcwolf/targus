@@ -14,6 +14,7 @@ import { NotFound, RouteCrash } from '../features/errors/index.ts';
 import {
   FullStorybookPage,
   LibraryPage,
+  librarySearchParams,
   validateLibrarySearch,
 } from '../features/library/index.ts';
 import {
@@ -29,6 +30,7 @@ import {
   type SnapshotSearch,
   validateSnapshotSearch,
 } from '../features/snapshot/index.ts';
+import { knownSearch } from './known-search.ts';
 import { plainSearch } from './plain-search.ts';
 import { RootLayout } from './RootLayout.tsx';
 
@@ -47,7 +49,7 @@ const indexRoute = createRoute({
 const newProjectRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/new',
-  validateSearch: validateNewProjectSearch,
+  validateSearch: knownSearch(['installation'], validateNewProjectSearch),
   component: function NewProjectRoute(): ReactElement {
     const { installation } = newProjectRoute.useSearch();
     if (!useFeature('selfServeProjects')) return <NotFound />;
@@ -76,10 +78,12 @@ const projectRoute = createRoute({
   },
 });
 
+const validateLibrary = knownSearch(librarySearchParams, validateLibrarySearch);
+
 const libraryRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/projects/$projectId/library',
-  validateSearch: validateLibrarySearch,
+  validateSearch: validateLibrary,
   component: function LibraryRoute(): ReactElement {
     const { projectId } = libraryRoute.useParams();
     const search = libraryRoute.useSearch();
@@ -92,7 +96,7 @@ const libraryRoute = createRoute({
 const storybookRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/projects/$projectId/storybook',
-  validateSearch: validateLibrarySearch,
+  validateSearch: validateLibrary,
   component: function StorybookRoute(): ReactElement {
     const { projectId } = storybookRoute.useParams();
     const search = storybookRoute.useSearch();
@@ -126,7 +130,7 @@ const keepQuery = { middlewares: [retainSearchParams<FilterSearch>(['q'])] };
 const buildRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/builds/$buildId',
-  validateSearch: validateFilterSearch,
+  validateSearch: knownSearch(['filter', 'q'], validateFilterSearch),
   search: keepQuery,
   component: function BuildRoute(): ReactElement {
     const { buildId } = buildRoute.useParams();
@@ -138,7 +142,7 @@ const buildRoute = createRoute({
 const snapshotRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/builds/$buildId/snapshots/$snapshotId',
-  validateSearch: validateSnapshotSearch,
+  validateSearch: knownSearch(['filter', 'q', 'comments'], validateSnapshotSearch),
   // The comments stay open, too, from one snapshot to the next.
   search: { middlewares: [retainSearchParams<SnapshotSearch>(['q', 'comments'])] },
   component: function SnapshotRoute(): ReactElement {

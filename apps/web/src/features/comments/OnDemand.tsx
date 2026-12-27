@@ -1,4 +1,4 @@
-import { type ReactElement, type ReactNode, useEffect, useRef } from 'react';
+import { type ReactElement, type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { Button } from '../../components/Button.tsx';
 import { useDraft, writeDraft } from '../../components/drafts.ts';
@@ -34,6 +34,8 @@ function useFocusAlong(isOpen: boolean) {
     current?.focus();
     // Where the text goes on: the browser would put the caret before it.
     current?.setSelectionRange(current.value.length, current.value.length);
+    // The buttons under the box too, which can be past the edge of a long discussion.
+    current?.form?.scrollIntoView({ block: 'nearest' });
   }, [isOpen]);
   const go = (): void => {
     isGoing.current = true;
@@ -48,9 +50,11 @@ function useFocusAlong(isOpen: boolean) {
 export function OnDemand(props: OnDemandProps): ReactElement {
   const { open, name, initial = '', draftKey, submitLabel, error, onSubmit } = props;
   const isOpen = useDraft(draftKey) !== null;
+  const [justOpened, setJustOpened] = useState(false);
   const { box, opener, go } = useFocusAlong(isOpen);
   const close = (): void => {
     go();
+    setJustOpened(false);
     writeDraft(draftKey, null);
   };
   if (isOpen) {
@@ -61,6 +65,7 @@ export function OnDemand(props: OnDemandProps): ReactElement {
         draftKey={draftKey}
         submitLabel={submitLabel}
         error={error}
+        justOpened={justOpened}
         onSubmit={(text) => {
           close();
           if (text !== initial.trim()) onSubmit(text);
@@ -81,6 +86,7 @@ export function OnDemand(props: OnDemandProps): ReactElement {
       aria-label={name}
       onClick={() => {
         go();
+        setJustOpened(true);
         writeDraft(draftKey, initial);
       }}
     >

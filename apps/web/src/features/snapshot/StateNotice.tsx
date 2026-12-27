@@ -11,6 +11,7 @@ import type { ReactElement } from 'react';
 
 import { Banner } from '../../components/Banner.tsx';
 import { RenderError } from '../../components/RenderError.tsx';
+import { ScreenOnlyNotice } from '../../components/ScreenOnlyNotice.tsx';
 
 const notices: Partial<Record<SnapshotState, string>> = {
   error:
@@ -83,7 +84,7 @@ function noticeOf(snapshot: Snapshot): string | null {
 
 /** Why a snapshot has no Approve/Deny, and what is odd about its capture. */
 export function StateNotice(props: {
-  readonly build: Pick<Build, 'platform' | 'pixelRatio'>;
+  readonly build: Pick<Build, 'platform' | 'pixelRatio' | 'notMeasured'>;
   readonly snapshot: Snapshot;
 }): ReactElement {
   const { build, snapshot } = props;
@@ -99,6 +100,7 @@ export function StateNotice(props: {
         </Banner>
       ) : null}
       {clipped === null ? null : <Banner>{clippedText(clipped, snapshot, build)}</Banner>}
+      <ScreenOnlyNotice build={build} height={snapshot.height} />
     </>
   );
 }
