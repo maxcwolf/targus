@@ -155,10 +155,12 @@ export {
   captureStartEvent,
   DrawnSettingsPayload,
   nativeDialogEvent,
+  remountingEvent,
   settingsEvent,
   surfaceEvent,
   SurfacePayload,
   surfaceQueryEvent,
+  takeDownEvent,
 } from './capture-events.ts';
 export { Modes, toCaptureModes } from './capture-modes.ts';
 export { ContentSize, defaultContentSize, extraContentSizes } from './content-size.ts';

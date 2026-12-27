@@ -4,6 +4,7 @@ import { clippedLines } from '../capture/clipped-lines.ts';
 import type { CaptureProgress } from '../capture/capture-stories.ts';
 import type { CaptureManifest } from '../capture/manifest.ts';
 import { variantLabel } from '../capture/variant.ts';
+import { missingImagesLines, ownAppearanceLines } from '../capture/warned-lines.ts';
 
 export function progressLine({ index, total, result, skipped }: CaptureProgress): string {
   const position = `${index + 1}/${total} ${variantLabel(result.id, result.variant)}`;
@@ -35,7 +36,11 @@ export function formatCaptureSummary(manifest: CaptureManifest): string[] {
     const groups = summary.duplicateHashes.map((ids) => ids.join(' = '));
     lines.push(`identical images (${groups.length}): ${groups.join('; ')}`);
   }
-  lines.push(...clippedLines(manifest));
+  lines.push(
+    ...clippedLines(manifest),
+    ...missingImagesLines(manifest),
+    ...ownAppearanceLines(manifest),
+  );
   if (summary.skipped.length > 0) lines.push(...skippedLines(summary.skipped));
   if (summary.perStoryMs !== null) {
     const { mean, median, p90, max } = summary.perStoryMs;

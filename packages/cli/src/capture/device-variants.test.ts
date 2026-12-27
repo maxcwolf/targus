@@ -126,6 +126,19 @@ describe('captureStories on a device', () => {
     expect(channel.selected).toEqual(['a--one', 'b--two']);
   });
 
+  it('takes the story down before it puts the device back', async () => {
+    const { channel, driver, input } = setup({ contentSizes: ['ax5'] });
+    let before: string[] = [];
+    channel.takeDownStory = () => {
+      before = settingsOf(driver.calls);
+    };
+
+    await captureStories(input);
+
+    expect(before).toEqual(['ax5']);
+    expect(settingsOf(driver.calls)).toEqual(['ax5', 'l']);
+  });
+
   it('adds the settings to each mode', async () => {
     const mode = (name: string): CaptureMode => ({ name, globals: { name }, viewport: null });
     const { input } = setup({ modes: [mode('brand'), mode('plain')] }, { appearances: ['dark'] });
@@ -150,7 +163,9 @@ describe('captureStories on a device', () => {
       ['a-dark-dark', null],
     ]);
   });
+});
 
+describe('captureStories on a device with a story that opens a native dialog', () => {
   it('starts the app anew before the story after one that opened a native dialog', async () => {
     const { channel, driver, input } = setup({ appearances: ['dark'] });
     channel.setOpensDialog('a--one');
@@ -163,6 +178,42 @@ describe('captureStories on a device', () => {
     expect(methods.filter((method) => method === 'launch')).toHaveLength(2);
     expect(methods.lastIndexOf('setAppearance')).toBeLessThan(methods.lastIndexOf('launch'));
     expect(channel.dialogOpened).toBe(false);
+  });
+
+  it('starts the app anew for another text size, not to open a second dialog', async () => {
+    const { channel, driver, input } = setup({ appearances: ['dark'], contentSizes: ['ax5'] });
+    channel.setOpensDialog('a--one');
+
+    const report = await captureStories({ ...input, stories: index.slice(0, 1) });
+
+    expect(report.stories.map(({ variant, error }) => [variant, error])).toEqual([
+      ...[['default', null], ['ax5', null], ['dark', null], ['dark-ax5', null]], // prettier-ignore
+    ]);
+    const steps = driver.calls.flatMap((call) => {
+      if (call.method === 'launch') return ['launch'];
+      if (call.method === 'setAppearance') return [call.appearance];
+      return call.method === 'setContentSize' ? [call.contentSize] : [];
+    });
+    const once = ['ax5', 'launch', 'dark', 'l', 'launch', 'ax5', 'launch', 'light', 'l'];
+    // Once more in a new app, to see whether the dialog is the story's own.
+    expect(steps).toEqual([...once, 'launch', ...once]);
+    expect(channel.selected).toHaveLength(8);
+  });
+
+  it('fails the size that it cannot set before it starts the app anew', async () => {
+    const { channel, driver, input } = setup({ contentSizes: ['ax5'] });
+    channel.setOpensDialog('a--one');
+    const setContentSize = driver.setContentSize.bind(driver);
+    driver.setContentSize = (size) =>
+      size === 'ax5' ? Promise.reject(new Error('no')) : setContentSize(size);
+
+    const report = await captureStories(input);
+
+    expect(report.stories.map(({ id, variant, error }) => [id, variant, error])).toEqual([
+      ['a--one', 'default', null],
+      ['a--one', 'ax5', 'no'],
+      ['b--two', 'default', null],
+    ]);
   });
 
   it('ends the run when the app does not come back', async () => {

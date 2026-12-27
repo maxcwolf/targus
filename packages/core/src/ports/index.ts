@@ -26,6 +26,7 @@ export type {
   GlobalValue,
   ModeViewport,
   FollowedSettings,
+  FollowOutcome,
   ReportedStory,
   ShownStory,
   StoryCaptureParameters,

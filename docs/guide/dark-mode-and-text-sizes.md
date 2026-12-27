@@ -63,8 +63,21 @@ warning: the app stays in light mode whatever the simulator is set to, so captur
 
 - **The app does not follow the system.** Set `userInterfaceStyle` to `automatic` in Expo's `app.json`, or
   remove `UIUserInterfaceStyle` from `Info.plist`, and build the app again: it is a native setting.
+- **Something calls `Appearance.setColorScheme`.** In the app or in `preview.tsx` it holds for every story. In a
+  story or a decorator it holds for as long as that story is on screen, whose dark picture then is the
+  same as the light one. The summary at the end of the capture names those snapshots:
+
+  ```text
+  warning: 2 snapshots were captured in light mode in place of dark, because the story or a decorator sets it with Appearance.setColorScheme: ...
+  ```
+
+  Remove the call, capture the theme with a [mode](../reference/story-parameters.md#modes), or give the story
+  `appearances: []`.
 - **Your Storybook sets a theme itself**, in a decorator or a global. Have it follow `useColorScheme()`, or
   capture the global with a [mode](../reference/story-parameters.md#modes).
+
+If only one story does not follow, that picture is an error, and the others are as they should be: the message
+says which story it is.
 
 A text that does not grow has `allowFontScaling={false}` or a `maxFontSizeMultiplier`. That is what your
 users see too.

@@ -271,7 +271,7 @@ describe('captureStories when a story fails in one setting', () => {
     });
     channel.followSettings = async (change, { appearance }) => {
       await change();
-      return appearance === 'light';
+      return appearance === 'light' ? 'drawn' : 'late';
     };
 
     const { stories } = await captureStories({ ...input, stories: index.slice(0, 1) });
@@ -282,6 +282,28 @@ describe('captureStories when a story fails in one setting', () => {
         'dark',
         'timeout after 10000ms: the app is still drawing the story in dark mode at text size l',
       ],
+    ]);
+  });
+});
+
+describe('captureStories when a story keeps the app in one appearance', () => {
+  it('fails an appearance the app does not go into with this story, and no other', async () => {
+    const { channel, input } = setup();
+    channel.setOutcome('x--a', {
+      kind: 'rendered',
+      parameters: { ...none, appearances: ['dark'] },
+    });
+    channel.followSettings = async (change, { appearance }) => {
+      await change();
+      return appearance === 'light' ? 'drawn' : 'kept';
+    };
+
+    const { stories } = await captureStories({ ...input, stories: index.slice(0, 2) });
+
+    expect(stories.map(({ id, variant, error }) => [id, variant, error])).toEqual([
+      ['x--a', 'default', null],
+      ['x--a', 'dark', expect.stringContaining('does not go into dark mode while this story')],
+      ['x--b', 'default', null],
     ]);
   });
 });

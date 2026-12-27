@@ -1,6 +1,9 @@
 /** How long a selection waits after `storyRendered` for a decorator nobody has seen yet. */
 export const defaultReportGraceMs = 1000;
 
+/** How long iOS fades an app from light to dark mode, or back, after the app has heard of it. */
+export const defaultFadeMs = 500;
+
 /**
  * How long an app that did not finish a story in time gets to answer a ping. With the default
  * `--render-timeout` a story that blocks JavaScript for less than 20 s fails alone (ADR 0057).
@@ -12,6 +15,7 @@ export interface ChannelTimeouts {
   /** How long `getIndex` waits for the app to connect, to answer and to open its first story. */
   readonly connectTimeoutMs: number;
   readonly reportGraceMs?: number;
+  readonly fadeMs?: number;
   readonly hangGraceMs?: number;
   /** Where a warning goes; stderr by default. */
   readonly warn?: (line: string) => void;

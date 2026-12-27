@@ -56,7 +56,7 @@ the same change.
 | [0039](0039-a-typed-typescript-config-file.md) | A typed TypeScript config file | accepted |
 | [0040](0040-the-build-check-is-a-commit-status.md) | The build's check is a commit status | accepted |
 | [0041](0041-the-image-store-is-chosen-by-config.md) | The image store is chosen by config | accepted |
-| [0042](0042-content-sizes-on-a-device.md) | A device captures a story at the content sizes it lists | accepted, amended by [0062](0062-a-device-capture-holds-the-simulator-still.md) and [0072](0072-android-over-adb-one-session-per-setting.md) |
+| [0042](0042-content-sizes-on-a-device.md) | A device captures a story at the content sizes it lists | accepted, amended by [0062](0062-a-device-capture-holds-the-simulator-still.md), [0065](0065-a-capture-proves-what-it-shows.md) and [0072](0072-android-over-adb-one-session-per-setting.md) |
 | [0043](0043-api-repository-ports.md) | The API's repository interfaces live in a ports directory | accepted |
 | [0044](0044-postgres-beside-d1.md) | Postgres is a second storage implementation, beside D1 | accepted |
 | [0045](0045-postgres-tests-on-pglite-in-node.md) | The Postgres repositories are tested in Node, on PGlite by default | accepted |

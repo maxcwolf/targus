@@ -225,6 +225,7 @@ describe('withTargus with remote images', () => {
       cookie: 'a',
     });
     expect(events()).toEqual(['targus/storyParameters']);
+    expect(sent[0]?.payload).not.toHaveProperty('missingImages');
   });
 
   it('reports at once when no image comes over the network', async () => {
@@ -235,13 +236,13 @@ describe('withTargus with remote images', () => {
     expect(events()).toEqual(['targus/storyParameters']);
   });
 
-  it('reports a story whose image cannot load', async () => {
+  it('reports a story whose image cannot load, and says so', async () => {
     getSizeWithHeaders().mockRejectedValue(new Error('404'));
     const decorate = await withTargus();
     await render(decorate(image({ uri: 'http://example.org/a.png' }), { id: 'a--b' }));
     await flush();
 
-    expect(events()).toEqual(['targus/storyParameters']);
+    expect(sent).toMatchObject([{ payload: { missingImages: 1 } }]);
   });
 });
 
@@ -275,16 +276,16 @@ describe('withTargus with an image that takes its time', () => {
     expect(events()).toEqual(['targus/storyParameters']);
   });
 
-  it('gives up on an image that never comes', async () => {
-    getSizeWithHeaders().mockReturnValue(new Promise(() => undefined));
+  it('gives up on an image that never comes, and counts it', async () => {
+    getSizeWithHeaders().mockReturnValueOnce(new Promise(() => undefined));
     const decorate = await withTargus();
     vi.useFakeTimers();
-    await render(decorate(image({ uri: 'https://example.org/a.png' }), { id: 'a--b' }));
-    expect(events()).toEqual([]);
+    const source = ['a', 'b'].map((name) => ({ uri: `https://example.org/${name}.png` }));
+    await render(decorate(image(source), { id: 'a--b' }));
 
     await act(() => vi.advanceTimersByTimeAsync(5000));
 
-    expect(events()).toEqual(['targus/storyParameters']);
+    expect(sent).toMatchObject([{ payload: { missingImages: 1 } }]);
   });
 });
 

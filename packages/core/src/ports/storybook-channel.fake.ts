@@ -207,7 +207,7 @@ export function createFakeStorybookChannel(
     },
     followSettings: async (change) => {
       await change();
-      return true;
+      return 'drawn';
     },
     getIndex: () => Promise.resolve(index.map((entry) => ({ ...entry }))),
     selectStory: (storyId, timeoutMs, mode?: CaptureMode) => {

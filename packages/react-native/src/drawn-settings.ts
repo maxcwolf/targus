@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { createElement, Fragment, useEffect, useState, type ReactNode } from 'react';
 
 import { nativeModule, read } from './native-module.ts';
 
@@ -13,6 +13,8 @@ export const settingsEvent = 'targus/settings';
 export interface DrawnSettings {
   readonly appearance: string | null;
   readonly fontScale: number | null;
+  /** The story has set the appearance itself, and keeps it whatever the device is set to. */
+  readonly ownAppearance?: true;
 }
 
 /** The events behind React Native's `Appearance` and `Dimensions`. */
@@ -33,11 +35,36 @@ function ask(module: unknown, method: string, ...args: unknown[]): unknown {
 }
 
 let current: DrawnSettings | null = null;
-const listeners = new Set<(settings: DrawnSettings) => void>();
+
+interface Listener {
+  readonly draw: (settings: DrawnSettings) => void;
+  /** The story will be mounted anew for the next `draw`. */
+  readonly remount: () => void;
+  readonly takeDown: () => void;
+}
+const listeners = new Set<Listener>();
 
 function change(settings: Partial<DrawnSettings>): void {
+  const before = current?.fontScale;
   current = { appearance: null, fontScale: null, ...current, ...settings };
-  for (const listener of listeners) listener(current);
+  if (current.fontScale !== before) for (const { remount } of listeners) remount();
+  for (const { draw } of listeners) draw(current);
+}
+
+/** Show nothing in place of the story on screen, until it has another `mountKey`. */
+export function takeDownStory(): void {
+  for (const { takeDown } of listeners) takeDown();
+}
+
+/** The story on screen has set the appearance itself, or no longer has. */
+export function setOwnAppearance(isOwn: boolean): void {
+  const { appearance, fontScale } = currentSettings();
+  if (isOwn === (current?.ownAppearance === true)) return;
+  current = { appearance, fontScale, ...(isOwn ? { ownAppearance: true } : {}) };
+  // Not at once: a decorator may set it while React renders the story.
+  void Promise.resolve().then(() => {
+    for (const { draw } of listeners) draw(currentSettings());
+  });
 }
 
 /**
@@ -68,8 +95,13 @@ function currentSettings(): DrawnSettings {
 }
 
 export interface SettingsReporterProps {
+  readonly storyId: string;
+  /** Changes when Storybook has the story mounted anew. */
+  readonly mountKey: string | null;
   /** Always the same function: a new one is told again. */
   readonly report: (settings: DrawnSettings) => void;
+  /** Told right before the story is mounted anew for another text size. The same function, too. */
+  readonly onRemount: (storyId: string) => void;
   readonly children?: ReactNode;
 }
 
@@ -77,18 +109,33 @@ export interface SettingsReporterProps {
  * Around the story during a capture. A change of a setting renders this together with what else in
  * the app follows it, so its effect runs once that has all been drawn. State, and not
  * `useSyncExternalStore`: React would draw that first and the text size of the story later.
+ *
+ * Another text size mounts the story anew. React Native would draw its texts larger, but keep the old
+ * measurements of those that a story moves to another place as it follows the size (ADR 0042).
  */
-export function SettingsReporter({ report, children }: SettingsReporterProps): ReactNode {
+export function SettingsReporter(props: SettingsReporterProps): ReactNode {
+  const { storyId, mountKey, report, onRemount, children } = props;
   const [settings, setSettings] = useState(currentSettings);
+  const [takenDown, setTakenDown] = useState<{ readonly mountKey: string | null }>();
+  const isShown = takenDown?.mountKey !== mountKey;
   useEffect(() => {
-    listeners.add(setSettings);
+    const listener = {
+      draw: setSettings,
+      remount: () => {
+        if (isShown) onRemount(storyId);
+      },
+      takeDown: () => {
+        setTakenDown({ mountKey });
+      },
+    };
+    listeners.add(listener);
     setSettings(currentSettings());
     return () => {
-      listeners.delete(setSettings);
+      listeners.delete(listener);
     };
-  }, []);
+  }, [storyId, mountKey, isShown, onRemount]);
   useEffect(() => {
     report(settings);
   }, [report, settings]);
-  return children;
+  return isShown ? createElement(Fragment, { key: String(settings.fontScale) }, children) : null;
 }

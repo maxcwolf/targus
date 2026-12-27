@@ -6,9 +6,17 @@ import {
   type ReactNode,
 } from 'react';
 
-import { beforeReport, globalsKey, isCapturing, supportCapture } from './capture-support.ts';
+import {
+  beforeReport,
+  isCapturing,
+  mountKey,
+  resizeStory,
+  supportCapture,
+} from './capture-support.ts';
+import { watchColorScheme } from './color-scheme.ts';
 import { SettingsReporter, settingsEvent, type DrawnSettings } from './drawn-settings.ts';
 import { TargusErrorBoundary, type StoryErrorReport } from './error-boundary.ts';
+import { withStoryScheme } from './story-scheme.ts';
 import { StoryTree } from './story-tree.ts';
 import { answerSurface } from './surface.ts';
 
@@ -34,6 +42,8 @@ interface RawParameters {
 /** The `targus/storyParameters` payload. */
 export interface StoryParametersReport extends RawParameters {
   readonly storyId: string;
+  /** How many of its remote images failed, or took too long; left out when none did. */
+  readonly missingImages?: number;
   /** The app answers when the CLI asks how much of the story is hidden (ADR 0071). */
   readonly surface?: true;
 }
@@ -73,16 +83,17 @@ function ParametersReporter(props: ParametersReporterProps) {
   const { targus, chromatic } = rawParameters(parameters);
   useEffect(() => {
     let isMounted = true;
-    const report = (): void => {
+    const report = (missingImages: number): void => {
       if (!isMounted) return;
       emit(storyParametersEvent, {
         storyId,
         ...rawParameters({ targus, chromatic }),
+        ...(missingImages === 0 ? {} : { missingImages }),
         ...(answersSurface ? { surface: true } : {}),
       });
     };
     const wait = beforeReport(storyId);
-    if (wait === null) report();
+    if (wait === null) report(0);
     else void wait.then(report);
     return () => {
       isMounted = false;
@@ -123,7 +134,7 @@ export function createWithTargus({
 }: WithTargusOptions): TargusDecorator {
   return (Story, context) =>
     createElement(TargusErrorBoundary, {
-      key: globalsKey(context.globals),
+      key: mountKey(context.globals),
       storyId: context.id,
       report: (report) => {
         emit(storyErrorEvent, { ...report, ...rawParameters(context.parameters) });
@@ -179,13 +190,26 @@ const reportSettings = (settings: DrawnSettings): void => {
   resolveStorybookChannel()?.emit(settingsEvent, settings);
 };
 
+const onResize = (storyId: string): void => {
+  resizeStory(storyId, resolveStorybookChannel);
+};
+
+// At once, and not with the first story: `preview.tsx` may set the appearance of the app itself.
+if (isCapturing()) watchColorScheme();
+
 /** The decorator projects register. It reports through Storybook's own channel. */
 export const withTargus: TargusDecorator = (Story, context) => {
   supportCapture(context.id, resolveStorybookChannel);
   answerSurface(resolveStorybookChannel);
   const story = decorate(Story, context);
   return isCapturing()
-    ? createElement(SettingsReporter, { report: reportSettings, children: story })
+    ? createElement(SettingsReporter, {
+        storyId: context.id,
+        mountKey: story.key,
+        report: reportSettings,
+        onRemount: onResize,
+        children: withStoryScheme(`${context.id} ${story.key ?? ''}`, story),
+      })
     : story;
 };
 

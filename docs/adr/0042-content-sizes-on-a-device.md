@@ -2,7 +2,8 @@
 
 ## Status
 
-accepted, amended by [0062](0062-a-device-capture-holds-the-simulator-still.md) and
+accepted, amended by [0062](0062-a-device-capture-holds-the-simulator-still.md),
+[0065](0065-a-capture-proves-what-it-shows.md) and
 [0072](0072-android-over-adb-one-session-per-setting.md)
 
 ## Amended by
@@ -13,6 +14,12 @@ system ends the screen of a running app when it changes
 
 `platforms.ios.contentSizes` in the config file is the list of a story that sets none, sizes combine
 with appearances and modes, and a device captures the globals of `parameters.targus.modes`.
+
+The first finding below holds only for a story that does not look at the text size itself. A mounted story
+that does, by turning a row into a column or by scaling an icon, had its text drawn at the new size in
+boxes measured for the old one (React Native 0.86 on iOS 18.3, 26.2 and 27.2). So the story is mounted
+anew for each size, and its play function runs again
+([ADR 0065](0065-a-capture-proves-what-it-shows.md)).
 
 ## Date
 

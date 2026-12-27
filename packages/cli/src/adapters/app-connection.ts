@@ -11,6 +11,7 @@ import {
   surfaceEvent,
   SurfacePayload,
   surfaceQueryEvent,
+  takeDownEvent,
   type StoryIndexEntry,
   type SurfaceRequest,
 } from '@targus/core';
@@ -44,10 +45,16 @@ export class AppConnection {
   animating: boolean | undefined;
   /** What it has last drawn a story in; undefined until it says so, as an older app never does. */
   drawn: DrawnSettingsPayload | undefined;
+  /** A story has set the appearance it is drawn in, and the app has not left that since. */
+  isStoryAppearance = false;
+  /** When it last came into another appearance, as `performance.now()` has it. */
+  appearanceSince = -Infinity;
   /** Whether its `withTargus` does more for a capture than report stories; an older one does not. */
   supportsCapture = false;
   /** Whether its `withTargus` can measure a story, and lay it out higher (ADR 0071). */
   answersSurface = false;
+  /** The app shows nothing in place of the story it was last told to show. */
+  isTakenDown = false;
   private surface: SurfacePayload | undefined;
   private surfaceRequests = 0;
   private selected: string | null = null;
@@ -75,6 +82,11 @@ export class AppConnection {
     });
   }
 
+  /** The appearance that the story on screen has set for the app; null when it has set none. */
+  get ownAppearance(): string | null {
+    return this.drawn?.ownAppearance === true ? this.drawn.appearance : null;
+  }
+
   /** Whether the app is known to run `withTargus`. */
   get decorated(): boolean {
     return this.supportsCapture || this.tracker.decorated;
@@ -85,7 +97,11 @@ export class AppConnection {
    * or drawn another one since.
    */
   shows(storyId: string): boolean {
-    return this.selected === storyId && this.tracker.shown(storyId).kind !== 'replaced';
+    return (
+      this.selected === storyId &&
+      !this.isTakenDown &&
+      this.tracker.shown(storyId).kind !== 'replaced'
+    );
   }
 
   /** Whether `storyId` is on screen as above, and has failed. */
@@ -99,14 +115,26 @@ export class AppConnection {
 
   select(storyId: string): void {
     this.selected = storyId;
+    // Storybook does nothing for the story it shows, which keeps the appearance it has set.
+    if (this.tracker.onScreen !== storyId) this.startAnew();
     this.tracker.select(storyId);
     this.send('setCurrentStory', [{ storyId }]);
   }
 
   /** Change Storybook globals. It renders the story on screen again, without its play function. */
   updateGlobals(globals: Readonly<Record<string, unknown>>): void {
+    this.startAnew();
     if (this.tracker.onScreen !== null) this.tracker.rerender(this.tracker.onScreen);
     this.send('updateGlobals', [{ globals }]);
+  }
+
+  /**
+   * Run the play function of the story on screen, which was just mounted anew. An older `withTargus`
+   * never mounts one anew for `forceRemount`.
+   */
+  play(storyId: string): void {
+    this.tracker.rerender(storyId);
+    this.send('forceRemount', [{ storyId, keepsMount: true }]);
   }
 
   /**
@@ -114,8 +142,16 @@ export class AppConnection {
    * has thrown another chance then.
    */
   replay(storyId: string): void {
+    this.startAnew();
     this.tracker.rerender(storyId);
     this.send('forceRemount', [{ storyId }]);
+  }
+
+  /** Have the app show nothing until a story is selected or rendered again. */
+  takeDown(): void {
+    this.startAnew();
+    this.isTakenDown = true;
+    this.send(takeDownEvent, []);
   }
 
   /** Tell the app that its stories are being captured. */
@@ -151,6 +187,12 @@ export class AppConnection {
     this.socket.terminate();
   }
 
+  /** The app takes back the appearance a story has set, so what it last said of that is over. */
+  private startAnew(): void {
+    this.isTakenDown = false;
+    if (this.drawn !== undefined) this.drawn = { ...this.drawn, ownAppearance: false };
+  }
+
   private send(type: string, args: readonly unknown[]): void {
     if (this.socket.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify({ type, args }));
   }
@@ -163,6 +205,7 @@ export class AppConnection {
     this.globals.observe(event);
     this.index = readStoryIndex(event) ?? this.index;
     const storyEvent = readStoryEvent(event);
+    if (storyEvent?.kind === 'remounting') this.startAnew();
     if (storyEvent !== null) this.tracker.observe(storyEvent);
   }
 
@@ -175,10 +218,18 @@ export class AppConnection {
       this.animating = AnimatingPayload.safeParse(event.args[0]).data?.animating;
     }
     if (event.type === settingsEvent) {
-      this.drawn = DrawnSettingsPayload.safeParse(event.args[0]).data ?? this.drawn;
+      this.observeDrawn(DrawnSettingsPayload.safeParse(event.args[0]).data);
     }
     if (event.type === storyParametersEvent) this.answersSurface = saysSurface(event.args[0]);
     if (event.type === surfaceEvent) this.surface = SurfacePayload.safeParse(event.args[0]).data;
+  }
+
+  private observeDrawn(drawn: DrawnSettingsPayload | undefined): void {
+    if (drawn === undefined) return;
+    const isOther = this.drawn !== undefined && this.drawn.appearance !== drawn.appearance;
+    if (isOther) this.appearanceSince = performance.now();
+    this.isStoryAppearance = drawn.ownAppearance === true || (this.isStoryAppearance && !isOther);
+    this.drawn = drawn;
   }
 }
 

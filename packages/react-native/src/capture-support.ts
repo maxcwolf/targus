@@ -1,9 +1,10 @@
-import { retryFailedStories } from './error-boundary.ts';
+import { followStoryScheme, putBackColorScheme, rewindColorScheme } from './color-scheme.ts';
+import { setOwnAppearance, takeDownStory } from './drawn-settings.ts';
 import { imagesLoaded } from './images-loaded.ts';
 import { isTargus } from './is-targus.ts';
 import { watchNativeDialogs } from './native-dialogs.ts';
 import { read } from './native-module.ts';
-import { mountedTops, viewsBelow } from './story-tree.ts';
+import { forgetStory, mountedTops, viewsBelow } from './story-tree.ts';
 
 /** Says that the decorator is there, and answers the CLI, before it has reported any story. */
 export const captureReadyEvent = 'targus/ready';
@@ -17,6 +18,11 @@ export const animatingEvent = 'targus/animating';
 
 /** The app opened a native dialog, which will lie over every later story. */
 export const nativeDialogEvent = 'targus/nativeDialog';
+
+/** The story on screen is about to be mounted anew, and will report again (ADR 0065). */
+export const remountingEvent = 'targus/remounting';
+/** The CLI is done with the story on screen, and is about to put the device back. */
+export const takeDownEvent = 'targus/takeDown';
 
 /** The part of Storybook's channel this needs. */
 export interface CaptureChannel {
@@ -41,8 +47,12 @@ function hasSpinner(): boolean {
 
 /** Storybook's event for a story chosen from outside: during a capture, by the CLI. */
 const selectEvent = 'setCurrentStory';
+/** Storybook's event for each step it takes to render a story. */
+const phaseEvent = 'storyRenderPhaseChanged';
 /** Storybook's event to render the story on screen from the start. */
 const remountEvent = 'forceRemount';
+/** Storybook's event to change its globals, and render the story on screen in them. */
+const globalsEvent = 'updateGlobals';
 
 /** The channels on which the CLI can say that this is a capture. */
 const listening = new WeakSet<CaptureChannel>();
@@ -54,6 +64,9 @@ let watching = false;
 let current = '';
 /** Whether the CLI, which can be heard, has yet to select its first story. */
 let isUnselected = false;
+/** Storybook will hand the story its context again, to be mounted anew with. */
+let isRemountDue = false;
+let remounts = 0;
 /** The dialog that a story opened before that. */
 let early: { readonly storyId: string; readonly open: () => unknown } | null = null;
 
@@ -75,6 +88,56 @@ function openEarlyDialog(storyId: unknown): void {
  */
 export const isCapturing = (): boolean => isTold || isTargus();
 
+/** The story is mounted anew: until it is, there is no story. */
+function announceRemount(
+  storyId: string,
+  resolve: () => Pick<CaptureChannel, 'emit'> | undefined,
+): void {
+  forgetStory(storyId);
+  resolve()?.emit(remountingEvent, { storyId });
+}
+
+/** The story is mounted anew for another text size, which Storybook knows nothing of. */
+export function resizeStory(
+  storyId: string,
+  resolve: () => Pick<CaptureChannel, 'emit'> | undefined,
+): void {
+  rewindColorScheme();
+  announceRemount(storyId, resolve);
+}
+
+/**
+ * Storybook is done with the story before, and calls the loaders and the `beforeEach` of the next
+ * one now. It does nothing for a story that is on screen already, which keeps what it has set.
+ */
+function onPhase(payload: unknown): void {
+  const isNext = read(payload, 'storyId') !== current;
+  if (isNext && read(payload, 'newPhase') === 'loading') putBackColorScheme();
+}
+
+function answer(channel: CaptureChannel, resolve: () => CaptureChannel | undefined): void {
+  channel.on?.(animatingQueryEvent, () => {
+    channel.emit(animatingEvent, { animating: hasSpinner() });
+  });
+  channel.on?.(phaseEvent, onPhase);
+  channel.on?.(selectEvent, (payload) => {
+    openEarlyDialog(read(payload, 'storyId'));
+  });
+  channel.on?.(globalsEvent, putBackColorScheme);
+  channel.on?.(takeDownEvent, () => {
+    putBackColorScheme();
+    takeDownStory();
+  });
+  channel.on?.(remountEvent, (payload) => {
+    // Only for its play function: a Modal that is mounted twice in a row is not shown at all.
+    if (read(payload, 'keepsMount') === true) return;
+    isRemountDue = true;
+    putBackColorScheme();
+    announceRemount(current, resolve);
+  });
+  channel.emit(captureReadyEvent, {});
+}
+
 /**
  * Tell the CLI, over `resolve`'s channel, what it cannot see from outside. Called for every story,
  * since the channel may be replaced; does its work once. Without a capture it only listens for one.
@@ -94,17 +157,11 @@ export function supportCapture(storyId: string, resolve: () => CaptureChannel | 
   if (channel?.on !== undefined && !answering.has(channel)) {
     answering.add(channel);
     isUnselected = !watching;
-    channel.on(animatingQueryEvent, () => {
-      channel.emit(animatingEvent, { animating: hasSpinner() });
-    });
-    channel.on(selectEvent, (payload) => {
-      openEarlyDialog(read(payload, 'storyId'));
-    });
-    channel.on(remountEvent, retryFailedStories);
-    channel.emit(captureReadyEvent, {});
+    answer(channel, resolve);
   }
   if (watching) return;
   watching = true;
+  followStoryScheme(setOwnAppearance);
   watchNativeDialogs((open) => {
     const openAndTell = (): unknown => {
       resolve()?.emit(nativeDialogEvent, {});
@@ -116,15 +173,22 @@ export function supportCapture(storyId: string, resolve: () => CaptureChannel | 
   });
 }
 
-/** The wait before a story counts as shown, or `null` when it can be reported at once. */
-export function beforeReport(storyId: string): Promise<void> | null {
+/**
+ * The wait before a story counts as shown, which answers how many of its images are missing then;
+ * `null` when it can be reported at once.
+ */
+export function beforeReport(storyId: string): Promise<number> | null {
   return isCapturing() ? imagesLoaded(storyId) : null;
 }
 
 /**
- * A key that changes with the globals during a capture, so that a mode mounts the story anew: a
- * component that reads a global once follows, and one that threw in another mode gets its chance.
+ * During a capture, a key that changes when the story is to be mounted anew. With the globals, so
+ * that a component that reads a global once follows a mode; and when Storybook remounts the story,
+ * which would else keep what React has mounted, and with it the error of one that has thrown.
  */
-export function globalsKey(globals: unknown): string | undefined {
-  return isCapturing() && globals !== undefined ? JSON.stringify(globals) : undefined;
+export function mountKey(globals: unknown): string | undefined {
+  if (!isCapturing()) return undefined;
+  if (isRemountDue) remounts += 1;
+  isRemountDue = false;
+  return JSON.stringify([remounts, globals]);
 }

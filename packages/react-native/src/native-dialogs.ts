@@ -18,14 +18,21 @@ const openers = [
  */
 const watched: unknown[] = [];
 
-/** Replace `module[method]` with what `onCall` makes of a call. */
-function watch(module: unknown, method: string, onCall: (open: () => unknown) => unknown): void {
+/**
+ * Replace `module[method]` with what `onCall` makes of a call: `open` is the call itself. Answers the
+ * method as it was, or null when there is none.
+ */
+export function watchMethod(
+  module: unknown,
+  method: string,
+  onCall: (open: () => unknown, args: readonly unknown[]) => unknown,
+): ((...args: unknown[]) => unknown) | null {
   const original = read(module, method);
-  if (typeof module !== 'object' || module === null || typeof original !== 'function') return;
-  Reflect.set(module, method, (...args: unknown[]): unknown =>
-    onCall(() => Reflect.apply(original, module, args) as unknown),
-  );
+  if (typeof module !== 'object' || module === null || typeof original !== 'function') return null;
+  const call = (...args: unknown[]): unknown => Reflect.apply(original, module, args) as unknown;
+  Reflect.set(module, method, (...args: unknown[]): unknown => onCall(() => call(...args), args));
   watched.push(module);
+  return call;
 }
 
 /**
@@ -35,7 +42,7 @@ function watch(module: unknown, method: string, onCall: (open: () => unknown) =>
 export function watchNativeDialogs(onCall: (open: () => unknown) => unknown): void {
   for (const [name, method] of openers) {
     try {
-      watch(nativeModule(name), method, onCall);
+      watchMethod(nativeModule(name), method, onCall);
     } catch {
       // A module that refuses to be read or changed: its dialogs go unnoticed, the story does not.
     }

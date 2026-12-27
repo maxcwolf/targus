@@ -104,6 +104,12 @@ The story is recorded as an error, with the message after `play function:`, and 
 like any story that fails to render ([review](review.md)). On a device the capture does not wait
 for the render timeout: Storybook reports the failure and targus moves on.
 
+## Dark mode, text sizes and modes
+
+On a device, a story is mounted anew for each [text size](dark-mode-and-text-sizes.md) and each
+[mode](../reference/story-parameters.md#modes), and its play function runs again. For the other
+appearance the story stays as it is, unless a full-screen `Modal` keeps the app from hearing of it.
+
 ## How a device capture waits
 
 The device Storybook says a story is playing, then the story mounts and `withTargus` reports its

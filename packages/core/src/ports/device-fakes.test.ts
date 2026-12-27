@@ -194,7 +194,7 @@ describe('createFakeStorybookChannel connection', () => {
 
     const wanted = { appearance: 'dark', isOtherSize: false } as const;
 
-    expect(await channel.followSettings?.(change, wanted, 100)).toBe(true);
+    expect(await channel.followSettings?.(change, wanted, 100)).toBe('drawn');
     expect(isDark).toBe(true);
   });
 

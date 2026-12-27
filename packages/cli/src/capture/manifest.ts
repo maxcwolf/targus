@@ -53,6 +53,10 @@ const StoryRecord = z.object({
   tall: z.object({ points: z.number().int(), shots: z.number().int() }).optional(),
   /** Why it is not known whether there is more of the story, or why that is not in the image. */
   notMeasured: z.string().optional(),
+  /** How many remote images failed or took too long, so that they may be missing in the image. */
+  missingImages: z.number().int().optional(),
+  /** The appearance in the image, when the story sets it itself and it is not the variant's. */
+  ownAppearance: z.string().optional(),
 });
 export type StoryRecord = z.infer<typeof StoryRecord>;
 

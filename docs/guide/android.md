@@ -187,7 +187,7 @@ Or start the emulator with `-wipe-data`, which deletes everything on it.
 - **Other appearances and text sizes take longer.** Android ends the screen of an app when the text size
   changes. targus therefore captures all stories in the default setting first, and launches the app again
   for each other setting that a story asks for.
-- **A play function runs again** for each of those, on a new screen. On iOS it runs once.
+- **A play function runs again** for each of those, on a new screen. On iOS it runs again for each text size.
 - **Text sizes** are Android's font scales: `xs` 0.85, `s` 0.9, `m` 0.95, `l` 1, `xl` 1.15, `xxl` 1.3,
   `xxxl` 1.5, `ax1` 1.6, `ax2` 1.7, `ax3` 1.8, `ax4` 1.9, `ax5` 2. Android enlarges large text less than
   small text.

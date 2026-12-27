@@ -18,6 +18,16 @@ export const nativeDialogEvent = 'targus/nativeDialog';
 export const animatingQueryEvent = 'targus/isAnimating';
 export const animatingEvent = 'targus/animating';
 export const settingsEvent = 'targus/settings';
+/**
+ * The app is about to mount the story on screen anew, for another text size or because Storybook was
+ * told to, and will report it again. What it said of the story before no longer holds.
+ */
+export const remountingEvent = 'targus/remounting';
+/**
+ * The CLI is done with the story on screen. The app takes it down before the device is put back, and
+ * shows it again when it is remounted, or drawn in other globals.
+ */
+export const takeDownEvent = 'targus/takeDown';
 
 /** The payload of `animatingEvent`. */
 export const AnimatingPayload = z.object({ animating: z.boolean() });
@@ -27,6 +37,8 @@ export type AnimatingPayload = z.infer<typeof AnimatingPayload>;
 export const DrawnSettingsPayload = z.object({
   appearance: z.string().nullable(),
   fontScale: z.number().nullable(),
+  /** The story has set the appearance itself, and keeps it whatever the device is set to. */
+  ownAppearance: z.boolean().optional(),
 });
 export type DrawnSettingsPayload = z.infer<typeof DrawnSettingsPayload>;
 
@@ -53,6 +65,8 @@ export const SurfacePayload = z.object({
       below: size,
       above: size,
       modal: size.nullable(),
+      /** When the images were waited for: how many of them failed, or took too long. */
+      missingImages: z.number().optional(),
     }),
   ]),
 });

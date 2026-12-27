@@ -32,5 +32,7 @@ export async function surfaceAnswer(
     throw new SurfaceError('the app did not answer', 'silence');
   }
   if ('error' in answer) throw new SurfaceError(answer.error, answer.ofStory ? 'story' : 'app');
-  return answer;
+  const { missingImages, ...surface } = answer;
+  if (missingImages !== undefined) app.tracker.setMissingImages(storyId, missingImages);
+  return surface;
 }

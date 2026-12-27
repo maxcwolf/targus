@@ -52,6 +52,8 @@ export const StoryParametersPayload = z.object({
   storyId: z.string().min(1),
   targus: z.unknown().optional(),
   chromatic: z.unknown().optional(),
+  /** How many of the story's remote images failed, or took longer than the app waits (ADR 0062). */
+  missingImages: z.number().optional().catch(undefined),
 });
 export type StoryParametersPayload = z.infer<typeof StoryParametersPayload>;
 

@@ -71,7 +71,7 @@ describe('WsStorybookChannel and an app that does not know of the capture', () =
     expect(await startTold(await listen(), true)).toEqual([
       'capture',
       'updateGlobals [{"globals":{}}]',
-      `forceRemount [{"storyId":"${first}"}]`,
+      `forceRemount [{"storyId":"${first}","keepsMount":true}]`,
     ]);
   });
 

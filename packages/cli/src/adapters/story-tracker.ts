@@ -22,6 +22,10 @@ interface StoryState {
   error: string | null;
   playing: boolean;
   signal: RenderSignal | null;
+  /** The app is mounting it anew, so whatever Storybook says, it is not on screen yet. */
+  remounting: boolean;
+  /** Remote images that were not there when `withTargus` committed it. */
+  missingImages: number;
 }
 
 const freshState = (): StoryState => ({
@@ -29,6 +33,8 @@ const freshState = (): StoryState => ({
   error: null,
   playing: false,
   signal: null,
+  remounting: false,
+  missingImages: 0,
 });
 
 /**
@@ -40,6 +46,8 @@ export class StoryTracker {
   decorated = false;
   /** The story the app opened by itself at start-up, or null until it has. */
   opened: string | null = null;
+  /** How often the app has said that it mounts a story anew. */
+  remounts = 0;
   private readonly states = new Map<string, StoryState>();
   private readonly descriptions = new Map<string, StoryDescription>();
   /** Stories seen running a play function. */
@@ -102,13 +110,26 @@ export class StoryTracker {
 
   /** Start afresh for a story that Storybook will render again where it is. */
   rerender(storyId: string): void {
-    const parameters = this.states.get(storyId)?.parameters;
-    this.states.set(storyId, { ...freshState(), ...(parameters ? { parameters } : {}) });
+    const { parameters, missingImages } = this.state(storyId);
+    const known = { missingImages, ...(parameters ? { parameters } : {}) };
+    this.states.set(storyId, { ...freshState(), ...known });
   }
 
-  /** Whether Storybook is done with rendering `storyId`, or it has failed. */
+  /** Whether Storybook is done with rendering `storyId`, and the app with mounting it, or it failed. */
   isRendered(storyId: string): boolean {
-    return this.hasSignal(storyId) || (this.states.get(storyId)?.error ?? null) !== null;
+    const state = this.states.get(storyId);
+    if (state === undefined) return false;
+    return state.error !== null || (state.signal !== null && !state.remounting);
+  }
+
+  /** How many remote images of `storyId` were missing when it was last waited for. */
+  missingImages(storyId: string): number {
+    return this.states.get(storyId)?.missingImages ?? 0;
+  }
+
+  /** The app has waited for the images of `storyId` again, laid out higher. */
+  setMissingImages(storyId: string, count: number): void {
+    this.state(storyId).missingImages = count;
   }
 
   /**
@@ -169,6 +190,11 @@ export class StoryTracker {
       case 'signal':
         this.observeSignal(event.storyId, event.signal);
         break;
+      case 'remounting':
+        this.remounts += 1;
+        this.rerender(event.storyId);
+        this.state(event.storyId).remounting = true;
+        break;
       case 'mounted':
       case 'crashed':
         this.observeDecorator(event);
@@ -190,6 +216,7 @@ export class StoryTracker {
     state.mounted ||= earlier.mounted;
     state.error = earlier.error ?? state.error;
     state.playing ||= earlier.playing;
+    state.missingImages ||= earlier.missingImages;
     // A play function that is still running has not reached its `storyRendered` yet.
     state.signal ??= state.playing ? earlier.signal : signal;
   }
@@ -199,8 +226,13 @@ export class StoryTracker {
     this.rendered = event.storyId;
     const state = this.state(event.storyId);
     state.parameters ??= event.parameters;
-    if (event.kind === 'crashed') this.fail(event.storyId, event.message);
-    else state.mounted = true;
+    state.remounting = false;
+    if (event.kind === 'crashed') {
+      this.fail(event.storyId, event.message);
+      return;
+    }
+    state.mounted = true;
+    state.missingImages = event.missingImages;
   }
 
   /**

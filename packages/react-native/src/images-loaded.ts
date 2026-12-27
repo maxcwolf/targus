@@ -34,7 +34,7 @@ function imagesOf(storyId: string): RemoteImage[] {
 
 /**
  * Ask React Native's image loader for the image, as the view did a moment ago: it answers when
- * the image has arrived, or cannot. Resolves either way.
+ * the image has arrived, or rejects when it cannot.
  */
 async function load(loader: object, { uri, headers }: RemoteImage): Promise<void> {
   const getSize = read(loader, 'getSizeWithHeaders');
@@ -44,24 +44,30 @@ async function load(loader: object, { uri, headers }: RemoteImage): Promise<void
 
 /**
  * Wait until the story's remote images have loaded or failed, those that only show up meanwhile
- * too, or until `timeoutMs` has passed (ADR 0062). `null` when it has none, so that nothing waits.
+ * too, or until `timeoutMs` has passed (ADR 0062). Answers how many are missing then: they failed, or
+ * are still loading. `null` when the story has none, so that nothing waits.
  */
 export function imagesLoaded(
   storyId: string,
   timeoutMs: number = defaultTimeoutMs,
-): Promise<void> | null {
+): Promise<number> | null {
   const loader = nativeModule('ImageLoader');
   if (typeof loader !== 'object' || loader === null || imagesOf(storyId).length === 0) return null;
   const asked = new Set<string>();
+  let loaded = 0;
+  const loadOne = async (image: RemoteImage): Promise<void> => {
+    await load(loader, image);
+    loaded += 1;
+  };
   const loadNew = async (): Promise<void> => {
     const images = imagesOf(storyId).filter(({ uri }) => !asked.has(uri));
     if (images.length === 0) return;
     for (const { uri } of images) asked.add(uri);
-    await Promise.allSettled(images.map((image) => load(loader, image)));
+    await Promise.allSettled(images.map(loadOne));
     await loadNew();
   };
   const tooLong = new Promise<void>((resolve) => {
     setTimeout(resolve, timeoutMs);
   });
-  return Promise.race([loadNew(), tooLong]);
+  return Promise.race([loadNew(), tooLong]).then(() => asked.size - loaded);
 }

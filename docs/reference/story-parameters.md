@@ -218,6 +218,8 @@ export default {
 
 - The story is still captured as before, at the default size. Each size in the list adds a
   snapshot named `<story id>@<size>` (`todolist--default@ax5`), reviewed and approved on its own.
+- The story is mounted anew for each size, as if it had been opened at that size, and its
+  [play function](../guide/play-functions.md) runs again.
 - `l` in the list adds nothing, and a size listed twice is captured once.
 - [`platforms.ios.contentSizes`](config-file.md#platformsios) sets the sizes for every story. A
   story's own list takes its place, and `contentSizes: []` leaves that story at the default size.

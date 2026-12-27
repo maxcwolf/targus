@@ -1,6 +1,7 @@
 import type {
   CaptureMode,
   FollowedSettings,
+  FollowOutcome,
   ShownStory,
   StoryIndexEntry,
   StorybookChannel,
@@ -20,6 +21,7 @@ import {
 import { ChannelServer, type ChannelConnections } from './channel-server.ts';
 import { Departure } from './departure.ts';
 import { SettingsFollower } from './settings-follower.ts';
+import { StoryRedraw } from './story-redraw.ts';
 import { surfaceAnswer } from './surface-answer.ts';
 import { tellOfCapture } from './tell-of-capture.ts';
 import { countdown, Waits } from './waits.ts';
@@ -55,6 +57,7 @@ export class WsStorybookChannel implements StorybookChannel {
   /** The connected apps, oldest first. The first is the app; the others wait for its place. */
   private readonly apps = new Set<AppConnection>();
   private readonly waits = new Waits(() => this.departure.isGone);
+  private readonly redraw: StoryRedraw;
   private readonly follower: SettingsFollower;
   private readonly departure = new Departure();
   private closing = false;
@@ -64,21 +67,19 @@ export class WsStorybookChannel implements StorybookChannel {
   private isAwake = (): boolean => true;
   private readonly connectTimeoutMs: number;
   private readonly reportGraceMs: number;
-  private readonly hangGraceMs: number | undefined;
   private readonly warn: (line: string) => void;
 
   private constructor(
     private readonly server: ChannelConnections,
-    options: ChannelTimeouts,
+    private readonly options: ChannelTimeouts,
   ) {
     this.connectTimeoutMs = options.connectTimeoutMs;
     this.reportGraceMs = options.reportGraceMs ?? defaultReportGraceMs;
-    this.hangGraceMs = options.hangGraceMs;
     this.warn = options.warn ?? ((line) => process.stderr.write(`${line}\n`));
-    this.follower = new SettingsFollower(this.waits, {
-      graceMs: decoratorGraces * this.reportGraceMs,
-      warn: this.warn,
-    });
+    const graceMs = decoratorGraces * this.reportGraceMs;
+    this.redraw = new StoryRedraw(this.waits, graceMs);
+    const follow = { graceMs, fadeMs: options.fadeMs, warn: this.warn };
+    this.follower = new SettingsFollower(this.waits, this.redraw, follow);
     server.onConnection((socket) => {
       this.connect(socket);
     });
@@ -134,6 +135,7 @@ export class WsStorybookChannel implements StorybookChannel {
     if (isRedrawn === undefined) throw await this.unanswered(storyId, timeoutMs);
     if (mode !== undefined) return this.selectInMode(storyId, mode, isRedrawn, timeoutMs, left);
     const selection = await this.select(storyId, timeoutMs, left);
+    await this.follower.settle(this.app, left);
     const parameters = this.app?.tracker.parametersOf(storyId);
     if (parameters?.modes === undefined) return selection;
     // A story with modes is captured in each of them, so what it does without one is no matter, but
@@ -160,9 +162,10 @@ export class WsStorybookChannel implements StorybookChannel {
       const selection = await this.select(storyId, timeoutMs, left);
       if (!isOnScreen) return selection;
     }
-    if (isRedrawn && !(await this.redraw(app, storyId, left))) {
+    if (isRedrawn && !(await this.redraw.drawn(app, storyId, left))) {
       throw await this.unanswered(storyId, timeoutMs);
     }
+    await this.follower.settle(app, left);
     return app.tracker.outcomeOf(storyId);
   }
 
@@ -184,17 +187,26 @@ export class WsStorybookChannel implements StorybookChannel {
 
   /**
    * Storybook does nothing when it is asked for the story it shows, so one that has failed there is
-   * remounted: what failed at one text size may well work at the next. An older `withTargus` would
-   * not try again.
+   * remounted: what failed at one text size may well work at the next. So is one that was taken down.
+   * An older `withTargus` would not try again.
    */
   private begin(storyId: string): void {
     const { app } = this;
-    if (app?.supportsCapture === true && app.showsFailed(storyId)) app.replay(storyId);
+    const isGone = app?.isTakenDown === true && app.tracker.onScreen === storyId;
+    if (app?.supportsCapture === true && (isGone || app.showsFailed(storyId))) app.replay(storyId);
     else app?.select(storyId);
   }
 
   shownStory(storyId: string): ShownStory {
     return this.app?.tracker.shown(storyId) ?? { kind: 'shown' };
+  }
+
+  missingImages(storyId: string): number {
+    return this.app?.tracker.missingImages(storyId) ?? 0;
+  }
+
+  ownAppearance(): string | null {
+    return this.app?.ownAppearance ?? null;
   }
 
   describeStory(storyId: string) {
@@ -218,8 +230,12 @@ export class WsStorybookChannel implements StorybookChannel {
     change: () => Promise<void>,
     wanted: FollowedSettings,
     timeoutMs: number,
-  ): Promise<boolean> {
+  ): Promise<FollowOutcome> {
     return this.follower.follow(this.app, change, wanted, timeoutMs);
+  }
+
+  takeDownStory(): void {
+    if (this.app?.supportsCapture === true) this.app.takeDown();
   }
 
   get dialogOpened(): boolean {
@@ -299,7 +315,7 @@ export class WsStorybookChannel implements StorybookChannel {
     const graces = this.decorated ? decoratorGraces : 1;
     await this.waits.until(decorated, graces * this.reportGraceMs);
     const told = await tellOfCapture(this.app, this.waits, this.connectTimeoutMs);
-    if (told !== null) await this.redraw(told, opened, countdown(this.connectTimeoutMs));
+    if (told !== null) await this.redraw.drawn(told, opened, countdown(this.connectTimeoutMs));
   }
 
   /**
@@ -326,25 +342,6 @@ export class WsStorybookChannel implements StorybookChannel {
     const isRendered = () => app.tracker.isRendered(onScreen) || undefined;
     await this.waits.until(isRendered, Math.min(left(), redrawTimeoutMs));
     return true;
-  }
-
-  /**
-   * Wait for `storyId`, on screen, to be drawn in the globals that just changed. During a capture
-   * the decorator mounts it anew and says so; a play function has to be asked for. False when the
-   * time ran out.
-   */
-  private async redraw(app: AppConnection, storyId: string, left: () => number): Promise<boolean> {
-    const { tracker } = app;
-    const answered = () => tracker.answer(storyId) !== undefined || undefined;
-    const isAwake = app.ping();
-    if (!(await this.waits.until(() => answered() ?? (isAwake() || undefined), left())))
-      return false;
-    const graceMs = decoratorGraces * this.reportGraceMs;
-    if (app.supportsCapture) await this.waits.until(answered, Math.min(left(), graceMs));
-    if (!tracker.hasPlay(storyId) || tracker.outcomeOf(storyId).kind === 'error') return true;
-    app.replay(storyId);
-    const isRendered = () => tracker.isRendered(storyId) || undefined;
-    return (await this.waits.until(isRendered, left())) === true;
   }
 
   /** What came of selecting `storyId`, or undefined when the time ran out first. */
@@ -386,7 +383,7 @@ export class WsStorybookChannel implements StorybookChannel {
 
   /** Why a selection ran out of time, once the app has been asked whether it hangs. */
   private unanswered(storyId: string, timeoutMs: number): Promise<Error> {
-    const { app, waits, hangGraceMs } = this;
-    return unanswered(app, waits, { storyId, timeoutMs, hangGraceMs, isAwake: this.isAwake() });
+    const { app, waits, options } = this;
+    return unanswered(app, waits, { ...options, storyId, timeoutMs, isAwake: this.isAwake() });
   }
 }

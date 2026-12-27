@@ -149,6 +149,14 @@ function move(container: Container, { height, offset }: Request): boolean {
 
 const couldNot = (error: string) => ({ error, ofStory: error === noStory });
 
+/** Wait for the images if that is asked for, and answer how many are missing then. */
+async function imagesFor({ storyId, awaitImages }: Request) {
+  if (!awaitImages) return {};
+  const missingImages = (await imagesLoaded(storyId)) ?? 0;
+  await twoFrames();
+  return { missingImages };
+}
+
 /** Do what is asked, and say what is still hidden then. */
 async function present(request: Request) {
   if (typeof read(read(globalThis, 'nativeFabricUIManager'), 'measure') !== 'function') {
@@ -160,12 +168,9 @@ async function present(request: Request) {
   const container = containerOf(request.storyId);
   if (typeof container === 'string') return couldNot(container);
   if (move(container, request) || isPutBack) await twoFrames();
-  if (request.awaitImages) {
-    await imagesLoaded(request.storyId);
-    await twoFrames();
-  }
+  const images = await imagesFor(request);
   const drawn = containerOf(request.storyId);
-  return typeof drawn === 'string' ? couldNot(drawn) : measure(drawn, request);
+  return typeof drawn === 'string' ? couldNot(drawn) : { ...measure(drawn, request), ...images };
 }
 
 async function answer(channel: CaptureChannel, payload: unknown): Promise<void> {

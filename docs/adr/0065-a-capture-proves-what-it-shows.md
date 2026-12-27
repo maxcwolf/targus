@@ -36,6 +36,50 @@ which is then the story's error. An app that keeps its own appearance or text si
 The CLI sees that it is idle by a ping, says so once in a warning, and does not wait again. Nor can an app with
 an older `withTargus` tell: it gets the time of one ping, as before.
 
+**Another text size mounts the story anew.** A story that is mounted keeps measurements of the size before
+(ADR 0042). `withTargus` gives it a new key when the font scale changes, says so (`targus/remounting`), and
+the story reports again once its images are there. The CLI waits for that and then asks for its play
+function (`forceRemount` with `keepsMount`). A second mount right after the first would lose a `Modal`. A story
+that has opened a native dialog would open a second one, so the app is started again in the new
+settings instead.
+
+**A Modal does not hide a new appearance.** While a full-screen `Modal` covers the app, iOS tells it of no
+change. So when the app has not followed, the CLI has the story mounted anew once (`forceRemount`, which
+now also replaces what React has mounted): the Modal goes for a moment, and the app hears of it. Only if
+that does not help is the app one that keeps its appearance. If it has followed before in this run, the
+story is to blame, and the variant is an error.
+
+**An appearance that a story sets ends with it.** `Appearance.setColorScheme` changes the whole app for good.
+`withTargus` puts back what the app itself had set before its first story, or nothing, when Storybook starts
+another story, or the same one anew or in other globals. The CLI waits for the app to be back before it
+takes the next picture.
+
+- It does so in Storybook's `loading` phase, before the `beforeEach` of the next story, which may set one too.
+  Nothing is put back when the story on screen is selected again, as the one that the app opens by itself
+  always is: Storybook does nothing then, and the story would not set it again.
+- For another text size it puts back what was set when the story was mounted, since Storybook does not call
+  `beforeEach` again.
+- A story may restore the appearance in the clean-up of an effect. React runs that while it mounts the next
+  story, so `withTargus` renders a component before the story and one after it, whose effects drop what the
+  clean-up has set and keep what the new story has.
+
+A story that sets the appearance keeps it in every variant, and `withTargus` says so (`ownAppearance`), so
+nothing waits for it to follow. The capture ends with a warning that names the snapshots which are not in the
+appearance they are named after for that reason. Nor does a change that a story has made, or that ends with
+it, count as proof that the app follows the device: one that is fixed to light mode would have it too.
+
+**A fade is waited for.** iOS fades an app from one appearance into the other. The last of that is too faint to
+tell two screenshots apart, and differs from run to run, so the CLI waits 500 ms from the moment the app has
+said that it changed.
+
+**A story is taken down before the device is put back** (`targus/takeDown`). Else it would be mounted, and
+played, once more for nothing, and iOS leaves the whole screen black when a Modal goes that is still
+sliding in.
+
+**Missing images are named.** A story still waits 5 s at most for its remote images (ADR 0062), but it now
+says how many failed or were not there by then, and the capture ends with a warning that names the
+stories. It does not fail them: an image that cannot load may be what a story is about.
+
 **A new start for a story that failed.** When the story on screen has failed, selecting it again would
 do nothing, so it is mounted anew (`forceRemount`), and the error boundary of `withTargus` forgets its
 error then.
@@ -63,6 +107,12 @@ the reason. "Does not exist", which `defaults` says of a key that was never set,
 
 ### Negative
 
+- A play function runs once for each text size.
+- A dialog costs a launch for each text size.
+- What the app sets with `Appearance.setColorScheme` after its first story is there counts as that story's.
+  On Android `withTargus` does not see what the app sets before the CLI has told it of the capture, so
+  there the first story that sets another one ends the app's own.
+- A story in a full-screen Modal takes about two seconds more for the other appearance, five the first time.
 - A story that crashes costs two launches of the app, one that opens a dialog up to two.
 - A story that crashes the app only now and then passes when its second try works. The log has a line
   for it.
@@ -75,6 +125,9 @@ the reason. "Does not exist", which `defaults` says of a key that was never set,
 
 - **Wait longer after each change.** No wait is long enough for every story, and every story pays.
 - **Compare with the image before the change.** A story that has no text looks the same at every size.
+- **Start the app again for each setting, as on Android.** Always right, and it costs seconds for each
+  setting, while the app follows on iOS.
+- **Always reset the appearance to `unspecified`.** It would undo what an app sets for itself in `preview.tsx`.
 - **Read `UIUserInterfaceStyle` from the app's `Info.plist`.** An app can also fix its appearance with
   `Appearance.setColorScheme`, which the report covers and the file does not.
 - **Publish what was captured before a crash, and stop there.** The rest would have no result, on

@@ -72,7 +72,7 @@ interface Unanswered {
   readonly timeoutMs: number;
   /** Whether the app has answered since the story's `storyRendered`. */
   readonly isAwake: boolean;
-  readonly hangGraceMs: number | undefined;
+  readonly hangGraceMs?: number | undefined;
 }
 
 /**

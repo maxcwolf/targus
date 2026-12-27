@@ -23,6 +23,14 @@ const toDarkUsual: FollowedSettings = { appearance: 'dark', isOtherSize: true };
 /** An app gets six times this long to draw a change. */
 const reportGraceMs = 50;
 
+/** Have `app` mount its story anew when it is told to, with nothing new to say of its settings. */
+function remounts(app: ScriptedApp): void {
+  app.socket.on('message', (data: Buffer) => {
+    if (!data.toString('utf8').includes('forceRemount')) return;
+    app.send('storyRendered', 'button--primary');
+  });
+}
+
 /** An app that draws in `drawn`, or whose `withTargus` is too old to say. */
 async function start(drawn: object | null = light) {
   warnings = [];
@@ -58,7 +66,7 @@ describe('WsStorybookChannel.followSettings', () => {
       return Promise.resolve();
     };
 
-    expect(await server.followSettings(change, toDarkUsual, 2000)).toBe(true);
+    expect(await server.followSettings(change, toDarkUsual, 2000)).toBe('drawn');
 
     expect(seen).toEqual(['dark, still huge', 'dark, as usual']);
     expect(warnings).toEqual([]);
@@ -74,7 +82,7 @@ describe('WsStorybookChannel.followSettings', () => {
       return Promise.resolve();
     };
 
-    expect(await server.followSettings(change, toDark, 2000)).toBe(true);
+    expect(await server.followSettings(change, toDark, 2000)).toBe('drawn');
     expect(warnings).toEqual([]);
   });
 
@@ -82,26 +90,27 @@ describe('WsStorybookChannel.followSettings', () => {
     const { server, app } = await start();
     app.hang();
 
-    expect(await server.followSettings(nothing, toDark, 100)).toBe(false);
+    expect(await server.followSettings(nothing, toDark, 100)).toBe('late');
   });
 
   it('gives an app that cannot tell its turn', async () => {
     const { server, app } = await start(null);
 
-    expect(await server.followSettings(nothing, toDark, 1000)).toBe(true);
+    expect(await server.followSettings(nothing, toDark, 1000)).toBe('drawn');
     app.hang();
-    expect(await server.followSettings(nothing, toDark, 50)).toBe(false);
+    expect(await server.followSettings(nothing, toDark, 50)).toBe('late');
     expect(warnings).toEqual([]);
   });
 });
 
 describe('WsStorybookChannel.followSettings with an app that keeps its settings', () => {
   it('warns once of an app that stays in light mode, and does not wait for it again', async () => {
-    const { server } = await start();
+    const { server, app } = await start();
+    remounts(app);
 
-    expect(await server.followSettings(nothing, toDark, 1000)).toBe(true);
+    expect(await server.followSettings(nothing, toDark, 1000)).toBe('drawn');
     const started = performance.now();
-    expect(await server.followSettings(nothing, toDark, 1000)).toBe(true);
+    expect(await server.followSettings(nothing, toDark, 1000)).toBe('drawn');
 
     expect(performance.now() - started).toBeLessThan(reportGraceMs * 3);
     expect(warnings).toHaveLength(1);
@@ -111,6 +120,7 @@ describe('WsStorybookChannel.followSettings with an app that keeps its settings'
 
   it('waits again once the app has followed after all', async () => {
     const { server, app } = await start();
+    remounts(app);
     await server.followSettings(nothing, toDark, 1000);
     app.send('targus/settings', dark);
     await server.followSettings(nothing, toDark, 1000);

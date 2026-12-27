@@ -33,6 +33,10 @@ export interface CaptureResult {
   /** Set when the image is taller than the screen. */
   readonly tall?: PictureFacts['tall'] | undefined;
   readonly notMeasured?: PictureFacts['notMeasured'] | undefined;
+  /** Set when remote images may be missing in the image: how many failed, or took too long. */
+  readonly missingImages?: number | undefined;
+  /** Set when the story was to be in the other appearance, and sets this one itself. */
+  readonly ownAppearance?: string | undefined;
 }
 
 /** What is known of a story before it is captured, or when that failed. */

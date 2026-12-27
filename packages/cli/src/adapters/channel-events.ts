@@ -2,6 +2,7 @@ import {
   describeStory,
   fromTelejson,
   parseCaptureParameters,
+  remountingEvent,
   StoryParametersPayload,
   storyParametersEvent,
   type ParsedStoryParameters,
@@ -44,7 +45,11 @@ export type StoryEvent =
       readonly kind: 'mounted';
       readonly storyId: string;
       readonly parameters: ParsedStoryParameters;
+      /** Remote images it did not wait for any longer, or could not load. */
+      readonly missingImages: number;
     }
+  /** `withTargus` is about to mount the story anew, and then reports it again. */
+  | { readonly kind: 'remounting'; readonly storyId: string }
   /** `withTargus` caught the story throwing. */
   | {
       readonly kind: 'crashed';
@@ -131,6 +136,7 @@ function readMounted(payload: unknown): StoryEvent | null {
     kind: 'mounted',
     storyId: story.data.storyId,
     parameters: parametersOf(story.data, payload),
+    missingImages: story.data.missingImages ?? 0,
   };
 }
 
@@ -156,6 +162,7 @@ const readers = new Map<string, Read>([
     (payload) => ({ kind: 'playThrew', message: thrownMessage(payload) }),
   ],
   [storyParametersEvent, readMounted],
+  [remountingEvent, withStoryId((storyId) => ({ kind: 'remounting', storyId }))],
   ['targus/storyError', readCrashed],
 ]);
 

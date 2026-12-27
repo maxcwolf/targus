@@ -162,9 +162,11 @@ and the `--filter` you passed. If every story is skipped, remove `skip` from at 
 | Every story changed, by a little                           | The capture environment moved: another Xcode, iOS runtime or device. Pin them; see [Review](review.md#when-everything-changed-at-once). Compare the device and appearance on the two builds: a baseline captured in the other light or dark mode changes every story whose theme follows the system. |
 | Every story changed, only at the screen's corners and the Dynamic Island | The baselines come from a CLI that did not draw them black. Approve that one build; it does not happen again. |
 | The dark snapshot looks like the light one, `warning: the app stays in light mode` | The app does not follow the system: see [Appearances](../reference/story-parameters.md#appearances). |
+| A dark snapshot is in light mode, `because the story or a decorator sets it with Appearance.setColorScheme` | Remove the call, or use a mode: see [If the dark picture looks light](dark-mode-and-text-sizes.md#if-the-dark-picture-looks-light). |
 | `content below the fold is not captured: ...`               | targus could not measure the app, so a story that is taller than the screen is cut. The line says why: update `@targus/react-native`, add `withTargus`, or capture on a device whose screen the app fills. Under the line of one story it is about that story alone: with `the story looks different at another place on the screen`, set `parameters.targus.fullHeight: false` on it. See [Long screens](prepare-your-app.md#long-screens). |
 | `3 stories have only the first screen in the picture` | targus could not lay them out any taller. The run said why with `content below the fold is not captured`, once for the whole app, or under the line of the story it is about. |
 | `2 stories have content that is not in their picture` | A list with a fixed height, a native `Modal`, or a story that is too tall. See [Long screens](prepare-your-app.md#long-screens). |
+| An image is missing, `captured without all remote images` | It failed to load, or took longer than 5 seconds. Use an image from the app's own bundle in the story. |
 | A native dialog over later stories                         | A dialog the app opens with `Alert`, `ActionSheetIOS` or `Share` is closed by starting the app again. That needs `withTargus`, and does not see one that another native module opens: leave such a story out with `parameters.targus.skip`. |
 | A story differs on every run                               | The story is not deterministic: the current date, random data, a remote image, an animation. See [Make stories deterministic](prepare-your-app.md#4-make-stories-deterministic). |
 
@@ -183,6 +185,9 @@ The capture prints one line per story and a summary at the end.
 - **`ERROR timeout after 10000ms waiting for storyRendered <storyId>`**: Storybook never said that
   the story was rendered. A loader or a `beforeEach` is still waiting for something, often the
   network. What they throw is reported at once, as the story's error.
+- **`ERROR the app does not go into dark mode while this story is on screen`**: the app follows the system with
+  the other stories, but something this one shows keeps it from that. Give the story
+  `appearances: []` if its dark picture is not worth more.
 - **`ERROR play function: it did not finish within 10000 ms`**: the play function waits for something that
   never comes, such as an element that is not there. Raise `--render-timeout` only if it really is slow.
 - **`ERROR play function: ...`** with another text: the play function threw, and the text is what it

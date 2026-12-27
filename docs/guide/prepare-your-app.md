@@ -116,9 +116,12 @@ The decorator does three things:
   error screen.
 - It tells the CLI that the story is on screen, so a slow story is never photographed while the
   one before it is still showing. During a capture it first waits for the story's remote images, for
-  5 seconds at most.
+  5 seconds at most. An image that has failed by then, or is still loading, is missing in the picture, and
+  the capture ends with a warning that names the story. Use images from the app's own bundle in stories:
+  they are always there.
 - During a capture it tells the CLI what no screenshot shows: that a spinner is turning, or that the
-  app opened a native alert, action sheet or share sheet.
+  app opened a native alert, action sheet or share sheet. It also mounts a story anew for each text size,
+  and takes back what a story has set with `Appearance.setColorScheme`.
 
 Last means outermost in Storybook, so `withTargus` also catches an error thrown by one of your
 other decorators, such as a theme or a query client. If one of them renders nothing until it has

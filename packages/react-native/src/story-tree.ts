@@ -13,6 +13,11 @@ export function whenStoryMounts(listener: () => void): void {
   mountListeners.add(listener);
 }
 
+/** The story will be mounted anew: whoever looks for it from now on waits for the new one. */
+export function forgetStory(storyId: string): void {
+  mounted.delete(storyId);
+}
+
 export interface StoryTreeProps {
   readonly storyId: string;
   readonly children?: ReactNode;

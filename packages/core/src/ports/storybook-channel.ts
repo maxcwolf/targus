@@ -123,6 +123,12 @@ export interface FollowedSettings {
 }
 
 /**
+ * What came of a change of the device's settings (ADR 0065): the story is drawn in them, the app was
+ * still drawing when the time ran out, or it keeps the appearance it had though it follows others.
+ */
+export type FollowOutcome = 'drawn' | 'late' | 'kept';
+
+/**
  * The Storybook channel between the CLI and the app (ADR 0008). The adapter,
  * `WsStorybookChannel` in `packages/cli`, hosts the websocket server the app connects to.
  */
@@ -179,6 +185,17 @@ export interface StorybookChannel {
    */
   clipped?(): Promise<Clipped | null>;
   /**
+   * How many remote images of `storyId`, on screen, the app did not wait for any longer, or could not
+   * load. Asked for after its screenshots. A channel without it cannot tell.
+   */
+  missingImages?(storyId: string): number;
+  /**
+   * The appearance that the story on screen, or a decorator, has set for the app, and keeps whatever
+   * the device is set to; null when it follows the device. Asked for after its screenshots. A channel
+   * without it cannot tell.
+   */
+  ownAppearance?(): string | null;
+  /**
    * What Storybook said of `storyId`, the story selected last, or null when it said nothing. Asked
    * for once the story is captured. A channel without it knows of no story more than the index has.
    */
@@ -186,14 +203,21 @@ export interface StorybookChannel {
   /**
    * Run `change`, which sets the device, and wait until the app has drawn the story on screen in
    * what the device is set to then: its JavaScript may take seconds, and the screen shows the
-   * settings before meanwhile (ADR 0065). False when it was still drawing after `timeoutMs`. An app
-   * that does not follow a setting is reported once, and not waited for again.
+   * settings before meanwhile (ADR 0065). Another text size has the story mounted anew, and its play
+   * function run again (ADR 0042). An app that never follows a setting is reported once, and not
+   * waited for again: that counts as `drawn`.
    */
   followSettings?(
     change: () => Promise<void>,
     wanted: FollowedSettings,
     timeoutMs: number,
-  ): Promise<boolean>;
+  ): Promise<FollowOutcome>;
+  /**
+   * Take the story on screen down, once it is captured in other settings than the usual ones: what is
+   * not there is not mounted anew when the device is put back. The next selection shows a story again,
+   * the same one too.
+   */
+  takeDownStory?(): void;
   /**
    * Whether the app has opened a native dialog since it was launched: an alert, an action sheet or
    * a share sheet. It lies over every story from then on, and only a relaunch closes it.
