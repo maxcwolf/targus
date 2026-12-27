@@ -27,8 +27,8 @@ const accepts = (overrides: object) =>
   BuildStories.safeParse({ ...document, ...overrides }).success;
 
 describe('BuildStories', () => {
-  it('reads a document, with no thumbnails when it names none', () => {
-    expect(BuildStories.parse(document)).toEqual({ ...document, thumbnails: {} });
+  it('reads a document', () => {
+    expect(BuildStories.parse(document)).toEqual(document);
   });
 
   it('takes a prop that does not say whether it is required for an optional one', () => {
@@ -42,13 +42,6 @@ describe('BuildStories', () => {
 
   it('refuses another version, so an old reader never misreads a new document', () => {
     expect(accepts({ version: 2 })).toBe(false);
-  });
-
-  it('maps image hashes to image hashes only', () => {
-    const [full, small] = ['a'.repeat(64), 'b'.repeat(64)];
-    expect(accepts({ thumbnails: { [full]: small } })).toBe(true);
-    expect(accepts({ thumbnails: { [full]: 'https://example.com/x.png' } })).toBe(false);
-    expect(accepts({ thumbnails: { button: small } })).toBe(false);
   });
 
   it('bounds the values and how many there are', () => {

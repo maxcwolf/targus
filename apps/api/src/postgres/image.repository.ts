@@ -1,4 +1,4 @@
-import { and, eq, isNull, lt } from 'drizzle-orm';
+import { and, eq, isNull, lt, type SQL } from 'drizzle-orm';
 
 import {
   useRenewedAfterMs,
@@ -66,6 +66,40 @@ function uploadQueries(
   };
 }
 
+/** The thumbnails a project sent of the images it uploaded. */
+function thumbnailQueries(
+  db: PostgresDatabase,
+): Pick<ImageRepository, 'withoutThumbnail' | 'setThumbnail' | 'findUpload'> {
+  const uploadOf = (projectId: string, hash: string) =>
+    and(eq(projectImages.projectId, projectId), eq(projectImages.hash, hash));
+  const selectUploads = (which: SQL | undefined) =>
+    db
+      .select({
+        hash: images.hash,
+        width: images.width,
+        height: images.height,
+        thumbnailHash: projectImages.thumbnailHash,
+      })
+      .from(projectImages)
+      .innerJoin(images, eq(images.hash, projectImages.hash))
+      .where(which);
+  return {
+    async withoutThumbnail(projectId, hashes) {
+      if (hashes.length === 0) return [];
+      const ofProject = eq(projectImages.projectId, projectId);
+      const named = inJson(projectImages.hash, hashes);
+      return selectUploads(and(ofProject, named, isNull(projectImages.thumbnailHash)));
+    },
+    async setThumbnail(projectId, hash, thumbnailHash) {
+      await db.update(projectImages).set({ thumbnailHash }).where(uploadOf(projectId, hash));
+    },
+    async findUpload(projectId, hash) {
+      const [upload] = await selectUploads(uploadOf(projectId, hash));
+      return upload ?? null;
+    },
+  };
+}
+
 /** Postgres adapter for `images` and `project_images` (ADR 0014). */
 export function createPostgresImageRepository(db: PostgresDatabase): ImageRepository {
   return {
@@ -97,5 +131,6 @@ export function createPostgresImageRepository(db: PostgresDatabase): ImageReposi
     },
     forgetUnused: (before, at, limit) => forgetUnusedImages(db, before, at, limit),
     ...uploadQueries(db),
+    ...thumbnailQueries(db),
   };
 }

@@ -2,6 +2,7 @@ import { useRouterState } from '@tanstack/react-router';
 import type { LibraryBasis } from '@targus/core/browser';
 import type { ReactElement } from 'react';
 
+import { thumbnailUrl } from '../../api-client/index.ts';
 import { StateBadge } from '../../components/Badges.tsx';
 import { EmptyState } from '../../components/EmptyState.tsx';
 import { plural, stateLabel } from '../../components/format.ts';
@@ -37,7 +38,11 @@ function StoryCard(props: {
     <li id={entry.storyId}>
       <LibraryLink place={place} story={entry.storyId} className="story-card" aria-label={said}>
         <span className="story-thumb">
-          <StoryImage story={entry.main} alt="" />
+          <StoryImage
+            story={entry.main}
+            alt=""
+            urlOf={(hash) => thumbnailUrl(place.projectId, hash)}
+          />
         </span>
         <span className="story-card-name">{entry.name}</span>
         {more === null && state === undefined ? null : (

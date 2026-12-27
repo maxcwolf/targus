@@ -115,6 +115,11 @@ export const CreateBuildResponse = z.object({
   /** Absent from the answers of a server that predates it. */
   approvedImages: z.array(BaselineEntry).default([]),
   missingImageHashes: z.array(ImageHash),
+  /**
+   * The images whose thumbnail the server does not have and wants (ADR 0068): captures, and images
+   * accepted before. Absent from the answers of a server that takes none.
+   */
+  missingThumbnails: z.array(ImageHash).default([]),
   maxDiffPixels: MaxDiffPixels,
 });
 export type CreateBuildResponse = z.infer<typeof CreateBuildResponse>;

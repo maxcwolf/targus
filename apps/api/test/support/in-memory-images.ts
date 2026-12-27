@@ -4,6 +4,7 @@ import {
   useRenewedAfterMs,
   type ImageRecord,
   type ImageRepository,
+  type ImageUpload,
   type UploaderOrg,
 } from '../../src/ports/image-repository.ts';
 import type { MembershipRepository } from '../../src/ports/membership-repository.ts';
@@ -19,6 +20,8 @@ export interface InMemoryImages extends ImageRepository, ImageStore {
   readonly bytes: Map<string, Uint8Array>;
   /** The hashes each project uploaded, by project id. */
   readonly uploads: Map<string, Set<string>>;
+  /** The thumbnail of each image that has one, by project id, then by the image's hash. */
+  readonly thumbnails: Map<string, Map<string, string>>;
 }
 
 /**
@@ -47,7 +50,7 @@ const hashesNamed = ({ builds, approvals }: ImageUsers): ReadonlySet<string | nu
 /** `touch` and `forgetUnused` over the rows of the images double. */
 function imageUse(
   records: Map<string, StoredImage>,
-  uploads: ReadonlyMap<string, Set<string>>,
+  { uploads, thumbnails }: Pick<InMemoryImages, 'uploads' | 'thumbnails'>,
   users: ImageUsers | undefined,
 ): Pick<ImageRepository, 'touch' | 'forgetUnused'> {
   const touch = (hashes: readonly string[], at: Date) => {
@@ -75,7 +78,9 @@ function imageUse(
       );
       for (const hash of forgotten) {
         records.delete(hash);
-        for (const hashes of uploads.values()) hashes.delete(hash);
+        for (const ofProject of [...uploads.values(), ...thumbnails.values()]) {
+          ofProject.delete(hash);
+        }
       }
       return forgotten;
     },
@@ -102,14 +107,49 @@ async function uploaderOrgsOf(
   return [...found.values()];
 }
 
+/** The thumbnail column of the uploads double. */
+function thumbnailUse({
+  records,
+  uploads,
+  thumbnails,
+}: Pick<InMemoryImages, 'records' | 'uploads' | 'thumbnails'>): Pick<
+  ImageRepository,
+  'withoutThumbnail' | 'setThumbnail' | 'findUpload'
+> {
+  const isUploaded = (projectId: string, hash: string) =>
+    uploads.get(projectId)?.has(hash) === true;
+  const uploadOf = (projectId: string, hash: string): ImageUpload | null => {
+    const record = isUploaded(projectId, hash) ? records.get(hash) : undefined;
+    if (record === undefined) return null;
+    const { width, height } = record;
+    return { hash, width, height, thumbnailHash: thumbnails.get(projectId)?.get(hash) ?? null };
+  };
+  return {
+    withoutThumbnail(projectId, hashes) {
+      const found = [...new Set(hashes)].flatMap((hash) => uploadOf(projectId, hash) ?? []);
+      return Promise.resolve(found.filter((upload) => upload.thumbnailHash === null));
+    },
+    setThumbnail(projectId, hash, thumbnailHash) {
+      if (isUploaded(projectId, hash)) {
+        const known = thumbnails.get(projectId) ?? new Map<string, string>();
+        thumbnails.set(projectId, known.set(hash, thumbnailHash));
+      }
+      return Promise.resolve();
+    },
+    findUpload: (projectId, hash) => Promise.resolve(uploadOf(projectId, hash)),
+  };
+}
+
 /** The image metadata table and the R2 store in one, kept in step like the real pair. */
 export function createInMemoryImages(sources: UploaderSources, users?: ImageUsers): InMemoryImages {
   const records = new Map<string, StoredImage>();
   const bytes = new Map<string, Uint8Array>();
   const uploads = new Map<string, Set<string>>();
-  const use = imageUse(records, uploads, users);
+  const thumbnails = new Map<string, Map<string, string>>();
+  const use = imageUse(records, { uploads, thumbnails }, users);
   return {
     ...use,
+    ...thumbnailUse({ records, uploads, thumbnails }),
     records,
     bytes,
     missing: (hashes) => Promise.resolve(hashes.filter((hash) => !records.has(hash))),
@@ -139,6 +179,7 @@ export function createInMemoryImages(sources: UploaderSources, users?: ImageUser
       Promise.resolve(hashes.filter((hash) => uploads.get(projectId)?.has(hash) !== true)),
     uploaderOrgs: (hash, userId) => uploaderOrgsOf(sources, uploads, hash, userId),
     uploads,
+    thumbnails,
   };
 }
 

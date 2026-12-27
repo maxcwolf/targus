@@ -34,7 +34,7 @@ describe('createBuild with an idempotency key', () => {
     const newer = (await createBuild(deps, project, createBuildRequest(sha('b')))).build.id;
     await deps.builds.completeWithResults(newer, [], completion('passed', deps.clock.now()));
     await deps.images.record(
-      { hash: imageHash('1'), sizeBytes: 1, width: 1, height: 1 },
+      { hash: imageHash('1'), sizeBytes: 1, width: 1179, height: 2556 },
       deps.clock.now(),
     );
     await deps.images.recordUpload(project.id, imageHash('1'), deps.clock.now());

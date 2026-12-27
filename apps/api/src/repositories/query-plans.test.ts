@@ -279,6 +279,21 @@ describe('query plans of the comments of a build', () => {
   });
 });
 
+describe('query plans of thumbnails', () => {
+  it('looks up the images asked for, not all the project ever sent', async () => {
+    const plans = [
+      await planOf((db) => createImageRepository(db).withoutThumbnail('p', ['hash'])),
+      await planOf((db) => createImageRepository(db).findUpload('p', 'hash')),
+    ];
+
+    for (const plan of plans) {
+      expect(plan).toMatch(/SEARCH project_images USING .*\(project_id=\? AND hash=\?\)/);
+      expect(plan).toMatch(/SEARCH images USING .*\(hash=\?\)/);
+      expect(plan).not.toMatch(/SCAN (project_)?images/);
+    }
+  });
+});
+
 describe('query plan of an image read by a reviewer', () => {
   it('starts from the uploads of the one image, not from every tenant', async () => {
     const plan = await planOf((db) => createImageRepository(db).uploaderOrgs('hash', 'user'));

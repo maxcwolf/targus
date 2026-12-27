@@ -1,18 +1,19 @@
 import { and, eq, sql, type SQL } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/d1';
 
-import { builds, projectFiles, storybooks } from '../db/schema.ts';
+import { builds, projectFiles, projectImages, storybooks } from '../db/schema.ts';
 import type { FileRepository } from '../ports/file-repository.ts';
 import { inJson } from './json-rows.ts';
 
-/** The files of the project no manifest and no build names, uploaded before `before`. */
+/** The files of the project that nothing names, uploaded before `before`. */
 function unusedFiles(projectId: string, before: Date, limit: number): SQL {
   const uploadedBefore = sql`${projectFiles.createdAt} < ${sql.param(before, projectFiles.createdAt)}`;
   const inStorybook = sql`SELECT file.value ->> 'hash' FROM ${storybooks} JOIN json_each(${storybooks.files}) AS file WHERE ${storybooks.projectId} = ${projectId}`;
   const named = (hash: typeof builds.storiesHash | typeof builds.modulesHash) =>
     sql`SELECT ${hash} FROM ${builds} WHERE ${builds.projectId} = ${projectId} AND ${hash} IS NOT NULL`;
   const inBuild = sql`${named(builds.storiesHash)} UNION ALL ${named(builds.modulesHash)}`;
-  return sql`(SELECT ${projectFiles.hash} FROM ${projectFiles} WHERE ${projectFiles.projectId} = ${projectId} AND ${uploadedBefore} AND ${projectFiles.hash} NOT IN (${inStorybook}) AND ${projectFiles.hash} NOT IN (${inBuild}) LIMIT ${limit})`;
+  const thumbnails = sql`SELECT ${projectImages.thumbnailHash} FROM ${projectImages} WHERE ${projectImages.projectId} = ${projectId} AND ${projectImages.thumbnailHash} IS NOT NULL`;
+  return sql`(SELECT ${projectFiles.hash} FROM ${projectFiles} WHERE ${projectFiles.projectId} = ${projectId} AND ${uploadedBefore} AND ${projectFiles.hash} NOT IN (${inStorybook}) AND ${projectFiles.hash} NOT IN (${inBuild}) AND ${projectFiles.hash} NOT IN (${thumbnails}) LIMIT ${limit})`;
 }
 
 /** D1 adapter for `project_files`. */

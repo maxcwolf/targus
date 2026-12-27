@@ -9,6 +9,7 @@ import {
 } from '../../src/ports/storybook-repository.ts';
 import { compareText, foreignKeyViolation } from './d1-semantics.ts';
 import type { InMemoryBuilds } from './in-memory-builds.ts';
+import type { InMemoryImages } from './in-memory-images.ts';
 
 // Doubles of the file store and of the `project_files` and `storybooks` tables, for service unit
 // tests. Each runs the same contract suite as its adapters.
@@ -24,16 +25,19 @@ export interface InMemoryFiles extends FileRepository, FileStore {
 export interface FileUsers {
   readonly storybooks: Pick<InMemoryStorybooks, 'rows'>;
   readonly builds: Pick<InMemoryBuilds, 'builds'>;
+  readonly images: Pick<InMemoryImages, 'thumbnails'>;
 }
 
-/** The object keys of the files that the Storybooks and builds of a project name. */
-const keysNamed = ({ storybooks, builds }: FileUsers, projectId: string): ReadonlySet<string> => {
+/** The object keys of the files that the Storybooks, builds and images of a project name. */
+const keysNamed = (users: FileUsers, projectId: string): ReadonlySet<string> => {
+  const { storybooks, builds, images } = users;
   const manifests = storybooks.rows.filter(({ record }) => record.projectId === projectId);
   const files = manifests.flatMap(({ manifest }) => decodeManifest(manifest));
   const documents = builds.builds
     .filter((build) => build.projectId === projectId)
     .flatMap(({ storiesHash, modulesHash }) => [storiesHash, modulesHash]);
-  const hashes = [...files.map((file) => file.hash), ...documents];
+  const thumbnails = images.thumbnails.get(projectId)?.values() ?? [];
+  const hashes = [...files.map((file) => file.hash), ...documents, ...thumbnails];
   return new Set(hashes.map((hash) => fileKey(projectId, String(hash))));
 };
 

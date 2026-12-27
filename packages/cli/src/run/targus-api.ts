@@ -33,6 +33,8 @@ export interface TargusApi {
   putBuildStories(buildId: string, stories: BuildStories): Promise<void>;
   createBuild(request: CreateBuildRequest): Promise<CreateBuildResponse>;
   uploadImage(hash: string, png: Uint8Array): Promise<UploadImageResponse>;
+  /** `hash` is of the image, uploaded before, that `png` is a small version of. */
+  uploadThumbnail(hash: string, png: Uint8Array): Promise<UploadImageResponse>;
   getImage(hash: string): Promise<Uint8Array>;
   submitResults(buildId: string, request: SubmitResultsRequest): Promise<SubmitResultsResponse>;
   /** Every story of a build as the server stored it, with its review. Asked for the reports. */

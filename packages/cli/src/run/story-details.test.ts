@@ -21,7 +21,6 @@ const document = (stories: Record<string, StoryDetails>): BuildStories => ({
   version: 1,
   components: Object.fromEntries(Object.values(stories).map(({ title }) => [title, component])),
   stories,
-  thumbnails: {},
 });
 
 const sha = 'abcdef0'.padEnd(40, '0');

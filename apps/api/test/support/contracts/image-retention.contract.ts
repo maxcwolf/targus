@@ -46,6 +46,7 @@ async function dropsUnused(harness: ImageRetentionHarness): Promise<void> {
   await store(harness, projectId, first, 1);
   await store(harness, projectId, second, 2);
   await store(harness, projectId, recent, 10);
+  await images.setThumbnail(projectId, first, tagged('ir-small'));
 
   expect([...(await images.forgetUnused(onDay(10), at, 2))].sort()).toEqual([first, second]);
   expect(await images.missing([first, third])).toEqual([first]);
@@ -54,6 +55,9 @@ async function dropsUnused(harness: ImageRetentionHarness): Promise<void> {
 
   expect(await stored(first)).toBeNull();
   expect(await images.notUploadedBy(projectId, [first, recent])).toEqual([first]);
+  // Its thumbnail is nobody's any more, so the file goes too (`FileRepository.forgetUnused`).
+  await store(harness, projectId, first, 20);
+  expect(await images.findUpload(projectId, first)).toMatchObject({ thumbnailHash: null });
 }
 
 async function keepsWhatIsNamed(harness: ImageRetentionHarness): Promise<void> {

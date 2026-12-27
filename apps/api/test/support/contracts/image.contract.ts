@@ -95,6 +95,31 @@ async function remembersUploads({ images, projects }: ImageHarness): Promise<voi
   expect(await images.missing([one])).toEqual([one]);
 }
 
+async function keepsThumbnails({ images, projects }: ImageHarness): Promise<void> {
+  const a = await projects.create(newProject('ic-th-a'));
+  const b = await projects.create(newProject('ic-th-b'));
+  const [one, two, never] = [tagged('ic-th-1'), tagged('ic-th-2'), tagged('ic-th-3')];
+  const [small, smaller] = [tagged('ic-th-small'), tagged('ic-th-smaller')];
+  for (const hash of [one, two, never]) await images.record(image(hash), at);
+  for (const { id } of [a, b]) await images.recordUpload(id, one, at);
+  await images.recordUpload(a.id, two, at);
+  const plain = (hash: string) => ({ hash, width: 1, height: 2, thumbnailHash: null });
+
+  await images.setThumbnail(a.id, one, small);
+  await images.setThumbnail(a.id, one, smaller);
+  await images.setThumbnail(a.id, never, small);
+  // Sent once more, as by a later build that was told it is missing.
+  await images.recordUpload(a.id, one, after(5));
+
+  expect(await images.findUpload(a.id, one)).toEqual({ ...plain(one), thumbnailHash: smaller });
+  expect(await images.findUpload(b.id, one)).toEqual(plain(one));
+  expect(await images.findUpload(b.id, two)).toBeNull();
+  expect(await images.findUpload(a.id, never)).toBeNull();
+  expect(await images.withoutThumbnail(a.id, [never, one, two])).toEqual([plain(two)]);
+  expect(await images.withoutThumbnail(b.id, [one])).toEqual([plain(one)]);
+  expect(await images.withoutThumbnail(a.id, [])).toEqual([]);
+}
+
 async function rejectsUploadOfMissingProject({ images }: ImageHarness): Promise<void> {
   const hash = tagged('ic-up-orphan');
 
@@ -196,6 +221,8 @@ export function describeImageContract(name: string, harness: Harness): void {
   describe(`${name} image uploads`, () => {
     it('remembers uploads per project, once, and answers in input order', () =>
       remembersUploads(harness()));
+    it('keeps the thumbnail of an image for the project that sent it', () =>
+      keepsThumbnails(harness()));
     it('rejects an upload by a project that does not exist, storing nothing', () =>
       rejectsUploadOfMissingProject(harness()));
     it('answers for more hashes than D1 binds parameters', () =>

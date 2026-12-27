@@ -18,8 +18,8 @@ export interface FileRepository {
   record(projectId: string, file: FileRecord, at: Date): Promise<void>;
   /**
    * Drop the rows of at most `limit` files the project uploaded before `before` that none of its
-   * Storybooks and no build's story details consist of (ADR 0060). Answers their hashes, whose bytes
-   * the caller deletes.
+   * Storybooks and no build's story details consist of (ADR 0060), and that are the thumbnail of no
+   * image it uploaded. Answers their hashes, whose bytes the caller deletes.
    */
   forgetUnused(projectId: string, before: Date, limit: number): Promise<string[]>;
 }

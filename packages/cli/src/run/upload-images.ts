@@ -1,4 +1,4 @@
-import { TargusError, type Clock } from '@targus/core';
+import { makeThumbnail, TargusError, type Clock } from '@targus/core';
 
 import { inParallel } from '../capture/in-parallel.ts';
 import type { CapturedStory, DiffImage } from './story-result.ts';
@@ -39,25 +39,75 @@ function toSend(
   return [...images].map(([hash, png]) => ({ hash, png }));
 }
 
+/** Send every item, several at a time, and say now and then how far it is. */
+async function sendAll<Item>(
+  { clock, log }: Pick<UploadInput, 'clock' | 'log'>,
+  noun: string,
+  items: readonly Item[],
+  send: (item: Item) => Promise<unknown>,
+): Promise<void> {
+  const total = items.length;
+  if (total > 0) log(`uploading ${total} ${total === 1 ? noun : `${noun}s`}`);
+  let done = 0;
+  let told = clock.now().getTime();
+  await inParallel(items, imageWorkers(), async (item) => {
+    await send(item);
+    done += 1;
+    const now = clock.now().getTime();
+    if (now - told < progressMs || done === total) return;
+    told = now;
+    log(`uploaded ${done} of ${total} ${noun}s`);
+  });
+}
+
 /** Upload what the server lacks plus every diff image, and answer their hashes. */
 export async function uploadImages(
-  { api, clock, log }: UploadInput,
+  input: UploadInput,
   captured: readonly CapturedStory[],
   missing: readonly string[],
   diffs: readonly DiffImage[],
 ): Promise<string[]> {
   const images = toSend(captured, missing, diffs);
-  const total = images.length;
-  if (total > 0) log(`uploading ${total} ${total === 1 ? 'image' : 'images'}`);
-  let done = 0;
-  let told = clock.now().getTime();
-  await inParallel(images, imageWorkers(), async ({ hash, png }) => {
-    await api.uploadImage(hash, png);
-    done += 1;
-    const now = clock.now().getTime();
-    if (now - told < progressMs || done === total) return;
-    told = now;
-    log(`uploaded ${done} of ${total} images`);
-  });
+  await sendAll(input, 'image', images, ({ hash, png }) => input.api.uploadImage(hash, png));
   return images.map(({ hash }) => hash);
+}
+
+export interface UploadThumbnailsInput extends Omit<UploadInput, 'api'> {
+  readonly api: Pick<TargusApi, 'getImage' | 'uploadThumbnail'>;
+  readonly warn?: ((message: string) => void) | undefined;
+}
+
+/** After this many failures in a row the server is taken to be down: each was tried several times. */
+const failuresToGiveUp = imageRequests;
+
+/**
+ * Make and upload the thumbnails the server lacks (ADR 0068): of captures, and of images accepted
+ * before, which are downloaded. Lists show the images themselves without them, so what goes wrong
+ * is one warning, and the next build is asked for the rest.
+ */
+export async function uploadThumbnails(
+  input: UploadThumbnailsInput,
+  captured: readonly CapturedStory[],
+  missing: readonly string[],
+): Promise<void> {
+  const { api, warn } = input;
+  const captures = new Map(captured.map(({ hash, png }) => [hash, png]));
+  const reasons: string[] = [];
+  let [stored, inARow] = [0, 0];
+  await sendAll(input, 'thumbnail', missing, async (hash) => {
+    if (inARow >= failuresToGiveUp) return;
+    try {
+      const thumbnail = makeThumbnail(captures.get(hash) ?? (await api.getImage(hash)));
+      if (thumbnail !== null) await api.uploadThumbnail(hash, thumbnail);
+      stored += 1;
+      inARow = 0;
+    } catch (error) {
+      reasons.push(error instanceof Error ? error.message : String(error));
+      inARow += 1;
+    }
+  });
+  const [reason] = reasons;
+  if (reason === undefined) return;
+  const left = `${missing.length - stored} of ${missing.length} thumbnails were not stored`;
+  warn?.(`warning: ${left}, so lists load slower until the next build: ${reason}`);
 }

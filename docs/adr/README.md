@@ -74,7 +74,7 @@ the same change.
 | [0057](0057-an-image-is-saved-only-under-the-story-on-screen.md) | An image is saved only under the story that is on screen | accepted, amended by [0065](0065-a-capture-proves-what-it-shows.md) |
 | [0058](0058-how-a-run-ends.md) | How a run ends, and which commit it is for | accepted, amended by [0066](0066-a-main-build-needs-proof.md) |
 | [0059](0059-a-review-reaches-later-builds-and-its-check-is-owed.md) | A review reaches later builds, can be undone, and its check is owed until sent | accepted, amended by [0060](0060-what-a-build-costs-and-how-long-it-is-kept.md) |
-| [0060](0060-what-a-build-costs-and-how-long-it-is-kept.md) | What a build costs, and how long it is kept | accepted, amended by [0063](0063-what-each-channel-was-last-told.md) |
+| [0060](0060-what-a-build-costs-and-how-long-it-is-kept.md) | What a build costs, and how long it is kept | accepted, amended by [0063](0063-what-each-channel-was-last-told.md) and [0068](0068-lists-show-thumbnails-the-cli-made.md) |
 | [0061](0061-a-quarantined-story-does-not-hold-the-check-back.md) | A quarantined story does not hold the check back | accepted |
 | [0062](0062-a-device-capture-holds-the-simulator-still.md) | A device capture holds the simulator still, varies it, and puts it back | accepted, amended by [0065](0065-a-capture-proves-what-it-shows.md) |
 | [0063](0063-what-each-channel-was-last-told.md) | Notifications remember what each channel was last told | accepted |
@@ -82,3 +82,4 @@ the same change.
 | [0065](0065-a-capture-proves-what-it-shows.md) | A device capture proves what it shows, and one story does not end it | accepted |
 | [0066](0066-a-main-build-needs-proof.md) | A build is one of the default branch only when the CI event proves it | accepted |
 | [0067](0067-what-storybook-knows-of-a-story.md) | What Storybook knows of a story comes with its capture | accepted |
+| [0068](0068-lists-show-thumbnails-the-cli-made.md) | Lists show thumbnails that the CLI made | accepted |

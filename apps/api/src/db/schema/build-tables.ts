@@ -270,6 +270,8 @@ export const projectImages = sqliteTable(
       .references(() => projects.id),
     hash: text('hash').notNull(),
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+    /** The project's file (`project_files`) with a small version of the image (ADR 0068). */
+    thumbnailHash: text('thumbnail_hash'),
   },
   (table) => [
     primaryKey({ columns: [table.projectId, table.hash] }),

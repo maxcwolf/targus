@@ -5,12 +5,18 @@ import { describeFileContract } from '../../test/support/contracts/file.contract
 import { describeStorybookContract } from '../../test/support/contracts/storybook.contract.ts';
 import { imageHash, newProject, sha } from '../../test/support/fixtures.ts';
 import {
+  createInMemoryMemberships,
+  createInMemoryUsers,
+} from '../../test/support/in-memory-auth.ts';
+import { createInMemoryImages } from '../../test/support/in-memory-images.ts';
+import {
   createInMemoryFiles,
   createInMemoryStorybooks,
 } from '../../test/support/in-memory-storybooks.ts';
 import { createInMemoryBuilds, createInMemoryProjects } from '../../test/support/in-memory.ts';
 import { D1BuildRepository } from './build.repository.ts';
 import { createFileRepository } from './file.repository.ts';
+import { createImageRepository } from './image.repository.ts';
 import { createProjectRepository } from './project.repository.ts';
 import { createStorybookRepository } from './storybook.repository.ts';
 
@@ -29,13 +35,16 @@ describeFileContract('createFileRepository (D1)', () => ({
   repository: createFileRepository(env.DB),
   storybooks: createStorybookRepository(env.DB),
   builds: new D1BuildRepository(env.DB),
+  images: createImageRepository(env.DB),
   seedProject,
 }));
 describeFileContract('in-memory files double', () => {
   const { projects, seedProject } = inMemory();
+  const memberships = createInMemoryMemberships({ users: createInMemoryUsers(), orgs: projects });
   const users = {
     storybooks: createInMemoryStorybooks(projects),
     builds: createInMemoryBuilds(projects),
+    images: createInMemoryImages({ projects, memberships }),
   };
   return { repository: createInMemoryFiles(projects, users), ...users, seedProject };
 });

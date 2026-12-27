@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { FileRepository } from '../../../src/ports/file-repository.ts';
+import type { ImageRepository } from '../../../src/ports/image-repository.ts';
 import type { FileStore } from '../../../src/ports/file-store.ts';
 import type { ApiBuildRepository } from '../../../src/ports/build-repository.ts';
 import {
@@ -20,6 +21,7 @@ export interface FileHarness {
   readonly repository: FileRepository;
   readonly storybooks: StorybookRepository;
   readonly builds: ApiBuildRepository;
+  readonly images: Pick<ImageRepository, 'recordUpload' | 'setThumbnail'>;
   readonly seedProject: (key: string) => Promise<string>;
 }
 
@@ -51,11 +53,12 @@ async function needsAProject({ repository }: FileHarness): Promise<void> {
 }
 
 async function forgetsUnused(harness: FileHarness): Promise<void> {
-  const { repository, storybooks, builds, seedProject } = harness;
+  const { repository, storybooks, builds, images, seedProject } = harness;
   const [projectId, other] = [await seedProject('fc-old'), await seedProject('fc-old-other')];
   const [shown, stories] = [tagged('fc-shown'), tagged('fc-stories')];
   const [modules, again] = [tagged('fc-modules'), tagged('fc-again')];
-  const named = [shown, stories, modules, again];
+  const thumbnail = tagged('fc-thumbnail');
+  const named = [shown, stories, modules, thumbnail, again];
   const unused = ['fc-u1', 'fc-u2', 'fc-u3'].map(tagged);
   const later = new Date(at.getTime() + 1000);
   for (const hash of [...named, ...unused]) {
@@ -81,6 +84,8 @@ async function forgetsUnused(harness: FileHarness): Promise<void> {
   await builds.create(newBuild('fc-build-2', projectId));
   await builds.setStoriesHash('fc-build', stories);
   await builds.setModulesHash('fc-build-2', modules);
+  await images.recordUpload(projectId, tagged('fc-image'), at);
+  await images.setThumbnail(projectId, tagged('fc-image'), thumbnail);
 
   expect(await repository.forgetUnused(projectId, at, 10)).toEqual([]);
   const first = await repository.forgetUnused(projectId, later, 2);
@@ -98,7 +103,7 @@ export function describeFileContract(name: string, harness: () => FileHarness): 
     it('remembers uploads per project, once, and answers in input order', () =>
       remembersPerProject(harness()));
     it('answers for as many files as a Storybook may have', () => answersForMany(harness()));
-    it('forgets old files that no Storybook and no build of the project names', () =>
+    it('forgets old files that no Storybook, build or image of the project names', () =>
       forgetsUnused(harness()));
     it('rejects a file of a project that does not exist', () => needsAProject(harness()));
   });

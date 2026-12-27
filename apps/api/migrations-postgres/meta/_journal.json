@@ -64,6 +64,13 @@
       "when": 1798321580497,
       "tag": "0008_confirm_removal",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798331777603,
+      "tag": "0009_image_thumbnails",
+      "breakpoints": true
     }
   ]
 }

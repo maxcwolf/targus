@@ -58,9 +58,11 @@ src/cloudflare/    the Worker edge: bindings, env -> deps (D1, R2 or S3), and th
 | `GET /api/projects/:id/builds?limit=`                | session                  | Builds, newest first, with summary and counts (limit 1..100); filters below                                          |
 | `GET /api/projects/:id/branches`                     | session                  | The branches built lately, the last one first, for a picker                                                          |
 | `GET /api/projects/:id/library?platform=`            | session                  | Every accepted story of the default branch, or what a branch or build captured                                       |
+| `GET /api/projects/:id/images/:hash/thumbnail`       | session                  | The thumbnail of an image the project uploaded, or the image itself when it has none                                 |
 | `GET /api/projects/current`                          | project token            | The token's project; the CLI checks its token with it                                                                |
-| `POST /api/builds`                                   | project token            | Open a build: baseline and approved hashes, missing image hashes                                                     |
+| `POST /api/builds`                                   | project token            | Open a build: baseline and approved hashes, missing images and thumbnails                                            |
 | `PUT /api/images/:hash`                              | project token            | Upload a PNG (`Content-Type: image/png`, at most 10 MB)                                                              |
+| `PUT /api/images/:hash/thumbnail`                    | project token            | Upload a small version of it: a PNG of at most 480x520 pixels (ADR 0068)                                             |
 | `GET /api/images/:hash`                              | session or project token | Read a PNG                                                                                                           |
 | `POST /api/builds/:id/results`                       | project token            | Submit story results; stores snapshots, creates check run                                                            |
 | `POST /api/builds/skip`                              | project token            | Let the check of a commit without a build pass, uncaptured (ADR 0058)                                                |
@@ -280,13 +282,14 @@ The Cron Triggers of `wrangler.jsonc` run the jobs of `src/jobs.ts` (ADR 0060), 
 A build that got no results for two hours is shown as `failed`, with `abandonedAt` and the check "The
 run did not finish", even before the job has got to it. If its results come after all, they count.
 
-Retention deletes the `unchanged` and `skipped` snapshots of old builds, the images only they showed,
-old Storybooks and the files only those had. It never takes from a build that is accepted, waits for
-a review, is among the last 100 commits of the default branch, or is the baseline of a build that is not
-old. The newest build and the baseline of a branch or pull request are safe too, until nobody has
-built it for `RETENTION_DAYS` and the default branch has a baseline in their place. It keeps every image that was
-approved or is part of a story's history, and the default branch's newest Storybook. A build it has taken
-from has `prunedAt`, keeps its counts, and is no baseline any more.
+Retention deletes the `unchanged` and `skipped` snapshots of old builds, the images only they
+showed, old Storybooks, and the files that only those had or that were the thumbnail of such an
+image. It never takes from a build that is accepted, waits for a review, is among the last 100
+commits of the default branch, or is the baseline of a build that is not old. The newest build and
+the baseline of a branch or pull request are safe too, until nobody has built it for
+`RETENTION_DAYS` and the default branch has a baseline in their place. It keeps every image that was
+approved or is part of a story's history, and the default branch's newest Storybook. A build it has
+taken from has `prunedAt`, keeps its counts, and is no baseline any more.
 
 What is not deleted is what fills the database in the end: an accepted build of 1,000 stories keeps its
 1,000 rows, for ever.

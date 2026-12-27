@@ -22,7 +22,6 @@ const details = {
   version: 1 as const,
   components: { Button: { description: null, props: [] } },
   stories: { 'button--primary': story },
-  thumbnails: {},
 };
 
 it('stores the details of the stories before the results finish the build', async () => {

@@ -4,6 +4,7 @@ import {
   PublishStorybookRequest,
   SubmitResultsRequest,
   TargusError,
+  thumbnailSize,
   type BuildStories,
   type CreateBuildRequest,
   type CreateBuildResponse,
@@ -32,6 +33,7 @@ export type FakeApiCall =
     }
   | { readonly method: 'createBuild'; readonly request: CreateBuildRequest }
   | { readonly method: 'uploadImage'; readonly hash: string }
+  | { readonly method: 'uploadThumbnail'; readonly hash: string }
   | { readonly method: 'getImage'; readonly hash: string }
   | { readonly method: 'listSnapshots'; readonly buildId: string }
   | { readonly method: 'skipReview'; readonly request: SkipReviewRequest }
@@ -48,6 +50,8 @@ export interface FakeTargusApi extends TargusApi {
   readonly calls: FakeApiCall[];
   /** Every image the fake server holds, by hash. */
   readonly images: Map<string, Uint8Array>;
+  /** Every thumbnail it was sent, by the hash of the image. */
+  readonly thumbnails: Map<string, Uint8Array>;
   /** Calls of one method, in order. */
   callsOf<M extends FakeApiCall['method']>(method: M): Extract<FakeApiCall, { method: M }>[];
 }
@@ -82,6 +86,8 @@ export interface FakeTargusApiOptions {
   readonly buildStories?: BuildStories | Error;
   /** What `putBuildStories` rejects with; it stores the document if unset. */
   readonly putBuildStoriesError?: Error;
+  /** What each `uploadThumbnail` rejects with; it stores the thumbnail if unset. */
+  readonly uploadThumbnailError?: Error;
   /** What `listSnapshots` answers; nothing if unset. */
   readonly snapshots?: readonly Snapshot[];
   /** Why `skipReview` posts no check; it posts one if unset. */
@@ -210,6 +216,27 @@ function detailsCalls(
   };
 }
 
+/** Thumbnails: only of an image that the fake server holds, as on the real one. */
+function thumbnailCalls(
+  { uploadThumbnailError: error }: FakeTargusApiOptions,
+  calls: FakeApiCall[],
+  images: ReadonlyMap<string, Uint8Array>,
+): Pick<FakeTargusApi, 'thumbnails' | 'uploadThumbnail'> {
+  const thumbnails = new Map<string, Uint8Array>();
+  return {
+    thumbnails,
+    uploadThumbnail: (hash, png) => {
+      calls.push({ method: 'uploadThumbnail', hash });
+      if (error !== undefined) return Promise.reject(error);
+      if (!images.has(hash)) {
+        return Promise.reject(new TargusError('not_found', `no image ${hash}`));
+      }
+      thumbnails.set(hash, png);
+      return Promise.resolve({ hash: sha256Hex(png), stored: true });
+    },
+  };
+}
+
 /** Publishing a Storybook: only a complete one has a page, as on the real server. */
 function storybookCalls(
   { sentFiles = [], publishStorybookError, uploadFileError }: FakeTargusApiOptions,
@@ -254,6 +281,16 @@ function baselineBuild(options: FakeTargusApiOptions, request: CreateBuildReques
   return options.baselines === undefined || sha === null ? null : { number: 12, sha };
 }
 
+/** What the CLI has to send: images the fake does not hold, and thumbnails, of which it has none. */
+function missingOf({ snapshots }: CreateBuildRequest, images: ReadonlyMap<string, Uint8Array>) {
+  const byHash = new Map(snapshots.map((snapshot) => [snapshot.imageHash, snapshot]));
+  const large = [...byHash.values()].filter((capture) => thumbnailSize(capture) !== null);
+  return {
+    missingImageHashes: [...byHash.keys()].filter((hash) => !images.has(hash)),
+    missingThumbnails: large.map((capture) => capture.imageHash),
+  };
+}
+
 /** Entries for images keyed `id` or `id@mode`, which are stored. */
 function seedImages(pngs: Readonly<Record<string, Uint8Array>>, images: Map<string, Uint8Array>) {
   return Object.entries(pngs).map(([key, png]) => {
@@ -275,6 +312,7 @@ export function createFakeTargusApi(options: FakeTargusApiOptions = {}): FakeTar
   const baselines = seedImages(options.baselines ?? {}, images);
   const approvedImages = seedImages(options.approvedImages ?? {}, images);
   for (const png of options.stored ?? []) images.set(sha256Hex(png), png);
+  const thumbnails = thumbnailCalls(options, calls, images);
   const checkRunId = options.checkRunId === undefined ? 1 : options.checkRunId;
 
   return {
@@ -286,16 +324,16 @@ export function createFakeTargusApi(options: FakeTargusApiOptions = {}): FakeTar
     ...moduleCalls(options, calls),
     ...detailsCalls(options, calls),
     ...storybookCalls(options, calls),
+    ...thumbnails,
     createBuild: (request): Promise<CreateBuildResponse> => {
       calls.push({ method: 'createBuild', request });
-      const hashes = new Set(request.snapshots.map((snapshot) => snapshot.imageHash));
       return Promise.resolve({
         build: { id: 'build-1', number: 1 },
         baselineBuildId: baselines.length > 0 ? 'build-0' : null,
         baselineBuild: baselineBuild(options, request),
         baselines,
         approvedImages,
-        missingImageHashes: [...hashes].filter((hash) => !images.has(hash)),
+        ...missingOf(request, images),
         maxDiffPixels: options.maxDiffPixels ?? defaultMaxDiffPixels,
       });
     },

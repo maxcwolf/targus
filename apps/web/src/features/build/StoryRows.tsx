@@ -69,6 +69,7 @@ function Status({ snapshot }: { readonly snapshot: Snapshot }): ReactElement {
 }
 
 export interface StoryRowProps {
+  readonly projectId: string;
   readonly buildId: string;
   readonly snapshot: Snapshot;
   readonly filter: SnapshotFilter;
@@ -97,7 +98,7 @@ export const StoryRow = memo(function StoryRow(props: StoryRowProps): ReactEleme
     <tr id={snapshot.id} className={underStory ? 'story-row under-story' : 'story-row'}>
       <td className="story-cell">
         <Link {...link} className="story-link" aria-label={underStory ? name : undefined}>
-          <Thumbnail snapshot={snapshot} />
+          <Thumbnail projectId={props.projectId} snapshot={snapshot} />
           <span>{underStory ? variantLabel(snapshot.variant) : name}</span>
         </Link>
         {underStory ? null : <span className="story-id">{snapshot.storyId}</span>}

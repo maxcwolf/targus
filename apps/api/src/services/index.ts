@@ -63,6 +63,7 @@ import { submitResults } from './results.service.ts';
 import { approveAll, reviewSnapshot, reviewSnapshots } from './review.service.ts';
 import { skipReview } from './skip.service.ts';
 import { bindStorybookServices, type StorybookServices } from './storybook-services.ts';
+import { getThumbnail, uploadThumbnail, type ShownImage } from './thumbnail.service.ts';
 
 /** The use-cases with their dependencies bound: what routes and middleware call. */
 export interface Services
@@ -129,6 +130,9 @@ export interface Services
   approveAll(reviewer: Reviewer, buildId: string): Promise<ApproveAllResponse>;
   uploadImage(project: Project, hash: string, bytes: Uint8Array): Promise<UploadImageResponse>;
   getImage(principal: Principal, hash: string): Promise<Uint8Array>;
+  /** `hash` is of the image it is the thumbnail of. */
+  uploadThumbnail(project: Project, hash: string, bytes: Uint8Array): Promise<UploadImageResponse>;
+  getThumbnail(reviewer: Reviewer, projectId: string, hash: string): Promise<ShownImage>;
 }
 
 export function bindServices(deps: ServiceDeps): Services {
@@ -172,6 +176,8 @@ export function bindServices(deps: ServiceDeps): Services {
     approveAll: (reviewer, buildId) => approveAll(deps, reviewer, buildId),
     uploadImage: (project, hash, bytes) => uploadImage(deps, project, hash, bytes),
     getImage: (principal, hash) => getImage(deps, principal, hash),
+    uploadThumbnail: (project, hash, bytes) => uploadThumbnail(deps, project, hash, bytes),
+    getThumbnail: (reviewer, projectId, hash) => getThumbnail(deps, reviewer, projectId, hash),
   };
 }
 
@@ -179,3 +185,4 @@ export type { Project } from '../ports/project-repository.ts';
 export type { CookieSettings } from './login.service.ts';
 export { returnWithProblem, sessionLifetimeSeconds, type SignInProblem } from './login.service.ts';
 export type { Principal, Reviewer } from './principal.ts';
+export type { ShownImage } from './thumbnail.service.ts';

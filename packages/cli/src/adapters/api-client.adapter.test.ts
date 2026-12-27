@@ -56,6 +56,7 @@ const buildResponse = {
   baselines: [],
   approvedImages: [],
   missingImageHashes: [hash],
+  missingThumbnails: [hash],
   maxDiffPixels: 20,
 };
 
@@ -258,6 +259,17 @@ describe('TargusApiClient images', () => {
       'content-type': 'image/png',
     });
     expect(call?.init.body).toEqual(png);
+  });
+
+  it('PUTs a thumbnail under the image it is of', async () => {
+    const png = new Uint8Array([4, 5]);
+    const stored = { hash: 'c'.repeat(64), stored: true };
+    const stub = stubFetch(() => Response.json(stored));
+
+    expect(await client(stub.fetch).uploadThumbnail(hash, png)).toEqual(stored);
+    const [call] = stub.calls;
+    expect(call?.url).toBe(`https://targus.test/api/images/${hash}/thumbnail`);
+    expect(call?.init).toMatchObject({ method: 'PUT', body: png });
   });
 
   it('GETs an image as bytes with the bearer token', async () => {

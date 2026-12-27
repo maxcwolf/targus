@@ -39,7 +39,6 @@ function serve(story: Partial<StoryDetails> = {}, component: object = {}): strin
     version: 1,
     components: { Button: { ...button, ...component } },
     stories: { 'button--primary': { ...primary, ...story } },
-    thumbnails: {},
   };
   server.use(
     http.get('*/api/builds/:buildId/stories', ({ params }) => {

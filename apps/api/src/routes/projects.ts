@@ -13,6 +13,7 @@ import { Hono } from 'hono';
 import type { AppEnv } from '../app-env.ts';
 import { projectAuth, sessionAuth } from '../middleware/auth.ts';
 import { feature } from '../middleware/feature.ts';
+import { shownImageResponse } from './png-body.ts';
 
 const platforms = Platform.options.join(', ');
 
@@ -43,6 +44,11 @@ export const projectsRoute = new Hono<AppEnv>()
     }
     const { services, reviewer } = c.var;
     return c.json(await services.getLibrary(reviewer, c.req.param('id'), query.data));
+  })
+  .get('/:id/images/:hash/thumbnail', sessionAuth, async (c) => {
+    const { id, hash } = c.req.param();
+    const image = await c.var.services.getThumbnail(c.var.reviewer, id, hash);
+    return shownImageResponse(image, c.req.header('if-none-match'));
   })
   .get('/:id/history', sessionAuth, async (c) => {
     const query = GetStoryHistoryQuery.safeParse(c.req.query());

@@ -13,3 +13,4 @@ export {
 } from './images/diff-images.ts';
 export { isBlankPng, isBlankScreen } from './images/is-blank.ts';
 export { movingRegions } from './images/moving-regions.ts';
+export { makeThumbnail, maxThumbnailSize, thumbnailSize } from './images/thumbnail.ts';

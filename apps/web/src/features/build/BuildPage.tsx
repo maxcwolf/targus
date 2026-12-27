@@ -141,6 +141,7 @@ function Snapshots({ data, active }: SnapshotsProps): ReactElement {
   if (reason !== null) return reason;
   return (
     <SnapshotTable
+      projectId={data.build.build.projectId}
       buildId={data.build.build.id}
       snapshots={snapshots}
       shown={shown}

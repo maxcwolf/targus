@@ -136,7 +136,7 @@ export function createTestDeps(overrides: TestOverrides = {}): TestDeps {
   }
   const notifications = createInMemoryNotifications(projects);
   const storybooks = createInMemoryStorybooks(projects);
-  const files = createInMemoryFiles(projects, { storybooks, builds });
+  const files = createInMemoryFiles(projects, { storybooks, builds, images });
   return {
     config: testConfig,
     clock: createFakeClock(),

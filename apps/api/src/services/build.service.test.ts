@@ -38,7 +38,8 @@ describe('createBuild', () => {
   it('opens an in_progress build without a baseline and lists the images this project has not uploaded', async () => {
     const { deps, project } = await setup();
     for (const hash of [imageHash('1'), imageHash('2')]) {
-      await deps.images.record({ hash, sizeBytes: 1, width: 1, height: 1 }, deps.clock.now());
+      const image = { hash, sizeBytes: 1, width: 1179, height: 2556 };
+      await deps.images.record(image, deps.clock.now());
     }
     await deps.images.recordUpload(project.id, imageHash('1'), deps.clock.now());
     const other = await deps.projects.create(newProject('other'));
@@ -64,6 +65,7 @@ describe('createBuild', () => {
       baselines: [],
       approvedImages: [],
       missingImageHashes: [imageHash('2')],
+      missingThumbnails: [imageHash('1'), imageHash('2')],
       maxDiffPixels: 20,
     });
     expect(deps.builds.builds[0]).toMatchObject({ status: 'in_progress', completedAt: null });

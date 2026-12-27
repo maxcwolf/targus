@@ -124,7 +124,12 @@ export async function createTestProject(
 
 /** `PUT /api/images/:hash`. */
 export function putImage(token: string, hash: string, bytes: Uint8Array): Promise<Response> {
-  return call(`/api/images/${hash}`, {
+  return putPng(`/api/images/${hash}`, token, bytes);
+}
+
+/** `PUT` a PNG with a project token. */
+export function putPng(path: string, token: string, bytes: Uint8Array): Promise<Response> {
+  return call(path, {
     method: 'PUT',
     headers: { ...bearer(token), 'content-type': 'image/png' },
     body: bytes,

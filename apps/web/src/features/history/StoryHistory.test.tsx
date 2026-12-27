@@ -42,7 +42,10 @@ describe('StoryHistory on a snapshot', () => {
     expect(rows[1]).not.toHaveAttribute('aria-current');
     expect(rows[1]).toHaveAttribute('href', '/builds/build-11/snapshots/snap-first?filter=all');
     expect(rows[1]).toHaveTextContent('main · 1234567');
-    expect(rows[1]?.querySelector('img')).toHaveAttribute('src', `/api/images/${hash('3')}`);
+    expect(rows[1]?.querySelector('img')).toHaveAttribute(
+      'src',
+      `/api/projects/project-1/images/${hash('3')}/thumbnail`,
+    );
   });
 
   it('shows no decision and no thumbnail for a story that was removed', async () => {

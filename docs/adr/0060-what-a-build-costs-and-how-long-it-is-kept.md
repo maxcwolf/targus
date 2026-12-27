@@ -2,7 +2,8 @@
 
 ## Status
 
-accepted. [0063](0063-what-each-channel-was-last-told.md) adds jobs and a schedule.
+accepted. [0063](0063-what-each-channel-was-last-told.md) adds jobs and a schedule, and
+[0068](0068-lists-show-thumbnails-the-cli-made.md) files that are kept with an image.
 
 ## Date
 

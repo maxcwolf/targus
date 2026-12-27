@@ -14,6 +14,12 @@ export interface ImageRecord {
   readonly height: number;
 }
 
+/** An image as one project uploaded it. */
+export interface ImageUpload extends Pick<ImageRecord, 'hash' | 'width' | 'height'> {
+  /** The project's file with a small version of the image (ADR 0068); null when it sent none. */
+  readonly thumbnailHash: string | null;
+}
+
 /** An org with a project that uploaded an image, and one user's cached membership of it. */
 export interface UploaderOrg {
   readonly orgId: string;
@@ -53,6 +59,15 @@ export interface ImageRepository {
    * shared between tenants, so this, not `missing`, decides what a project may read or name.
    */
   notUploadedBy(projectId: string, hashes: readonly string[]): Promise<string[]>;
+  /** The images among `hashes` that `projectId` uploaded, but sent no thumbnail of, in any order. */
+  withoutThumbnail(projectId: string, hashes: readonly string[]): Promise<ImageUpload[]>;
+  /**
+   * Remember that the project's file `thumbnailHash` is the thumbnail of an image it uploaded,
+   * in place of any it had. Nothing happens when it did not upload the image.
+   */
+  setThumbnail(projectId: string, hash: string, thumbnailHash: string): Promise<void>;
+  /** What `projectId` uploaded as `hash`, or null when it never sent the image. */
+  findUpload(projectId: string, hash: string): Promise<ImageUpload | null>;
   /**
    * Every org with a project, not deleted, that uploaded `hash`, each with `userId`'s cached membership, in
    * one query: what authorizes a reviewer's read of an image.

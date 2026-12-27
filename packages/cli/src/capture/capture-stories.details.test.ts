@@ -61,7 +61,6 @@ describe('captureStories and what the stories say of themselves', () => {
         'button--primary': { ...story, args: primary.args },
         'button--busy': { ...story, args: primary.args },
       },
-      thumbnails: {},
     });
   });
 

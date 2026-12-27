@@ -11,7 +11,7 @@ export {
   resolveThread,
 } from './comments.ts';
 export { ApiRequestError, isRefusal, isSignedOut, OutdatedPageError } from './http.ts';
-export { imageUrl } from './images.ts';
+export { imageUrl, thumbnailUrl } from './images.ts';
 export {
   createInstallationProject,
   listInstallationRepos,

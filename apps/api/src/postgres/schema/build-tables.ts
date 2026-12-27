@@ -272,6 +272,8 @@ export const projectImages = pgTable(
       .references(() => projects.id),
     hash: text('hash').notNull(),
     createdAt: time('created_at').notNull(),
+    /** The project's file (`project_files`) with a small version of the image (ADR 0068). */
+    thumbnailHash: text('thumbnail_hash'),
   },
   (table) => [
     primaryKey({ columns: [table.projectId, table.hash] }),

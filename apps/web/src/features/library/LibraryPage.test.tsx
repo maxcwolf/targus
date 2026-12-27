@@ -8,6 +8,9 @@ import { renderApp } from '../../test/render.tsx';
 
 const library = `/projects/${project.id}/library`;
 
+const thumbnail = (digit: string): string =>
+  `/api/projects/${project.id}/images/${hash(digit)}/thumbnail`;
+
 function cardNames(): string[] {
   return [...document.querySelectorAll('.story-card')].map(
     (card) => card.getAttribute('aria-label') ?? '',
@@ -47,7 +50,7 @@ describe('LibraryPage overview', () => {
     expect(within(buttons).getByRole('heading')).toHaveTextContent('Button · 2');
     const card = within(buttons).getByRole('link', { name: 'Button : Primary' });
     expect(card).toHaveAttribute('href', `${library}?story=button--primary`);
-    expect(card.querySelector('img')).toHaveAttribute('src', `/api/images/${hash('1')}`);
+    expect(card.querySelector('img')).toHaveAttribute('src', thumbnail('1'));
   });
 
   it('has one card per story, which says how many more variants it has', async () => {
@@ -56,7 +59,7 @@ describe('LibraryPage overview', () => {
 
     const card = await screen.findByRole('link', { name: 'Forms/Card : Default, +3 variants' });
     expect(card).toHaveTextContent('+3 variants');
-    expect(card.querySelector('img')).toHaveAttribute('src', `/api/images/${hash('3')}`);
+    expect(card.querySelector('img')).toHaveAttribute('src', thumbnail('3'));
     expect(cardNames()).toHaveLength(4);
     expect(document.querySelector('.library-header')).toHaveTextContent('4 stories');
   });

@@ -3,7 +3,7 @@ import { Link } from '@tanstack/react-router';
 import { isReviewable, type StoryHistoryEntry } from '@targus/core/browser';
 import type { ReactElement } from 'react';
 
-import { getStoryHistory, imageUrl, queryKeys, type StoryRef } from '../../api-client/index.ts';
+import { getStoryHistory, queryKeys, thumbnailUrl, type StoryRef } from '../../api-client/index.ts';
 import { ReviewPill, StateBadge } from '../../components/Badges.tsx';
 import { Button } from '../../components/Button.tsx';
 import { formatDateTime, plural, shortSha } from '../../components/format.ts';
@@ -38,7 +38,7 @@ function Entry(props: {
       >
         <span className="history-thumb">
           {snapshot.imageHash === null ? null : (
-            <SnapshotImage src={imageUrl(snapshot.imageHash)} alt="" />
+            <SnapshotImage src={thumbnailUrl(build.projectId, snapshot.imageHash)} alt="" />
           )}
         </span>
         <span className="history-build">

@@ -18,6 +18,7 @@ import { type TableReview, useTableReview } from './useTableReview.ts';
 import './SnapshotTable.css';
 
 export interface SnapshotTableProps {
+  readonly projectId: string;
   readonly buildId: string;
   /** Every snapshot of the build, in its order. */
   readonly snapshots: readonly Snapshot[];
@@ -30,6 +31,7 @@ export interface SnapshotTableProps {
 interface GroupProps {
   readonly group: SnapshotGroup;
   readonly chunks: readonly RowChunk[];
+  readonly projectId: string;
   readonly buildId: string;
   readonly filter: SnapshotFilter;
   readonly review: TableReview;
@@ -44,7 +46,7 @@ function failureText(failure: FailedDecision | undefined): string | null {
 }
 
 function Chunk(props: { chunk: RowChunk } & Omit<GroupProps, 'chunks' | 'group'>) {
-  const { chunk, target, buildId, filter, review } = props;
+  const { chunk, target, projectId, buildId, filter, review } = props;
   const hasTarget = chunk.rows.some((row) => row.kind === 'snapshot' && row.snapshot.id === target);
   return (
     <LazyRows count={chunk.rows.length} eager={chunk.nearTop || hasTarget}>
@@ -55,6 +57,7 @@ function Chunk(props: { chunk: RowChunk } & Omit<GroupProps, 'chunks' | 'group'>
           ) : (
             <StoryRow
               key={row.key}
+              projectId={projectId}
               buildId={buildId}
               snapshot={row.snapshot}
               filter={filter}
@@ -113,7 +116,7 @@ function Group({ group, chunks, ...rest }: GroupProps): ReactElement {
 
 /** "Changes | Status | Actions": component rows with their stories indented under them. */
 export function SnapshotTable(props: SnapshotTableProps): ReactElement {
-  const { buildId, snapshots, shown, filter, query } = props;
+  const { projectId, buildId, snapshots, shown, filter, query } = props;
   const region = useRef<HTMLDivElement>(null);
   const review = useTableReview(buildId, shown, region);
   const target = useReturnToRow(snapshots, shown);
@@ -142,6 +145,7 @@ export function SnapshotTable(props: SnapshotTableProps): ReactElement {
               key={group.title}
               group={group}
               chunks={chunks[index] ?? []}
+              projectId={projectId}
               buildId={buildId}
               filter={filter}
               review={review}

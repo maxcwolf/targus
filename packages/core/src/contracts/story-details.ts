@@ -1,7 +1,5 @@
 import { z } from 'zod';
 
-import { ImageHash } from './snapshot.ts';
-
 // What the review UI says about a story beside its captures: the component's props, the story's
 // args, where it is written and how its play function went. The CLI collects it while capturing
 // and sends one document per build.
@@ -57,7 +55,5 @@ export const BuildStories = z.object({
   version: z.literal(1),
   components: z.record(z.string().min(1), ComponentDoc),
   stories: z.record(z.string().min(1), StoryDetails),
-  /** The small version of a capture, by the hash of the capture; each is an uploaded image. */
-  thumbnails: z.record(ImageHash, ImageHash).default({}),
 });
 export type BuildStories = z.infer<typeof BuildStories>;

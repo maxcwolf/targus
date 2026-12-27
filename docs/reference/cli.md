@@ -157,7 +157,9 @@ the way its capture recorded it ([story parameters](story-parameters.md#how-a-st
 
 What CI calls. Captures (or loads a previous capture), opens a build on the targus API, downloads
 only the baselines whose hash differs, diffs them locally, uploads the images the server is
-missing plus the diff images, and submits every story's result. The capture goes to a temporary directory
+missing plus the diff images, and submits every story's result. After that it sends a small version of
+each image that has none yet, for the lists of the review pages; the check does not wait for them, and
+what goes wrong with them is only a warning. The capture goes to a temporary directory
 that is removed once the build is published, unless `--out` names one. When it cannot be
 published, the run keeps it and prints the command that publishes it without capturing again.
 

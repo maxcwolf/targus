@@ -325,8 +325,10 @@ export const handlers = [
     return HttpResponse.json({ ...withSummary(build), approvedCount, skippedCount });
   }),
   ...commentHandlers,
-  http.get('*/api/images/:hash', () =>
-    HttpResponse.arrayBuffer(new ArrayBuffer(0), { headers: { 'content-type': 'image/png' } }),
+  ...['*/api/images/:hash', '*/api/projects/:id/images/:hash/thumbnail'].map((path) =>
+    http.get(path, () =>
+      HttpResponse.arrayBuffer(new ArrayBuffer(0), { headers: { 'content-type': 'image/png' } }),
+    ),
   ),
 ];
 

@@ -31,7 +31,7 @@ import {
 } from './story-result.ts';
 import { uploadStoryDetails, type RepositoryFiles } from './story-details.ts';
 import type { TargusApi } from './targus-api.ts';
-import { imageWorkers, uploadImages } from './upload-images.ts';
+import { imageWorkers, uploadImages, uploadThumbnails } from './upload-images.ts';
 import { withinRequest } from './within-request.ts';
 
 /** How many first-parent ancestors the server looks through (ADR 0004). */
@@ -230,9 +230,9 @@ async function uploadModules(input: RunBuildInput, buildId: string): Promise<voi
 /**
  * The server half of `targus run` (plan.md section 4): refuse an empty capture, open a build,
  * judge every story against its baseline locally (ADR 0003) with the limit the server
- * returned (ADR 0028), upload missing captures and diff images, then submit the results with
- * that limit, each naming the baseline it was diffed against (ADR 0032). Every effect goes
- * through `api`, so this is tested against an in-memory fake.
+ * returned (ADR 0028), upload missing captures and diff images, submit the results with that
+ * limit, each naming the baseline it was diffed against (ADR 0032), and then send thumbnails.
+ * Every effect goes through `api`, so this is tested against an in-memory fake.
  */
 export async function runBuild(input: RunBuildInput): Promise<RunBuildOutput> {
   requireStories(input.report);
@@ -243,7 +243,7 @@ export async function runBuild(input: RunBuildInput): Promise<RunBuildOutput> {
   await uploadStoryDetails(input, created);
   const { results, diffs } = await judgeAll(input, created);
   const captured = input.report.stories.filter(isCaptured);
-  const { api, clock, log = () => undefined } = input;
+  const { api, clock, log = () => undefined, warn } = input;
   const uploaded = await uploadImages(
     { api, clock, log },
     captured,
@@ -260,6 +260,8 @@ export async function runBuild(input: RunBuildInput): Promise<RunBuildOutput> {
     ...(input.autoAccept === true ? { autoAccept: true } : {}),
   });
   const response = await input.api.submitResults(created.build.id, submission);
+  // Last, as the check does not have to wait for them: until they are there, lists show the images.
+  await uploadThumbnails({ api, clock, log, warn }, captured, created.missingThumbnails);
   return {
     build: created.build,
     request,

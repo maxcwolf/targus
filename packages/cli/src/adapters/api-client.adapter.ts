@@ -149,14 +149,11 @@ export class TargusApiClient implements TargusApi {
   }
 
   async uploadImage(hash: string, png: Uint8Array): Promise<UploadImageResponse> {
-    const request = {
-      method: 'PUT',
-      route: `/api/images/${hash}`,
-      body: new Uint8Array(png),
-      contentType: 'image/png',
-      idempotent: true,
-    };
-    return this.send(request, (response) => parse(request, response, UploadImageResponse));
+    return this.putPng(`/api/images/${hash}`, png);
+  }
+
+  async uploadThumbnail(hash: string, png: Uint8Array): Promise<UploadImageResponse> {
+    return this.putPng(`/api/images/${hash}/thumbnail`, png);
   }
 
   async getImage(hash: string): Promise<Uint8Array> {
@@ -210,6 +207,12 @@ export class TargusApiClient implements TargusApi {
     const route = `/api/storybooks/${encodeURIComponent(storybookId)}/complete`;
     const request = { method: 'POST', route, idempotent: true };
     return this.send(request, (response) => parse(request, response, CompleteStorybookResponse));
+  }
+
+  private async putPng(route: string, png: Uint8Array): Promise<UploadImageResponse> {
+    const body = new Uint8Array(png);
+    const request = { method: 'PUT', route, body, contentType: 'image/png', idempotent: true };
+    return this.send(request, (response) => parse(request, response, UploadImageResponse));
   }
 
   private async json<T>(

@@ -203,10 +203,21 @@ describe('what a row shows', () => {
     renderApp('/builds/build-12?filter=removed');
     const removed = await screen.findByRole('link', { name: 'legacy--old' });
     const image = removed.querySelector('img');
-    expect(image).toHaveAttribute('src', `/api/images/${hash('8')}`);
+    expect(image).toHaveAttribute('src', `/api/projects/project-1/images/${hash('8')}/thumbnail`);
     expect(image).toHaveAttribute('loading', 'lazy');
     if (image) fireEvent.error(image);
     expect(removed.querySelector('img')).toBeNull();
+  });
+
+  it('shows the capture of a story that has one, not its baseline', async () => {
+    renderApp('/builds/build-12?filter=changed');
+
+    const changed = await screen.findByRole('link', { name: 'Primary' });
+
+    expect(changed.querySelector('img')).toHaveAttribute(
+      'src',
+      `/api/projects/project-1/images/${hash('2')}/thumbnail`,
+    );
   });
 
   it('says why a story failed, was skipped or is suspect', async () => {

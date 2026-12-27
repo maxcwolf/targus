@@ -1,7 +1,8 @@
 import { createFakeClock } from '@targus/core';
 import { describe, expect, it } from 'vitest';
 
-import { imageWorkers, uploadImages } from './upload-images.ts';
+import { imageWorkers, uploadImages, uploadThumbnails } from './upload-images.ts';
+import { encodeSolidPng } from '../capture/solid-png.fake.ts';
 import type { CapturedStory } from './story-result.ts';
 
 const png = Uint8Array.of(1);
@@ -56,5 +57,47 @@ describe('uploadImages', () => {
       'uploaded 10 of 30 images',
       'uploaded 20 of 30 images',
     ]);
+  });
+});
+
+/** Sends `count` thumbnails to a server that refuses those of `refused`. */
+async function sendThumbnails(count: number, refused: (index: number) => boolean) {
+  // The smallest shape that gets a thumbnail, to keep the test fast.
+  const large = encodeSolidPng(100, 521, [0, 0, 0, 255]);
+  const stories = captured(count).map((story) => ({ ...story, png: large }));
+  const [tried, stored, warnings]: [string[], string[], string[]] = [[], [], []];
+  const uploadThumbnail = (hash: string) => {
+    tried.push(hash);
+    if (refused(Number(hash))) return Promise.reject(new Error(`no ${Number(hash)}`));
+    stored.push(hash);
+    return Promise.resolve({ hash, stored: true });
+  };
+  const getImage = () => Promise.reject(new Error('it was captured'));
+  await uploadThumbnails(
+    {
+      ...{ api: { uploadThumbnail, getImage }, clock: createFakeClock(), log: () => undefined },
+      warn: (message) => warnings.push(message),
+    },
+    stories,
+    stories.map(({ hash }) => hash),
+  );
+  return { tried, stored, warnings };
+}
+
+describe('uploadThumbnails', () => {
+  it('goes on with the others when some fail, and says so once', async () => {
+    const { stored, warnings } = await sendThumbnails(20, (index) => index % 5 === 0);
+
+    expect(stored).toHaveLength(16);
+    expect(warnings).toEqual([
+      'warning: 4 of 20 thumbnails were not stored, so lists load slower until the next build: no 0',
+    ]);
+  });
+
+  it('gives up on a server that takes none', async () => {
+    const { tried, warnings } = await sendThumbnails(50, () => true);
+
+    expect(tried.length).toBeLessThan(2 * imageWorkers().length);
+    expect(warnings).toEqual([expect.stringContaining('50 of 50 thumbnails')]);
   });
 });

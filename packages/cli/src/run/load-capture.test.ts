@@ -133,7 +133,6 @@ describe('loadCapture of the details', () => {
           play: 'passed' as const,
         },
       },
-      thumbnails: {},
     };
     const report = { stories: [base], skipped: [], details, startedAt, durationMs: 9 };
     await writeCaptureOutput(dir, report, run);

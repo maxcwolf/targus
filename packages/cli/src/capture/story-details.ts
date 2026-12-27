@@ -93,6 +93,5 @@ export function mergeDetails(parts: readonly (BuildStories | null | undefined)[]
     version: 1,
     components: Object.fromEntries(components),
     stories: Object.fromEntries(stories),
-    thumbnails: {},
   };
 }

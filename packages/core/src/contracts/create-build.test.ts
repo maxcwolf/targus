@@ -105,6 +105,21 @@ describe('CreateBuildResponse', () => {
   });
 });
 
+describe('CreateBuildResponse.missingThumbnails', () => {
+  it('is empty from a server that takes no thumbnails', () => {
+    const response = {
+      ...{ build: { id: 'build-1', number: 1 }, baselineBuildId: null, baselines: [] },
+      ...{ missingImageHashes: [], maxDiffPixels: 20 },
+    };
+    const missingThumbnails = ['b'.repeat(64)];
+
+    expect(CreateBuildResponse.parse(response).missingThumbnails).toEqual([]);
+    expect(CreateBuildResponse.parse({ ...response, missingThumbnails })).toMatchObject({
+      missingThumbnails,
+    });
+  });
+});
+
 describe('CreateBuildResponse.baselineBuild', () => {
   const response = {
     build: { id: 'build-2', number: 2 },

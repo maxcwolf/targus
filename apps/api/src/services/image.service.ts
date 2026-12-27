@@ -10,7 +10,7 @@ import { readPngDimensions } from './png.ts';
 
 type ImageDeps = Pick<ServiceDeps, 'clock' | 'images' | 'imageStore'>;
 
-function parseHash(hash: string): string {
+export function parseHash(hash: string): string {
   const parsed = ImageHash.safeParse(hash);
   if (!parsed.success)
     throw new TargusError('bad_request', 'expected a lowercase sha256 hex digest');

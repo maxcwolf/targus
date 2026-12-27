@@ -28,6 +28,7 @@ import type { Principal, Reviewer } from './principal.ts';
 import { requireProject } from './project-access.service.ts';
 import { quarantineOf, storyKey } from './quarantine.ts';
 import { recountIfWrong } from './recount.ts';
+import { withoutThumbnail } from './thumbnail.service.ts';
 
 /** Read a build of `project`, or `not_found` (also when it belongs to another project). */
 export async function requireBuild(
@@ -125,9 +126,9 @@ type CreateBuildDeps = Pick<
 /**
  * `POST /api/builds`: open a build. Resolves the baseline (plan.md section 6, rule 1), says which
  * build and commit it is, returns its accepted images, the approved images to compare a changed
- * capture with, the hashes the CLI still has to upload and the number of pixels an unchanged story
- * may differ by, which the CLI must judge with (ADR 0028), and stores the build as `in_progress`
- * until results arrive.
+ * capture with, the images and thumbnails the CLI still has to upload and the number of pixels an
+ * unchanged story may differ by, which the CLI must judge with (ADR 0028), and stores the build as
+ * `in_progress` until results arrive.
  * "Still has to upload" is per project: an image only another tenant sent is asked for again,
  * so the answer never says what other tenants hold. The commit's check says "Capturing" from here on. A replay under the same idempotency key answers
  * for the build it opened, with that build's baseline and the hashes still missing now (ADR 0027).
@@ -154,6 +155,11 @@ export async function createBuild(
   // after it was found to be there.
   await deps.images.touch([...hashes, ...compared], now);
   const missing = await deps.images.notUploadedBy(project.id, hashes);
+  const missingThumbnails = await withoutThumbnail(deps, project, {
+    snapshots: request.snapshots,
+    missing,
+    compared,
+  });
   if (build.status === 'in_progress') await reportCheck(deps, project, build);
   return {
     build: { id: build.id, number: build.number },
@@ -162,6 +168,7 @@ export async function createBuild(
     baselines,
     approvedImages: approved,
     missingImageHashes: missing,
+    missingThumbnails,
     maxDiffPixels: maxDiffPixelsOf(deps, project),
   };
 }

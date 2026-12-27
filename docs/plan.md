@@ -195,8 +195,9 @@ below is the built one; `apps/api/README.md` has the full table.
 | `GET /api/health` | none | Liveness and version |
 | `POST /api/admin/projects` | admin token | Create a project (and its org when new); returns the project token once |
 | `GET /api/projects/current` | project token | The token's project; `targus run` asks before capturing, so a bad token fails in seconds |
-| `POST /api/builds` | project token | Create build, return baseline build + per-story baseline hashes + hashes this project has not uploaded |
+| `POST /api/builds` | project token | Create build, return baseline build + per-story baseline hashes + hashes this project has not uploaded, and images it has no thumbnail of |
 | `PUT /api/images/:hash` | project token | Upload a PNG to R2 (idempotent) and record that this project uploaded it |
+| `PUT /api/images/:hash/thumbnail` | project token | Upload a small version of an image the project uploaded (ADR 0068) |
 | `POST /api/builds/:id/results` | project token | Submit per-story results and diff stats; the server classifies, stores and creates the check run |
 | `GET /api/builds/:id`, `/snapshots` | session or project token | Review data |
 | `POST /api/snapshots/:id/review` | session | approve, deny or undo; recomputes build status, updates check run |
@@ -205,6 +206,7 @@ below is the built one; `apps/api/README.md` has the full table.
 | `GET /api/auth/github`, `/api/auth/github/callback`, `POST /api/auth/logout` | – | GitHub OAuth via the GitHub App (ADR 0011) |
 | `GET /api/me`, `GET /api/projects`, `GET /api/projects/:id/builds`, `GET /api/projects/:id/branches` | session | Review data for the signed-in user; builds filter by `branch`, `platform`, `status` and `pr` |
 | `GET /api/projects/:id/library` | session | Every story of the latest baseline of the default branch, with its accepted image; with `branch` or `build`, what was captured there |
+| `GET /api/projects/:id/images/:hash/thumbnail` | session | That small version, or the image itself when there is none |
 | `POST /webhooks/github` | signature | **Not built** (v1.1): `installation.created` creates an org row. Today the org row is created with the first project. |
 
 GitHub integration uses one GitHub App (ADR 0011):
@@ -286,7 +288,8 @@ snapshots        id, build_id, project_id, story_id, variant, title, name, image
 approvals        id, project_id, story_id, variant, from_hash, to_hash, approved_by, approved_at
                  (unique per project, story, variant and hash pair; ADR 0013)
 images           hash, size_bytes, width, height, created_at, last_referenced_at
-project_images   project_id, hash, created_at        (who uploaded what; ADR 0014)
+project_images   project_id, hash, created_at, thumbnail_hash
+                 (who uploaded what, ADR 0014, and its thumbnail, ADR 0068)
 users            id, github_id, login, avatar_url, created_at, last_login_at
 sessions         id_hash, user_id, created_at, expires_at   (SHA-256 of the session id; ADR 0015)
 org_memberships  user_id, org_id, member, checked_at  (membership cache, a yes for an hour, a no for a minute; ADR 0053)
@@ -297,7 +300,7 @@ project_webhooks     where a project's events are sent (Slack or signed JSON)
 notifications        project_id, subject, channel, state, event, rev, due_at, leased_until, attempts
                      (what each channel was last told, and what is due; ADR 0063)
 quarantined_stories  project_id, platform, story_id, variant, reason
-project_files        project_id, hash, size_bytes  (who uploaded which Storybook file)
+project_files        project_id, hash, size_bytes  (who uploaded which Storybook file, thumbnail or document)
 storybooks           a published Storybook of one commit
 ```
 

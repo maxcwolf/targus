@@ -11,7 +11,6 @@ const stories: BuildStories = {
       ...{ title: 'Button', sourcePath: null, description: null, args: [], play: 'none' },
     },
   },
-  thumbnails: {},
 };
 
 function clientOf(body: unknown) {

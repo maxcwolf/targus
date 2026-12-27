@@ -18,7 +18,6 @@ const stories: BuildStories = {
       play: 'none',
     },
   },
-  thumbnails: {},
 };
 
 async function openBuild() {
