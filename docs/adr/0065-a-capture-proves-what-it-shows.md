@@ -46,7 +46,9 @@ settings instead.
 **A Modal does not hide a new appearance.** While a full-screen `Modal` covers the app, iOS tells it of no
 change. So when the app has not followed, the CLI has the story mounted anew once (`forceRemount`, which
 now also replaces what React has mounted): the Modal goes for a moment, and the app hears of it. Only if
-that does not help is the app one that keeps its appearance. If it has followed before in this run, the
+that does not help is the app one that keeps its appearance. Storybook takes its own render down for
+`forceRemount`: selected again, the story is rendered once more without a `storyUnchanged`, while React keeps
+it mounted. So the CLI goes by what the story last reported, for its play function too. If it has followed before in this run, the
 story is to blame, and the variant is an error.
 
 **An appearance that a story sets ends with it.** `Appearance.setColorScheme` changes the whole app for good.

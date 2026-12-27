@@ -1,4 +1,11 @@
-import { type CSSProperties, type ReactElement, useEffect, useId, useRef } from 'react';
+import {
+  type CSSProperties,
+  type ReactElement,
+  type RefObject,
+  useEffect,
+  useId,
+  useRef,
+} from 'react';
 
 import { CaretIcon } from '../../components/icons.tsx';
 import { SearchInput } from '../../components/SearchInput.tsx';
@@ -114,14 +121,26 @@ function Branch(props: TreeProps & { readonly node: TreeNode; readonly depth: nu
   );
 }
 
+/** The list, which starts at its top again when another search is typed: the best match is there. */
+function useTopOfMatches(query: string): RefObject<HTMLElement | null> {
+  const list = useRef<HTMLElement>(null);
+  const searched = useRef(query);
+  useEffect(() => {
+    if (list.current !== null && searched.current !== query) list.current.scrollTop = 0;
+    searched.current = query;
+  }, [query]);
+  return list;
+}
+
 /** Storybook's sidebar: a search box, then folders and components that open on their stories. */
 export function LibrarySidebar(props: LibrarySidebarProps): ReactElement {
   const { tree, webOnly, onQuery, ...rest } = props;
   const { place, currentId, query } = rest;
   const overview = currentId === undefined;
   const webOnlyId = useId();
+  const list = useTopOfMatches(query);
   return (
-    <nav className="sidebar library-sidebar" aria-label="Library stories">
+    <nav ref={list} className="sidebar library-sidebar" aria-label="Library stories">
       <div className="sidebar-search">
         <SearchInput label="Find stories" value={query} onChange={onQuery} />
       </div>

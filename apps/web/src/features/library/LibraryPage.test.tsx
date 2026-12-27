@@ -89,6 +89,19 @@ describe('LibraryPage overview', () => {
   });
 });
 
+describe('LibraryPage search', () => {
+  it('starts the list at its top for what is typed, wherever it was scrolled to', async () => {
+    renderApp(library);
+    const search = await screen.findByRole('searchbox', { name: 'Find stories' });
+    const sidebar = await findSidebar();
+    sidebar.scrollTop = 300;
+
+    fireEvent.change(search, { target: { value: 'card' } });
+
+    expect(sidebar.scrollTop).toBe(0);
+  });
+});
+
 describe('LibraryPage sidebar', () => {
   it('is a tree with folders open, components closed and one row per story', async () => {
     captureCardVariants();

@@ -26,6 +26,10 @@ interface StoryState {
   remounting: boolean;
   /** Remote images that were not there when `withTargus` committed it. */
   missingImages: number;
+  /** Storybook was told to remount it, and so renders it again when it is selected once more. */
+  tornDown: boolean;
+  /** Selected once more after that: React keeps it mounted, and `withTargus` does not say so again. */
+  kept: boolean;
 }
 
 const freshState = (): StoryState => ({
@@ -35,7 +39,17 @@ const freshState = (): StoryState => ({
   signal: null,
   remounting: false,
   missingImages: 0,
+  tornDown: false,
+  kept: false,
 });
+
+/** What was said of a story before it was selected once more still holds. */
+function carryOver(earlier: StoryState, state: StoryState): void {
+  state.mounted ||= earlier.mounted;
+  state.error = earlier.error ?? state.error;
+  state.playing ||= earlier.playing;
+  state.missingImages ||= earlier.missingImages;
+}
 
 /**
  * What one connected app shows, from its channel events (ADR 0057). It never waits and never
@@ -52,7 +66,7 @@ export class StoryTracker {
   private readonly descriptions = new Map<string, StoryDescription>();
   /** Stories seen running a play function. */
   private readonly players = new Set<string>();
-  /** Each story's state before its last selection, for a `storyUnchanged` answer. */
+  /** Each story's state before its last selection, for one that was on screen already. */
   private readonly earlier = new Map<string, StoryState>();
   /** The story Storybook last switched to, and the one last said to be rendered. */
   private selected: string | null = null;
@@ -69,6 +83,7 @@ export class StoryTracker {
     const fresh = freshState();
     if (earlier !== undefined) this.earlier.set(storyId, earlier);
     if (earlier?.parameters !== undefined) fresh.parameters = earlier.parameters;
+    fresh.kept = earlier?.tornDown === true && this.selected === storyId;
     this.states.set(storyId, fresh);
     this.wanted = storyId;
     this.acknowledged = false;
@@ -110,9 +125,18 @@ export class StoryTracker {
 
   /** Start afresh for a story that Storybook will render again where it is. */
   rerender(storyId: string): void {
-    const { parameters, missingImages } = this.state(storyId);
-    const known = { missingImages, ...(parameters ? { parameters } : {}) };
+    const { parameters, missingImages, tornDown } = this.state(storyId);
+    const known = { missingImages, tornDown, ...(parameters ? { parameters } : {}) };
     this.states.set(storyId, { ...freshState(), ...known });
+  }
+
+  /** The same for one that Storybook is told to remount. `keepsMount` is for its play function only. */
+  remount(storyId: string, { keepsMount }: { readonly keepsMount: boolean }): void {
+    const { mounted } = this.state(storyId);
+    this.rerender(storyId);
+    const state = this.state(storyId);
+    state.tornDown = true;
+    state.mounted = keepsMount && mounted;
   }
 
   /** Whether Storybook is done with rendering `storyId`, and the app with mounting it, or it failed. */
@@ -204,21 +228,23 @@ export class StoryTracker {
     }
   }
 
-  /** `storyUnchanged` means no new render, so what the story said before still holds. */
+  /**
+   * `storyUnchanged` means no new render, so what the story said before still holds. So it does for a
+   * story that Storybook had torn down and renders again: to React it is the one that is there.
+   */
   private observeSignal(storyId: string, signal: RenderSignal): void {
     this.rendered = storyId;
     const state = this.state(storyId);
-    const earlier = signal === 'unchanged' ? this.earlier.get(storyId) : undefined;
+    const isThere = signal === 'unchanged' || state.kept;
+    const earlier = isThere ? this.earlier.get(storyId) : undefined;
     if (earlier === undefined) {
       state.signal = signal;
       return;
     }
-    state.mounted ||= earlier.mounted;
-    state.error = earlier.error ?? state.error;
-    state.playing ||= earlier.playing;
-    state.missingImages ||= earlier.missingImages;
+    carryOver(earlier, state);
     // A play function that is still running has not reached its `storyRendered` yet.
-    state.signal ??= state.playing ? earlier.signal : signal;
+    const isRunning = signal === 'unchanged' && state.playing;
+    state.signal ??= isRunning ? earlier.signal : signal;
   }
 
   private observeDecorator(event: Extract<StoryEvent, { kind: 'mounted' | 'crashed' }>): void {

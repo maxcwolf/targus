@@ -143,7 +143,7 @@ export class AppConnection {
    * never mounts one anew for `forceRemount`.
    */
   play(storyId: string): void {
-    this.tracker.rerender(storyId);
+    this.tracker.remount(storyId, { keepsMount: true });
     this.send('forceRemount', [{ storyId, keepsMount: true }]);
   }
 
@@ -153,7 +153,7 @@ export class AppConnection {
    */
   replay(storyId: string): void {
     this.startAnew();
-    this.tracker.rerender(storyId);
+    this.tracker.remount(storyId, { keepsMount: false });
     this.send('forceRemount', [{ storyId }]);
   }
 
