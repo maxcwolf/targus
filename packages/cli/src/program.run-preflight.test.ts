@@ -195,7 +195,7 @@ describe('targus run with a bad --app', () => {
     await targus(run(app), runDeps);
 
     expect(bundleIds).toEqual(['co.example.exampleapp']);
-    expect(commands.filter(([file]) => file === 'plutil')).toHaveLength(1);
+    expect(commands.filter((command) => command.includes('CFBundleIdentifier'))).toHaveLength(1);
   });
 });
 

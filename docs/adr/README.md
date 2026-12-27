@@ -84,3 +84,4 @@ the same change.
 | [0067](0067-what-storybook-knows-of-a-story.md) | What Storybook knows of a story comes with its capture | accepted |
 | [0068](0068-lists-show-thumbnails-the-cli-made.md) | Lists show thumbnails that the CLI made | accepted |
 | [0069](0069-several-devices-share-one-run-and-one-port.md) | Several devices share one run and one port | accepted |
+| [0070](0070-init-sets-an-app-up-and-doctor-checks-it.md) | `targus init` sets an app up, and `targus doctor` checks it | accepted |

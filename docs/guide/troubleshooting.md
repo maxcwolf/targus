@@ -14,21 +14,31 @@ exit code 1: 2 stories failed to render (--exit-zero ignores that)
 The build is published, and the stories that failed are listed above with what they threw. Fix them,
 or [skip them](#a-story-is-unstable-error-or-skipped).
 
+## Start here
+
+`npx targus doctor` checks everything a build needs and names one fix for each problem it finds. If it
+says `Ready`, or its fix does not help, look for the message below.
+
 ## The app never connects
 
 ```text
-error: the app did not connect within 60s on port 7007: check that it launched, was bundled with EXPO_PUBLIC_TARGUS=true and uses this port, or raise --connect-timeout
+error: the app did not connect within 60s on port 7007: check that it opens Storybook with enableWebsockets on and uses this port (`targus doctor` checks the setup), or raise --connect-timeout
 ```
 
 The app launched but never opened the Storybook channel. In order of likelihood:
 
-1. **The bundle was built without `EXPO_PUBLIC_TARGUS=true`** (or without
-   `EXPO_PUBLIC_STORYBOOK_ENABLED=true`), so the app is not in capture mode. Rebuild or
-   re-bundle with both set; see [Build the simulator app](prepare-your-app.md#5-build-the-simulator-app).
-2. **`enableWebsockets` is not on** in `.rnstorybook/index.tsx`; see
-   [Switch Storybook into capture mode](prepare-your-app.md#3-switch-storybook-into-capture-mode).
-3. **The app uses another port.** Pass the same number with `--port`.
-4. **A cold simulator is slow.** A fresh CI simulator can take longer than a minute to launch the
+1. **The bundle was built without the variable that switches Storybook on**, such as
+   `EXPO_PUBLIC_STORYBOOK_ENABLED=true` (or without `EXPO_PUBLIC_TARGUS=true`, in an app whose
+   capture mode reads it). Rebuild or re-bundle with it set; see
+   [Build the simulator app](prepare-your-app.md#5-build-the-simulator-app).
+2. **`enableWebsockets` is not on** in `.rnstorybook/index.tsx`, or the app was bundled before it was;
+   see [Switch Storybook into capture mode](prepare-your-app.md#3-switch-storybook-into-capture-mode).
+3. **The app opens on its own first screen**, with Storybook behind a button or as a route. It has to
+   [open Storybook when it starts](prepare-your-app.md#open-storybook-when-the-app-starts).
+4. **The app calls another address.** `metro.config.js` or the entry file sets a host or a port for
+   Storybook's channel: [keep the channel on this Mac](prepare-your-app.md#keep-the-channel-on-this-mac),
+   or pass the same port with `--port`.
+5. **A cold simulator is slow.** A fresh CI simulator can take longer than a minute to launch the
    app: pass `--connect-timeout 120000`.
 
 ```text
@@ -95,6 +105,26 @@ published from a partial capture.
 
 ## A simulator setting cannot be read
 
+**There is no crash report**, and the app was built with Xcode 27: iOS 27 stops an app that was built
+with its SDK and has no `UIApplicationSceneManifest` in its `Info.plist`, which is how `expo prebuild`
+makes one today. Capture on an older iOS. With `devices` and no `runtime` in the
+[config](../reference/config-file.md#platformsios) targus picks one by itself; otherwise name one there
+(`runtime: 'iOS 26.2'`), and install it with `xcodebuild -downloadPlatform iOS -buildVersion 26.2` if
+the Mac has none.
+
+```text
+warning: iPhone 16 (iOS 27.2) does not launch this app, which has no UIApplicationSceneManifest
+```
+
+That is the same, said before the capture: the `runtime` or the `udid` in the config, or `--udid`, asks
+for iOS 27. Leave `runtime` out, or name an older iOS.
+
+**The crash report shows `RCTFatal`**, and the simulator's log says
+`Wrong bytecode version. Expected 98 but got 99`: the app has two versions of `hermes-compiler` in
+`node_modules`, and Xcode compiled the JavaScript with the one that does not match. Run
+`bash scripts/bundle-js.sh`, which puts the JavaScript in without compiling it. The build script that
+`targus init` writes does that by itself.
+
 ```text
 error: cannot read what simulator 5C0A... has for content_size, so it is not changed: ...
 ```
@@ -123,8 +153,9 @@ and the `--filter` you passed. If every story is skipped, remove `skip` from at 
 
 | You see                                                    | Why, and the fix                                                                                                                              |
 | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| The Storybook sidebar or addons panel                      | The bundle was built without `EXPO_PUBLIC_TARGUS=true`, so `onDeviceUI` is on.                                                               |
+| The Storybook sidebar or addons panel                      | [Capture mode](prepare-your-app.md#3-switch-storybook-into-capture-mode) is not on, so `onDeviceUI` is.                                                              |
 | `blank (3): ...` in the summary, single-colour images      | The app drew nothing: the screenshot was taken before the story did, or the story renders nothing. On iOS the status bar and the home indicator do not count. Give those stories a [`delay`](../reference/story-parameters.md), or raise `--settle`.       |
+| The story as it was before your change                     | The app is older than the source: run `bash scripts/bundle-js.sh`, or build the web Storybook again, then run targus. Outside CI, `targus run` warns about it. |
 | A system notification over the app                         | targus silences the "Ready for Apple Intelligence" notice when it boots the simulator. If it still shows, the simulator was booted before targus ran: shut it down and run again. Any other notice is not handled yet. |
 | Every story changed, by a little                           | The capture environment moved: another Xcode, iOS runtime or device. Pin them; see [Review](review.md#when-everything-changed-at-once). Compare the device and appearance on the two builds: a baseline captured in the other light or dark mode changes every story whose theme follows the system. |
 | Every story changed, only at the screen's corners and the Dynamic Island | The baselines come from a CLI that did not draw them black. Approve that one build; it does not happen again. |

@@ -19,11 +19,17 @@ import { commitUnderTest, unprovenBranchNote } from '../run/ci-context.ts';
 import type { Machine } from '../run/device-plan.ts';
 import { readCiContext, readGitInfo, requireCheckedOut } from '../run/git-info.ts';
 import { defaultPrepareDeps } from '../run/prepare-deps.ts';
-import { isDevice, prepareTargets, type PrepareDeps } from '../run/prepare-target.ts';
+import {
+  isDevice,
+  prepareTargets,
+  type PrepareDeps,
+  type PreparedTarget,
+} from '../run/prepare-target.ts';
 import type { PublishContext } from '../run/publish-capture.ts';
 import { runExit, type ExitFlags } from '../run/run-exit.ts';
 import { RunReports, type ReportFlags } from '../run/run-reports.ts';
 import { resolveTargets, type TargetFlags } from '../run/run-targets.ts';
+import { staleBuilds } from '../run/stale-builds.ts';
 import { formatTargetsSummary } from '../run/targets-summary.ts';
 import type { TargusApi } from '../run/targus-api.ts';
 import { captureDevices } from './capture-devices.ts';
@@ -109,6 +115,16 @@ async function publishStorybook(
   await publishAfterRun({ dir, ...commit, api, apiUrl: options.apiUrl, log });
 }
 
+/** Not in CI, where a checkout gives every file the time of the job, whatever the build has in it. */
+async function warnOfStaleBuilds(
+  prepared: readonly PreparedTarget[],
+  { ci }: PublishContext,
+  { exec, log }: RunCommandDeps,
+): Promise<void> {
+  if (ci.url !== null) return;
+  for (const line of await staleBuilds(prepared, process.cwd(), exec)) log(line);
+}
+
 /** The builds, and the first error, which is the one the run ends with. */
 function resultOf(runs: Awaited<ReturnType<typeof runTargets>>) {
   return {
@@ -134,6 +150,7 @@ async function captureAndPublish(
   const api = deps.createApi(options.apiUrl, token, log);
   const project = await checkProject(api, options.apiUrl, log);
   const context = { api, ...(await readCheckout(options, config, project.defaultBranch, deps)) };
+  await warnOfStaleBuilds(prepared, context, deps);
   const { simulators = 1 } = options;
   const devices = prepared.filter(isDevice);
   const choices = await chooseSimulators(devices, context, { simulators, machine, log });

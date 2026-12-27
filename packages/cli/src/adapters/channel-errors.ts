@@ -12,8 +12,8 @@ export function notConnected(
   return new TargusError(
     'internal',
     `the app did not connect within ${formatDuration(timeoutMs)} on port ${port}: check that ` +
-      'it launched, was bundled with EXPO_PUBLIC_TARGUS=true and uses this port, or raise ' +
-      `--connect-timeout${unmatched === null ? '' : `\n  ${unmatched}`}`,
+      'it opens Storybook with enableWebsockets on and uses this port (`targus doctor` checks the ' +
+      `setup), or raise --connect-timeout${unmatched === null ? '' : `\n  ${unmatched}`}`,
   );
 }
 

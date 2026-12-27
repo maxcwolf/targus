@@ -201,7 +201,7 @@ describe('targus run when the app never connects', () => {
 
     expect(exitCode).toBe(failureExitCode);
     expect(stderr).toMatch(/^error: the app did not connect within 20ms on port \d+: check/);
-    expect(stderr).toContain('EXPO_PUBLIC_TARGUS=true');
+    expect(stderr).toContain('enableWebsockets');
     expect(stderr).toContain('raise --connect-timeout');
     expect(driver.calls).toContainEqual({ method: 'launch', bundleId: 'co.example', env: {} });
     expect(api.calls).toEqual([{ method: 'currentProject' }]);

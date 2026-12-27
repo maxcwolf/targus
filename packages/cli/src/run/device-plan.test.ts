@@ -41,15 +41,15 @@ describe('checkDeviceFamily', () => {
   });
 });
 
-describe('planDevice', () => {
-  const plan = (wishes: Partial<Parameters<typeof planDevice>[2]>, all = fakeSimulators) => {
-    const { runtime, warning } = planDevice(all, phone, {
-      ...{ baseline: null, refusedFrom: null },
-      ...wishes,
-    });
-    return [runtime.name, warning];
-  };
+const plan = (wishes: Partial<Parameters<typeof planDevice>[2]>, all = fakeSimulators) => {
+  const { runtime, warning } = planDevice(all, phone, {
+    ...{ baseline: null, refusedFrom: null },
+    ...wishes,
+  });
+  return [runtime.name, warning];
+};
 
+describe('planDevice', () => {
   it.each([
     [
       'the config, whatever the baseline',
@@ -77,6 +77,14 @@ describe('planDevice', () => {
     const all = { ...fakeSimulators, runtimes: [runtime] };
 
     expect(plan({ configured: '18.3' }, all)).toEqual(['iOS 18.3', null]);
+  });
+
+  it('warns about a configured iOS version that does not launch the app, and keeps it', () => {
+    expect(plan({ configured: 'iOS 26.2', refusedFrom: 26 })).toEqual([
+      'iOS 26.2',
+      'iPhone 16 (iOS 26.2) does not launch this app, which has no UIApplicationSceneManifest',
+    ]);
+    expect(plan({ configured: 'iOS 26.2', refusedFrom: 27 })).toEqual(['iOS 26.2', null]);
   });
 
   it('tells two runtimes of the same name apart by the devices they have', () => {

@@ -227,7 +227,7 @@ export class DeviceCapture {
     const time = statusBarTime(this.facts?.isIpad ?? false);
     await driver.setStatusBar({ time, batteryLevel: 100, cellularBars: 4 });
     await driver.install(appPath);
-    // The app's bundle already enables the channel (EXPO_PUBLIC_TARGUS at bundle time).
+    // The app's bundle already enables the channel (`enableWebsockets` in its Storybook entry).
     await driver.launch(bundleId, {});
   }
 

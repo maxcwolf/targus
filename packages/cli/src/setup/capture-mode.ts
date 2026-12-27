@@ -1,0 +1,160 @@
+import {
+  addImport,
+  closingBracket,
+  insertAt,
+  itemsOf,
+  maskCode,
+  maskComments,
+  type Span,
+} from './source-text.ts';
+
+/**
+ * What Storybook has to do during a capture, and only then: show the story alone, let the CLI
+ * choose it, and not open the story of last time.
+ */
+const options = [
+  { name: 'onDeviceUI', on: false },
+  { name: 'enableWebsockets', on: true },
+  { name: 'shouldPersistSelection', on: false },
+] as const;
+
+/** The value of `name` in the object literal at `object`, or null. */
+function valueOf(text: string, object: Span, name: string): Span | null {
+  const code = maskComments(text);
+  const key = new RegExp(String.raw`^\s*(['"]?)${name}\1\s*(:\s*|$)`);
+  for (const { start, end } of itemsOf(maskCode(text), object.start, object.end)) {
+    const property = code.slice(start, end);
+    const found = key.exec(property);
+    if (found !== null) {
+      return { start: start + found[0].length, end: start + property.trimEnd().length };
+    }
+  }
+  return null;
+}
+
+/** Whether something is spread into the object after one of the options, which can replace it. */
+function hasSpreadAfterOption(text: string, object: Span): boolean {
+  const masked = maskCode(text);
+  const spreads = itemsOf(masked, object.start, object.end).filter(({ start, end }) =>
+    masked.slice(start, end).trimStart().startsWith('...'),
+  );
+  return options.some(({ name }) => {
+    const value = valueOf(text, object, name);
+    return value !== null && spreads.some(({ start }) => start >= value.end);
+  });
+}
+
+/** What an option's value is during a capture; null for a switch of the app's own. */
+function duringCapture(value: string): boolean | null {
+  const [, not = '', name = ''] =
+    /^(!?)\s*(true|false|__DEV__|isTargus(?:\(\))?)$/.exec(value) ?? [];
+  if (name === '') return null;
+  // The app is a Release build, where `__DEV__` is false.
+  return (name === 'true' || name.startsWith('isTargus')) === (not === '');
+}
+
+/** The one call of `getStorybookUI`: its object of options, or null for a file that has no such. */
+function findOptions(masked: string): Span | 'none' | null {
+  const [call, ...others] = [...masked.matchAll(/\bgetStorybookUI\s*\(\s*/g)];
+  if (call === undefined || others.length > 0) return null;
+  const start = call.index + call[0].length;
+  if (masked.charAt(start) === ')') return 'none';
+  if (masked.charAt(start) !== '{') return null;
+  const end = closingBracket(masked, start);
+  return end === -1 ? null : { start, end };
+}
+
+/** `text` with every option of the object at `object` set for a capture. */
+function setOptions(text: string, object: Span, during: (on: boolean) => string): string {
+  let edited = text;
+  let close = object.end;
+  const missing: string[] = [];
+  for (const { name, on } of options) {
+    const value = valueOf(edited, { start: object.start, end: close }, name);
+    if (value === null) missing.push(`${name}: ${during(on)},`);
+    else if (duringCapture(edited.slice(value.start, value.end)) === !on) {
+      edited = edited.slice(0, value.start) + during(on) + edited.slice(value.end);
+      close = closingBracket(maskCode(edited), object.start);
+    }
+  }
+  if (missing.length === 0) return edited;
+  // After the last option, so that a spread before them does not win.
+  const inside = maskCode(edited)
+    .slice(object.start + 1, close)
+    .trimEnd();
+  const comma = inside.trim() === '' || inside.endsWith(',') ? '' : ',';
+  const end = object.start + 1 + inside.length;
+  const rest = edited.slice(end, close).trimEnd();
+  const lines = missing.map((line) => `\n  ${line}`).join('');
+  return `${edited.slice(0, end)}${comma}${rest}${lines}\n${edited.slice(close)}`;
+}
+
+/** How the file spells `isTargus`: its own constant, or the function of the package. Null if else. */
+function spelling(text: string): 'isTargus' | 'isTargus()' | null {
+  const code = maskComments(text);
+  const constant = /\b(?:const|let|var)\s+isTargus\b[^=]*=(?!>)\s*([^\n]*)/.exec(code);
+  if (constant !== null) return /=>|\bfunction\b/.test(constant[1] ?? '') ? null : 'isTargus';
+  const imported = /\bimport\s*\{[^}]*\bisTargus\b[^}]*\}\s*from\s*['"]([^'"]+)/.exec(code)?.[1];
+  const declared = /\bfunction\s+isTargus\b|\bisTargus\s+from\b|\bisTargus\b[^{}\n]*\}\s*=/.test(
+    code,
+  );
+  const isOther = declared || (imported !== undefined && imported !== '@targus/react-native');
+  return isOther ? null : 'isTargus()';
+}
+
+/**
+ * A Storybook entry file whose `getStorybookUI` options suit a capture whenever targus launched
+ * the app. Null when the file is written in a way this does not know; the same text when it is
+ * right already.
+ */
+export function addCaptureMode(text: string): string | null {
+  const found = findOptions(maskCode(text));
+  const isTargus = spelling(text);
+  if (found === null || isTargus === null) return null;
+  const open = found === 'none' ? /\bgetStorybookUI\s*\(\s*/.exec(maskCode(text)) : null;
+  const start = open === null ? 0 : open.index + open[0].length;
+  const withObject = found === 'none' ? insertAt(text, start, '{}') : text;
+  const object = found === 'none' ? { start, end: start + 1 } : found;
+  const edited = setOptions(withObject, object, (on) => (on ? isTargus : `!${isTargus}`));
+  if (edited === withObject) return text;
+  if (hasSpreadAfterOption(withObject, object)) return null;
+  return isTargus === 'isTargus' ? edited : addImport(edited, 'isTargus', '@targus/react-native');
+}
+
+/** Where the app connects to, as the entry file says it, and what it turns the channel on with. */
+export interface ChannelOptions {
+  /** A `port` written as a number. */
+  readonly port: number | null;
+  /** A `host` that is not this Mac. */
+  readonly host: string | null;
+  /** The switch of the app's own in `enableWebsockets`: a variable of the build, or its source. */
+  readonly ownSwitch: { readonly variable: string | null; readonly source: string } | null;
+}
+
+/** The variable of the build that decides `value`, itself or through a constant of the file. */
+function variableIn(text: string, value: string): string | null {
+  const read = /\bprocess\.env\.(\w+)/;
+  const constant = /^!?\s*(\w+)$/.exec(value)?.[1];
+  const declared = new RegExp(String.raw`\b(?:const|let|var)\s+${constant ?? '-'}\b[^=]*=([^;]*)`);
+  return (read.exec(value) ?? read.exec(declared.exec(text)?.[1] ?? ''))?.[1] ?? null;
+}
+
+/** What the entry file says of the channel; null when it cannot be read. */
+export function channelOptions(text: string): ChannelOptions | null {
+  const object = findOptions(maskCode(text));
+  if (object === null) return null;
+  const read = (name: string): string | null => {
+    const span = object === 'none' ? null : valueOf(text, object, name);
+    // `{ port }` alone has no value of its own.
+    return span === null ? null : text.slice(span.start, span.end) || name;
+  };
+  const port = /^\d+$/.exec(read('port') ?? '')?.[0];
+  const host = read('host');
+  const source = read('enableWebsockets');
+  const isOwn = source !== null && !/^(?:!?__DEV__|true|false|isTargus\(\))$/.test(source);
+  return {
+    port: port === undefined ? null : Number(port),
+    host: host === null || /^['"`](?:localhost|127\.0\.0\.1)['"`]$/.test(host) ? null : host,
+    ownSwitch: isOwn ? { variable: variableIn(maskComments(text), source), source } : null,
+  };
+}

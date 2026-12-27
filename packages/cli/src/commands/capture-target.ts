@@ -35,7 +35,8 @@ async function captureOptions(
   const options: CaptureCommandOptions[] = [];
   for (const device of devices) {
     const { target, bundleId } = device;
-    const { simulator } = await chooseSimulator(device, () => Promise.resolve(null));
+    const { simulator, warning } = await chooseSimulator(device, () => Promise.resolve(null));
+    if (warning !== null) process.stdout.write(`warning: ${warning}\n`);
     const out = devices.length > 1 ? path.join(shared.out, captureName(target)) : shared.out;
     options.push({ ...shared, ...iosCaptureSettings(target), simulator, bundleId, out });
   }

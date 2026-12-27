@@ -7,7 +7,7 @@ accepted one, and holds a GitHub check until each change is approved.
 ## Get started
 
 - [What targus is](guide/overview.md): how it works, what you need, the words it uses.
-- [Quickstart](guide/quickstart.md): your first capture on your own Mac in about 15 minutes.
+- [Quickstart](guide/quickstart.md): from an app with Storybook to your first build, in three commands.
 - [Set up with an AI agent](prompts/README.md): copy-paste prompts for Claude Code or Codex.
 
 ## Guides
@@ -31,7 +31,7 @@ accepted one, and holds a GitHub check until each change is approved.
 
 ## Reference
 
-- [CLI](reference/cli.md): `targus capture`, `compare`, `run`, `skip` and `publish`, environment,
+- [CLI](reference/cli.md): `targus init`, `doctor`, `capture`, `compare`, `run`, `skip` and `publish`, environment,
   exit codes.
 - [Story parameters](reference/story-parameters.md): `parameters.targus.skip`, `delay` and
   `modes`.

@@ -64,7 +64,8 @@ Step 2, make these changes and nothing else:
    tell me which one you used.
 4. Add scripts/build-ios-sim.sh: export EXPO_PUBLIC_STORYBOOK_ENABLED=true,
    EXPO_PUBLIC_TARGUS=true and LANG=en_US.UTF-8; run `npx expo prebuild --platform ios` only if
-   ios/Pods is missing (bare apps: `pod install` in ios/ instead); then
+   there is no ios/ folder or git ignores it, since prebuild replaces the folder; if ios/ is
+   committed, and in a bare app, run `pod install` in ios/ instead; then
    xcodebuild -workspace ios/<Name>.xcworkspace -scheme <Name> -configuration Release
      -sdk iphonesimulator -destination 'generic/platform=iOS Simulator'
      -derivedDataPath build/derived ONLY_ACTIVE_ARCH=YES ARCHS="$(uname -m)" build

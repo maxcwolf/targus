@@ -6,7 +6,7 @@ import type { Exec } from '../adapters/exec.adapter.ts';
 import type { ChosenSimulator, DeviceType, Simulators } from '../adapters/simulators.adapter.ts';
 import { readCaptureManifest } from '../capture/manifest.ts';
 import { capturedTarget, expandCaptures } from './capture-dirs.ts';
-import { checkDeviceFamily, findDeviceType, planDevice } from './device-plan.ts';
+import { checkDeviceFamily, findDeviceType, launchWarning, planDevice } from './device-plan.ts';
 import type { IosTarget } from './ios-targets.ts';
 import {
   withConfiguredNames,
@@ -53,7 +53,13 @@ export interface PreparedDevice {
   readonly device: string;
   readonly bundleId: string;
   /** The simulator of the user's, or what targus finds one of its own for. */
-  readonly simulator: { readonly udid: string } | UnplannedSimulator;
+  readonly simulator: UsersSimulator | UnplannedSimulator;
+}
+
+interface UsersSimulator {
+  readonly udid: string;
+  /** Why a capture on it will fail. */
+  readonly warning?: string;
 }
 
 /** A simulator of targus's own whose iOS version is still to be chosen. */
@@ -110,6 +116,24 @@ async function prepareDir(dir: DirTarget): Promise<PreparedOther> {
   return { target, scope, device: name };
 }
 
+/** Whether iOS stops the app at launch on a simulator of the user's. */
+async function usersSimulator(
+  udid: string,
+  app: string,
+  deps: PrepareDeps,
+  simulators: () => Promise<Simulators>,
+): Promise<UsersSimulator> {
+  const { refusedFrom } = await deps.readAppPlatforms(app, deps.exec);
+  if (refusedFrom === null) return { udid };
+  const { devices, runtimes } = await simulators();
+  for (const { identifier, name: runtime } of runtimes) {
+    const simulator = devices[identifier]?.find((one) => one.udid === udid);
+    const warning = launchWarning(simulator?.name ?? '', runtime, refusedFrom);
+    if (simulator !== undefined && warning !== null) return { udid, warning };
+  }
+  return { udid };
+}
+
 /** An iOS target; `simulators` answers what this Mac has. */
 async function prepareDevice(
   target: IosTarget,
@@ -125,7 +149,8 @@ async function prepareDevice(
     // Also when a flag names the device: a simulator that is not there is best heard of now.
     const { udid, name } = await simulatorOfUser(simulator.udid, deps);
     const bundleId = await deps.checkApp(app, target.bundleId, deps.exec);
-    return { target, scope, device: target.deviceName ?? name, bundleId, simulator: { udid } };
+    const checked = await usersSimulator(udid, app, deps, simulators);
+    return { target, scope, device: target.deviceName ?? name, bundleId, simulator: checked };
   }
   const all = await simulators();
   const type = findDeviceType(all, simulator.device);
@@ -175,7 +200,10 @@ export async function chooseSimulator(
   { simulator }: PreparedDevice,
   baseline: () => Promise<string | null>,
 ): Promise<SimulatorChoice> {
-  if ('udid' in simulator) return { simulator, warning: null };
+  if ('udid' in simulator) {
+    const { udid, warning = null } = simulator;
+    return { simulator: { udid }, warning };
+  }
   const { all, type, configured, refusedFrom } = simulator;
   const wishes = {
     ...{ configured, refusedFrom },

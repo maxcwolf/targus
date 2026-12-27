@@ -9,6 +9,8 @@ import {
 } from './commands/capture-target.ts';
 import { runWebCapture, type WebCaptureOptions } from './commands/capture-web.ts';
 import { runCompare, type CompareCommandOptions } from './commands/compare.ts';
+import { runDoctor, type DoctorCommandOptions } from './commands/doctor.ts';
+import { runInit, type InitCommandOptions } from './commands/init.ts';
 import { runPublish, type PublishCommandOptions } from './commands/publish.ts';
 import { runRun, type RunCommandOptions, type RunResult } from './commands/run.ts';
 import { runSkip, type SkipCommandOptions } from './commands/skip.ts';
@@ -16,6 +18,7 @@ import { debugEnabled, loadConfig, type CliConfig, type ConfigOverrides } from '
 import { describeError } from './errors/describe-error.ts';
 import { writeFixtureCapture } from './fixtures/fixture-capture.ts';
 import {
+  addApiFlag,
   addCaptureFlags,
   addCommitFlags,
   addConfigFileFlag,
@@ -25,6 +28,7 @@ import {
   integer,
   onlyChanged,
 } from './program-flags.ts';
+import { addDoctorCommand, addInitCommand } from './program-setup.ts';
 import {
   loadProjectConfig,
   type CapturePlatformName,
@@ -36,6 +40,9 @@ import { cliVersion } from './version.ts';
 
 /** What each command does once its options are parsed. Tests swap these out. */
 export interface CommandRunners {
+  readonly init: (options: InitCommandOptions) => Promise<unknown>;
+  /** Answers the exit code. */
+  readonly doctor: (options: DoctorCommandOptions) => Promise<number>;
   readonly capture: (devices: readonly CaptureCommandOptions[]) => Promise<unknown>;
   readonly captureWeb: (options: WebCaptureOptions) => Promise<unknown>;
   readonly compare: (options: CompareCommandOptions) => Promise<unknown>;
@@ -46,6 +53,8 @@ export interface CommandRunners {
 }
 
 const defaultRunners: CommandRunners = {
+  init: (options) => runInit(options),
+  doctor: (options) => runDoctor(options),
   capture: (devices) => runCaptures(devices),
   captureWeb: (options) => runWebCapture(options),
   compare: (options) => runCompare(options),
@@ -156,14 +165,6 @@ function publishWithConfig(load: LoadEnvironment, publish: CommandRunners['publi
     const config = load({ apiUrl: options.apiUrl });
     return publish({ ...options, apiUrl: config.apiUrl }, config);
   };
-}
-
-/** Which API the commands that talk to it use. */
-function addApiFlag(command: Command): Command {
-  return command.option(
-    '--api-url <url>',
-    'targus API base URL (default: env TARGUS_API_URL, else http://localhost:8787)',
-  );
 }
 
 /** How a run ends, and what it leaves for the CI (ADR 0058). */
@@ -294,6 +295,12 @@ export function createProgram(options: ProgramOptions = {}): Command {
   const loadProject: LoadProject =
     options.loadProjectConfig ??
     ((file) => loadProjectConfig({ cwd: process.cwd(), ...(file === undefined ? {} : { file }) }));
+  addInitCommand(program, report, allRunners.init);
+  addDoctorCommand(program, report, allRunners.doctor, {
+    loadConfig: environment,
+    loadProjectConfig: loadProject,
+    setExitCode,
+  });
   addCaptureCommand(
     program,
     report,

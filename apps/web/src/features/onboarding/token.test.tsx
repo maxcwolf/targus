@@ -40,12 +40,12 @@ describe('the token of a new project', () => {
     expect(await screen.findByLabelText('Project token')).toHaveTextContent(newProjectToken);
   });
 
-  it('comes with commands for the branch the project has as its default', async () => {
+  it("comes with the commands to the first build, on the project's default branch", async () => {
     await createProject();
 
     const steps = screen.getByRole('region', { name: 'Send the first build' });
-    expect(steps).toHaveTextContent('--app build/MyApp.app --base-branch trunk');
-    expect(steps).toHaveTextContent('--storybook storybook-static --base-branch trunk');
+    expect(steps).toHaveTextContent('In a checkout of acme/web, on trunk');
+    expect(steps).toHaveTextContent('npx @targus/cli init');
   });
 
   it('is not left behind without asking', async () => {

@@ -77,6 +77,14 @@ function appearanceOption(): Option {
   ).choices(Appearance.options);
 }
 
+/** Which API the commands that talk to it use. */
+export function addApiFlag(command: Command): Command {
+  return command.option(
+    '--api-url <url>',
+    'targus API base URL (default: env TARGUS_API_URL, else http://localhost:8787)',
+  );
+}
+
 /** `--config`, for the commands that read the project config. */
 export function addConfigFileFlag(command: Command): Command {
   return command.option(

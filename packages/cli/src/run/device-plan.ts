@@ -107,6 +107,17 @@ function noRuntime(all: Simulators, type: DeviceType, refusedFrom: number | null
   );
 }
 
+/** Say that a simulator the user chose stops the app at launch; null when it does not. */
+export function launchWarning(
+  simulator: string,
+  runtime: string,
+  refusedFrom: number | null,
+): string | null {
+  const version = Number.parseInt(runtime.replace(/^iOS /, ''), 10);
+  if (refusedFrom === null || !(version >= refusedFrom)) return null;
+  return `${simulator} (${runtime}) does not launch this app, which has no UIApplicationSceneManifest`;
+}
+
 /**
  * The iOS version to capture `type` on: the configured one, else the one of the baseline build, so
  * that an update of the CI image does not change every story, else the newest installed.
@@ -117,7 +128,8 @@ export function planDevice(
   { configured, baseline, refusedFrom }: RuntimeWishes,
 ): PlannedDevice {
   if (configured !== undefined) {
-    return { type, runtime: configuredRuntime(all, type, configured), warning: null };
+    const runtime = configuredRuntime(all, type, configured);
+    return { type, runtime, warning: launchWarning(type.name, runtime.name, refusedFrom) };
   }
   const usable = runtimesOf(all, type).filter(
     ({ version }) => refusedFrom === null || Number.parseInt(version, 10) < refusedFrom,

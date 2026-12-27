@@ -2,8 +2,9 @@
 
 targus captures the app you already have, booted into its on-device Storybook. Four changes make
 it capturable, and one build script turns it into a simulator app the CLI can install. This page
-explains each one; the [Quickstart](quickstart.md) is the same steps without the explanations,
-and the [setup prompt](../prompts/setup-app.md) has an AI agent make them for you.
+explains each one. [`targus init`](quickstart.md#1-set-the-app-up) makes all of them for you, and
+the [setup prompt](../prompts/setup-app.md) has an AI agent do it. Read on to do it by hand, or to
+know why something is there.
 
 You need an app where on-device Storybook already works in the iOS simulator
 (`@storybook/react-native` 10 or later), usually switched on with an environment variable such
@@ -122,38 +123,66 @@ on in the Storybook your team uses every day.
 The CLI drives the app over Storybook's websocket channel: it hosts the channel on port 7007 of
 the Mac, and the app connects to it (the simulator shares the Mac's `localhost`; nothing outside
 the Mac can connect). Turn the
-channel on, and the on-device UI off, only when the app is built for targus. A second variable,
-`EXPO_PUBLIC_TARGUS`, keeps that separate from the Storybook builds your team uses by hand.
+channel on, and the on-device UI off, only while targus captures: `isTargus()` is true in an app
+that targus launched, and false when your team opens the same Storybook by hand.
 
 In `.rnstorybook/index.tsx`:
 
 ```tsx
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { isTargus } from '@targus/react-native';
 import { view } from './storybook.requires';
-
-const isTargus = process.env.EXPO_PUBLIC_TARGUS === 'true';
 
 const StorybookUI = view.getStorybookUI({
   storage: { getItem: AsyncStorage.getItem, setItem: AsyncStorage.setItem },
   // Under targus: no sidebar or addons panel, so the story fills the screen...
-  onDeviceUI: !isTargus,
+  onDeviceUI: !isTargus(),
   // ...the CLI selects stories over the channel (localhost:7007 by default)...
-  enableWebsockets: isTargus,
+  enableWebsockets: isTargus(),
   // ...and the app never reopens the story it showed last time.
-  shouldPersistSelection: !isTargus,
+  shouldPersistSelection: !isTargus(),
 });
 
 export default StorybookUI;
 ```
 
-Keep whatever other options you already pass. If the file already switches on
-`EXPO_PUBLIC_TARGUS` under another name, keep it: only the three options matter. If you change the port (`port` here), pass the same
-number to the CLI with `--port`.
+Keep whatever other options you already pass. A file that switches the three options on a build-time
+variable of its own, such as `EXPO_PUBLIC_TARGUS`, works too, as long as the app is built with that
+variable set. If you change the port (`port` here), pass the same number to the CLI with `--port`.
 
-`EXPO_PUBLIC_*` variables are inlined into the bundle by Expo's Babel preset. In a bare React
-Native app without Expo, use whatever build-time flag you already have (for example
-`babel-plugin-transform-inline-environment-variables` or `react-native-config`); the variable's
-name does not matter to targus.
+### Open Storybook when the app starts
+
+targus launches the app and captures what it opens on, so the app has to open Storybook by itself. An
+app whose `App.tsx` shows Storybook when a variable is set does that, and so does one that is only a
+Storybook. An app with Storybook behind a button, or as a route of Expo Router (`app/storybook.tsx`),
+opens on its own first screen, and the capture ends in a connection timeout.
+
+In an Expo app, make this the entry file, `index.js`, and set `"main": "index.js"` in `package.json`.
+The route can stay for daily use:
+
+```js
+import { registerRootComponent } from 'expo';
+
+if (process.env.EXPO_PUBLIC_STORYBOOK_ENABLED === 'true') {
+  registerRootComponent(require('./.rnstorybook').default);
+} else {
+  require('expo-router/entry'); // without Expo Router: registerRootComponent(require('./App').default)
+}
+```
+
+In a bare app, with `@storybook/react-native` 10.4 or later, let Storybook take the place of the entry
+file. Take `withStorybook` from `@storybook/react-native/withStorybook` in `metro.config.js`, end
+`.rnstorybook/index.tsx` with `AppRegistry.registerComponent('<your app>', () => StorybookUI)`, and
+build with `STORYBOOK_ENABLED=true`.
+
+The scripts of [step 5](#5-build-the-simulator-app) set the variable. If yours has another name, set
+that one in both.
+
+### Keep the channel on this Mac
+
+targus listens on `localhost:7007`. If `metro.config.js` passes `websockets: 'auto'` or a host to
+`withStorybook`, Storybook writes that address into the app instead. Leave the config as it is, and
+add `export STORYBOOK_WS_HOST=localhost` to both build scripts.
 
 ## 4. Make stories deterministic
 
@@ -208,8 +237,8 @@ instead, as a build with its own baselines and its own check, `targus/ios (dark)
 ## 5. Build the simulator app
 
 targus installs a **Release** build for the iOS simulator with the JavaScript bundled in, so no
-Metro server is involved. Build it with both variables set, so the bundle contains Storybook in
-capture mode. For an Expo app, save this as `scripts/build-ios-sim.sh` and replace `MyApp` with
+Metro server is involved. Build it with the variable that switches Storybook on set, so the bundle
+contains Storybook. For an Expo app, save this as `scripts/build-ios-sim.sh` and replace `MyApp` with
 your workspace and scheme name (the `ios/*.xcworkspace` file). Before the first `expo prebuild`
 there is no `ios/` folder yet: Expo names the workspace after `expo.name` in `app.json` with
 everything but letters and digits removed, so `"Wolf UI Storybook"` becomes `WolfUIStorybook`.
@@ -219,15 +248,19 @@ Expo's own native modules (see
 
 ```sh
 #!/usr/bin/env bash
-# Builds build/MyApp.app: a Release simulator app with Storybook in capture mode bundled in.
+# Builds build/MyApp.app: a Release simulator app with Storybook bundled in.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 export EXPO_PUBLIC_STORYBOOK_ENABLED=true
-export EXPO_PUBLIC_TARGUS=true
 export LANG=en_US.UTF-8
 
-[ -d ios/Pods ] || npx expo prebuild --platform ios
+# An ios/ folder that you commit is yours, and prebuild would replace it: only install its pods.
+if [ ! -d ios ] || { git check-ignore -q ios && ! git ls-files --error-unmatch ios > /dev/null 2>&1; }; then
+  EXPO_NO_GIT_STATUS=1 npx expo prebuild --platform ios
+else
+  (cd ios && pod install)
+fi
 
 xcodebuild \
   -workspace ios/MyApp.xcworkspace \
@@ -244,14 +277,14 @@ cp -R build/derived/Build/Products/Release-iphonesimulator/MyApp.app build/MyApp
 echo "built build/MyApp.app"
 ```
 
-In a bare React Native app, drop the `expo prebuild` line and run `pod install` in `ios/` instead.
+In a bare React Native app, keep only the `pod install` of those lines.
 
 The native build takes minutes. When only JavaScript changed, re-bundle it and swap it into the
 existing app instead, which takes seconds. Save this as `scripts/bundle-js.sh`:
 
 ```sh
 #!/usr/bin/env bash
-# Re-bundles the JavaScript in capture mode and swaps it into build/MyApp.app.
+# Re-bundles the JavaScript and swaps it into build/MyApp.app.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -259,7 +292,6 @@ APP=build/MyApp.app
 [ -d "$APP" ] || { echo "missing $APP: run scripts/build-ios-sim.sh first" >&2; exit 1; }
 
 export EXPO_PUBLIC_STORYBOOK_ENABLED=true
-export EXPO_PUBLIC_TARGUS=true
 
 rm -rf build/bundle && mkdir -p build/bundle/assets
 npx expo export:embed --platform ios --dev false --entry-file index.ts \
@@ -284,16 +316,16 @@ Capture a few stories; `targus capture` boots the simulator itself. Nothing is u
 token is needed:
 
 ```sh
-npx targus capture --device "iPhone 16" --app build/MyApp.app --out visual/current --limit 3
+npx targus capture --out visual/current --limit 3
 open visual/current
 ```
 
-If more than one iPhone 16 is listed, they are on different iOS runtimes: use the one on the
-runtime you will use in CI, and the same one every time, since another runtime renders
-differently.
+This takes the app and the simulator from the [config file](../reference/config-file.md#platformsios):
+`app: 'build/MyApp.app'` and `devices: ['iPhone 16']`. Another iOS version renders differently, so
+set `runtime` there too when your Mac and your CI have different ones.
 
 Each story is a `<storyId>.png` in `visual/current`, next to a `manifest.json`. If a screenshot
-shows the Storybook sidebar, the app was built without `EXPO_PUBLIC_TARGUS=true`. If the command
+shows the Storybook sidebar, [capture mode](#3-switch-storybook-into-capture-mode) is not on. If the command
 waits and then times out on the connection, see
 [Troubleshooting](troubleshooting.md#the-app-never-connects).
 

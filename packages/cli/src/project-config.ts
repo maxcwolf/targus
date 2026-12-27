@@ -1,12 +1,12 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 
 import { BuildTarget, TargusError } from '@targus/core';
 import { z } from 'zod';
 
 import { isStorybookUrl } from './capture/storybook-dir.ts';
 import { summarizeIssues } from './errors/zod-summary.ts';
+import { importModule } from './import-module.ts';
 import { IosConfig } from './ios-config.ts';
 
 /** The platforms the CLI captures, in the order a multi-platform run takes them (ADR 0038). */
@@ -180,8 +180,6 @@ async function findConfig(options: LoadProjectConfigOptions): Promise<FoundConfi
   return found[0] ?? null;
 }
 
-const importWithNode = (file: string): Promise<unknown> => import(pathToFileURL(file).href);
-
 function importFailure(file: string, error: unknown): string {
   if ((error as { code?: unknown }).code === 'ERR_UNKNOWN_FILE_EXTENSION') {
     return (
@@ -197,7 +195,7 @@ function importFailure(file: string, error: unknown): string {
 async function importConfig(file: string, options: LoadProjectConfigOptions): Promise<unknown> {
   let loaded: unknown;
   try {
-    loaded = await (options.importModule ?? importWithNode)(file);
+    loaded = await (options.importModule ?? importModule)(file);
   } catch (error) {
     throw new TargusError('bad_request', importFailure(file, error), { cause: error });
   }

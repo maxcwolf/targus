@@ -21,6 +21,10 @@ Options:
   -h, --help         display help for command
 
 Commands:
+  init [options]     Set up this app for targus: shows what it will change, and
+                     asks first.
+  doctor [options]   Check everything a build needs, with one fix for each
+                     problem.
   capture [options]  Capture every story to a directory with a manifest.json
                      (works offline).
   compare [options]  Diff a capture against a baseline capture and write an HTML
@@ -34,6 +38,61 @@ Commands:
   help [command]     display help for command
 ```
 <!-- /cli-help -->
+
+## `targus init`
+
+Sets an app up: run it in the app's own folder. The [quickstart](../guide/quickstart.md) shows what
+it writes.
+
+<!-- cli-help: init -->
+```text
+Usage: targus init [options]
+
+Set up this app for targus: shows what it will change, and asks first.
+
+Options:
+  -y, --yes   make the changes without asking
+  -h, --help  display help for command
+```
+<!-- /cli-help -->
+
+It shows every change and asks first. Without a terminal to ask on it changes nothing and exits 1,
+unless `--yes`. It never replaces a file that exists, and changes a file of yours only to add what is
+missing. With CircleCI or another CI service it links to the recipe instead of writing a workflow.
+
+## `targus doctor`
+
+Checks everything a build needs and changes nothing. It exits 1 when there is a problem. A warning is
+something it cannot tell or that may be meant so: it exits 0, but does not say `Ready`.
+
+<!-- cli-help: doctor -->
+```text
+Usage: targus doctor [options]
+
+Check everything a build needs, with one fix for each problem.
+
+Options:
+  --api-url <url>    targus API base URL (default: env TARGUS_API_URL, else
+                     http://localhost:8787)
+  --platform <list>  ios, web, or ios,web for both (default: the config, else
+                     ios)
+  --config <path>    project config file (default: targus.config.ts or .json, if
+                     present)
+  -h, --help         display help for command
+```
+<!-- /cli-help -->
+
+It checks the platforms that `--platform` or the config names, else the Storybooks it finds:
+
+- the config file can be read;
+- iOS: Storybook 10 and `@targus/react-native` are installed, the decorator and capture mode are in
+  place, the app opens Storybook when it starts and calls targus on this Mac, Xcode is there and a
+  simulator for each device that launches the app, the app is built with Storybook in it and is not
+  older than the source, and port 7007 is free;
+- web: the Storybook is built and not older than the source, and Chromium starts;
+- publishing: git has a commit and the full history, the server answers and knows the token, and the
+  project's default branch exists and is the one `.github/workflows/targus.yml` runs on. A token of
+  another repository's project is a warning.
 
 ## `targus capture`
 
