@@ -144,15 +144,29 @@ describe('createFakeStorybookChannel connection', () => {
     expect(disconnected).toBe(true);
   });
 
-  it('disconnects on a scripted disconnect and leaves that selection to close()', async () => {
+  it('disconnects on a scripted disconnect, until the app is started again', async () => {
     const channel = createFakeStorybookChannel(index);
     channel.setOutcome('button--primary', { kind: 'disconnect' });
 
-    const selection = channel.selectStory('button--primary', 100);
+    await expect(channel.selectStory('button--primary', 100)).rejects.toThrow('the app is gone');
     await channel.whenDisconnected();
-    await channel.close();
+    await channel.relaunch?.(() => Promise.resolve());
+    let disconnected = false;
+    void channel.whenDisconnected().then(() => (disconnected = true));
+    await Promise.resolve();
 
-    await expect(selection).rejects.toThrow('channel closed');
+    expect(disconnected).toBe(false);
+  });
+
+  it('follows a change of the settings at once', async () => {
+    const channel = createFakeStorybookChannel(index);
+    let isDark = false;
+    const change = () => Promise.resolve(void (isDark = true));
+
+    const wanted = { appearance: 'dark', isOtherSize: false } as const;
+
+    expect(await channel.followSettings?.(change, wanted, 100)).toBe(true);
+    expect(isDark).toBe(true);
   });
 
   it('reports whether it was closed', async () => {

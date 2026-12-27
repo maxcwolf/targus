@@ -95,3 +95,14 @@ export async function startApp(
   await indexed;
   return app;
 }
+
+/**
+ * Resolves once the channel has read everything `app` has sent so far: frames on one socket stay in
+ * order, so it has read them all when it has the answer to a question that came after them.
+ */
+export async function allRead(server: WsStorybookChannel, app: ScriptedApp): Promise<void> {
+  const asked = server.getIndex();
+  await app.nextMessage();
+  app.send('RN_GET_INDEX_RESPONSE', { index });
+  await asked;
+}

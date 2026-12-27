@@ -8,6 +8,7 @@ import {
 } from '@targus/core';
 import { describe, expect, it } from 'vitest';
 
+import { fakeCaptureDevice } from './capture-device.fake.ts';
 import { captureStories } from './capture-stories.ts';
 import { encodeSolidPng } from './solid-png.fake.ts';
 
@@ -28,7 +29,7 @@ function setup(contentSizes: readonly ContentSize[]) {
   const input = {
     channel,
     driver,
-    device: { driver, appearance: 'light', launch: () => Promise.resolve() } as const,
+    device: fakeCaptureDevice(driver, channel),
     options: { settleMs: 300, stabilityGapMs: 150, renderTimeoutMs: 10000, maxAttempts: 3 },
     clock,
     sleep: (ms: number) => {

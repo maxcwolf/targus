@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { WsStorybookChannel } from './ws-channel.adapter.ts';
-import { startApp, type ScriptedApp } from './ws-channel.scripted-app.ts';
+import { allRead, startApp, type ScriptedApp } from './ws-channel.scripted-app.ts';
 
 let channel: WsStorybookChannel | undefined;
 
@@ -35,9 +35,8 @@ function throwingRender(app: ScriptedApp, storyId: string): void {
 async function startThrowing(server: WsStorybookChannel): Promise<ScriptedApp> {
   const app = await startApp(server, 'chat--mine', { delay: 50 });
   throwingRender(app, 'chat--mine');
-  await vi.waitFor(() => {
-    expect(server.shownStory('chat--mine')).toEqual({ kind: 'error', message: 'boom' });
-  });
+  await allRead(server, app);
+  expect(server.shownStory('chat--mine')).toEqual({ kind: 'error', message: 'boom' });
   return app;
 }
 

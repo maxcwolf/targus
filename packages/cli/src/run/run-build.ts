@@ -16,6 +16,7 @@ import {
 } from '@targus/core';
 import { z } from 'zod';
 
+import { inParallel } from '../capture/in-parallel.ts';
 import type { CaptureReport } from '../capture/capture-stories.ts';
 import { emptyCaptureMessage, isEmptyCapture } from '../capture/empty-capture.ts';
 import type { CapturePlatform } from '../capture/manifest.ts';
@@ -25,11 +26,11 @@ import {
   errorResult,
   isCaptured,
   judgeStory,
-  type CapturedStory,
   type DiffImage,
   type StoryJudge,
 } from './story-result.ts';
 import type { TargusApi } from './targus-api.ts';
+import { imageWorkers, uploadImages } from './upload-images.ts';
 import { withinRequest } from './within-request.ts';
 
 /** How many first-parent ancestors the server looks through (ADR 0004). */
@@ -71,6 +72,8 @@ export interface RunBuildInput extends Omit<StoryJudge, 'api' | 'maxDiffPixels'>
   readonly modules?: Uint8Array | null;
   /** Told what went wrong without stopping the run. */
   readonly warn?: (message: string) => void;
+  /** Told how the upload gets on. */
+  readonly log?: (line: string) => void;
 }
 
 export type StateCounts = Record<SnapshotState, number>;
@@ -173,50 +176,18 @@ async function judgeAll(input: RunBuildInput, created: CreateBuildResponse): Pro
   const judge: StoryJudge = { ...input, maxDiffPixels: created.maxDiffPixels };
   const baselines = byStory(created.baselines);
   const approvedImages = byStory(created.approvedImages);
-  const judged: Judged = { results: [], diffs: [] };
-  for (const story of input.report.stories) {
+  // Several at a time, since a changed story waits for the image of its baseline.
+  const judged = await inParallel(input.report.stories, imageWorkers(), async (story) => {
     const key = baselineKey(story.id, story.variant);
     const baseline = baselines.get(key);
-    if (!isCaptured(story)) {
-      judged.results.push(errorResult(story, baseline));
-      continue;
-    }
-    const { result, diff } = await judgeStory(
-      story,
-      { baseline, approved: approvedImages.get(key) },
-      judge,
-    );
-    judged.results.push(result);
-    if (diff !== null) judged.diffs.push(diff);
-  }
-  return judged;
-}
-
-/** Upload what the server lacks plus every diff image, each hash once. */
-async function uploadImages(
-  api: TargusApi,
-  captured: readonly CapturedStory[],
-  missing: readonly string[],
-  diffs: readonly DiffImage[],
-): Promise<string[]> {
-  const pngByHash = new Map(captured.map((story) => [story.hash, story.png]));
-  const queue: DiffImage[] = missing.map((hash) => {
-    const png = pngByHash.get(hash);
-    if (png === undefined) {
-      throw new TargusError(
-        'internal',
-        `the server asked for image ${hash}, which was not captured`,
-      );
-    }
-    return { hash, png };
+    return isCaptured(story)
+      ? judgeStory(story, { baseline, approved: approvedImages.get(key) }, judge)
+      : { result: errorResult(story, baseline), diff: null };
   });
-  const uploaded = new Set<string>();
-  for (const { hash, png } of [...queue, ...diffs]) {
-    if (uploaded.has(hash)) continue;
-    await api.uploadImage(hash, png);
-    uploaded.add(hash);
-  }
-  return [...uploaded];
+  return {
+    results: judged.map(({ result }) => result),
+    diffs: judged.flatMap(({ diff }) => diff ?? []),
+  };
 }
 
 function absentCounts(input: RunBuildInput, baselines: readonly BaselineEntry[]): AbsentCounts {
@@ -268,7 +239,13 @@ export async function runBuild(input: RunBuildInput): Promise<RunBuildOutput> {
   await uploadModules(input, created.build.id);
   const { results, diffs } = await judgeAll(input, created);
   const captured = input.report.stories.filter(isCaptured);
-  const uploaded = await uploadImages(input.api, captured, created.missingImageHashes, diffs);
+  const { api, clock, log = () => undefined } = input;
+  const uploaded = await uploadImages(
+    { api, clock, log },
+    captured,
+    created.missingImageHashes,
+    diffs,
+  );
   const elapsedMs = input.clock.now().getTime() - started.getTime();
   const durationMs = Math.max(0, Math.round(input.report.durationMs + elapsedMs));
   const submission = withinRequest({

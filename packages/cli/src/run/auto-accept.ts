@@ -10,14 +10,15 @@ function matches(pattern: string, branch: string): boolean {
 
 /**
  * Whether the build of `ci` accepts its own changes (ADR 0058). A pull request from a branch that
- * is called like the default branch, as one from a fork may be, is not a build of that branch.
+ * is called like the default branch is not a build of that branch, and neither is code that may be a
+ * fork's of any branch a pattern names (ADR 0066).
  */
 export function acceptsChanges(
   flag: AutoAccept | undefined,
-  { branch, trigger }: Pick<CiContext, 'branch' | 'trigger'>,
+  { branch, trigger, isBranchProven }: Pick<CiContext, 'branch' | 'trigger' | 'isBranchProven'>,
   baseBranch: string,
 ): boolean {
   if (flag === undefined || branch === null) return false;
   if (flag === true) return true;
-  return matches(flag, branch) && (trigger === 'main' || branch !== baseBranch);
+  return isBranchProven && matches(flag, branch) && (trigger === 'main' || branch !== baseBranch);
 }

@@ -156,8 +156,8 @@ export default {
   [`platforms.ios.appearances`](config-file.md#platformsios) once instead. A story's own list takes
   its place, and `appearances: []` leaves that story at one.
 - An app whose `Info.plist` sets `UIUserInterfaceStyle` (`userInterfaceStyle` in Expo's `app.json`)
-  to `Light` or `Dark` does not follow the system. Its dark capture is the same picture, which the
-  summary lists under `identical images`. Set it to `Automatic`.
+  to `Light` or `Dark` does not follow the system. Its dark capture is the same picture, and the capture
+  prints a warning. Set it to `Automatic`.
 - A web capture ignores `appearances`: use a [mode](#modes) that sets your theme's global.
 
 A story with several of these is captured in every combination: each mode, in each appearance, at

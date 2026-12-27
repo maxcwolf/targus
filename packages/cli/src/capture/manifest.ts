@@ -25,8 +25,14 @@ const StoryRecord = z.object({
   variant: z.string().min(1).default(defaultVariant),
   title: z.string(),
   name: z.string(),
-  /** PNG path relative to the manifest, or `null` when the story errored. */
-  file: z.string().nullable(),
+  /**
+   * The PNG beside the manifest, or `null` when the story errored. A capture may come from a job that
+   * ran someone else's code, so it cannot name a file elsewhere to be published.
+   */
+  file: z
+    .string()
+    .refine((file) => path.basename(file) === file, 'is not a file beside the manifest')
+    .nullable(),
   hash: z.string().nullable(),
   width: z.number().int().nonnegative(),
   height: z.number().int().nonnegative(),

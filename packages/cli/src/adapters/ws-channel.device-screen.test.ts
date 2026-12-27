@@ -129,6 +129,30 @@ describe('WsStorybookChannel.relaunch', () => {
 
     await expect(server.relaunch(() => Promise.resolve())).rejects.toThrow('did not connect');
   });
+});
+
+describe('WsStorybookChannel.relaunch and crashes', () => {
+  it('starts an app again that has crashed, and hears of its next crash', async () => {
+    const { server, app } = await start();
+    app.socket.terminate();
+    await server.whenDisconnected();
+
+    let next: Awaited<ReturnType<typeof startApp>> | undefined;
+    const relaunched = server.relaunch(async () => {
+      next = await connectApp(server.port);
+      const started = next;
+      started.socket.on('message', () => {
+        started.send('RN_GET_INDEX_RESPONSE', { index: { entries: {} } });
+      });
+    });
+    let crashes = 0;
+    void server.whenDisconnected().then(() => (crashes += 1));
+    await relaunched;
+    expect(crashes).toBe(0);
+
+    next?.socket.terminate();
+    await expect.poll(() => crashes).toBe(1);
+  });
 
   it('reports a crash after the relaunch as one', async () => {
     const { server } = await start();

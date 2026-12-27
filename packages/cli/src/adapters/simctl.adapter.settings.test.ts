@@ -146,9 +146,20 @@ describe('SimctlDriver restore, when something is in the way', () => {
   });
 
   it('waits for a change that is being made, and refuses one that comes after', async () => {
-    const { driver, values } = fakeSimulator({ content_size: 'large' });
+    const { exec, values } = fakeSimulator({ content_size: 'large' });
+    let start = (): void => undefined;
+    const started = new Promise<void>((resolve) => (start = resolve));
+    const slow: Exec = async (file, args, options) => {
+      if (args.at(-1)?.startsWith('accessibility') === true) {
+        start();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      return exec(file, args, options);
+    };
+    const driver = new SimctlDriver({ udid, exec: slow });
 
     const late = driver.setContentSize('ax5');
+    await started;
     await driver.restore();
     await late;
 
@@ -156,5 +167,58 @@ describe('SimctlDriver restore, when something is in the way', () => {
     await expect(driver.setContentSize('ax5')).rejects.toThrow('the capture has ended');
     await expect(driver.launch('co.example', {})).rejects.toThrow('the capture has ended');
     expect(values.content_size).toBe('large');
+  });
+});
+
+describe('SimctlDriver when a setting cannot be read', () => {
+  /** A simulator whose reads of `setting` fail the first `times`, after `onRead`. */
+  function unreadable(setting: string, times: number, onRead: () => void = () => undefined) {
+    const simulator = fakeSimulator({ appearance: 'dark', ReduceMotionEnabled: '0' });
+    let left = times;
+    const exec: Exec = (file, args, options) => {
+      const command = args.join(' ');
+      const isRead = command.endsWith(` ${setting}`) && !command.includes('delete');
+      if (!isRead || left === 0) return simulator.exec(file, args, options);
+      left -= 1;
+      return Promise.resolve().then(() => {
+        onRead();
+        throw new ExecError('simctl was killed', '');
+      });
+    };
+    return { driver: new SimctlDriver({ udid, exec }), values: simulator.values };
+  }
+
+  it.each([
+    ['appearance', (driver: SimctlDriver) => driver.setAppearance('light')],
+    ['ReduceMotionEnabled', (driver: SimctlDriver) => driver.reduceMotion()],
+  ])('leaves %s alone when Ctrl-C ended the read too', async (setting, change) => {
+    const restored: Promise<void>[] = [];
+    const { driver, values } = unreadable(setting, 2, () => {
+      restored.push(driver.restore());
+    });
+
+    await expect(change(driver)).rejects.toThrow('the capture has ended');
+    await Promise.all(restored);
+
+    expect(values).toEqual({ appearance: 'dark', ReduceMotionEnabled: '0' });
+  });
+
+  it('asks once more, for a simulator that was only slow', async () => {
+    const { driver, values } = unreadable('ReduceMotionEnabled', 1);
+
+    await driver.reduceMotion();
+    await driver.restore();
+
+    expect(values).toEqual({ appearance: 'dark', ReduceMotionEnabled: '0' });
+  });
+
+  it('changes nothing that it could not put back', async () => {
+    const { driver, values } = unreadable('appearance', 2);
+
+    await expect(driver.setAppearance('light')).rejects.toThrow(
+      `cannot read what simulator ${udid} has for appearance, so it is not changed: simctl was killed`,
+    );
+
+    expect(values.appearance).toBe('dark');
   });
 });

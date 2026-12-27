@@ -1,3 +1,4 @@
+import { retryFailedStories } from './error-boundary.ts';
 import { imagesLoaded } from './images-loaded.ts';
 import { isTargus } from './is-targus.ts';
 import { watchNativeDialogs } from './native-dialogs.ts';
@@ -37,6 +38,8 @@ function hasSpinner(): boolean {
 
 /** Storybook's event for a story chosen from outside: during a capture, by the CLI. */
 const selectEvent = 'setCurrentStory';
+/** Storybook's event to render the story on screen from the start. */
+const remountEvent = 'forceRemount';
 
 const answering = new WeakSet<CaptureChannel>();
 let watching = false;
@@ -76,6 +79,7 @@ export function supportCapture(storyId: string, resolve: () => CaptureChannel | 
     channel.on(selectEvent, (payload) => {
       openEarlyDialog(read(payload, 'storyId'));
     });
+    channel.on(remountEvent, retryFailedStories);
     channel.emit(captureReadyEvent, {});
   }
   if (watching) return;

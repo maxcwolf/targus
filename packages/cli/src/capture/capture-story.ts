@@ -9,17 +9,20 @@ import {
 
 import { AppHungError } from './app-hung-error.ts';
 import type { CompareImages } from './compare-images.ts';
+import type { DeviceApp } from './device-app.ts';
 import {
   defaultSettings,
   DeviceSwitch,
   extraSettings,
   variantName,
   type DeviceRunSettings,
+  type DeviceSettings,
 } from './device-variants.ts';
 import { readPngSize } from './png.ts';
 import type { StorySelection } from './select-stories.ts';
 import { settle, type SettleInput } from './settle.ts';
 import type { StoryDiff } from './story-diff.ts';
+import { errorMessage, storyErrorMessage } from './story-error.ts';
 import { defaultVariant } from './variant.ts';
 
 export interface CaptureOptions extends StorySelection {
@@ -59,8 +62,8 @@ export interface CaptureResult {
 /** A device, whose own settings a story can be captured in. */
 export interface CaptureDevice extends DeviceRunSettings {
   readonly driver: Pick<DeviceDriver, 'setAppearance' | 'setContentSize'>;
-  /** Start the app anew, for `StorybookChannel.relaunch`. */
-  readonly launch: () => Promise<void>;
+  /** The app, which is started again when a story has ended it or left a dialog open. */
+  readonly app: DeviceApp;
 }
 
 /** What capturing one story needs. */
@@ -83,24 +86,34 @@ export interface CaptureStoryInput extends Pick<
 /** How often a story is photographed before giving up on an app that keeps replacing it. */
 const maxShots = 3;
 
-/** What an error result says for a story that threw an error with an empty message. */
-export const noErrorMessage = 'the story threw an error with no message';
-
-/**
- * A story's error as the server takes it: never empty, since one empty message would get the
- * whole results body refused. A story may throw `new Error()`, and an older decorator reports
- * its empty message as it is.
- */
-export function storyErrorMessage(message: string): string {
-  return message.trim() === '' ? noErrorMessage : message;
-}
-
 /** The modes to capture a story in, or `null` for one default capture. */
 function modesOf(
   input: CaptureStoryInput,
   parameters: StoryCaptureParameters | undefined,
 ): readonly CaptureMode[] | null {
   return input.channel.supportsModes === true ? (parameters?.modes ?? null) : null;
+}
+
+/**
+ * Bring the story on screen into `settings` and wait until the app has drawn it (ADR 0065). One that
+ * failed in the settings before, or on the way to these, is given a new start in them.
+ */
+async function enterSettings(
+  input: CaptureStoryInput,
+  change: DeviceSwitch,
+  { story, mode }: Pick<Selecting, 'story' | 'mode'>,
+  settings: DeviceSettings,
+): Promise<void> {
+  if (!(await change.to(settings))) {
+    const { appearance, contentSize } = settings;
+    throw new Error(
+      `timeout after ${input.options.renderTimeoutMs}ms: the app is still drawing the story in ` +
+        `${appearance} mode at text size ${contentSize}`,
+    );
+  }
+  if (input.channel.shownStory?.(story.id).kind !== 'error') return;
+  const selection = await select(input, story.id, mode);
+  if (selection.kind === 'error') throw new Error(storyErrorMessage(selection.message));
 }
 
 /**
@@ -116,22 +129,24 @@ async function captureSettings(
 ): Promise<CaptureResult[]> {
   const extras = extraSettings(parameters, device);
   if (extras.length === 0) return [];
-  const change = new DeviceSwitch(device.driver, defaultSettings(device));
+  const { channel, options } = input;
+  const base = defaultSettings(device);
+  const change = new DeviceSwitch(device.driver, base, channel, options.renderTimeoutMs);
   const results: CaptureResult[] = [];
   try {
     for (const settings of extras) {
       const variant = variantName(mode?.name ?? null, settings, device);
       const at: Selecting = { ...selecting(input, story, mode), variant };
       try {
-        await change.to(settings);
+        await enterSettings(input, change, at, settings);
         results.push(await shootStory(input, at, parameters, 0));
       } catch (error) {
         results.push(failedCapture(input, at, error, 0));
       }
     }
   } finally {
-    await change.to(defaultSettings(device));
-    await input.sleep(input.options.settleMs);
+    await change.to(base);
+    await input.sleep(options.settleMs);
   }
   return results;
 }
@@ -171,16 +186,46 @@ export async function captureStory(
 ): Promise<CaptureResult[] | 'skipped'> {
   const first = await captureSelection(input, story, null);
   if (first === 'skipped') return 'skipped';
-  const modes = modesOf(input, first.parameters);
-  if (modes === null) return withSettings(input, { story, mode: null }, first);
+  const { modes } = first;
+  if (modes === null) return first.results;
   if (modes.length === 0) return 'skipped';
   const results: CaptureResult[] = [];
   for (const mode of modes) {
     const captured = await captureSelection(input, story, mode);
-    if (captured === 'skipped') continue;
-    results.push(...(await withSettings(input, { story, mode }, captured)));
+    if (captured !== 'skipped') results.push(...captured.results);
   }
   return failRepeated(results);
+}
+
+/** What one selection came to. */
+interface CapturedSelection {
+  readonly results: CaptureResult[];
+  /** The modes to capture the story in instead; null when it was captured as it was selected. */
+  readonly modes: readonly CaptureMode[] | null;
+}
+
+/**
+ * Select the story in `mode` and capture it there in each of its settings. A native dialog that an
+ * earlier selection opened lies over this one, and nothing but a new start of the app closes it
+ * (ADR 0062). One that opens now may still be the late doing of an earlier story, unless the app is
+ * new, so the story is then captured again in a new one (ADR 0065).
+ */
+async function captureSelection(
+  input: CaptureStoryInput,
+  story: StoryIndexEntry,
+  mode: CaptureMode | null,
+): Promise<CapturedSelection | 'skipped'> {
+  for (;;) {
+    await closeDialog(input);
+    const isOwnDialog = input.device?.app.takeFresh() ?? true;
+    const captured = await selectAndShoot(input, story, mode);
+    if (captured === 'skipped') return 'skipped';
+    // The default selection only reads the modes; each mode is then captured on its own.
+    const modes = mode === null ? modesOf(input, captured.parameters) : null;
+    if (modes !== null) return { results: [], modes };
+    const results = await withSettings(input, { story, mode }, captured);
+    if (isOwnDialog || input.channel.dialogOpened !== true) return { results, modes: null };
+  }
 }
 
 interface Captured {
@@ -271,22 +316,16 @@ function selecting(
   return { story, mode, variant: mode?.name ?? defaultVariant, started: input.clock.now() };
 }
 
-/**
- * A native dialog that an earlier selection opened lies over the next story, and nothing but a new
- * launch closes it (ADR 0062).
- */
 async function closeDialog({ channel, device }: CaptureStoryInput): Promise<void> {
-  if (device === undefined || channel.dialogOpened !== true) return;
-  await channel.relaunch?.(device.launch);
+  if (channel.dialogOpened === true) await device?.app.relaunch(', to close a native dialog');
 }
 
 /** Select the story (in `mode`, if any), then settle and screenshot it. */
-async function captureSelection(
+async function selectAndShoot(
   input: CaptureStoryInput,
   story: StoryIndexEntry,
   mode: CaptureMode | null,
 ): Promise<Captured | 'skipped'> {
-  await closeDialog(input);
   const at = selecting(input, story, mode);
   let renderMs: number | null = null;
   try {
@@ -298,7 +337,6 @@ async function captureSelection(
     const { parameters } = selection;
     if (parameters?.skip === true) return 'skipped';
     const withParameters = parameters ? { parameters } : {};
-    // The default selection only reads the modes; each mode is then captured on its own.
     if (mode === null && modesOf(input, parameters) !== null) {
       return { result: emptyResult(story), ...withParameters };
     }
@@ -330,9 +368,4 @@ export function emptyResult(story: StoryIndexEntry): CaptureResult {
 
 export function elapsedMs(clock: Clock, since: Date): number {
   return clock.now().getTime() - since.getTime();
-}
-
-function errorMessage(error: unknown): string {
-  if (!(error instanceof Error)) return storyErrorMessage(String(error));
-  return error.message.trim() === '' ? `${error.name} thrown with no message` : error.message;
 }

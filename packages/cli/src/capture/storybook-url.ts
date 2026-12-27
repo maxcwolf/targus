@@ -1,4 +1,18 @@
-import type { GlobalValue } from '@targus/core';
+import { TargusError, type GlobalValue } from '@targus/core';
+
+/**
+ * Where a Storybook is, from an address that may have been copied out of the browser: without the
+ * story it shows, its `index.html` or `iframe.html`, and the slash at the end.
+ */
+export function storybookBaseUrl(address: string): string {
+  if (!URL.canParse(address)) {
+    throw new TargusError('bad_request', `--storybook ${address} is not a valid address`);
+  }
+  const { origin, username, password, pathname } = new URL(address);
+  const login = username === '' ? '' : `${username}:${password}@`;
+  const dir = pathname.replace(/\/(?:index|iframe)\.html$/, '').replace(/\/+$/, '');
+  return `${origin.replace('//', `//${login}`)}${dir}`;
+}
 
 /**
  * What Storybook's URL parser accepts (`parseArgsParam`): it drops any other key or value, and

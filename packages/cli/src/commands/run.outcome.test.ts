@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -143,48 +143,35 @@ describe('runRun and its exit code', () => {
   });
 });
 
-describe('runRun reports', () => {
-  const [json, junitReport] = ['out/targus.json', 'out/targus.xml'];
-  const at = (file: string) => path.join(dir, file);
+describe('runRun in a workflow_run job', () => {
+  const pushed = 'e'.repeat(40);
+  const followed = (isFork: boolean): CiEnv => ({
+    ...{ GITHUB_EVENT_NAME: 'workflow_run', GITHUB_REF: 'refs/heads/main' },
+    githubWorkflowRun: {
+      ...{ event: isFork ? 'pull_request' : 'push', branch: 'main', headSha: pushed },
+      ...(isFork ? { forkOwner: 'somebody' } : {}),
+    },
+  });
+  const accept = { autoAcceptChanges: 'main' };
 
-  it('writes the reports the flags name, from the build the server stored', async () => {
-    await run({ json: at(json), junitReport: at(junitReport) });
+  it("does not accept the changes of a fork's main, says so, and is on the commit", async () => {
+    await run(accept, followed(true), { createGit: () => fakeGit('main', pushed) });
 
-    expect(JSON.parse(await readFile(at(json), 'utf8'))).toMatchObject({
-      version: 1,
-      exitCode: 0,
-      builds: [{ id: 'build-1', platform: 'ios', stories: [] }],
-    });
-    expect(await readFile(at(junitReport), 'utf8')).toContain('<testsuite name="targus/ios"');
-    expect(api.callsOf('listSnapshots')).toEqual([{ method: 'listSnapshots', buildId: 'build-1' }]);
+    expect(opened()).toMatchObject({ sha: pushed, branch: 'somebody:main', trigger: 'pr' });
+    expect(submitted()).not.toHaveProperty('autoAccept');
+    expect(lines.join('\n')).toContain('warning: this job may run the code of a pull request');
   });
 
-  it('writes one of a platform that was published when the other failed, and still fails', async () => {
-    const both = { platforms: { ios: {}, web: { storybook: '/sb' } } };
+  it('accepts those of a push to main', async () => {
+    await run(accept, followed(false), { createGit: () => fakeGit('main', pushed) });
 
-    const failed = run({ json: at(json) }, {}, { loadProjectConfig: () => Promise.resolve(both) });
-
-    await expect(failed).rejects.toThrow('no web capture in this test');
-    expect(JSON.parse(await readFile(at(json), 'utf8'))).toMatchObject({
-      exitCode: 1,
-      error: 'no web capture in this test',
-      builds: [{ platform: 'ios' }],
-    });
+    expect(opened()).toMatchObject({ sha: pushed, trigger: 'main' });
+    expect(submitted()?.autoAccept).toBe(true);
   });
 
-  it('warns when a report cannot be written, and ends as the published build says', async () => {
-    await writeFile(at('file'), '');
-
-    expect((await run({ json: at('file/targus.json') })).exitCode).toBe(0);
-    expect(lines.join('\n')).toContain('warning: could not write the reports: ');
-  });
-
-  it('writes nothing when nothing was published, or when no flag asks for it', async () => {
-    const capture = () => Promise.reject(new Error('the app crashed'));
-
-    await expect(run({ json: at(json) }, {}, { capture })).rejects.toThrow('the app crashed');
-    await expect(stat(at(json))).rejects.toThrow('ENOENT');
-    await run();
-    expect(api.callsOf('listSnapshots')).toEqual([]);
+  it('refuses the default branch that such a job checks out', async () => {
+    await expect(run(accept, followed(true))).rejects.toThrow(
+      `this checkout does not contain ${pushed}, the commit this job is for`,
+    );
   });
 });

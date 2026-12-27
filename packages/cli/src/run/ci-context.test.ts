@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   commitUnderTest,
   resolveCiContext,
+  unprovenBranchNote,
   type CiContext,
   type CiEnv,
   type CiOverrides,
@@ -45,8 +46,9 @@ const cases: readonly Case[] = [
       GITHUB_HEAD_REF: 'feature/button',
       GITHUB_REF_NAME: '12/merge',
       GITHUB_REF: 'refs/pull/12/merge',
+      githubPullRequest: { number: 12, headSha: 'c'.repeat(40) },
     },
-    expected: { branch: 'feature/button', prNumber: 12, trigger: 'pr' },
+    expected: { branch: 'feature/button', prNumber: 12, trigger: 'pr', commit: 'c'.repeat(40) },
   },
   {
     name: 'GitHub Actions push to main',
@@ -105,8 +107,75 @@ describe('resolveCiContext', () => {
     expect(resolveCiContext(env, { baseBranch: 'main', ...overrides })).toEqual({
       commit: null,
       url: null,
+      isBranchProven: true,
       ...expected,
     });
+  });
+});
+
+const headSha = 'c'.repeat(40);
+const onMain = { GITHUB_REF: 'refs/heads/main', GITHUB_REF_NAME: 'main' };
+const followed: CiEnv = { ...onMain, GITHUB_EVENT_NAME: 'workflow_run' };
+const forked = { event: 'pull_request', branch: 'main', headSha, forkOwner: 'somebody' };
+const resolve = (env: CiEnv, overrides: Partial<CiOverrides> = {}) =>
+  resolveCiContext(env, { baseBranch: 'main', ...overrides });
+
+describe('resolveCiContext in a GitHub Actions job that may run the code of a pull request', () => {
+  it('counts a workflow_run after a push to main as main, on the commit that was pushed', () => {
+    const push = { event: 'push', branch: 'main', headSha };
+
+    expect(resolve({ ...followed, githubWorkflowRun: push })).toMatchObject({
+      ...{ branch: 'main', trigger: 'main', isBranchProven: true, commit: headSha },
+    });
+  });
+
+  it("never counts one after a fork's main as main, nor one whose event cannot be read", () => {
+    expect(resolve({ ...followed, githubWorkflowRun: forked })).toMatchObject({
+      ...{ branch: 'somebody:main', trigger: 'pr', isBranchProven: false, commit: headSha },
+    });
+    expect(resolve(followed, { gitBranch: 'main' })).toMatchObject({
+      ...{ branch: 'workflow_run:main', trigger: 'pr', isBranchProven: false, commit: null },
+    });
+  });
+
+  it("never counts pull_request_target from a fork's main as main", () => {
+    const target = { ...onMain, GITHUB_EVENT_NAME: 'pull_request_target', GITHUB_HEAD_REF: 'main' };
+    const githubPullRequest = { number: 7, headSha, forkOwner: 'somebody' };
+    const pr = { trigger: 'pr', isBranchProven: false };
+
+    expect(resolve({ ...target, githubPullRequest })).toMatchObject({
+      ...{ ...pr, branch: 'main', prNumber: 7 },
+    });
+    expect(resolve(target)).toMatchObject({
+      ...{ ...pr, branch: 'pull_request_target:main', prNumber: null },
+    });
+  });
+
+  it('says so when that is why a build is not one of main', () => {
+    const noteOf = (env: CiEnv) =>
+      unprovenBranchNote({ ...resolve(env), branch: resolve(env).branch ?? '' }, 'main');
+
+    expect(noteOf({ ...followed, githubWorkflowRun: forked })).toMatch(
+      /^warning: .* so its build is on somebody:main and not on main: pass --branch main if/,
+    );
+    expect(noteOf({ ...followed, githubWorkflowRun: { ...forked, branch: 'x' } })).toBeNull();
+  });
+});
+
+describe('resolveCiContext and what --branch and the event say', () => {
+  it('counts a push, a schedule or a manual run as main, and no job a comment starts', () => {
+    const triggers = ['push', 'schedule', 'workflow_dispatch', 'issue_comment'].map(
+      (GITHUB_EVENT_NAME) => resolve({ ...onMain, GITHUB_EVENT_NAME }).trigger,
+    );
+
+    expect(triggers).toEqual(['main', 'main', 'main', 'pr']);
+  });
+
+  it('takes the word of --branch, and names the branch as it is with --pr', () => {
+    const env = { ...followed, githubWorkflowRun: forked };
+
+    expect(resolve(env, { branch: 'main' })).toMatchObject({ branch: 'main', trigger: 'main' });
+    expect(resolve(env, { pr: 7 })).toMatchObject({ branch: 'main', prNumber: 7, trigger: 'pr' });
   });
 });
 
@@ -145,8 +214,16 @@ describe('commitUnderTest', () => {
 
   it('stops on a merge GitHub made when the event does not name the commit', () => {
     expect(() => commitOf(env)).toThrow(
-      /cannot tell the commit of the pull request.*--sha "\$\{\{ github\.event\.pull_request\.head\.sha \}\}"/,
+      /cannot tell the commit to publish.*--sha "\$\{\{ github\.event\.pull_request\.head\.sha \}\}"/,
     );
     expect(commitOf(env, flag)).toBe(flag);
+  });
+
+  it('stops where another commit is checked out than the event is for, when it cannot be read', () => {
+    const on = (GITHUB_EVENT_NAME: string) => () =>
+      commitOf({ GITHUB_EVENT_NAME, GITHUB_REF: 'refs/heads/main' });
+
+    expect(on('workflow_run')).toThrow('--sha "${{ github.event.workflow_run.head_sha }}"');
+    expect(on('pull_request_target')).toThrow('--sha "${{ github.event.pull_request.head.sha }}"');
   });
 });

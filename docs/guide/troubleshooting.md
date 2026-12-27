@@ -55,21 +55,38 @@ other simulator down, or give each its own `--port`.
 ## The app crashes
 
 ```text
-error: the app com.example.myapp exited before any story was captured, probably a crash at launch: look for its crash report in ~/Library/Logs/DiagnosticReports
-error: the app com.example.myapp exited after 41 of 120 stories, probably a crash: look for its crash report in ~/Library/Logs/DiagnosticReports; the partial capture was discarded
-error: the app com.example.myapp closed its Storybook channel connection after 41 of 120 stories; the partial capture was discarded
+error: the app com.example.myapp exited before any story was captured, probably a crash: look for its crash report in ~/Library/Logs/DiagnosticReports
 ```
 
 Open the newest `.ips` file for your app in `~/Library/Logs/DiagnosticReports` (on CI, upload
 that folder as an artifact). A crash at launch is usually native: a missing native module in the
-cached app (rebuild it), or an iOS runtime the app does not support yet. A crash mid-run points
-at the story after the last one in the log. Nothing is published from a partial capture.
+cached app (rebuild it), or an iOS runtime the app does not support yet.
 
 ```text
-error: the app stopped responding while it showed chart--live: look for an endless loop in that story, or leave it out with `parameters.targus.skip`; the partial capture was discarded
+the app com.example.myapp exited while it showed chart--live, probably a crash: look for its crash report in ~/Library/Logs/DiagnosticReports
+the app stopped responding while it showed chart--live: look for an endless loop in that story, or leave it out with `parameters.targus.skip`
 ```
 
-The app is still running, but its JavaScript is not. No later story could render.
+One story ended the app, or stopped its JavaScript. targus starts the app again and captures the story once
+more. If it happens again, the story is an `error` with this message in the review, and the capture goes on with the
+next one. When the second try works, the log is the only trace: look into the story all the same.
+
+```text
+error: the app com.example.myapp exited while it showed chart--live, probably a crash: ... It was the last of 3 stories in a row to do so (...); the partial capture was discarded
+```
+
+Then it is probably not the stories, but the app, or what an earlier story left behind. Nothing is
+published from a partial capture.
+
+## A simulator setting cannot be read
+
+```text
+error: cannot read what simulator 5C0A... has for content_size, so it is not changed: ...
+```
+
+targus puts the simulator back as it was after a capture, so it does not change what it cannot read. The
+simulator is usually still busy starting: run again, or shut it down first with
+`xcrun simctl shutdown <udid>`.
 
 ## There is nothing to compare
 
@@ -96,7 +113,7 @@ and the `--filter` you passed. If every story is skipped, remove `skip` from at 
 | A system notification over the app                         | targus silences the "Ready for Apple Intelligence" notice when it boots the simulator. If it still shows, the simulator was booted before targus ran: shut it down and run again. Any other notice is not handled yet. |
 | Every story changed, by a little                           | The capture environment moved: another Xcode, iOS runtime or device. Pin them; see [Review](review.md#when-everything-changed-at-once). Compare the device and appearance on the two builds: a baseline captured in the other light or dark mode changes every story whose theme follows the system. |
 | Every story changed, only at the screen's corners and the Dynamic Island | The baselines come from a CLI that did not draw them black. Approve that one build; it does not happen again. |
-| The dark snapshot looks like the light one                 | The app does not follow the system: see [Appearances](../reference/story-parameters.md#appearances). |
+| The dark snapshot looks like the light one, `warning: the app stays in light mode` | The app does not follow the system: see [Appearances](../reference/story-parameters.md#appearances). |
 | A native dialog over later stories                         | A dialog the app opens with `Alert`, `ActionSheetIOS` or `Share` is closed by starting the app again. That needs `withTargus`, and does not see one that another native module opens: leave such a story out with `parameters.targus.skip`. |
 | A story differs on every run                               | The story is not deterministic: the current date, random data, a remote image, an animation. See [Make stories deterministic](prepare-your-app.md#4-make-stories-deterministic). |
 
@@ -222,13 +239,23 @@ Your CI checks out a commit, not a branch, and is not [one targus knows](../refe
 Pass `--branch` and, for pull requests, `--pr`.
 
 ```text
-error: this checkout does not contain <sha>, the commit of the pull request: check that commit out, or pass --sha with the commit that is checked out
+error: this checkout does not contain <sha>, the commit this job is for: check that commit out, or pass --sha with the commit that is checked out
 ```
 
 The stories in this checkout are not the pull request's, so its check would say something false. On
 GitHub Actions this is a `pull_request_target` workflow, which checks out the base branch: use
 `pull_request`, or set `ref: ${{ github.event.pull_request.head.sha }}` on `actions/checkout`. That
-runs the pull request's code with your secrets, so never do it for pull requests from forks.
+runs the pull request's code with your secrets, so never do it for pull requests from forks. A
+`workflow_run` workflow checks out the default branch in the same way: capture in the first workflow
+and [publish that capture](../reference/cli.md#jobs-that-handle-someone-elses-code) in the second.
+
+```text
+warning: this job may run the code of a pull request, so its build is on workflow_run:main and not on main: pass --branch main if the code is always that branch's
+```
+
+The job runs on the default branch because of its event, such as `workflow_run` or `issue_comment`, and
+nothing says that the code is that branch's too. See
+[Jobs that handle someone else's code](../reference/cli.md#jobs-that-handle-someone-elses-code).
 
 ```text
 error: cannot read git HEAD: run targus in a git checkout

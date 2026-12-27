@@ -51,7 +51,7 @@ function buildReport({ output, snapshots }: PublishedBuild) {
   };
 }
 
-/** How the run ended: `error` says why a platform was not published, and is null when all were. */
+/** How the run ended: `error` says why it, or a platform of it, was not published; else null. */
 export interface RunEnd {
   readonly exitCode: number;
   readonly error: string | null;
@@ -118,15 +118,33 @@ function tally(stories: readonly Snapshot[]) {
   };
 }
 
-/** `--junit-report`: a test suite per build and a test per story, for the CI's own test view. */
-export function junitReport(builds: readonly PublishedBuild[]): string {
+/** The run itself as a test that did not pass, so that its report is not all green, or empty. */
+function runSuite(error: string): string {
+  const [message = ''] = error.split('\n');
+  const failed = element('error', { message }, xml(error));
+  const test = element('testcase', { classname: 'targus', name: 'targus run' }, failed);
+  const attributes = { name: 'targus run', tests: 1, failures: 0, errors: 1, skipped: 0 };
+  return `  ${element('testsuite', attributes, `\n    ${test}\n  `)}\n`;
+}
+
+/**
+ * `--junit-report`: a test suite per build and a test per story, for the CI's own test view, and one
+ * for what kept the run from publishing everything.
+ */
+export function junitReport(
+  builds: readonly PublishedBuild[],
+  { error }: Pick<RunEnd, 'error'>,
+): string {
   const suites = builds.map(({ output, snapshots }) => {
     const cases = snapshots.map((story) => testCase(story, output.response.reviewUrl)).join('');
     const attributes = { name: checkRunName(output.request), ...tally(snapshots) };
     return `  ${element('testsuite', attributes, `\n${cases}  `)}\n`;
   });
-  const total = { name: 'targus', ...tally(builds.flatMap(({ snapshots }) => snapshots)) };
-  const body = element('testsuites', total, `\n${suites.join('')}`);
+  const stories = tally(builds.flatMap(({ snapshots }) => snapshots));
+  const own = error === null ? 0 : 1;
+  if (error !== null) suites.push(runSuite(error));
+  const total = { ...stories, tests: stories.tests + own, errors: stories.errors + own };
+  const body = element('testsuites', { name: 'targus', ...total }, `\n${suites.join('')}`);
   return `<?xml version="1.0" encoding="UTF-8"?>\n${body}\n`;
 }
 

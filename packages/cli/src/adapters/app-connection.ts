@@ -3,7 +3,9 @@ import {
   animatingEvent,
   animatingQueryEvent,
   captureReadyEvent,
+  DrawnSettingsPayload,
   nativeDialogEvent,
+  settingsEvent,
   type StoryIndexEntry,
 } from '@targus/core';
 import { WebSocket, type RawData } from 'ws';
@@ -36,6 +38,8 @@ export class AppConnection {
   dialogOpened = false;
   /** The app's answer to the last `askAnimating`, once it has come. */
   animating: boolean | undefined;
+  /** What it has last drawn a story in; undefined until it says so, as an older app never does. */
+  drawn: DrawnSettingsPayload | undefined;
   /** Whether its `withTargus` does more for a capture than report stories; an older one does not. */
   supportsCapture = false;
   private selected: string | null = null;
@@ -77,6 +81,11 @@ export class AppConnection {
     return this.selected === storyId && this.tracker.shown(storyId).kind !== 'replaced';
   }
 
+  /** Whether `storyId` is on screen as above, and has failed. */
+  showsFailed(storyId: string): boolean {
+    return this.shows(storyId) && this.tracker.outcomeOf(storyId).kind === 'error';
+  }
+
   requestIndex(): void {
     this.send('RN_GET_INDEX', []);
   }
@@ -93,7 +102,10 @@ export class AppConnection {
     this.send('updateGlobals', [{ globals }]);
   }
 
-  /** Render the story on screen from the start, play function included. */
+  /**
+   * Render the story on screen from the start, play function included. `withTargus` gives one that
+   * has thrown another chance then.
+   */
   replay(storyId: string): void {
     this.tracker.rerender(storyId);
     this.send('forceRemount', [{ storyId }]);
@@ -128,16 +140,24 @@ export class AppConnection {
     this.heardDuring = this.selected;
     const event = parseEvent(data);
     if (event === null) return;
+    this.observe(event);
+    this.globals.observe(event);
+    this.index = readStoryIndex(event) ?? this.index;
+    const storyEvent = readStoryEvent(event);
+    if (storyEvent !== null) this.tracker.observe(storyEvent);
+  }
+
+  /** What the app says of itself, and not of a story. */
+  private observe(event: ChannelEvent): void {
     if (event.type === 'pong') this.pongs += 1;
     if (event.type === captureReadyEvent) this.supportsCapture = true;
     if (event.type === nativeDialogEvent) this.dialogOpened = true;
     if (event.type === animatingEvent) {
       this.animating = AnimatingPayload.safeParse(event.args[0]).data?.animating;
     }
-    this.globals.observe(event);
-    this.index = readStoryIndex(event) ?? this.index;
-    const storyEvent = readStoryEvent(event);
-    if (storyEvent !== null) this.tracker.observe(storyEvent);
+    if (event.type === settingsEvent) {
+      this.drawn = DrawnSettingsPayload.safeParse(event.args[0]).data ?? this.drawn;
+    }
   }
 }
 

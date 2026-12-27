@@ -1,5 +1,6 @@
 import type {
   CaptureMode,
+  FollowedSettings,
   ShownStory,
   StoryIndexEntry,
   StorybookChannel,
@@ -9,9 +10,17 @@ import type { WebSocket } from 'ws';
 
 import { AppHungError } from '../capture/app-hung-error.ts';
 import { AppConnection } from './app-connection.ts';
-import { noFirstStory, noIndex, notConnected, undeclared } from './channel-errors.ts';
+import {
+  noFirstStory,
+  noIndex,
+  notConnected,
+  selectionTimeout,
+  undeclared,
+} from './channel-errors.ts';
 import { ChannelServer } from './channel-server.ts';
-import { Waits } from './waits.ts';
+import { Departure } from './departure.ts';
+import { SettingsFollower } from './settings-follower.ts';
+import { countdown, Waits } from './waits.ts';
 
 const indexRetryMs = 1000;
 
@@ -51,12 +60,6 @@ const decoratorGraces = 6;
 /** A selection's outcome; `replaced` when the app switched to another story by itself. */
 type Outcome = StorySelection | Extract<ShownStory, { kind: 'replaced' }>;
 
-/** Milliseconds left of `timeoutMs`, counted from now. */
-function countdown(timeoutMs: number): () => number {
-  const started = performance.now();
-  return () => Math.max(0, timeoutMs - (performance.now() - started));
-}
-
 /**
  * `StorybookChannel` adapter: hosts the websocket server Storybook RN's app connects to when
  * `enableWebsockets` is on, and speaks its `{ type, args }` protocol directly. It does not load
@@ -70,11 +73,9 @@ export class WsStorybookChannel implements StorybookChannel {
   private undecorated = false;
   /** The connected apps, oldest first. The first is the app; the others wait for its place. */
   private readonly apps = new Set<AppConnection>();
-  private readonly waits = new Waits(() => this.gone);
-  private readonly disconnected: Promise<void>;
-  private markDisconnected = (): void => undefined;
-  /** The app had connected and is gone. */
-  private gone = false;
+  private readonly waits = new Waits(() => this.departure.isGone);
+  private readonly follower: SettingsFollower;
+  private readonly departure = new Departure();
   private closing = false;
   /** The app is being started again on purpose. */
   private relaunching = false;
@@ -91,8 +92,9 @@ export class WsStorybookChannel implements StorybookChannel {
     this.connectTimeoutMs = options.connectTimeoutMs;
     this.reportGraceMs = options.reportGraceMs ?? defaultReportGraceMs;
     this.warn = options.warn ?? ((line) => process.stderr.write(`${line}\n`));
-    this.disconnected = new Promise((resolve) => {
-      this.markDisconnected = resolve;
+    this.follower = new SettingsFollower(this.waits, {
+      graceMs: decoratorGraces * this.reportGraceMs,
+      warn: this.warn,
     });
     server.onConnection((socket) => {
       this.connect(socket);
@@ -166,7 +168,7 @@ export class WsStorybookChannel implements StorybookChannel {
     const refused = app.globals.update(mode.globals);
     if (refused !== null) return { kind: 'error', message: undeclared(mode, refused) };
     const isOnScreen = app.tracker.onScreen === storyId;
-    if (!app.shows(storyId)) {
+    if (!app.shows(storyId) || (!isRedrawn && app.showsFailed(storyId))) {
       const selection = await this.select(storyId, timeoutMs, left);
       if (!isOnScreen) return selection;
     }
@@ -182,7 +184,7 @@ export class WsStorybookChannel implements StorybookChannel {
     left: () => number,
   ): Promise<StorySelection> {
     for (let selections = 1; ; selections += 1) {
-      this.app?.select(storyId);
+      this.begin(storyId);
       const outcome = await this.outcome(storyId, left);
       if (outcome === undefined) throw this.unanswered(storyId, timeoutMs);
       if (outcome.kind !== 'replaced') return outcome;
@@ -190,6 +192,17 @@ export class WsStorybookChannel implements StorybookChannel {
         throw new Error(`the app keeps switching to ${outcome.by} by itself`);
       }
     }
+  }
+
+  /**
+   * Storybook does nothing when it is asked for the story it shows, so one that has failed there is
+   * remounted: what failed at one text size may well work at the next. An older `withTargus` would
+   * not try again.
+   */
+  private begin(storyId: string): void {
+    const { app } = this;
+    if (app?.supportsCapture === true && app.showsFailed(storyId)) app.replay(storyId);
+    else app?.select(storyId);
   }
 
   shownStory(storyId: string): ShownStory {
@@ -205,12 +218,21 @@ export class WsStorybookChannel implements StorybookChannel {
     return (await this.waits.until(() => app.animating, graceMs)) ?? false;
   }
 
+  followSettings(
+    change: () => Promise<void>,
+    wanted: FollowedSettings,
+    timeoutMs: number,
+  ): Promise<boolean> {
+    return this.follower.follow(this.app, change, wanted, timeoutMs);
+  }
+
   get dialogOpened(): boolean {
     return this.app?.dialogOpened === true;
   }
 
   async relaunch(launch: () => Promise<void>): Promise<void> {
     this.relaunching = true;
+    this.departure.startAnew();
     try {
       for (const app of this.apps) app.terminate();
       this.apps.clear();
@@ -222,7 +244,7 @@ export class WsStorybookChannel implements StorybookChannel {
   }
 
   whenDisconnected(): Promise<void> {
-    return this.disconnected;
+    return this.departure.announced;
   }
 
   async close(): Promise<void> {
@@ -245,8 +267,8 @@ export class WsStorybookChannel implements StorybookChannel {
       },
       onClose: () => {
         this.apps.delete(app);
-        this.gone = this.apps.size === 0 && !this.relaunching;
-        if (this.gone && !this.closing) this.markDisconnected();
+        const isLast = this.apps.size === 0 && !this.relaunching;
+        if (isLast) this.departure.leave(this.closing);
         this.waits.check();
       },
     });
@@ -257,7 +279,7 @@ export class WsStorybookChannel implements StorybookChannel {
       );
     }
     this.apps.add(app);
-    this.gone = false;
+    this.departure.isGone = false;
     this.waits.check();
   }
 
@@ -370,16 +392,7 @@ export class WsStorybookChannel implements StorybookChannel {
     if (app !== undefined && app.silentPings >= hungAfterPings) {
       return new AppHungError(app.heardDuring ?? storyId);
     }
-    if (app?.tracker.hasSignal(storyId) !== true) {
-      return new Error(`timeout after ${timeoutMs}ms waiting for storyRendered ${storyId}`);
-    }
-    if (!this.isAwake()) {
-      return new Error(`timeout after ${timeoutMs}ms: the app is still rendering ${storyId}`);
-    }
-    return new Error(
-      `timeout after ${timeoutMs}ms: ${storyId} never mounted inside withTargus. A decorator ` +
-        'outside it may have thrown or still be loading (fonts, translations): put withTargus ' +
-        'last in `decorators`, so that it reports the error',
-    );
+    const isRendered = app?.tracker.hasSignal(storyId) === true;
+    return selectionTimeout(storyId, timeoutMs, { isRendered, isAwake: this.isAwake() });
   }
 }

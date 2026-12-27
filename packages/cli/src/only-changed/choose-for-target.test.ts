@@ -13,7 +13,10 @@ async function placeAskedFor(target: RunTarget) {
   const { choose, report } = chooserFor(target, {
     ...{ api, onlyChanged: true, log: () => undefined },
     git: { sha, mergeBaseSha: null, ancestors: [] },
-    ci: { branch: 'feature/x', prNumber: 3, trigger: 'pr', url: null, commit: null },
+    ci: {
+      ...{ branch: 'feature/x', prNumber: 3, trigger: 'pr', isBranchProven: true },
+      ...{ url: null, commit: null },
+    },
   });
   await choose?.({ modules: fakeModules() });
   const [asked] = api.callsOf('findBaseline');

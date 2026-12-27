@@ -2,7 +2,12 @@
 
 ## Status
 
-accepted
+accepted, amended by [0065](0065-a-capture-proves-what-it-shows.md)
+
+## Amended by
+
+A story that hangs the app no longer ends the capture: it is recorded as an error, and the app is started
+again.
 
 ## Date
 

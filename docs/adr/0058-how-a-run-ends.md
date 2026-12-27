@@ -2,7 +2,12 @@
 
 ## Status
 
-accepted
+accepted, amended by [0066](0066-a-main-build-needs-proof.md)
+
+## Amended by
+
+Which job counts as one of the default branch is decided by the event, not by the ref of the job. A run
+that published nothing writes its reports too, with the reason.
 
 ## Date
 

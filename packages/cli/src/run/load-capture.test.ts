@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -92,7 +92,9 @@ describe('loadCapture', () => {
       skippedStories: ['b--skipped'],
     });
   });
+});
 
+describe('loadCapture of a directory that was changed', () => {
   it('rejects a PNG that no longer matches its manifest hash', async () => {
     await writeCaptureOutput(
       dir,
@@ -102,5 +104,18 @@ describe('loadCapture', () => {
     await writeFile(path.join(dir, 'a--ok.png'), encodeSolidPng(2, 2, [9, 9, 9, 255]));
 
     await expect(loadCapture(dir)).rejects.toThrow('does not match its manifest hash');
+  });
+
+  it('reads no file from outside the capture', async () => {
+    await writeCaptureOutput(
+      dir,
+      { stories: [base], skipped: [], startedAt: '2026-11-04T10:00:00.000Z', durationMs: 1 },
+      run,
+    );
+    const manifest = path.join(dir, 'manifest.json');
+    const text = await readFile(manifest, 'utf8');
+    await writeFile(manifest, text.replace('"a--ok.png"', '"../secret.png"'));
+
+    await expect(loadCapture(dir)).rejects.toThrow('is not a file beside the manifest');
   });
 });

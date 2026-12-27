@@ -6,6 +6,8 @@ import {
   resolveCaptureTarget,
   resolveChecks,
   resolveTargets,
+  withConfiguredNames,
+  type TargetFlags,
 } from './run-targets.ts';
 
 const both: ProjectConfig = {
@@ -101,13 +103,72 @@ describe('resolveTargets refusals', () => {
 
   it('loads one capture directory, remembering the platform asked for', () => {
     expect(resolveTargets({ fromCapture: 'cap', deviceName: 'D' }, both)).toEqual([
-      { kind: 'dir', dir: 'cap', deviceName: 'D' },
+      { kind: 'dir', dir: 'cap', deviceName: 'D', configured: both.platforms },
     ]);
     expect(resolveTargets({ fromCapture: 'cap', platforms: ['web'] }, null)).toEqual([
       { kind: 'dir', dir: 'cap', platform: 'web' },
     ]);
     expect(() => resolveTargets({ fromCapture: 'cap', platforms: ['ios', 'web'] }, null)).toThrow(
       '--from-capture loads one capture: pass one --platform',
+    );
+  });
+});
+
+describe('the platform of a run that does not name one', () => {
+  const web: ProjectConfig = { platforms: { web: { storybook: 'sb' } } };
+  const ios: ProjectConfig = { platforms: { ios: { app: 'A.app', udid: 'CFG' } } };
+  const platforms = (flags: TargetFlags, config: ProjectConfig | null = null) =>
+    resolveTargets(flags, config).map(({ kind }) => kind);
+
+  it('is the one its flags are for, when the config names none either', () => {
+    expect(platforms({ storybook: 'sb' })).toEqual(['web']);
+    expect(platforms({ udid: 'SIM', app: 'A.app' })).toEqual(['ios']);
+    expect(platforms({ udid: 'SIM', app: 'A.app', storybook: 'sb' })).toEqual(['ios', 'web']);
+    expect(resolveCaptureTarget({ storybook: 'sb' }, null)).toMatchObject({ kind: 'web' });
+  });
+
+  it('is what the config names, and a flag for the other one is refused', () => {
+    expect(() => platforms({ udid: 'SIM' }, web)).toThrow(
+      '--udid is for ios, and the targus config names only web: pass --platform ios, or leave ' +
+        '--udid out',
+    );
+    expect(() => platforms({ storybook: 'sb' }, ios)).toThrow(/^--storybook is for web, and/);
+    expect(() => resolveCaptureTarget({ storybook: 'sb' }, ios)).toThrow(/^--storybook is for web/);
+  });
+
+  it('refuses a flag of another platform than --platform names', () => {
+    expect(() => platforms({ platforms: ['web'], storybook: 'sb', udid: 'SIM' })).toThrow(
+      '--udid is for ios, and --platform names only web',
+    );
+  });
+});
+
+describe('withConfiguredNames', () => {
+  const config: ProjectConfig = {
+    platforms: { ios: { target: 'ipad', deviceName: 'iPad' }, web: { target: 'wide' } },
+  };
+  const namesOf = (flags: TargetFlags, platform: 'ios' | 'web' | 'android') => {
+    const [target] = resolveTargets({ fromCapture: 'cap', ...flags }, config);
+    if (target?.kind !== 'dir') throw new Error('expected a directory');
+    const { deviceName, buildTarget } = withConfiguredNames(target, platform);
+    return [deviceName, buildTarget];
+  };
+
+  it('are the names of the platform the capture is of, where a flag gives none', () => {
+    expect(namesOf({}, 'ios')).toEqual(['iPad', 'ipad']);
+    expect(namesOf({}, 'web')).toEqual([undefined, 'wide']);
+    expect(namesOf({}, 'android')).toEqual([undefined, undefined]);
+    expect(namesOf({ target: 'mini', deviceName: 'iPad mini' }, 'ios')).toEqual([
+      'iPad mini',
+      'mini',
+    ]);
+  });
+});
+
+describe('--from-capture with a choice of stories', () => {
+  it.each([{ filter: 'red' }, { limit: 3 }])('refuses %j, which it would ignore', (flags) => {
+    expect(() => resolveTargets({ fromCapture: 'cap', ...flags }, null)).toThrow(
+      /^--(filter|limit) chooses what is captured, and --from-capture publishes everything/,
     );
   });
 });

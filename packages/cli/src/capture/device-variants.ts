@@ -4,6 +4,7 @@ import {
   type Appearance,
   type ContentSize,
   type DeviceDriver,
+  type StorybookChannel,
   type StoryCaptureParameters,
 } from '@targus/core';
 
@@ -61,8 +62,8 @@ export function variantName(
 }
 
 /**
- * Sets the device from one variant to the next, touching only what differs. What a failed call
- * left behind is not known, so that setting is set again the next time.
+ * Sets the device from one variant to the next, touching only what differs, and waits for the app to
+ * follow. What a failed call left behind is not known, so that setting is set again the next time.
  */
 export class DeviceSwitch {
   private appearance: Appearance | null;
@@ -71,12 +72,26 @@ export class DeviceSwitch {
   constructor(
     private readonly driver: Pick<DeviceDriver, 'setAppearance' | 'setContentSize'>,
     current: DeviceSettings,
+    private readonly channel: Pick<StorybookChannel, 'followSettings'>,
+    private readonly timeoutMs: number,
   ) {
     this.appearance = current.appearance;
     this.contentSize = current.contentSize;
   }
 
-  async to({ appearance, contentSize }: DeviceSettings): Promise<void> {
+  /** Answers false when the app was still drawing in the settings before at the end of the time. */
+  async to(settings: DeviceSettings): Promise<boolean> {
+    const isOtherSize = ![null, settings.contentSize].includes(this.contentSize);
+    const set = (): Promise<void> => this.set(settings);
+    if (this.channel.followSettings !== undefined) {
+      const wanted = { appearance: settings.appearance, isOtherSize };
+      return this.channel.followSettings(set, wanted, this.timeoutMs);
+    }
+    await set();
+    return true;
+  }
+
+  private async set({ appearance, contentSize }: DeviceSettings): Promise<void> {
     if (this.appearance !== appearance) {
       this.appearance = null;
       await this.driver.setAppearance(appearance);

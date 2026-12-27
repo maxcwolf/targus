@@ -108,7 +108,15 @@ export class WebStorybook implements StorybookChannel {
         `${url} answered ${response.status}: is --storybook a built Storybook (storybook build)?`,
       );
     }
-    return parseStorybookIndex(await response.json(), url);
+    const body: unknown = await response.json().catch((error: unknown) => {
+      throw new TargusError(
+        'bad_request',
+        `${url} is not JSON: pass the address of a Storybook, without ?path=…, or the directory ` +
+          '`storybook build` wrote. A page that asks for a sign-in answers like this too',
+        { cause: error },
+      );
+    });
+    return parseStorybookIndex(body, url);
   }
 
   /**

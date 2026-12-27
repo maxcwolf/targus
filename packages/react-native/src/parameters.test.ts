@@ -3,6 +3,7 @@ import { maxStoryDelayMs, StoryParameters, storyParametersEvent } from '@targus/
 import { describe, expect, expectTypeOf, it } from 'vitest';
 
 import * as events from './capture-support.ts';
+import { settingsEvent } from './drawn-settings.ts';
 import type { TargusParameters } from './parameters.ts';
 import { storyParametersEvent as decoratorEvent } from './with-targus.ts';
 
@@ -28,5 +29,6 @@ describe('storyParametersEvent', () => {
     expect(events.nativeDialogEvent).toBe(core.nativeDialogEvent);
     expect(events.animatingQueryEvent).toBe(core.animatingQueryEvent);
     expect(events.animatingEvent).toBe(core.animatingEvent);
+    expect(settingsEvent).toBe(core.settingsEvent);
   });
 });

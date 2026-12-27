@@ -43,7 +43,10 @@ describe('launchChromium', () => {
     const { module, state } = fakePlaywright();
     const session = await launchChromium({ pixelRatio: 2 }, () => Promise.resolve(module));
     expect(session.browser).toBe('chromium 141.0.1');
-    expect(state.launchOptions).toEqual({ args: ['--disable-partial-raster'] });
+    expect(state.launchOptions).toEqual({
+      args: ['--disable-partial-raster'],
+      ...{ handleSIGINT: false, handleSIGTERM: false, handleSIGHUP: false },
+    });
     await session.openPage(viewport);
     await session.openPage({ width: 390, height: 844 });
     const context = {

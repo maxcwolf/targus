@@ -1,8 +1,25 @@
 import { describe, expect, it } from 'vitest';
 
-import { storyUrl } from './storybook-url.ts';
+import { storybookBaseUrl, storyUrl } from './storybook-url.ts';
 
 const plain = 'http://sb/iframe.html?id=a--b&viewMode=story&chromatic=true';
+
+describe('storybookBaseUrl', () => {
+  it.each([
+    ['http://localhost:6006', 'http://localhost:6006'],
+    ['http://localhost:6006/?path=/story/a--b', 'http://localhost:6006'],
+    ['https://sb.example.com/web/index.html?path=/docs/a', 'https://sb.example.com/web'],
+    ['https://sb.example.com/web/iframe.html?id=a--b#top', 'https://sb.example.com/web'],
+    ['https://sb.example.com/web//', 'https://sb.example.com/web'],
+    ['https://me:pass@sb.example.com/', 'https://me:pass@sb.example.com'],
+  ])('finds the Storybook of %s', (address, base) => {
+    expect(storybookBaseUrl(address)).toBe(base);
+  });
+
+  it('refuses what is no address', () => {
+    expect(() => storybookBaseUrl('http://:80')).toThrow('--storybook http://:80 is not a valid');
+  });
+});
 
 describe('storyUrl', () => {
   it('opens one story with the marker isChromatic() looks for', () => {

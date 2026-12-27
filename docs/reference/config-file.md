@@ -64,7 +64,11 @@ file: they belong in the environment and in flags.
 
 1. `--platform`, when given: `ios`, `web`, or both as `ios,web`.
 2. Otherwise every platform the config names, iOS first.
-3. Otherwise iOS.
+3. Otherwise the platforms the flags are for: `--storybook` is for the web, `--udid` for iOS.
+4. Otherwise iOS.
+
+A flag for a platform that is then not captured, such as `--udid` with a config that names only `web`, is
+an error.
 
 `targus run` publishes each platform as its own build with its own check, `targus/ios` or
 `targus/web`. When one platform fails, it still publishes the others, then exits with the first

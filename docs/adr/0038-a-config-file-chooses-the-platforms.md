@@ -10,6 +10,9 @@ The decision still holds. One alternative below was overtaken: a TypeScript conf
 `targus.config.ts`, is now read as well as `targus.config.json`, loaded by Node's own type
 stripping with no loader dependency. See [ADR 0039](0039-a-typed-typescript-config-file.md).
 
+Without `--platform` and a config that names platforms, the flags choose: `--storybook` means web
+(2026-12-26). A flag for a platform that is not captured is refused.
+
 ## Date
 
 2026-11-08

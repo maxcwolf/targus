@@ -67,17 +67,23 @@ export interface WebStoriesInput {
   readonly sleep: (ms: number) => Promise<void>;
   readonly log: (line: string) => void;
   readonly fetch?: (url: string) => Promise<Response>;
+  /** Aborted when the capture is to stop before it is done. */
+  readonly stop?: AbortSignal;
 }
 
 /** One capture of a Storybook's stories, several at a time, each worker with its own pages. */
 class WebStoriesCapture {
   private readonly controller = new AbortController();
+  private readonly signal: AbortSignal;
   private readonly unsupported = new Map<string, Set<string>>();
   private done = 0;
   private total = 0;
   private brokenPreviews = 0;
 
-  constructor(private readonly input: WebStoriesInput) {}
+  constructor(private readonly input: WebStoriesInput) {
+    const { signal } = this.controller;
+    this.signal = input.stop === undefined ? signal : AbortSignal.any([signal, input.stop]);
+  }
 
   async run(): Promise<CaptureReport> {
     const gone = this.input.session.gone.then(() => {
@@ -156,7 +162,7 @@ class WebStoriesCapture {
       compareImages: compareWithCore,
       movingRegions,
       isBlank: isBlankPng,
-      signal: this.controller.signal,
+      signal: this.signal,
       onProgress: (progress) => {
         log(progressLine({ ...progress, index: this.done, total: this.total }));
       },

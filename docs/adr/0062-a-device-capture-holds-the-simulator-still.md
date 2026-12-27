@@ -2,7 +2,13 @@
 
 ## Status
 
-accepted
+accepted, amended by [0065](0065-a-capture-proves-what-it-shows.md)
+
+## Amended by
+
+The CLI waits until the app says that the story has been drawn in the new appearance or text size. A dialog
+that appears in an app that has shown other stories is not taken for the story's own. A setting that
+cannot be read stops the capture before it is changed.
 
 ## Date
 

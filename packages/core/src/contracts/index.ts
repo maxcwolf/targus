@@ -150,7 +150,9 @@ export {
   animatingEvent,
   animatingQueryEvent,
   captureReadyEvent,
+  DrawnSettingsPayload,
   nativeDialogEvent,
+  settingsEvent,
 } from './capture-events.ts';
 export { Modes, toCaptureModes } from './capture-modes.ts';
 export { ContentSize, defaultContentSize, extraContentSizes } from './content-size.ts';

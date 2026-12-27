@@ -108,14 +108,14 @@ describe('runCapture with variants', () => {
     expect(variants).toEqual(['default', 'ax5', 'dark', 'dark-ax5']);
   });
 
-  it('starts the app again after a story that opened a native dialog', async () => {
+  it('starts the app again for a story that opened a native dialog, and after it', async () => {
     driver.queueScreenshots(white);
     channel.setOpensDialog('a--one');
 
     await runCapture(options(), deps());
 
-    expect(driver.calls.filter((call) => call.method === 'launch')).toHaveLength(2);
-    expect(lines.filter((line) => line.startsWith('starting the app again'))).toHaveLength(1);
+    expect(driver.calls.filter((call) => call.method === 'launch')).toHaveLength(3);
+    expect(lines.filter((line) => line.startsWith('starting the app again'))).toHaveLength(2);
   });
 });
 

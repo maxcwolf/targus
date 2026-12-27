@@ -45,7 +45,7 @@ const builds = [{ output: fakeOutput({}, { status: 'failed', errorCount: 1 }), s
 
 describe('junitReport', () => {
   it('has a failure per change that is not approved, an error per broken story', () => {
-    const report = junitReport(builds);
+    const report = junitReport(builds, { error: null });
 
     expect(report.split('\n').slice(0, 4)).toEqual([
       '<?xml version="1.0" encoding="UTF-8"?>',
@@ -73,14 +73,14 @@ describe('junitReport', () => {
       story('steady', { quarantine }),
     ];
 
-    const report = junitReport([{ output: fakeOutput(), snapshots: quarantined }]);
+    const report = junitReport([{ output: fakeOutput(), snapshots: quarantined }], { error: null });
 
     expect(report).toContain('tests="3" failures="0" errors="0" skipped="2"');
     expect(report).toContain('<skipped message="changed, quarantined: shows the &lt;time&gt;"/>');
   });
 
   it('escapes what XML reserves and drops colours and control characters', () => {
-    const report = junitReport(builds);
+    const report = junitReport(builds, { error: null });
 
     expect(report).toContain('name="A &quot;b&quot; &lt;c&gt; &amp; d"');
     expect(report).toContain('<error message="boom">boom\nat &lt;App&gt;</error>');

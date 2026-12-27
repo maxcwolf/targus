@@ -38,6 +38,12 @@ export const loadPlaywrightCore = (): Promise<PlaywrightModule> => import('playw
  */
 const launchArguments = ['--disable-partial-raster'];
 
+/**
+ * A signal is the CLI's to handle: Playwright would close the browser under the capture, which then
+ * looks like a crash.
+ */
+const signals = { handleSIGINT: false, handleSIGTERM: false, handleSIGHUP: false };
+
 const missingPlaywright =
   'web capture needs the playwright-core package: add it to the project that runs targus ' +
   '(e.g. `yarn add -D playwright-core`), and run in the mcr.microsoft.com/playwright image ' +
@@ -67,7 +73,7 @@ export async function launchChromium(
     throw new TargusError('bad_request', missingPlaywright, { cause: error });
   });
   const browser = await playwright.chromium
-    .launch({ args: launchArguments })
+    .launch({ args: launchArguments, ...signals })
     .catch((error: unknown) => {
       throw launchFailure(error);
     });

@@ -75,10 +75,10 @@ export async function readCiContext(
 }
 
 /**
- * Refuse to publish a checkout as the build of a commit it does not contain. On a `pull_request_target`
- * event, for one, GitHub Actions names the pull request's commit but checks out the base branch,
- * whose stories would pass a check they say nothing about. A shallow clone may hold no more than a
- * merge of the commit, so the parents of HEAD count too.
+ * Refuse to publish a checkout as the build of a commit it does not contain. On `pull_request_target`
+ * and `workflow_run`, for two, GitHub Actions names the pull request's commit but checks out the base
+ * branch, whose stories would pass a check they say nothing about. A shallow clone may hold no more
+ * than a merge of the commit, so the parents of HEAD count too.
  */
 export async function requireCheckedOut(git: GitMetadata, commit: string): Promise<void> {
   const isKnown = (await git.resolveCommit(commit)) !== null;
@@ -86,8 +86,8 @@ export async function requireCheckedOut(git: GitMetadata, commit: string): Promi
   if ((await git.headParents()).includes(commit)) return;
   throw new TargusError(
     'bad_request',
-    `this checkout does not contain ${commit}, the commit of the pull request: check that commit ` +
-      'out, or pass --sha with the commit that is checked out',
+    `this checkout does not contain ${commit}, the commit this job is for: check that commit out, ` +
+      'or pass --sha with the commit that is checked out',
   );
 }
 

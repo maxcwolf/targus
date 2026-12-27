@@ -10,6 +10,10 @@ interface Case {
   readonly job: CiJob;
 }
 
+const onDefaultBranch: CiEnv = {
+  ...{ GITHUB_EVENT_NAME: 'workflow_run', GITHUB_REF: 'refs/heads/main', GITHUB_REF_NAME: 'main' },
+};
+
 const cases: readonly Case[] = [
   {
     name: 'GitHub Actions on a pull request',
@@ -38,6 +42,32 @@ const cases: readonly Case[] = [
       githubPullRequest: { number: 12, headSha: sha },
     },
     job: { branch: 'feature/x', prNumber: 12, commit: sha },
+  },
+  {
+    name: 'GitHub Actions on workflow_run, whose ref is the default branch, after a push to it',
+    env: {
+      ...onDefaultBranch,
+      githubWorkflowRun: { event: 'push', branch: 'main', headSha: sha },
+    },
+    job: { branch: 'main', commit: sha, isElsewhere: true },
+  },
+  {
+    name: 'GitHub Actions on workflow_run after a pull request',
+    env: {
+      ...onDefaultBranch,
+      githubWorkflowRun: {
+        ...{ event: 'pull_request', branch: 'feat', headSha: sha, prNumber: 7 },
+      },
+    },
+    job: { branch: 'feat', prNumber: 7, commit: sha, isElsewhere: true },
+  },
+  {
+    name: 'GitHub Actions on workflow_run after a workflow_run, which says nothing of the first one',
+    env: {
+      ...onDefaultBranch,
+      githubWorkflowRun: { event: 'workflow_run', branch: 'main', headSha: sha },
+    },
+    job: { branch: 'main', commit: sha, isElsewhere: true, codeFrom: 'workflow_run' },
   },
   {
     name: 'CircleCI',

@@ -29,6 +29,7 @@ import {
   type CaptureProgress,
   type CaptureReport,
 } from '../capture/capture-stories.ts';
+import { DeviceApp } from '../capture/device-app.ts';
 import { compareWithCore } from '../capture/compare-images.ts';
 import { emptyCaptureMessage, isEmptyCapture } from '../capture/empty-capture.ts';
 import { interruptible, type SignalSource } from '../capture/interrupt.ts';
@@ -191,49 +192,47 @@ interface CaptureRun {
 }
 
 /**
- * Drive every story while watching the app: a crash at launch or mid-run stops the capture at
- * once with an `AppExitedError`, and nothing is written (ADR 0021).
+ * Drive every story. A crash at launch stops the capture at once with an `AppExitedError`, and
+ * nothing is written (ADR 0021); one in a story is that story's error (ADR 0065).
  */
-function captureWhileAppRuns(run: CaptureRun): Promise<CaptureReport> {
+async function captureOnApp(run: CaptureRun): Promise<CaptureReport> {
   const { options, deps, driver, channel, bundleId, choice, stop } = run;
-  const pollMs = deps.appPollMs ?? defaultAppPollMs;
-  return whileAppRuns({ driver, channel, bundleId, pollMs }, ({ signal, onProgress }) =>
-    captureStories({
-      channel,
-      driver,
-      device: {
-        driver,
-        appearance: options.appearance,
-        appearances: options.appearances,
-        contentSizes: options.contentSizes,
-        launch: () => {
-          deps.log('starting the app again, to close the native dialog the last story opened');
-          return driver.launch(bundleId, {});
-        },
-      },
-      options: {
-        settleMs: options.settle,
-        stabilityGapMs: options.stabilityGap,
-        renderTimeoutMs: options.renderTimeout,
-        maxAttempts: options.attempts,
-        ...(options.filter === undefined ? {} : { filter: options.filter }),
-        ...(options.limit === undefined ? {} : { limit: options.limit }),
-        ...(choice === undefined ? {} : { leaveOut: choice.leaveOut }),
-      },
-      clock: deps.clock,
-      sleep: deps.sleep,
-      hash: sha256Hex,
-      compareImages: compareWithCore,
-      systemRegions: homeIndicatorRegions,
-      movingRegions,
-      isBlank: isBlankScreen,
-      signal: AbortSignal.any([signal, stop]),
-      onProgress: (progress) => {
-        onProgress(progress);
-        deps.log(progressLine(progress));
-      },
-    }),
+  const watched = { driver, channel, bundleId, pollMs: deps.appPollMs ?? defaultAppPollMs };
+  const stories = await whileAppRuns(watched, 'before any story was captured', () =>
+    channel.getIndex(),
   );
+  return captureStories({
+    stories,
+    channel,
+    driver,
+    device: {
+      driver,
+      app: new DeviceApp({ ...watched, log: deps.log }),
+      appearance: options.appearance,
+      appearances: options.appearances,
+      contentSizes: options.contentSizes,
+    },
+    options: {
+      settleMs: options.settle,
+      stabilityGapMs: options.stabilityGap,
+      renderTimeoutMs: options.renderTimeout,
+      maxAttempts: options.attempts,
+      ...(options.filter === undefined ? {} : { filter: options.filter }),
+      ...(options.limit === undefined ? {} : { limit: options.limit }),
+      ...(choice === undefined ? {} : { leaveOut: choice.leaveOut }),
+    },
+    clock: deps.clock,
+    sleep: deps.sleep,
+    hash: sha256Hex,
+    compareImages: compareWithCore,
+    systemRegions: homeIndicatorRegions,
+    movingRegions,
+    isBlank: isBlankScreen,
+    signal: stop,
+    onProgress: (progress) => {
+      deps.log(progressLine(progress));
+    },
+  });
 }
 
 interface Captured {
@@ -248,7 +247,7 @@ async function captureApp(run: CaptureRun, appPath: string): Promise<Captured> {
   const { udid, appearance } = options;
   deps.log(`installing ${appPath} (${bundleId}) on ${udid} in ${appearance} mode`);
   await prepareDevice(driver, { appPath, bundleId, appearance });
-  const report = await captureWhileAppRuns(run);
+  const report = await captureOnApp(run);
   return { report, decorated: !lacksDecorator(channel, report) };
 }
 

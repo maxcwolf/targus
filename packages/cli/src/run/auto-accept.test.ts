@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import { acceptsChanges } from './auto-accept.ts';
 
-const main = { branch: 'main', trigger: 'main' } as const;
-const pr = (branch: string) => ({ branch, trigger: 'pr' }) as const;
+const main = { branch: 'main', trigger: 'main', isBranchProven: true } as const;
+const pr = (branch: string) => ({ branch, trigger: 'pr', isBranchProven: true }) as const;
 
 describe('acceptsChanges', () => {
   it('accepts nothing without the flag, and everything with no branch named', () => {
@@ -12,7 +12,7 @@ describe('acceptsChanges', () => {
       true,
       true,
     ]);
-    expect(acceptsChanges(true, { branch: null, trigger: 'pr' }, 'main')).toBe(false);
+    expect(acceptsChanges(true, { ...pr(''), branch: null }, 'main')).toBe(false);
   });
 
   it('accepts on the branch it names, where * stands for any text and nothing else is special', () => {
@@ -26,5 +26,12 @@ describe('acceptsChanges', () => {
 
   it('does not take a pull request from a branch called main for a build of main', () => {
     expect(acceptsChanges('main', pr('main'), 'main')).toBe(false);
+  });
+
+  it('does not take the branch of a fork for the one of that name here', () => {
+    const fork = { ...pr('renovate/x'), isBranchProven: false };
+
+    expect(acceptsChanges('renovate/*', fork, 'main')).toBe(false);
+    expect(acceptsChanges(true, fork, 'main')).toBe(true);
   });
 });

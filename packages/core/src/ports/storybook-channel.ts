@@ -75,6 +75,13 @@ export type ShownStory =
   | { readonly kind: 'replaced'; readonly by: string }
   | { readonly kind: 'error'; readonly message: string };
 
+/** What the device is set to while a story is on screen, for `StorybookChannel.followSettings`. */
+export interface FollowedSettings {
+  readonly appearance: Appearance;
+  /** The text size becomes another one than it is. */
+  readonly isOtherSize: boolean;
+}
+
 /**
  * The Storybook channel between the CLI and the app (ADR 0008). The adapter,
  * `WsStorybookChannel` in `packages/cli`, hosts the websocket server the app connects to.
@@ -120,18 +127,31 @@ export interface StorybookChannel {
    */
   isAnimating?(): Promise<boolean>;
   /**
+   * Run `change`, which sets the device, and wait until the app has drawn the story on screen in
+   * what the device is set to then: its JavaScript may take seconds, and the screen shows the
+   * settings before meanwhile (ADR 0065). False when it was still drawing after `timeoutMs`. An app
+   * that does not follow a setting is reported once, and not waited for again.
+   */
+  followSettings?(
+    change: () => Promise<void>,
+    wanted: FollowedSettings,
+    timeoutMs: number,
+  ): Promise<boolean>;
+  /**
    * Whether the app has opened a native dialog since it was launched: an alert, an action sheet or
    * a share sheet. It lies over every story from then on, and only a relaunch closes it.
    */
   readonly dialogOpened?: boolean;
   /**
-   * Run `launch`, which starts the app anew, without taking the lost connection for a crash.
-   * Resolves once the app has connected again and opened its first story, as for `getIndex`.
+   * Run `launch`, which starts the app anew, without taking the lost connection for a crash, or
+   * after one. Resolves once the app has connected again and opened its first story, as for
+   * `getIndex`.
    */
   relaunch?(launch: () => Promise<void>): Promise<void>;
   /**
-   * Resolve when the app, having connected, drops its last connection (ADR 0021). Never resolves
-   * if the app never connects or when the CLI itself calls `close`.
+   * Resolve when the app, having connected, drops its last connection (ADR 0021), after which
+   * everything else rejects until `relaunch`. Never resolves if the app never connects or when the
+   * CLI itself calls `close`. After a `relaunch` it is about the app started then.
    */
   whenDisconnected(): Promise<void>;
   /** Close the server and every client connection. */

@@ -3,11 +3,15 @@
 ## Status
 
 accepted, amended by [0062](0062-a-device-capture-holds-the-simulator-still.md)
+and [0065](0065-a-capture-proves-what-it-shows.md)
 
 ## Amended by
 
 When a story opened a native dialog the CLI ends the app and launches it again. That disconnect is
 not a crash.
+
+Once the capture has begun, a story that ends the app is recorded as an error and the capture goes on in
+a new app (ADR 0065). An app that dies at launch, or with three stories in a row, still stops it.
 
 ## Date
 

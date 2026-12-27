@@ -1,3 +1,7 @@
+import { TargusError } from '@targus/core';
+
+import { ExecError } from './exec.adapter.ts';
+
 /** Runs one `simctl` subcommand and answers what it printed. */
 export type RunSimctl = (args: readonly string[]) => Promise<string>;
 
@@ -23,12 +27,15 @@ const motionPreferences: readonly Preference[] = [
   { domain: 'com.apple.keyboard.preferences', key: 'DidShowContinuousPathIntroduction' },
 ];
 
+/** What `defaults read` says of a key that was never set. Any other failure says nothing of it. */
+const neverSet = 'does not exist';
+
 /** What `simctl ui` answers when it cannot tell; it is no value to put back. */
 const noAnswer = new Set(['', 'unknown', 'unsupported']);
 
 /**
  * The settings of one simulator that a capture changes, and what they were before (ADR 0062). Each
- * is read once, before its first change; `restore` puts them all back.
+ * is read before its first change; `restore` puts them all back.
  */
 export class SimctlSettings {
   private readonly before = new Map<string, Undo>();
@@ -83,8 +90,10 @@ export class SimctlSettings {
       ...value,
     ];
     return this.change(key, defaults('write', '-bool', 'true'), async () => {
-      // `defaults read` fails for a key that was never set.
-      const current = await this.run(defaults('read')).catch(() => null);
+      const current = await this.run(defaults('read')).catch((error: unknown) => {
+        if (error instanceof ExecError && error.stderr.includes(neverSet)) return null;
+        throw error;
+      });
       return current === null
         ? defaults('delete')
         : defaults('write', '-bool', current.trim() === '1' ? 'true' : 'false');
@@ -96,7 +105,7 @@ export class SimctlSettings {
     args: readonly string[],
     readUndo: () => Promise<Undo>,
   ): Promise<void> {
-    if (this.restored) throw new Error('the capture has ended: its simulator is left alone');
+    this.refuseWhenRestored();
     const done = this.changeOnce(name, args, readUndo);
     this.inFlight.add(done);
     try {
@@ -106,12 +115,41 @@ export class SimctlSettings {
     }
   }
 
+  /**
+   * Ctrl-C ends the `simctl` that is running too, so a read that failed says nothing about the
+   * setting, and nothing is changed that could not be put back.
+   */
   private async changeOnce(
     name: string,
     args: readonly string[],
     readUndo: () => Promise<Undo>,
   ): Promise<void> {
-    if (!this.before.has(name)) this.before.set(name, await readUndo().catch(() => null));
+    if (!this.before.has(name)) {
+      const undo = await this.readTwice(name, readUndo);
+      this.refuseWhenRestored();
+      this.before.set(name, undo);
+    }
     await this.run(args);
+  }
+
+  /** A busy Mac may take too long to answer once. */
+  private async readTwice(name: string, readUndo: () => Promise<Undo>): Promise<Undo> {
+    try {
+      return await readUndo();
+    } catch {
+      this.refuseWhenRestored();
+    }
+    return readUndo().catch((error: unknown) => {
+      const why = error instanceof Error ? error.message : String(error);
+      throw new TargusError(
+        'internal',
+        `cannot read what simulator ${this.udid} has for ${name}, so it is not changed: ${why}`,
+        { cause: error },
+      );
+    });
+  }
+
+  private refuseWhenRestored(): void {
+    if (this.restored) throw new Error('the capture has ended: its simulator is left alone');
   }
 }

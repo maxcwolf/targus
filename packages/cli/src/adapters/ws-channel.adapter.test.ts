@@ -189,27 +189,18 @@ describe('WsStorybookChannel payloads without parameters', () => {
 });
 
 describe('WsStorybookChannel disconnect during the report wait', () => {
-  it('never reports rendered once the app drops, and close() ends the wait', async () => {
-    const graceMs = 50;
-    const server = await listen(2000, graceMs);
+  it('never reports rendered once the app drops: the wait fails, and so does a later one', async () => {
+    const server = await listen(2000, 50);
     const app = await connectApp(server.port);
-    let outcome: unknown = 'pending';
-    const selection = server.selectStory('chat--mine', 10_000).then(
-      (value) => (outcome = { value }),
-      (error: unknown) => (outcome = { error }),
-    );
+    const selection = server.selectStory('chat--mine', 10_000);
+    const failure = selection.then(() => 'rendered', String);
     await app.nextMessage();
     app.send('targus/storyParameters', { storyId: 'other', targus: {} });
     app.send('storyRendered', 'chat--mine');
     app.socket.close();
-    await server.whenDisconnected();
-    await new Promise((resolve) => setTimeout(resolve, graceMs * 4));
 
-    expect(outcome).toBe('pending');
-    await server.close();
-    channel = undefined;
-    await selection;
-    expect(outcome).toEqual({ error: new Error('channel closed') });
+    expect(await failure).toContain('the app closed its Storybook channel');
+    await expect(server.selectStory('chat--mine', 10_000)).rejects.toThrow('the app closed');
   });
 });
 

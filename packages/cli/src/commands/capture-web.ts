@@ -12,6 +12,8 @@ import {
 import { serveDirectory, type StaticServer } from '../adapters/static-server.adapter.ts';
 import { systemClock } from '../adapters/system-clock.adapter.ts';
 import { checkStorybook, isStorybookUrl } from '../capture/storybook-dir.ts';
+import { storybookBaseUrl } from '../capture/storybook-url.ts';
+import { interruptible, type SignalSource } from '../capture/interrupt.ts';
 import { emptyCaptureMessage, isEmptyCapture } from '../capture/empty-capture.ts';
 import { writeCaptureOutput, type CaptureManifest } from '../capture/manifest.ts';
 import { systemVersion } from '../capture/system-version.ts';
@@ -44,6 +46,8 @@ export interface WebCaptureDeps {
   readonly serve: (dir: string) => Promise<StaticServer>;
   /** Fetches `index.json`; the global `fetch` when unset. */
   readonly fetch?: (url: string) => Promise<Response>;
+  /** Where Ctrl-C and a cancelled CI job are heard of; this process if unset. */
+  readonly signals?: SignalSource;
 }
 
 export const defaultWebCaptureDeps: WebCaptureDeps = {
@@ -71,7 +75,7 @@ async function openSource(
   storybook: string,
   deps: WebCaptureDeps,
 ): Promise<{ readonly url: string; readonly server: StaticServer | null }> {
-  if (isStorybookUrl(storybook)) return { url: storybook.replace(/\/+$/, ''), server: null };
+  if (isStorybookUrl(storybook)) return { url: storybookBaseUrl(storybook), server: null };
   const server = await deps.serve(path.resolve(storybook));
   return { url: server.url, server };
 }
@@ -88,6 +92,72 @@ async function withBrowser(found: FoundModules, options: WebCaptureOptions, brow
   });
 }
 
+/** What one web capture has open, to be closed however it ends. */
+class WebSession {
+  private server: StaticServer | null = null;
+  private browser: Promise<BrowserSession> | null = null;
+
+  constructor(
+    private readonly options: WebCaptureOptions,
+    private readonly deps: WebCaptureDeps,
+  ) {}
+
+  async open(): Promise<{ readonly baseUrl: string; readonly session: BrowserSession }> {
+    const { url, server } = await openSource(this.options.storybook, this.deps);
+    this.server = server;
+    this.browser = this.deps.launch({ pixelRatio: this.options.pixelRatio });
+    return { baseUrl: url, session: await this.browser };
+  }
+
+  /** Closes a browser that is still starting too. */
+  async close(): Promise<void> {
+    await this.browser?.then(
+      (session) => session.close(),
+      () => undefined,
+    );
+    await this.server?.close();
+  }
+}
+
+/** Capture the Storybook in the browser that `opened` has started, and write the output. */
+async function captureStorybook(
+  options: WebCaptureOptions,
+  deps: WebCaptureDeps,
+  opened: WebSession,
+  stop: AbortSignal,
+): Promise<CaptureManifest> {
+  const bundled = await findOrExplain(() => readStorybookModules(options.storybook));
+  const { baseUrl, session } = await opened.open();
+  const { width, height } = options.viewport;
+  const concurrency = options.concurrency ?? defaultConcurrency();
+  deps.log(
+    `opening ${options.storybook} in ${session.browser} at ${width}x${height}, ` +
+      `pixel ratio ${options.pixelRatio}, concurrency ${concurrency}`,
+  );
+  const found = await withBrowser(bundled, options, session.browser);
+  const choice = await options.choose?.(found);
+  const leaveOut = choice === undefined ? {} : { leaveOut: choice.leaveOut };
+  const report = await captureWebStories({
+    ...{ ...deps, session, baseUrl, stop },
+    options: { ...options, concurrency, ...leaveOut },
+  });
+  stop.throwIfAborted();
+  const manifest = await writeCaptureOutput(path.resolve(options.out), report, {
+    platform: 'web',
+    browser: session.browser,
+    runtime: systemName(),
+    storybook: options.storybook,
+    viewport: options.viewport,
+    pixelRatio: options.pixelRatio,
+    settleMs: options.settle,
+    stabilityGapMs: options.stabilityGap,
+    ...modulesInfo(found, choice),
+  });
+  for (const line of formatCaptureSummary(manifest)) deps.log(line);
+  if (isEmptyCapture(report)) deps.log(`warning: ${emptyCaptureMessage(report)}`);
+  return manifest;
+}
+
 /**
  * `targus capture --platform web`: open every story of a built Storybook in headless Chromium,
  * screenshot what it drew and write `<out>/<storyId>.png` plus `manifest.json` (ADR 0037).
@@ -96,46 +166,13 @@ export async function runWebCapture(
   options: WebCaptureOptions,
   deps: WebCaptureDeps = defaultWebCaptureDeps,
 ): Promise<CaptureManifest> {
-  const outDir = path.resolve(options.out);
-  const bundled = await findOrExplain(() => readStorybookModules(options.storybook));
-  const source = await openSource(options.storybook, deps);
-  let session: BrowserSession | null = null;
-  try {
-    session = await deps.launch({ pixelRatio: options.pixelRatio });
-    const { width, height } = options.viewport;
-    const concurrency = options.concurrency ?? defaultConcurrency();
-    deps.log(
-      `opening ${options.storybook} in ${session.browser} at ${width}x${height}, ` +
-        `pixel ratio ${options.pixelRatio}, concurrency ${concurrency}`,
-    );
-    const found = await withBrowser(bundled, options, session.browser);
-    const choice = await options.choose?.(found);
-    const report = await captureWebStories({
-      ...deps,
-      session,
-      baseUrl: source.url,
-      options: {
-        ...options,
-        concurrency,
-        ...(choice === undefined ? {} : { leaveOut: choice.leaveOut }),
-      },
-    });
-    const manifest = await writeCaptureOutput(outDir, report, {
-      platform: 'web',
-      browser: session.browser,
-      runtime: systemName(),
-      storybook: options.storybook,
-      viewport: options.viewport,
-      pixelRatio: options.pixelRatio,
-      settleMs: options.settle,
-      stabilityGapMs: options.stabilityGap,
-      ...modulesInfo(found, choice),
-    });
-    for (const line of formatCaptureSummary(manifest)) deps.log(line);
-    if (isEmptyCapture(report)) deps.log(`warning: ${emptyCaptureMessage(report)}`);
-    return manifest;
-  } finally {
-    await session?.close();
-    await source.server?.close();
-  }
+  const opened = new WebSession(options, deps);
+  return interruptible({
+    ...(deps.signals === undefined ? {} : { signals: deps.signals }),
+    onStop: () => {
+      deps.log('stopping: closing the browser (press Ctrl-C again to stop now)');
+    },
+    cleanUp: () => opened.close(),
+    work: (stop) => captureStorybook(options, deps, opened, stop),
+  });
 }

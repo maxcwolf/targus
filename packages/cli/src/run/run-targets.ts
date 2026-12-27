@@ -1,4 +1,4 @@
-import { TargusError, type Appearance, type ContentSize } from '@targus/core';
+import { TargusError, type Appearance, type ContentSize, type Platform } from '@targus/core';
 
 import type { Viewport } from '../adapters/chromium.adapter.ts';
 import {
@@ -7,22 +7,10 @@ import {
   type IosConfig,
   type ProjectConfig,
 } from '../project-config.ts';
+import { platformsOf, refuseSelection } from './platform-flags.ts';
+import { names, optional, type TargetFlags } from './target-flags.ts';
 
-/** The flags that say what to capture, before the project config fills the gaps (ADR 0038). */
-export interface TargetFlags {
-  readonly platforms?: readonly CapturePlatformName[];
-  readonly fromCapture?: string;
-  readonly deviceName?: string;
-  readonly target?: string;
-  readonly udid?: string;
-  readonly app?: string;
-  readonly appearance?: Appearance;
-  readonly bundleId?: string;
-  readonly storybook?: string;
-  readonly viewport?: Viewport;
-  readonly pixelRatio?: number;
-  readonly concurrency?: number;
-}
+export type { TargetFlags } from './target-flags.ts';
 
 /**
  * An iOS capture on a simulator. In each of these, `buildTarget` is the `target` that keeps the
@@ -78,25 +66,14 @@ export interface DirTarget {
   readonly platform?: CapturePlatformName;
   readonly deviceName?: string;
   readonly buildTarget?: string;
+  /** What the project config calls each platform's capture, where a flag does not. */
+  readonly configured?: ProjectConfig['platforms'];
 }
 
 export type RunTarget = IosTarget | WebTarget | DirTarget;
 
 export const defaultViewport: Viewport = { width: 1200, height: 900 };
 export const defaultPixelRatio = 1;
-
-/** Copy `value` under `key` only when it is set, for exact optional properties. */
-function optional<K extends string, V>(key: K, value: V | undefined): Partial<Record<K, V>> {
-  return value === undefined ? {} : ({ [key]: value } as Record<K, V>);
-}
-
-/** What a capture is called: flags over the file. */
-function names(flags: TargetFlags, settings: Pick<IosConfig, 'deviceName' | 'target'>) {
-  return {
-    ...optional('deviceName', flags.deviceName ?? settings.deviceName),
-    ...optional('buildTarget', flags.target ?? settings.target),
-  };
-}
 
 /** The other way to give `targus run` its stories, which `targus capture` does not have. */
 const orFromCapture = ', or --from-capture <dir>';
@@ -143,7 +120,8 @@ function webTarget(flags: TargetFlags, config: ProjectConfig | null): WebTarget 
   };
 }
 
-function dirTarget(dir: string, flags: TargetFlags): DirTarget {
+function dirTarget(dir: string, flags: TargetFlags, config: ProjectConfig | null): DirTarget {
+  refuseSelection(flags);
   if (flags.platforms !== undefined && flags.platforms.length > 1) {
     throw new TargusError('bad_request', '--from-capture loads one capture: pass one --platform');
   }
@@ -151,8 +129,21 @@ function dirTarget(dir: string, flags: TargetFlags): DirTarget {
     kind: 'dir',
     dir,
     ...optional('platform', flags.platforms?.[0]),
-    ...optional('deviceName', flags.deviceName),
-    ...optional('buildTarget', flags.target),
+    ...names(flags, {}),
+    ...optional('configured', config?.platforms),
+  };
+}
+
+/** `target` under the names a run with this config would publish a capture of `platform`. */
+export function withConfiguredNames(target: DirTarget, platform: Platform): DirTarget {
+  const { configured, ...given } = target;
+  const settings = (platform === 'android' ? undefined : configured?.[platform]) ?? {};
+  return {
+    ...given,
+    ...names(
+      { ...optional('deviceName', given.deviceName), ...optional('target', given.buildTarget) },
+      settings,
+    ),
   };
 }
 
@@ -162,8 +153,8 @@ function dirTarget(dir: string, flags: TargetFlags): DirTarget {
  * target needs is checked here, before any capture starts.
  */
 export function resolveTargets(flags: TargetFlags, config: ProjectConfig | null): RunTarget[] {
-  if (flags.fromCapture !== undefined) return [dirTarget(flags.fromCapture, flags)];
-  const platforms = selectPlatforms(flags.platforms, config);
+  if (flags.fromCapture !== undefined) return [dirTarget(flags.fromCapture, flags, config)];
+  const platforms = platformsOf(flags, config);
   if (platforms.length > 1 && flags.deviceName !== undefined) {
     throw new TargusError(
       'bad_request',
@@ -181,7 +172,7 @@ export function resolveCaptureTarget(
   flags: TargetFlags,
   config: ProjectConfig | null,
 ): IosTarget | WebTarget {
-  const platforms = selectPlatforms(flags.platforms, config);
+  const platforms = platformsOf(flags, config);
   const [platform] = platforms;
   if (platform === undefined || platforms.length > 1) {
     throw new TargusError(

@@ -212,26 +212,23 @@ describe('runCapture when the app crashes', () => {
     };
 
     await expect(runCapture(options(), deps())).rejects.toThrow(
-      'the app co.example.app exited before any story was captured, probably a crash at launch',
+      'the app co.example.app exited before any story was captured, probably a crash',
     );
     await expect(readdir(path.join(dir, 'out'))).rejects.toThrow('ENOENT');
     expect(channel.closed).toBe(true);
   });
 
-  it('stops at the story where the app drops the channel, and writes nothing', async () => {
+  it('goes on after a story that ends the app, and writes the others', async () => {
     channel.setOutcome('b--two', { kind: 'disconnect' });
     driver.queueScreenshots(white);
 
-    await expect(runCapture(options(), deps())).rejects.toThrow(
-      'the app co.example.app closed its Storybook channel connection after 1 of 3 stories; ' +
-        'the partial capture was discarded',
-    );
-    expect(channel.selected).toEqual(['a--one', 'b--two']);
-    expect(lines.filter((line) => /^\d\/3 /.test(line))).toEqual([
-      '1/3 a--one render=0ms total=675ms',
+    const manifest = await runCapture(options(), deps());
+
+    expect(manifest.summary).toMatchObject({ captured: 2, failed: 1 });
+    expect(lines.filter((line) => line.startsWith('2/3 '))).toEqual([
+      '2/3 b--two ERROR the app co.example.app closed its Storybook channel connection while it ' +
+        'showed b--two',
     ]);
-    await expect(readdir(path.join(dir, 'out'))).rejects.toThrow('ENOENT');
-    expect(channel.closed).toBe(true);
   });
 
   it('polls once a second unless told otherwise', async () => {
@@ -264,7 +261,8 @@ describe('what runCapture prints', () => {
       kind: 'rendered',
       parameters: { delay: null, skip: false, contentSizes: ['ax5'] },
     });
-    channel.queueShown('a--one', { kind: 'shown' }, { kind: 'error', message: 'too big' });
+    const tooBig = { kind: 'error', message: 'too big' } as const;
+    channel.queueShown('a--one', { kind: 'shown' }, { kind: 'shown' }, tooBig);
     driver.queueScreenshots(white);
 
     await runCapture(options({ limit: 1 }), deps());

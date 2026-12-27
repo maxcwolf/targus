@@ -239,8 +239,8 @@ describe('targus run when the simulator list cannot be read', () => {
 
     expect(exitCode).toBe(failureExitCode);
     expect(stderr).toBe(
-      'error: no simulator with UDID SIM-1 in `xcrun simctl list devices`: check --udid, ' +
-        'or pass --device-name\n',
+      'error: no simulator with UDID SIM-1: `xcrun simctl list devices available` shows the ' +
+        'UDID of each one\n',
     );
     expectNothingSlowRan();
   });

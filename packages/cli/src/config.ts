@@ -1,10 +1,11 @@
 import { readFileSync } from 'node:fs';
 
-import { GitSha, TargusError } from '@targus/core';
+import { TargusError } from '@targus/core';
 import { z } from 'zod';
 
 import { parseApiUrl } from './api-url.ts';
-import { ciVariables, type CiEnv, type GitHubPullRequest } from './run/ci-jobs.ts';
+import { ciVariables, type CiEnv } from './run/ci-jobs.ts';
+import { parseGitHubEvent, type GitHubEvent } from './run/github-event.ts';
 
 /** The local `wrangler dev` Worker, used when neither `--api-url` nor `TARGUS_API_URL` is set. */
 const defaultApiUrl = 'http://localhost:8787';
@@ -29,24 +30,14 @@ const CiVariables = z.object(
   >,
 );
 
-const GitHubEvent = z.object({
-  pull_request: z.object({
-    number: z.number().int().positive(),
-    head: z.object({ sha: GitSha }),
-  }),
-});
-
-/** The pull request of the GitHub Actions event in `file`; undefined for any other event. */
-function readPullRequest(file: string | undefined): GitHubPullRequest | undefined {
-  if (file === undefined || file === '') return undefined;
+/** The GitHub Actions event in `file`. */
+function readGitHubEvent(file: string | undefined): GitHubEvent {
+  if (file === undefined || file === '') return {};
   try {
-    const event = GitHubEvent.safeParse(JSON.parse(readFileSync(file, 'utf8')));
-    if (!event.success) return undefined;
-    const { number, head } = event.data.pull_request;
-    return { number, headSha: head.sha };
+    return parseGitHubEvent(JSON.parse(readFileSync(file, 'utf8')));
   } catch {
     // A job in a container may not see the file. `commitUnderTest` says what to do without it.
-    return undefined;
+    return {};
   }
 }
 
@@ -104,7 +95,7 @@ export function loadConfig(
     overrides.apiUrl === undefined
       ? parseApiUrl(TARGUS_API_URL ?? defaultApiUrl, 'TARGUS_API_URL', { allowHttp })
       : parseApiUrl(overrides.apiUrl, '--api-url', { allowHttp });
-  const ci = { ...CiVariables.parse(env), githubPullRequest: readPullRequest(GITHUB_EVENT_PATH) };
+  const ci = { ...CiVariables.parse(env), ...readGitHubEvent(GITHUB_EVENT_PATH) };
   return { apiUrl, token, ci };
 }
 

@@ -7,7 +7,9 @@ import {
 } from 'react';
 
 import { beforeReport, globalsKey, supportCapture } from './capture-support.ts';
+import { SettingsReporter, settingsEvent, type DrawnSettings } from './drawn-settings.ts';
 import { TargusErrorBoundary, type StoryErrorReport } from './error-boundary.ts';
+import { isTargus } from './is-targus.ts';
 import { StoryTree } from './story-tree.ts';
 
 /** Channel event the CLI listens for to record a story as an error (ADR 0008). */
@@ -159,10 +161,17 @@ export function createChannelEmit(resolve: ChannelResolver = resolveStorybookCha
 
 const decorate = createWithTargus({ emit: createChannelEmit() });
 
+const reportSettings = (settings: DrawnSettings): void => {
+  resolveStorybookChannel()?.emit(settingsEvent, settings);
+};
+
 /** The decorator projects register. It reports through Storybook's own channel. */
 export const withTargus: TargusDecorator = (Story, context) => {
   supportCapture(context.id, resolveStorybookChannel);
-  return decorate(Story, context);
+  const story = decorate(Story, context);
+  return isTargus()
+    ? createElement(SettingsReporter, { report: reportSettings, children: story })
+    : story;
 };
 
 function hasMethod<K extends string>(

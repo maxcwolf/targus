@@ -9,7 +9,8 @@ import {
   type StoryResult,
 } from '@targus/core';
 
-import { storyErrorMessage, type CaptureResult } from '../capture/capture-stories.ts';
+import type { CaptureResult } from '../capture/capture-stories.ts';
+import { storyErrorMessage } from '../capture/story-error.ts';
 import type { CompareImages } from '../capture/compare-images.ts';
 import { defaultStoryDiff, diffOptions, isUnjudged, leftOut } from '../capture/story-diff.ts';
 import type { TargusApi } from './targus-api.ts';

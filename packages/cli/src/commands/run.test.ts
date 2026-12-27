@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -145,7 +145,7 @@ describe('runRun --sha', () => {
 
     expect(api.callsOf('createBuild')[0]?.request.sha).toBe(override);
     expect(lines[0]).toBe('project: example-app (example-org/example-app)');
-    expect(lines[2]).toBe('build: build-1');
+    expect(lines).toContain('build: build-1');
   });
 });
 
@@ -248,11 +248,12 @@ describe('runRun failures', () => {
     expect(await codeOf(runRun(fromDir, config, detached))).toMatch(/--branch/);
   });
 
-  it('fails when the simulator name is unknown', async () => {
+  it('fails when there is no such simulator, also when --device-name says what to call it', async () => {
     const unknown = deps({ simulatorName: () => Promise.resolve(null) });
 
-    expect(await codeOf(runRun(options({ udid: 'SIM', app: 'A.app' }), config, unknown))).toMatch(
-      /--device-name/,
+    const absent = { udid: 'SIM', app: 'A.app', deviceName: 'iPhone 16' };
+    expect(await codeOf(runRun(options(absent), config, unknown))).toMatch(
+      /^bad_request: no simulator with UDID SIM: `xcrun simctl list devices available` shows/,
     );
     expect(captures).toEqual([]);
   });
@@ -308,5 +309,7 @@ describe('runRun with an empty capture', () => {
     ).toMatch(/^bad_request: the story index is empty/);
     expect(captures).toHaveLength(1);
     expect(api.calls).toEqual([{ method: 'currentProject' }]);
+    expect(await readdir(dir)).toEqual([]);
+    expect(lines.join('\n')).not.toContain('--from-capture');
   });
 });

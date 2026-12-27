@@ -20,18 +20,38 @@ export interface CiContext {
   readonly prNumber: number | null;
   readonly trigger: BuildTrigger;
   /**
-   * The pull request's own commit, which HEAD is not when the service checks out a merge of it.
-   * Null outside a pull request, and when the service does not say.
+   * The code is known to be of this repository's branch of that name. Not so on a fork's pull
+   * request, nor in a GitHub Actions job that any event may have started, unless `--branch` says it.
+   */
+  readonly isBranchProven: boolean;
+  /**
+   * The pull request's own commit, which HEAD is not when the service checks out a merge of it, or
+   * that of the run a `workflow_run` job follows. Null when there is neither, and when the service
+   * does not say.
    */
   readonly commit: string | null;
   /** The CI job, for the build page to link to. */
   readonly url: string | null;
 }
 
-/** `--branch`, unless it is empty (a script may pass a variable that is not set), CI's or git's. */
-function resolveBranch(job: CiJob, { branch = '', gitBranch }: CiOverrides): string | null {
+/**
+ * `--branch`, unless it is empty (a script may pass a variable that is not set), CI's or git's.
+ *
+ * The server takes a build without a pull request that is on the default branch for one of that branch,
+ * so code that may be someone else's is on `owner:branch`, as GitHub writes it, or `event:branch`. No
+ * branch can have such a name (ADR 0066).
+ */
+function resolveBranch(
+  job: CiJob,
+  { branch = '', gitBranch }: CiOverrides,
+  prNumber: number | null,
+): Pick<CiContext, 'branch' | 'isBranchProven'> {
   const flag = branch.trim();
-  return (flag === '' ? undefined : flag) ?? job.branch ?? gitBranch ?? null;
+  if (flag !== '') return { branch: flag, isBranchProven: true };
+  const name = job.branch ?? gitBranch ?? null;
+  if (job.codeFrom === undefined) return { branch: name, isBranchProven: true };
+  const isPlain = name === null || prNumber !== null;
+  return { branch: isPlain ? name : `${job.codeFrom}:${name}`, isBranchProven: false };
 }
 
 /**
@@ -41,19 +61,45 @@ function resolveBranch(job: CiJob, { branch = '', gitBranch }: CiOverrides): str
  */
 export function resolveCiContext(env: CiEnv, overrides: CiOverrides): CiContext {
   const job = readCiJob(env);
-  const branch = resolveBranch(job, overrides);
   const prNumber = overrides.pr ?? job.prNumber ?? null;
+  const { branch, isBranchProven } = resolveBranch(job, overrides, prNumber);
   return {
     branch,
     prNumber,
     trigger: prNumber === null && branch === overrides.baseBranch ? 'main' : 'pr',
-    commit: prNumber === null ? null : (job.commit ?? null),
+    isBranchProven,
+    commit: prNumber === null && job.isElsewhere !== true ? null : (job.commit ?? null),
     url: CiUrl.safeParse(job.url).data ?? null,
   };
 }
 
 /** A context that names its branch, as everything that is published has to. */
 export type BranchContext = CiContext & { readonly branch: string };
+
+/** What to say of a build that would be on the default branch if its code were known to be. */
+export function unprovenBranchNote(
+  { branch, isBranchProven }: BranchContext,
+  baseBranch: string,
+): string | null {
+  if (isBranchProven || !branch.endsWith(`:${baseBranch}`)) return null;
+  return (
+    `warning: this job may run the code of a pull request, so its build is on ${branch} and not on ` +
+    `${baseBranch}: pass --branch ${baseBranch} if the code is always that branch's`
+  );
+}
+
+/** The GitHub Actions jobs whose HEAD is not the commit under test, and where that one is named. */
+function commitExpression(env: CiEnv): readonly [checkedOut: string, expression: string] | null {
+  const pullRequest = 'github.event.pull_request.head.sha';
+  if (/^refs\/pull\/\d+\/merge$/.test(env.GITHUB_REF?.trim() ?? '')) {
+    return ['a merge of the pull request', pullRequest];
+  }
+  if (env.GITHUB_EVENT_NAME === 'pull_request_target') return ['the base branch', pullRequest];
+  if (env.GITHUB_EVENT_NAME === 'workflow_run') {
+    return ['the default branch', 'github.event.workflow_run.head_sha'];
+  }
+  return null;
+}
 
 /**
  * The commit a build is for when it is not HEAD: `--sha`, or the pull request's own commit. On a
@@ -67,13 +113,12 @@ export function commitUnderTest(
 ): string | undefined {
   if (sha !== undefined) return sha;
   if (commit !== null) return commit;
-  if (/^refs\/pull\/\d+\/merge$/.test(env.GITHUB_REF?.trim() ?? '')) {
-    throw new TargusError(
-      'bad_request',
-      'cannot tell the commit of the pull request: GitHub Actions checked out a merge of it, and ' +
-        'the event file (GITHUB_EVENT_PATH) cannot be read. ' +
-        'Pass --sha "${{ github.event.pull_request.head.sha }}"',
-    );
-  }
-  return undefined;
+  const named = commitExpression(env);
+  if (named === null) return undefined;
+  const [checkedOut, expression] = named;
+  throw new TargusError(
+    'bad_request',
+    `cannot tell the commit to publish: GitHub Actions checks out ${checkedOut}, and ` +
+      `the event file (GITHUB_EVENT_PATH) cannot be read. Pass --sha "\${{ ${expression} }}"`,
+  );
 }

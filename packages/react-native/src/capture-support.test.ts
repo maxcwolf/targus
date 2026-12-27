@@ -57,7 +57,8 @@ beforeEach(() => {
   modules = nativeModules();
   const channel = {
     emit: (event: string, payload: unknown) => {
-      if (event !== 'targus/ready') sent.push({ event, payload });
+      // Those are sent with every story, and tested in drawn-settings.test.ts.
+      if (!['targus/ready', 'targus/settings'].includes(event)) sent.push({ event, payload });
     },
     on: (event: string, listener: (payload?: unknown) => void) => listeners.set(event, listener),
   };
@@ -206,7 +207,8 @@ describe('withTargus with remote images', () => {
     const decorate = await withTargus();
     await render(decorate(image({ uri: 'https://example.org/a.png' }), { id: 'a--b' }));
 
-    expect(emit.mock.calls).toEqual([['targus/ready', {}]]);
+    const told = emit.mock.calls.map(([event]: unknown[]) => event);
+    expect(told).toEqual(['targus/ready', 'targus/settings']);
   });
 
   it('reports the story once its images have loaded', async () => {
@@ -355,7 +357,7 @@ describe('withTargus in the globals of a mode', () => {
     Reflect.set(globalThis, addonsStoreKey, { getChannel: () => ({ emit }) });
     const decorate = await withTargus();
     await render(decorate(() => null, { id: 'a--b' }));
-    expect(emit).toHaveBeenCalledOnce();
+    expect(emit).toHaveBeenCalledWith('targus/storyParameters', { storyId: 'a--b' });
 
     Reflect.deleteProperty(globalThis, addonsStoreKey);
     expect(() => {

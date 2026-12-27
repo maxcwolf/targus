@@ -11,7 +11,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { WsStorybookChannel } from '../adapters/ws-channel.adapter.ts';
 import { connectApp } from '../adapters/ws-channel.scripted-app.ts';
-import { captureStories, noErrorMessage, type CaptureResult } from '../capture/capture-stories.ts';
+import { captureStories, type CaptureResult } from '../capture/capture-stories.ts';
+import { noErrorMessage } from '../capture/story-error.ts';
 import { errorResult } from './story-result.ts';
 
 // A story that throws `new Error()` reports an empty message. The server refuses an error result

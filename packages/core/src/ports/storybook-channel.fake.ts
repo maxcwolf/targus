@@ -8,7 +8,7 @@ import type {
 
 /**
  * What selecting a story does in a `FakeStorybookChannel`: a selection result, a timeout, or the
- * app dropping its connection, as a crash mid-render would (the selection never answers).
+ * app dropping its connection, as a crash mid-render would (the selection then fails).
  */
 export type FakeStoryOutcome =
   StorySelection | { readonly kind: 'timeout' } | { readonly kind: 'disconnect' };
@@ -80,17 +80,39 @@ function createLeftovers(selected: readonly string[]) {
   };
 }
 
-function createConnection(): Pick<FakeStorybookChannel, 'disconnect' | 'whenDisconnected'> {
+/** The app's connection, which `connect` makes anew once it has dropped. */
+function createConnection() {
+  let isUp = false;
   let disconnect = (): void => undefined;
-  const disconnected = new Promise<void>((resolve) => {
-    disconnect = resolve;
-  });
+  let disconnected: Promise<void>;
+  const connect = (): void => {
+    if (isUp) return;
+    isUp = true;
+    disconnected = new Promise<void>((resolve) => {
+      disconnect = resolve;
+    });
+  };
+  connect();
   return {
+    connect,
     disconnect: () => {
+      isUp = false;
       disconnect();
     },
     whenDisconnected: () => disconnected,
   };
+}
+
+function answerTo(
+  outcome: FakeStoryOutcome,
+  storyId: string,
+  timeoutMs: number,
+): Promise<StorySelection> {
+  if (outcome.kind === 'timeout') {
+    return Promise.reject(new Error(`timeout after ${timeoutMs}ms waiting for ${storyId}`));
+  }
+  if (outcome.kind === 'disconnect') return Promise.reject(new Error('the app is gone'));
+  return Promise.resolve(outcome);
 }
 
 export function createFakeStorybookChannel(
@@ -101,8 +123,7 @@ export function createFakeStorybookChannel(
   const selectedModes: (string | null)[] = [];
   const leftovers = createLeftovers(selected);
   const outcomes = new Map<string, FakeStoryOutcome>();
-  const unanswered: ((error: Error) => void)[] = [];
-  const connection = createConnection();
+  const { connect, ...connection } = createConnection();
   let closed = false;
 
   return {
@@ -122,24 +143,24 @@ export function createFakeStorybookChannel(
       return leftovers.dialogOpened;
     },
     ...connection,
+    relaunch: (launch) => {
+      connect();
+      return leftovers.relaunch(launch);
+    },
+    followSettings: async (change) => {
+      await change();
+      return true;
+    },
     getIndex: () => Promise.resolve(index.map((entry) => ({ ...entry }))),
     selectStory: (storyId, timeoutMs, mode?: CaptureMode) => {
       selected.push(storyId);
       selectedModes.push(mode?.name ?? null);
       const outcome = outcomes.get(storyId) ?? { kind: 'rendered' };
-      if (outcome.kind === 'timeout') {
-        return Promise.reject(new Error(`timeout after ${timeoutMs}ms waiting for ${storyId}`));
-      }
-      if (outcome.kind === 'disconnect') {
-        connection.disconnect();
-        // Like the real channel: nothing answers, and close() rejects the wait.
-        return new Promise<StorySelection>((_resolve, reject) => unanswered.push(reject));
-      }
-      return Promise.resolve(outcome);
+      if (outcome.kind === 'disconnect') connection.disconnect();
+      return answerTo(outcome, storyId, timeoutMs);
     },
     close: () => {
       closed = true;
-      for (const reject of unanswered.splice(0)) reject(new Error('channel closed'));
       return Promise.resolve();
     },
   };

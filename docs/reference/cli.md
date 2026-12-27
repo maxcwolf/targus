@@ -119,7 +119,8 @@ it moved in, which the diff leaves out. A story can set its own wait or be left 
 
 After the screenshots the CLI checks that the app still shows that story. If the app has switched
 to another one the image is thrown away and the story selected again, and a story that threw in
-the meantime is recorded as an error. The summary lists `identical images`: often two stories that
+the meantime is recorded as an error. A story that ends the app, or stops its JavaScript, is captured once
+more in a new app, and is an error if it does so again. The summary lists `identical images`: often two stories that
 look the same, sometimes one that shows nothing of its own.
 
 ## `targus compare`
@@ -156,7 +157,9 @@ the way its capture recorded it ([story parameters](story-parameters.md#how-a-st
 
 What CI calls. Captures (or loads a previous capture), opens a build on the targus API, downloads
 only the baselines whose hash differs, diffs them locally, uploads the images the server is
-missing plus the diff images, and submits every story's result.
+missing plus the diff images, and submits every story's result. The capture goes to a temporary directory
+that is removed once the build is published, unless `--out` names one. When it cannot be
+published, the run keeps it and prints the command that publishes it without capturing again.
 
 ```sh
 # Capture and publish
@@ -248,7 +251,9 @@ Options:
 
 The build records the appearance its stories were captured in, shown next to the device in the
 review UI. With `--from-capture` it is the one in the capture's `manifest.json`, and
-`--appearance` is not used.
+`--appearance` is not used. The build has the `target` and `deviceName` that the config gives the capture's
+platform, unless a flag names others. `--filter` and `--limit` are refused with `--from-capture`: it
+publishes all that was captured.
 
 A **target** keeps the baselines, the library and the check of one capture apart from the platform's
 others. A dark capture has the target `dark`, so running once in light and once with
@@ -305,30 +310,33 @@ most CI services show as test results, with one test per story:
 | skipped                                      | skipped             |
 | quarantined, in place of a failure or error  | skipped, says why   |
 
-The JSON has a `version` (now `1`), the `cliVersion`, the `exitCode`, the `error` that kept a
-platform from being published (else `null`) and a list of `builds`, one per platform. Each has its
+The JSON has a `version` (now `1`), the `cliVersion`, the `exitCode`, the `error` that kept the run or a
+platform of it from being published (else `null`) and a list of `builds`, one per platform. Each has its
 `id`, `number`, `platform`, `target`, `sha`, `branch`, `prNumber`, `status`,
 `pendingCount`, `deniedCount`, `errorCount`, `reviewUrl`, `check`, `baseline`, `counts` per state,
 `onlyChanged`, and `stories` with the `storyId`, `variant`, `state`, `review`, `diffPixels`, `error` and
 `quarantined` of each. `onlyChanged` is `null` without `--only-changed`, else what it compared:
 `capturedEverything` with the reason or `null`, `comparedWith`, `changedModules`, and `withoutImage`, the
-stories captured only because the build compared with has no accepted image of them. A run
-that published nothing writes no report. One that cannot write a report prints a warning; its exit code
-stays that of the builds.
+stories captured only because the build compared with has no accepted image of them. A run that
+published nothing writes both files too: `builds` is empty, and the JUnit report has one test, `targus run`, with
+the error. After Ctrl-C they list no builds, since the server is not asked any more. A run that cannot write a
+report prints a warning; its exit code stays that of the builds.
 
 ### Accepting changes without a review
 
 `--auto-accept-changes` approves what the build changed as soon as it is published, signed `targus`.
 Give it a branch to do so only there, for example `--auto-accept-changes main` for a team that
 reviews its pull requests by other means, or `--auto-accept-changes "renovate/*"`, where `*` stands
-for any text. Stories that failed to render still fail the build, and a build that lost most of its
+for any text. A branch counts only as this repository's own: see
+[Jobs that handle someone else's code](#jobs-that-handle-someone-elses-code). Stories that failed to render still fail the build, and a build that lost most of its
 stories still waits for a reviewer.
 
 ### Publishing the web Storybook too
 
 With `--publish-storybook <dir>`, or `publish.storybook` in the [config file](config-file.md), a run
-also publishes a built web Storybook once its builds are published, as
-[`targus publish`](#targus-publish) does, for the same commit and branch. This is for a job that has
+also publishes a built web Storybook after its builds, as
+[`targus publish`](#targus-publish) does, for the same commit and branch. It does so when a capture has
+failed too, since the Storybook is not to blame, but not after Ctrl-C. This is for a job that has
 the build at hand. The checks are about the captures, so a Storybook that cannot be published is a
 `warning:` line and does not change the exit code.
 
@@ -339,7 +347,7 @@ publishes only what one of these two names, never a `storybook-static` it happen
 ### Checks before anything slow
 
 Before the git work and before the simulator boots, `targus run` checks what it can in seconds:
-the flags and environment, the simulator's name, that `--app` is a directory with an `Info.plist`
+the flags and environment, that the simulator exists, that `--app` is a directory with an `Info.plist`
 holding a `CFBundleIdentifier` (unless `--bundle-id` is given), that `--storybook` is a built
 Storybook, and the token, by asking the API which project it belongs to. It then prints
 `project: <name> (<owner/repo>)`. A token the API
@@ -379,6 +387,36 @@ The **default branch** is the one in the [project's settings](../guide/project-s
 else is a `pr` build. `targus run` fetches it from `origin` and sends the merge base with its first
 2,000 first-parent ancestors, so the server can pick the baseline (see
 [How baselines work](../guide/review.md#how-baselines-and-approvals-work)).
+
+#### Jobs that handle someone else's code
+
+On GitHub Actions a job may run on the default branch, with its secrets, for code that is not of that
+branch. targus counts a build as one of the default branch only when the event is a `push`, a `schedule`
+or a `workflow_dispatch` on it, or when `--branch` says so. Without a pull request number, any other build
+is on a branch of its own, such as `somebody:main` for the `main` of somebody's fork, or `issue_comment:main`.
+
+For pull requests from forks, capture in a workflow on `pull_request`, which has no secrets, upload the
+capture as an artifact, and publish it from a second workflow on `workflow_run`:
+
+```yaml
+on:
+  workflow_run:
+    workflows: [Capture]
+    types: [completed]
+# ... check out the default branch with `fetch-depth: 0` and download the artifact to `capture`
+- run: npx targus run --from-capture capture --sha "${{ github.event.workflow_run.head_sha }}"
+  env: { TARGUS_TOKEN: '${{ secrets.TARGUS_TOKEN }}' }
+```
+
+- The branch, the commit and the pull request are those of the first run. GitHub does not name the
+  pull request of a fork here, so pass its number with `--pr` if you have it.
+- Leave the default branch checked out. The pull request's code, its `targus.config.ts` and its
+  dependencies included, must not run where the token is. `--sha` says that this is on purpose:
+  without it the run stops, since the checkout does not contain the commit.
+- Do not pass a branch name from the event to `--branch`, which is believed: a fork may call its branch
+  `main`.
+
+#### History
 
 This needs the full git history. A shallow clone stops before the merge base, so every story
 would come out `new` with nothing compared; `targus run` refuses one up front instead:
@@ -495,16 +533,18 @@ was stopped`.
 - Every API request is aborted after 60 seconds, body included.
 - `--connect-timeout` bounds the wait for the app to connect to the channel, then for its story
   index, then for it to open its first story.
-- An app whose JavaScript is stuck in an endless loop stops the run once a story has timed out and
+- An app whose JavaScript is stuck in an endless loop is started again once a story has timed out and
   nothing was heard from the app for about 20 seconds.
 - The app is watched for the whole capture. A crash at launch stops the run within about a
-  second; a crash mid-run stops it straight away. The stories captured before the crash are
-  discarded: `targus capture` writes no output and `targus run` opens no build, since a partial
-  build would show the rest as removed.
+  second. A crash in a story does not: the app is started again, and the story is an error if it
+  crashes once more. When three stories in a row end the app, the run stops, and the stories
+  captured before are discarded: `targus capture` writes no output and `targus run` opens no build,
+  since a partial build would show the rest as removed.
 - On the web, every story has its own page and its own limit: a story that does not render, or an
   image that does not arrive, within `--render-timeout` is an error, and the run goes on. A story
   that takes long is named every 15 seconds. The run stops when the browser crashes, or when the
   Storybook's preview does not start for the first three stories.
+- Six images are uploaded or downloaded at a time. A long upload says how far it is every 10 seconds.
 - Opening the build, uploads, image downloads, the results submission and publishing a Storybook are
   retried up to four times, 0.5 s, 1 s and 2 s apart, on network errors, timeouts, 429 and 5xx, never on other
   4xx. Each retry prints a `warning:` line. Retries are safe: uploads are content-addressed, the
@@ -556,7 +596,7 @@ targus. Set `TARGUS_DEBUG=1` to append the stack of the error and of every cause
 | `1`  | the command failed: invalid arguments or environment, capture failure, API or network error. For `run` also: a story failed to render, though the build is published |
 | `2`  | the command is not implemented                                                                                                                      |
 | `3`  | the API rejected the project token (`TARGUS_TOKEN` missing, wrong, or not allowed)                                                                  |
-| `130`, `143` | the capture was stopped by Ctrl-C or by `SIGTERM`, such as a cancelled CI job. Nothing is published for that platform |
+| `130`, `143` | the capture was stopped by Ctrl-C or by `SIGTERM`, such as a cancelled CI job. Nothing more is published                                                             |
 
 Two flags of `targus run` change that once the build is published: `--exit-code-on-changes` exits `1`
 while a change is not approved, for a project without the GitHub App, and `--exit-zero` always exits

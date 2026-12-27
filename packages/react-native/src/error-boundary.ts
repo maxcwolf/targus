@@ -26,6 +26,17 @@ function messageOf(error: unknown): string {
     : 'the story threw an empty value';
 }
 
+/** The boundaries whose story has thrown. */
+const failed = new Set<TargusErrorBoundary>();
+
+/**
+ * Render every story that has thrown once more. Storybook's `forceRemount` hands a story its context
+ * again but keeps what React has mounted, and so the failed boundary too.
+ */
+export function retryFailedStories(): void {
+  for (const boundary of [...failed]) boundary.retry();
+}
+
 interface TargusErrorBoundaryState {
   readonly failed: boolean;
 }
@@ -49,12 +60,24 @@ export class TargusErrorBoundary extends Component<
   override componentDidCatch(error: unknown, info: ErrorInfo): void {
     if (this.reported) return;
     this.reported = true;
+    failed.add(this);
     this.props.report({
       storyId: this.props.storyId,
       message: messageOf(error),
       stack: error instanceof Error ? (error.stack ?? null) : null,
       componentStack: info.componentStack ?? null,
     });
+  }
+
+  override componentWillUnmount(): void {
+    failed.delete(this);
+  }
+
+  /** Forget the error: what the story does now is reported anew. */
+  retry(): void {
+    failed.delete(this);
+    this.reported = false;
+    this.setState({ failed: false });
   }
 
   override render(): ReactNode {

@@ -38,3 +38,19 @@ export function undeclared(
     '`initialGlobals` or `globalTypes` in .rnstorybook/preview'
   );
 }
+
+/** Why a selection ran out of time in an app that still answers, by how far the story got. */
+export function selectionTimeout(
+  storyId: string,
+  timeoutMs: number,
+  { isRendered, isAwake }: { readonly isRendered: boolean; readonly isAwake: boolean },
+): Error {
+  const timeout = `timeout after ${timeoutMs}ms`;
+  if (!isRendered) return new Error(`${timeout} waiting for storyRendered ${storyId}`);
+  if (!isAwake) return new Error(`${timeout}: the app is still rendering ${storyId}`);
+  return new Error(
+    `${timeout}: ${storyId} never mounted inside withTargus. A decorator ` +
+      'outside it may have thrown or still be loading (fonts, translations): put withTargus ' +
+      'last in `decorators`, so that it reports the error',
+  );
+}

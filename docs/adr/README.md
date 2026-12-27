@@ -35,7 +35,7 @@ the same change.
 | [0018](0018-squash-merges-only.md) | Squash merges only, so every commit on main is a Conventional Commit | accepted |
 | [0019](0019-web-features-meet-through-their-index.md) | Web features meet only through their index.ts | accepted |
 | [0020](0020-one-structured-log-line-per-request.md) | One structured log line per request, with a request id and no secrets | accepted |
-| [0021](0021-stop-the-capture-when-the-app-dies.md) | Stop the capture as soon as the app dies | accepted, amended by [0062](0062-a-device-capture-holds-the-simulator-still.md) |
+| [0021](0021-stop-the-capture-when-the-app-dies.md) | Stop the capture as soon as the app dies | accepted, amended by [0062](0062-a-device-capture-holds-the-simulator-still.md) and [0065](0065-a-capture-proves-what-it-shows.md) |
 | [0022](0022-story-parameters-reported-by-the-decorator.md) | The decorator reports `parameters.targus` over the channel | accepted, amended 2026-11-06, 2026-11-07 and by [0056](0056-baselines-are-decided-story-by-story.md) and [0057](0057-an-image-is-saved-only-under-the-story-on-screen.md) |
 | [0023](0023-api-built-from-plain-dependencies.md) | The API is built from plain dependencies behind a thin Worker entry | accepted |
 | [0024](0024-personal-account-owner-by-github-account-id.md) | The owner of a personal account is recognised by GitHub account id | accepted, amended by [0050](0050-one-data-model-for-the-first-release.md) and [0053](0053-access-follows-the-github-account.md) |
@@ -71,11 +71,13 @@ the same change.
 | [0054](0054-each-web-story-has-a-page-of-its-own.md) | Each web story has a page of its own, and the capture shows all it drew | accepted |
 | [0055](0055-a-few-pixels-not-a-share-of-the-image.md) | An unchanged story may differ by a few pixels, not by a share of the image | accepted |
 | [0056](0056-baselines-are-decided-story-by-story.md) | Baselines are decided story by story | accepted, amended by [0059](0059-a-review-reaches-later-builds-and-its-check-is-owed.md) and [0061](0061-a-quarantined-story-does-not-hold-the-check-back.md) |
-| [0057](0057-an-image-is-saved-only-under-the-story-on-screen.md) | An image is saved only under the story that is on screen | accepted |
-| [0058](0058-how-a-run-ends.md) | How a run ends, and which commit it is for | accepted |
+| [0057](0057-an-image-is-saved-only-under-the-story-on-screen.md) | An image is saved only under the story that is on screen | accepted, amended by [0065](0065-a-capture-proves-what-it-shows.md) |
+| [0058](0058-how-a-run-ends.md) | How a run ends, and which commit it is for | accepted, amended by [0066](0066-a-main-build-needs-proof.md) |
 | [0059](0059-a-review-reaches-later-builds-and-its-check-is-owed.md) | A review reaches later builds, can be undone, and its check is owed until sent | accepted, amended by [0060](0060-what-a-build-costs-and-how-long-it-is-kept.md) |
 | [0060](0060-what-a-build-costs-and-how-long-it-is-kept.md) | What a build costs, and how long it is kept | accepted, amended by [0063](0063-what-each-channel-was-last-told.md) |
 | [0061](0061-a-quarantined-story-does-not-hold-the-check-back.md) | A quarantined story does not hold the check back | accepted |
-| [0062](0062-a-device-capture-holds-the-simulator-still.md) | A device capture holds the simulator still, varies it, and puts it back | accepted |
+| [0062](0062-a-device-capture-holds-the-simulator-still.md) | A device capture holds the simulator still, varies it, and puts it back | accepted, amended by [0065](0065-a-capture-proves-what-it-shows.md) |
 | [0063](0063-what-each-channel-was-last-told.md) | Notifications remember what each channel was last told | accepted |
 | [0064](0064-the-bundler-says-what-changed.md) | The bundler says what changed, and only that is captured | accepted |
+| [0065](0065-a-capture-proves-what-it-shows.md) | A device capture proves what it shows, and one story does not end it | accepted |
+| [0066](0066-a-main-build-needs-proof.md) | A build is one of the default branch only when the CI event proves it | accepted |

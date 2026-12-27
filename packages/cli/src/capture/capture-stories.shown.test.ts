@@ -6,7 +6,7 @@ import {
 } from '@targus/core';
 import { describe, expect, it } from 'vitest';
 
-import { AppHungError } from './app-hung-error.ts';
+import { fakeCaptureDevice } from './capture-device.fake.ts';
 import { captureStories } from './capture-stories.ts';
 import { encodeSolidPng } from './solid-png.fake.ts';
 
@@ -72,10 +72,10 @@ describe('captureStories when a story throws after it rendered', () => {
   it('records it for the content size it threw at', async () => {
     const { channel, driver, input } = setup();
     channel.setOutcome(story.id, withSizes);
-    channel.queueShown(story.id, own, own, crash);
+    // Asked after each capture, and after each change of the size.
+    channel.queueShown(story.id, own, own, own, own, crash);
 
-    const device = { driver, appearance: 'light', launch: () => Promise.resolve() } as const;
-
+    const device = fakeCaptureDevice(driver, channel);
     const report = await captureStories({ ...input, device });
 
     expect(report.stories.map(({ variant, error }) => [variant, error])).toEqual([
@@ -140,16 +140,5 @@ describe('captureStories when the app shows another story', () => {
     const report = await captureStories(input);
 
     expect(report.stories[0]).toMatchObject({ png: null, error: 'broken now' });
-  });
-});
-
-describe('captureStories when the app hangs', () => {
-  it('ends the capture instead of failing story after story', async () => {
-    const { channel, input } = setup();
-    channel.selectStory = () => Promise.reject(new AppHungError('loop--forever'));
-
-    await expect(captureStories(input)).rejects.toThrow(
-      'the app stopped responding while it showed loop--forever',
-    );
   });
 });

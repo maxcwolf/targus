@@ -1,5 +1,8 @@
+import type { GitHubEvent, GitHubWorkflowRun } from './github-event.ts';
+
 /** Every CI variable targus reads. `config.ts` is what takes them from the process. */
 export const ciVariables = [
+  'GITHUB_EVENT_NAME',
   'GITHUB_HEAD_REF',
   'GITHUB_REF',
   'GITHUB_REF_NAME',
@@ -35,16 +38,7 @@ export const ciVariables = [
 ] as const;
 type CiVariable = (typeof ciVariables)[number];
 
-/** The pull request in the event file GitHub Actions writes for a job. */
-export interface GitHubPullRequest {
-  readonly number: number;
-  /** The commit pushed to the pull request, which `actions/checkout` merges with the base. */
-  readonly headSha: string;
-}
-
-export type CiEnv = Readonly<Partial<Record<CiVariable, string | undefined>>> & {
-  readonly githubPullRequest?: GitHubPullRequest | undefined;
-};
+export type CiEnv = Readonly<Partial<Record<CiVariable, string | undefined>>> & GitHubEvent;
 
 /** What a CI service says about the job targus runs in; undefined for what it does not say. */
 export interface CiJob {
@@ -52,6 +46,16 @@ export interface CiJob {
   readonly prNumber?: number | undefined;
   /** The commit under test. HEAD may be a merge of it that the service made. */
   readonly commit?: string | undefined;
+  /**
+   * The service names the commit because it does not check it out: HEAD is another one unless the job
+   * sees to it.
+   */
+  readonly isElsewhere?: boolean | undefined;
+  /**
+   * Where the code may be from, when nothing proves that it is of this repository's branch of that
+   * name: the owner of a fork, which may have a `main` too, or else the event that started the job.
+   */
+  readonly codeFrom?: string | undefined;
   readonly url?: string | undefined;
 }
 
@@ -85,14 +89,50 @@ function gitHubBranch(env: CiEnv): string | undefined {
   return present(env.GITHUB_REF_NAME) ?? ref?.replace(/^refs\/heads\//, '');
 }
 
-function gitHubActions(env: CiEnv): CiJob {
-  const [server, repo, run] = [env.GITHUB_SERVER_URL, env.GITHUB_REPOSITORY, env.GITHUB_RUN_ID];
-  const isRun = [server, repo, run].every((value) => present(value) !== undefined);
+/** The events whose job runs the code of the branch it names, and of nobody's pull request. */
+const branchEvents: readonly string[] = ['push', 'schedule', 'workflow_dispatch'];
+
+/**
+ * A `workflow_run` job runs on the default branch, with its secrets, whatever the run it follows was
+ * for. What it handles is that run's code, so the branch and the commit are the run's (ADR 0066).
+ */
+function followedRun(run: GitHubWorkflowRun | undefined): CiJob {
+  // Without the event there is no telling what the job handles.
+  if (run === undefined) return { isElsewhere: true, codeFrom: 'workflow_run' };
+  const isOfBranch = run.prNumber !== undefined || branchEvents.includes(run.event);
+  return {
+    branch: present(run.branch ?? undefined),
+    prNumber: run.prNumber,
+    commit: run.headSha,
+    isElsewhere: true,
+    codeFrom: run.forkOwner ?? (isOfBranch ? undefined : 'workflow_run'),
+  };
+}
+
+/** Where the code of a job may be from, when its branch is no proof: any event may start one. */
+function codeFrom(env: CiEnv): string | undefined {
+  if (env.githubPullRequest !== undefined) return env.githubPullRequest.forkOwner;
+  const event = present(env.GITHUB_EVENT_NAME) ?? 'push';
+  // Also a pull request whose event file cannot be read.
+  return branchEvents.includes(event) ? undefined : event;
+}
+
+function gitHubCode(env: CiEnv): CiJob {
+  if (env.GITHUB_EVENT_NAME === 'workflow_run') return followedRun(env.githubWorkflowRun);
   return {
     branch: gitHubBranch(env),
     prNumber:
       env.githubPullRequest?.number ?? pullRequest(part(env.GITHUB_REF, /^refs\/pull\/(\d+)\//)),
     commit: commit(env.githubPullRequest?.headSha),
+    codeFrom: codeFrom(env),
+  };
+}
+
+function gitHubActions(env: CiEnv): CiJob {
+  const [server, repo, run] = [env.GITHUB_SERVER_URL, env.GITHUB_REPOSITORY, env.GITHUB_RUN_ID];
+  const isRun = [server, repo, run].every((value) => present(value) !== undefined);
+  return {
+    ...gitHubCode(env),
     url: isRun ? `${server ?? ''}/${repo ?? ''}/actions/runs/${run ?? ''}` : undefined,
   };
 }

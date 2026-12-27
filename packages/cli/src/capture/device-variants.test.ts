@@ -9,6 +9,7 @@ import {
 } from '@targus/core';
 import { describe, expect, it } from 'vitest';
 
+import { fakeCaptureDevice } from './capture-device.fake.ts';
 import { captureStories, type CaptureDevice } from './capture-stories.ts';
 import {
   DeviceSwitch,
@@ -67,7 +68,7 @@ describe('DeviceSwitch', () => {
     let fails = 1;
     driver.setAppearance = (appearance) =>
       fails-- > 0 ? Promise.reject(new Error('no')) : setAppearance(appearance);
-    const change = new DeviceSwitch(driver, { appearance: 'light', contentSize: 'l' });
+    const change = new DeviceSwitch(driver, { appearance: 'light', contentSize: 'l' }, {}, 100);
 
     await expect(change.to({ appearance: 'dark', contentSize: 'l' })).rejects.toThrow('no');
     await change.to({ appearance: 'light', contentSize: 'l' });
@@ -91,7 +92,7 @@ function setup(parameters: Partial<StoryCaptureParameters>, device: Partial<Capt
   const input = {
     channel,
     driver,
-    device: { driver, appearance: 'light', launch: () => driver.launch('app', {}), ...device },
+    device: { ...fakeCaptureDevice(driver, channel), ...device },
     options: { settleMs: 300, stabilityGapMs: 150, renderTimeoutMs: 10000, maxAttempts: 3 },
     clock,
     sleep: (ms: number) => {
@@ -158,9 +159,9 @@ describe('captureStories on a device', () => {
 
     expect(report.stories.map(({ error }) => error)).toEqual([null, null, null]);
     const methods = driver.calls.map((call) => call.method);
-    expect(methods.filter((method) => method === 'launch')).toHaveLength(1);
-    // After every variant of the first story, which shows the dialog, before the second.
-    expect(methods.lastIndexOf('setAppearance')).toBeLessThan(methods.indexOf('launch'));
+    // To see whether the dialog is the first story's own, then before the second.
+    expect(methods.filter((method) => method === 'launch')).toHaveLength(2);
+    expect(methods.lastIndexOf('setAppearance')).toBeLessThan(methods.lastIndexOf('launch'));
     expect(channel.dialogOpened).toBe(false);
   });
 

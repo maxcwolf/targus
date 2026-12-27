@@ -27,9 +27,12 @@ async function pullRequestIn(text: string) {
 
 describe('loadConfig on a GitHub Actions event', () => {
   it('reads the number and the commit of the pull request', async () => {
-    const event = { action: 'opened', pull_request: { number: 7, head: { sha: headSha } } };
+    const repository = { id: 1, full_name: 'example-org/example-app' };
+    const pull_request = { number: 7, head: { sha: headSha, repo: repository } };
 
-    expect(await pullRequestIn(JSON.stringify(event))).toEqual({ number: 7, headSha });
+    expect(await pullRequestIn(JSON.stringify({ repository, pull_request }))).toEqual({
+      ...{ number: 7, headSha },
+    });
   });
 
   it('has none for another event, or for a file it cannot read', async () => {
