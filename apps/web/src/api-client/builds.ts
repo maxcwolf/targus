@@ -1,5 +1,6 @@
 import {
   ApproveAllResponse,
+  BuildStories,
   GetBuildResponse,
   ListSnapshotsResponse,
   maxReviewSnapshots,
@@ -8,7 +9,7 @@ import {
   ReviewSnapshotsResponse,
 } from '@targus/core/browser';
 
-import { getJson, postJson } from './http.ts';
+import { ApiRequestError, getJson, postJson } from './http.ts';
 
 function buildPath(buildId: string): string {
   return `/api/builds/${encodeURIComponent(buildId)}`;
@@ -22,6 +23,16 @@ export function getBuild(buildId: string): Promise<GetBuildResponse> {
 /** `GET /api/builds/:id/snapshots`, sorted by story id. */
 export function listSnapshots(buildId: string): Promise<ListSnapshotsResponse> {
   return getJson(`${buildPath(buildId)}/snapshots`, ListSnapshotsResponse);
+}
+
+/** `GET /api/builds/:id/stories`: the props, args and more of its stories, or null for none. */
+export async function getBuildStories(buildId: string): Promise<BuildStories | null> {
+  try {
+    return await getJson(`${buildPath(buildId)}/stories`, BuildStories);
+  } catch (error) {
+    if (error instanceof ApiRequestError && error.status === 404) return null;
+    throw error;
+  }
 }
 
 /** `POST /api/builds/:id/approve-all`: approves every pending change in the build. */

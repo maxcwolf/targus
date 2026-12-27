@@ -22,22 +22,22 @@ describe('readPreviewEvent', () => {
     expect(readPreviewEvent(prepared)).toMatchObject({
       kind: 'prepared',
       storyId: 'a--b',
-      argTypes: { label: { control: { type: 'text' } } },
-      args: { label: 'Go', icon: undefined },
+      argTypes: { values: { label: { control: { type: 'text' } } } },
+      args: { values: { label: 'Go', icon: undefined } },
     });
     const updated = message('storyArgsUpdated', { storyId: 'a--b', args: { label: 'Stop' } });
     expect(readPreviewEvent(updated)).toEqual({
       kind: 'args',
       storyId: 'a--b',
-      args: { label: 'Stop' },
+      args: { values: { label: 'Stop' }, payload: { storyId: 'a--b', args: { label: 'Stop' } } },
     });
     expect(readPreviewEvent(message('storyMissing'))).toEqual({ kind: 'failed' });
   });
 
   it('takes a story without args as one that has none', () => {
     expect(readPreviewEvent(message('storyPrepared', { id: 'a--b' }))).toMatchObject({
-      argTypes: {},
-      args: {},
+      argTypes: { values: {} },
+      args: { values: {} },
     });
   });
 });

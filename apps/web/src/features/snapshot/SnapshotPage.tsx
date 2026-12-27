@@ -27,6 +27,7 @@ import { CommentsToggle, UnsavedComments } from '../comments/index.ts';
 import { ErrorView, NotFound, RefetchNotice } from '../errors/index.ts';
 import { StoryHistory } from '../history/index.ts';
 import { QuarantineSection } from '../quarantine/index.ts';
+import { StoryDocs } from '../story-docs/index.ts';
 import { DecisionToast } from './DecisionToast.tsx';
 import { ReviewActions } from './ReviewActions.tsx';
 import { ReviewDone } from './ReviewDone.tsx';
@@ -87,14 +88,19 @@ function MoreAboutIt(props: {
   readonly detail: DetailProps;
   readonly baseline: Baseline;
 }): ReactElement {
-  const { item, snapshots, snapshot } = props.detail;
+  const { item, project, snapshots, snapshot } = props.detail;
   const { build } = item;
+  // Only its baseline still knows a story that is gone, and has its file.
+  const described = snapshot.state === 'removed' ? props.baseline?.build : build;
   return (
     <div className="snapshot-more">
       <SnapshotFacts build={build} snapshot={snapshot} baseline={props.baseline} />
       {/* A story that is gone cannot be flaky. */}
       {snapshot.state === 'removed' && snapshot.quarantine === undefined ? null : (
         <QuarantineSection key={snapshot.id} {...{ build, snapshots, snapshot }} />
+      )}
+      {described === undefined ? null : (
+        <StoryDocs build={described} repo={project?.repo} storyId={snapshot.storyId} />
       )}
       <StoryHistory
         projectId={build.projectId}

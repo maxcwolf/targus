@@ -1,28 +1,28 @@
 import { describe, expect, it } from 'vitest';
 
-import { argRows, valueText } from './arg-controls.ts';
-import { telejsonReader } from './telejson.ts';
+import { argRows } from './arg-controls.ts';
+import type { ArgRecord, Told } from './channel.ts';
 
-const read = telejsonReader({ shared: ['s', 'l'] });
+const told = (values: ArgRecord): Told => ({ values, payload: { shared: ['s', 'l'] } });
 
 /** The control an arg gets, by its arg type and its value; read-only without a row of its own. */
 function control(argType: unknown, value?: unknown): unknown {
-  const [row] = argRows({ arg: argType }, value === undefined ? {} : { arg: value }, read);
+  const [row] = argRows(told({ arg: argType }), told(value === undefined ? {} : { arg: value }));
   return row?.control ?? { kind: 'none' };
 }
 
 describe('argRows', () => {
   it('has a row per arg in the order given, with the value it has now', () => {
     const argTypes = { label: { control: { type: 'text' } }, onPress: {} };
-    expect(argRows(argTypes, { label: 'Go', extra: 1 }, read)).toEqual([
-      { name: 'label', control: { kind: 'text' }, value: 'Go' },
+    expect(argRows(told(argTypes), told({ label: 'Go', extra: 1 }))).toEqual([
+      { name: 'label', control: { kind: 'text' }, value: 'Go', text: '"Go"' },
     ]);
   });
 
   it('leaves out an arg that has neither a value nor a way to give it one', () => {
-    expect(argRows({ icon: {}, onPress: { control: false } }, { icon: 'star' }, read)).toEqual([
-      { name: 'icon', control: { kind: 'none' }, value: 'star' },
-    ]);
+    expect(
+      argRows(told({ icon: {}, onPress: { control: false } }), told({ icon: 'star' })),
+    ).toEqual([{ name: 'icon', control: { kind: 'none' }, value: 'star', text: '"star"' }]);
   });
 
   it('knows each control, named on its own or in an object', () => {
@@ -56,7 +56,7 @@ describe('argRows', () => {
 
 describe('argRows at the edges', () => {
   it('finds options that another arg has listed before', () => {
-    const argType = { control: 'select', options: '_duplicate_["shared"]' };
+    const argType = { control: 'select', options: '_duplicate_["event","args","0","shared"]' };
     expect(control(argType)).toMatchObject({ options: [{ value: 's' }, { value: 'l' }] });
   });
 
@@ -70,7 +70,7 @@ describe('argRows at the edges', () => {
     'does not take %s, which stands for something else, for text',
     (mark) => {
       for (const type of ['object', 'text']) {
-        expect(control({ control: { type } }, read(mark))).toEqual({ kind: 'none' });
+        expect(control({ control: { type } }, mark)).toEqual({ kind: 'none' });
       }
     },
   );
@@ -89,26 +89,35 @@ describe('argRows at the edges', () => {
   });
 
   it('leaves out args hidden from the table and those that make no sense, and has an end', () => {
-    expect(argRows({ a: { table: { disable: true } }, b: 7, c: null }, {}, read)).toEqual([]);
+    expect(argRows(told({ a: { table: { disable: true } }, b: 7, c: null }), told({}))).toEqual([]);
     const text = { control: 'text' };
     const many = Object.fromEntries(
       Array.from({ length: 5000 }, (_, i) => [`a${String(i)}`, text]),
     );
-    expect(argRows(many, {}, read)).toHaveLength(200);
+    expect(argRows(told(many), told({}))).toHaveLength(200);
   });
 });
 
-describe('valueText', () => {
-  it('is short, whatever the value', () => {
-    expect(valueText(undefined)).toBe('–');
-    expect(valueText('Go')).toBe('Go');
-    expect(valueText({ a: [1] })).toBe('{"a":[1]}');
-    expect(valueText('x'.repeat(5000))).toHaveLength(301);
-    expect(valueText(read('_regexp_i|a+'))).toBe('/a+/i');
+describe('argRows of what can only be looked at', () => {
+  const textOf = (value: unknown, payload: unknown = {}): string | undefined => {
+    const given = { values: { arg: value }, payload };
+    return argRows(told({ arg: {} }), given)[0]?.text;
+  };
+
+  it('has the value in words, however long, deep or odd it is', () => {
+    expect(textOf('Go')).toBe('"Go"');
+    expect(textOf('_regexp_i|a+')).toBe('/a+/i');
+    expect(textOf({ at: '_date_2026-01-15T16:12:00.000Z', sizes: [1] })).toBe(
+      '{ at: 2026-01-15T16:12:00.000Z, sizes: [1] }',
+    );
+    expect(textOf('x'.repeat(5000))).toHaveLength(300);
+    const deep: unknown = JSON.parse(`${'{"a":'.repeat(100_000)}0${'}'.repeat(100_000)}`);
+    expect(textOf(deep)).toHaveLength(300);
   });
 
-  it('has words for a value too deep to be written out', () => {
-    const deep: unknown = JSON.parse(`${'{"a":'.repeat(100_000)}0${'}'.repeat(100_000)}`);
-    expect(valueText(deep)).toBe('(a value too deep to show)');
+  it('finds what the message has written before', () => {
+    const payload = { user: { name: 'Ada' } };
+    const message = { from: '_duplicate_["event","args","0","user"]' };
+    expect(textOf(message, payload)).toBe('{ from: { name: "Ada" } }');
   });
 });

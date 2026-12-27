@@ -69,6 +69,9 @@ export {
   type StoryCapture,
 } from './snapshots/story-flakiness.ts';
 export { pinnedDiff, type PinnedDiff } from './snapshots/pinned-diff.ts';
+export { describeStory, type StoryDescription } from './stories/describe-story.ts';
+export { displayValue, isTelejsonMark } from './stories/display-value.ts';
+export { fromTelejson, resolveTelejson, telejsonUndefined } from './stories/telejson.ts';
 export {
   compareModules,
   type ChangedModule,

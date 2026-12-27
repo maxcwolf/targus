@@ -1,4 +1,5 @@
 import type {
+  BuildStories,
   CompleteStorybookResponse,
   CreateBuildRequest,
   CreateBuildResponse,
@@ -27,6 +28,9 @@ export interface TargusApi {
   /** What the stories of a build were bundled from, gzipped; `not_found` when it is not kept. */
   getModules(buildId: string): Promise<Uint8Array>;
   putModules(buildId: string, modules: Uint8Array): Promise<void>;
+  /** What a build knows of its stories; `not_found` when it has nothing. */
+  getBuildStories(buildId: string): Promise<BuildStories>;
+  putBuildStories(buildId: string, stories: BuildStories): Promise<void>;
   createBuild(request: CreateBuildRequest): Promise<CreateBuildResponse>;
   uploadImage(hash: string, png: Uint8Array): Promise<UploadImageResponse>;
   getImage(hash: string): Promise<Uint8Array>;

@@ -14,6 +14,10 @@ export interface GitMetadata {
   headSha(): Promise<string>;
   /** The checked-out branch, or `null` on a detached `HEAD`. */
   currentBranch(): Promise<string | null>;
+  /** The folder targus runs in, from the root of the repository: `apps/mobile/`, or `''` at the root. */
+  folder(): Promise<string>;
+  /** Every file of commit `sha`, as a path from the root of the repository. */
+  filesAt(sha: string): Promise<readonly string[]>;
   /** Whether the checkout is a shallow clone, whose history stops before the root. */
   isShallow(): Promise<boolean>;
   /** The commit sha `ref` names, or `null` when no such ref exists. */
@@ -80,6 +84,15 @@ export class GitCli implements GitMetadata {
   async currentBranch(): Promise<string | null> {
     const branch = await this.single(['rev-parse', '--abbrev-ref', 'HEAD']);
     return branch === 'HEAD' ? null : branch;
+  }
+
+  async folder(): Promise<string> {
+    return (await this.git(['rev-parse', '--show-prefix'])).toString('utf8').replace(/\r?\n$/, '');
+  }
+
+  async filesAt(sha: string): Promise<readonly string[]> {
+    const listed = await this.git(['ls-tree', '-r', '-z', '--name-only', '--full-tree', sha]);
+    return listed.toString('utf8').split('\0').slice(0, -1);
   }
 
   async isShallow(): Promise<boolean> {

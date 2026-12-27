@@ -129,6 +129,19 @@ describe('WebStorybook.selectStory, when a story does not come', () => {
     );
     expect(storybook.previewBroken).toBe(false);
   });
+});
+
+describe('WebStorybook.selectStory, when something else never ends', () => {
+  it('blames the play function when that is what never ends', async () => {
+    const { storybook } = open({
+      'a--hangs': { phases: ['rendering', 'playing'] },
+      'a--played': { phases: ['playing', 'played'] },
+    });
+    await expect(storybook.selectStory('a--hangs', 20)).rejects.toThrow(
+      /^play function: it did not finish within 20 ms$/,
+    );
+    await expect(storybook.selectStory('a--played', 20)).rejects.toThrow('did not render');
+  });
 
   it('knows when the preview itself did not start', async () => {
     const { storybook } = open({
@@ -292,5 +305,28 @@ describe('WebStorybook.whenDisconnected', () => {
     const { browser, storybook } = open({});
     browser.crash();
     await expect(storybook.whenDisconnected()).resolves.toBeUndefined();
+  });
+});
+
+describe('WebStorybook.describeStory', () => {
+  it('reads what the story store knows of the open story', async () => {
+    const docs = { description: { component: 'The main action' } };
+    const { storybook } = open({ 'a--one': { ...rendered, parameters: { docs } } });
+    expect(await storybook.describeStory()).toBeNull();
+
+    await storybook.selectStory('a--one', 1000);
+
+    expect(await storybook.describeStory()).toEqual({
+      component: { description: 'The main action', props: [] },
+      description: null,
+      args: [],
+      hasPlay: false,
+    });
+  });
+
+  it('knows nothing of a story in a broken preview', async () => {
+    const { storybook } = open({ 'a--one': { ...rendered, noStore: true } });
+    await storybook.selectStory('a--one', 1000);
+    expect(await storybook.describeStory()).toBeNull();
   });
 });

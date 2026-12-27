@@ -209,6 +209,10 @@ export class WsStorybookChannel implements StorybookChannel {
     return this.app?.tracker.shown(storyId) ?? { kind: 'shown' };
   }
 
+  describeStory(storyId: string) {
+    return Promise.resolve(this.app?.tracker.description(storyId) ?? null);
+  }
+
   /** Asks the app, which knows its own spinners. One with an older `withTargus` cannot say. */
   async isAnimating(): Promise<boolean> {
     const { app } = this;
@@ -392,7 +396,6 @@ export class WsStorybookChannel implements StorybookChannel {
     if (app !== undefined && app.silentPings >= hungAfterPings) {
       return new AppHungError(app.heardDuring ?? storyId);
     }
-    const isRendered = app?.tracker.hasSignal(storyId) === true;
-    return selectionTimeout(storyId, timeoutMs, { isRendered, isAwake: this.isAwake() });
+    return selectionTimeout(storyId, timeoutMs, app?.tracker.progressOf(storyId), this.isAwake());
   }
 }

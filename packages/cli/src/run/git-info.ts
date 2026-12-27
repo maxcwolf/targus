@@ -9,6 +9,7 @@ import {
   type CiOverrides,
 } from './ci-context.ts';
 import { maxAncestors, type RunGitInfo } from './run-build.ts';
+import type { RepositoryFiles } from './story-details.ts';
 
 /** Shown when the checkout is shallow; exported so tests and docs can match it. */
 export const shallowCloneHelp = [
@@ -129,6 +130,15 @@ async function baseRef(
   );
 }
 
+/** What the links to the story files are made from: without it there are none, and the run goes on. */
+async function readRepository(git: GitMetadata, sha: string): Promise<RepositoryFiles | null> {
+  try {
+    return { folder: await git.folder(), files: await git.filesAt(sha) };
+  } catch {
+    return null;
+  }
+}
+
 /**
  * sha, merge base with the base branch and its first-parent ancestors (ADR 0004). `sha`
  * (from `--sha`) replaces `HEAD` as the build's commit; the merge base is still that of `HEAD`.
@@ -145,5 +155,6 @@ export async function readGitInfo(
   const mergeBaseSha = await git.mergeBase(await baseRef(git, baseBranch, warn));
   const ancestors =
     mergeBaseSha === null ? [] : await git.firstParentAncestors(mergeBaseSha, maxAncestors);
-  return { sha: buildSha, mergeBaseSha, ancestors };
+  const repository = await readRepository(git, buildSha);
+  return { sha: buildSha, mergeBaseSha, ancestors, repository };
 }

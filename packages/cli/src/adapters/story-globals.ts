@@ -1,9 +1,9 @@
 import { isDeepStrictEqual } from 'node:util';
 
-import type { CaptureMode } from '@targus/core';
+import { telejsonUndefined, type CaptureMode } from '@targus/core';
 import { z } from 'zod';
 
-import { decodedPayload, telejsonUndefined, type ChannelEvent } from './channel-events.ts';
+import { decodedPayload, type ChannelEvent } from './channel-events.ts';
 
 type Globals = Readonly<Record<string, unknown>>;
 

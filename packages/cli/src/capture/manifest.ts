@@ -4,6 +4,7 @@ import path from 'node:path';
 import {
   Appearance,
   BuildRuntime,
+  BuildStories,
   Platform,
   SkippedStory,
   TargusError,
@@ -110,6 +111,8 @@ export const CaptureManifest = z.object({
   version: z.literal(1),
   summary: Summary,
   stories: z.array(StoryRecord),
+  /** `CaptureReport.details`; absent in older manifests. A capture is worth publishing without. */
+  details: BuildStories.optional().catch(undefined),
 });
 export type CaptureManifest = z.infer<typeof CaptureManifest>;
 
@@ -239,6 +242,7 @@ export function buildManifest(report: CaptureReport, run: CaptureRunInfo): Captu
       perStoryMs: perStoryStats(captured.map((story) => story.captureMs)),
     },
     stories: report.stories.map(toRecord),
+    ...(report.details === undefined ? {} : { details: report.details }),
   };
 }
 

@@ -22,6 +22,7 @@ const Description = z.string().max(maxDescriptionLength);
 export const Prop = z.object({
   name: DisplayValue.min(1),
   type: DisplayValue.nullable(),
+  required: z.boolean().default(false),
   description: Description.nullable(),
   defaultValue: DisplayValue.nullable(),
   control: DisplayValue.nullable(),
@@ -46,7 +47,7 @@ export const StoryDetails = z.object({
   args: z
     .array(z.object({ name: DisplayValue.min(1), value: DisplayValue }))
     .max(maxDocumentedProps),
-  /** How the story's play function went; `none` when it has none. */
+  /** How the story's play function went; `none` when it has none, or failed before it ran. */
   play: z.enum(['none', 'passed', 'failed']),
 });
 export type StoryDetails = z.infer<typeof StoryDetails>;

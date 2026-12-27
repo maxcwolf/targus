@@ -1,6 +1,5 @@
+import { resolveTelejson, telejsonUndefined } from '@targus/core/browser';
 import { z } from 'zod';
-
-import { type ReadValue, telejsonReader, toTelejson } from './telejson.ts';
 
 // The messages between this page and the preview in the iframe, in Storybook's own format. The
 // preview is a page somebody else wrote (ADR 0052), so what it sends is checked here: only the
@@ -30,29 +29,33 @@ const ArgsUpdated = z.object({ storyId: StoryId, args: z.unknown().optional() })
 /** The values of a story's args, or what is known of each arg, by the arg's name. */
 export type ArgRecord = Readonly<Record<string, unknown>>;
 
+/** What a message says of the args, and the payload that the marks inside the values point into. */
+export interface Told {
+  readonly values: ArgRecord;
+  readonly payload: unknown;
+}
+
 /** What the preview says that this page acts on. */
 export type PreviewEvent =
   | { readonly kind: 'selected'; readonly storyId: string }
   | {
       readonly kind: 'prepared';
       readonly storyId: string;
-      readonly argTypes: ArgRecord;
-      readonly args: ArgRecord;
-      /** Reads a value nested in `argTypes`. */
-      readonly read: ReadValue;
+      readonly argTypes: Told;
+      readonly args: Told;
     }
-  | { readonly kind: 'args'; readonly storyId: string; readonly args: ArgRecord }
+  | { readonly kind: 'args'; readonly storyId: string; readonly args: Told }
   /** The preview shows a message of its own instead of a story. */
   | { readonly kind: 'failed' };
 
 /** An object of the message whose values are read; empty when it is not one. */
-function recordOf(value: unknown, read: ReadValue): ArgRecord {
-  const record = Values.safeParse(read(value));
-  if (!record.success) return {};
-  return Object.fromEntries(Object.entries(record.data).map(([name, item]) => [name, read(item)]));
+function toldOf(value: unknown, payload: unknown): Told {
+  const { data = {} } = Values.safeParse(resolveTelejson(value, payload));
+  const values = Object.entries(data).map(([name, item]) => [name, resolveTelejson(item, payload)]);
+  return { values: Object.fromEntries(values) as ArgRecord, payload };
 }
 
-type Parse = (payload: unknown, read: ReadValue) => PreviewEvent | undefined;
+type Parse = (payload: unknown) => PreviewEvent | undefined;
 
 const failed: Parse = () => ({ kind: 'failed' });
 
@@ -67,18 +70,18 @@ const events = new Map<string, Parse>([
   ],
   [
     'storyPrepared',
-    (payload, read) => {
+    (payload) => {
       const { data } = Prepared.safeParse(payload);
       if (data === undefined) return undefined;
-      const [argTypes, args] = [recordOf(data.argTypes, read), recordOf(data.args, read)];
-      return { kind: 'prepared', storyId: data.id, argTypes, args, read };
+      const [argTypes, args] = [toldOf(data.argTypes, payload), toldOf(data.args, payload)];
+      return { kind: 'prepared', storyId: data.id, argTypes, args };
     },
   ],
   [
     'storyArgsUpdated',
-    (payload, read) => {
+    (payload) => {
       const { data } = ArgsUpdated.safeParse(payload);
-      return data && { kind: 'args', storyId: data.storyId, args: recordOf(data.args, read) };
+      return data && { kind: 'args', storyId: data.storyId, args: toldOf(data.args, payload) };
     },
   ],
   ['storyMissing', failed],
@@ -99,8 +102,7 @@ export function readPreviewEvent(data: unknown): PreviewEvent | undefined {
   const message = Envelope.safeParse(parseJson(data));
   if (!message.success) return undefined;
   const { type, args } = message.data.event;
-  const read = telejsonReader(message.data);
-  return events.get(type)?.(read(args[0]), read);
+  return events.get(type)?.(args[0]);
 }
 
 /** What this page asks of the preview, by the name of Storybook's event. */
@@ -110,10 +112,13 @@ export interface PreviewRequests {
   resetStoryArgs: { readonly storyId: string };
 }
 
-/** The message that asks for it. */
+/** The message that asks for it. An arg is unset with a mark, since JSON leaves `undefined` out. */
 export function previewRequest<Type extends keyof PreviewRequests>(
   type: Type,
   payload: PreviewRequests[Type],
 ): string {
-  return toTelejson({ key: channelKey, event: { type, args: [payload], from: 'targus' } });
+  const message = { key: channelKey, event: { type, args: [payload], from: 'targus' } };
+  return JSON.stringify(message, (_, item: unknown) =>
+    item === undefined ? telejsonUndefined : item,
+  );
 }

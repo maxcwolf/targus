@@ -1,9 +1,11 @@
 import {
+  describeStory,
   parseCaptureParameters,
   TargusError,
   unsupportedChromaticKeys,
   type CaptureMode,
   type IgnoredRegion,
+  type ReportedStory,
   type StoryIndexEntry,
   type StorybookChannel,
   type StorySelection,
@@ -178,6 +180,11 @@ export class WebStorybook implements StorybookChannel {
   /** The areas of the last screenshot that are not compared, in its pixels. */
   ignoredRegions(): Promise<readonly IgnoredRegion[]> {
     return Promise.resolve(this.regions);
+  }
+
+  async describeStory(): Promise<ReportedStory | null> {
+    const docs = (await this.story?.readDocs()) ?? null;
+    return docs === null ? null : { ...describeStory(docs.payload), hasPlay: docs.hasPlay };
   }
 
   whenDisconnected(): Promise<void> {

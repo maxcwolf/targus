@@ -41,6 +41,8 @@ function countingGit(): GitMetadata {
     fetchBase: () => answer(undefined),
     headSha: () => answer(sha),
     currentBranch: () => answer('feature/button'),
+    folder: () => Promise.resolve(''),
+    filesAt: () => Promise.resolve([]),
     isShallow: () => answer(false),
     headParents: () => answer([]),
     resolveCommit: () => answer(sha),

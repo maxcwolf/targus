@@ -51,6 +51,8 @@ export const queryKeys = {
   openedBuilds: ['builds'],
   build: (buildId: string) => ['builds', buildId],
   snapshots: (buildId: string) => ['builds', buildId, 'snapshots'],
+  /** Not under `build`: a review, which refreshes that, leaves this large document as it is. */
+  buildStories: (buildId: string) => ['build-stories', buildId],
   /** How many comments the build's snapshots have; the threads of each are under it. */
   comments: (buildId: string) => ['builds', buildId, 'comments'],
   threads: (buildId: string, snapshotId: string) => ['builds', buildId, 'comments', snapshotId],

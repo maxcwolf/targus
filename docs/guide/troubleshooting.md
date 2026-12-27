@@ -130,8 +130,10 @@ The capture prints one line per story and a summary at the end.
 - **`ERROR <message>`**: the story threw while rendering, and the message is the app's own error
   (for example `No QueryClient set`). Give the story the providers it needs. Errors fail the build.
 - **`ERROR timeout after 10000ms waiting for storyRendered <storyId>`**: Storybook never said that
-  the story was rendered. A loader, a `beforeEach` or a play function is still waiting for
-  something, often the network. What they throw is reported at once, as the story's error.
+  the story was rendered. A loader or a `beforeEach` is still waiting for something, often the
+  network. What they throw is reported at once, as the story's error.
+- **`ERROR play function: it did not finish within 10000 ms`**: the play function waits for something that
+  never comes, such as an element that is not there. Raise `--render-timeout` only if it really is slow.
 - **`ERROR timeout after 10000ms: the app is still rendering <storyId>`**: the story keeps
   JavaScript busy. Raise `--render-timeout` only if it really is slow.
 - **`ERROR timeout after 10000ms: <storyId> never mounted inside withTargus`**: a decorator outside
@@ -415,6 +417,40 @@ Pass what `storybook build` wrote, of Storybook 7 or later, and keep large media
 `targus run` reports the same problems as `warning: the Storybook is not published: ...` and keeps
 its exit code. `storybook: not published by this run, since there is no <dir>` is no problem when
 another job of the workflow publishes it.
+
+## The props of a story are missing
+
+```
+warning: the props and args of the stories were not stored: PUT /api/builds/<id>/stories failed with 503: Service Unavailable
+```
+
+The build itself is complete and its check is right; only what the review UI shows
+[about the story](review.md#about-the-story) is missing. The next run stores it again.
+
+`warning: the props and args of the stories left out are missing: ...` is the same for the stories that
+`--filter` or `--only-changed` left out: those are read from the baseline build.
+
+```
+warning: the details of the stories are too large, so the props were left out
+```
+
+They are limited to 1 MB for a build. Only a very large Storybook reaches that, by its number of stories
+and documented props: each value is already cut to 300 characters. The args are left out as well when
+that is not enough. There is nothing to repair.
+
+```
+warning: Storybook did not say what these stories are made of: ui-button--primary
+```
+
+The stories are captured, but the page or the app did not answer when asked for their props. When it is
+every story of an app, its on-device Storybook is too old to tell.
+
+```
+warning: the stories have no link to their files: commit 1a2b3c4 has none of them, such as ./src/Button.stories.tsx
+```
+
+The story files are not in the commit that the build is for: they are not committed yet, or `--sha` names
+another commit.
 
 ## Captures on disk (`compare`, `--from-capture`)
 

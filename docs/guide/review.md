@@ -222,6 +222,33 @@ differed, and for how many it has not. **Release** it there or in the list once 
 it decides checks again, in all the variants that were quarantined with it. Whoever can review can do
 both.
 
+### About the story
+
+Under the viewer is also what Storybook knows of the story, and the library shows the same under a
+story's captures:
+
+- **About**: the descriptions of the component and of the story, whether its play function passed, and
+  a link to the story's file on GitHub, at the commit that was captured.
+- **Props**: each prop of the component with its type, and what it is in this story: the value the
+  story sets, or else the default. A story that sets none has no such column.
+
+There is nothing to set up: `targus run` reads it from Storybook while it captures. When something is
+missing:
+
+- **No types, defaults or descriptions of a device's stories**: Storybook gets them from the app's
+  bundle, which has them only if its Babel setup writes them. Without that, the table has the props that
+  the stories of the component set, and what the story files say themselves in `argTypes` and
+  `parameters.docs.description`.
+- **No functions**: an on-device Storybook does not send the functions a story sets, such as `onPress`.
+- **No link to the file**: the commit does not have the file, or `targus run` ran outside the folder
+  that Storybook is built from, such as `apps/mobile`, and the repository has several files that could
+  be meant.
+- **Nothing at all**: the build was made by an older CLI, or its log has a
+  [warning](troubleshooting.md#the-props-of-a-story-are-missing).
+
+The args are stored as text with the build, where everyone who can open the project reads them. Keep real
+tokens and customer data out of stories.
+
 ### History
 
 Under the viewer, **History** lists every build in which this story was new, changed, removed,

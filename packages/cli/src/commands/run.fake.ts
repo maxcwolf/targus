@@ -17,6 +17,8 @@ export function fakeGit(base = 'main', merged?: string): GitMetadata {
   return {
     headSha: () => Promise.resolve(headSha),
     currentBranch: () => Promise.resolve('feature/x'),
+    folder: () => Promise.resolve(''),
+    filesAt: () => Promise.resolve([]),
     isShallow: () => Promise.resolve(false),
     headParents: () => Promise.resolve([]),
     fetchBase: () => Promise.resolve(),

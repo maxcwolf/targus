@@ -5,6 +5,7 @@ import { BuildStories, maxDisplayValueLength, maxDocumentedProps } from './story
 const prop = {
   name: 'size',
   type: "'small' | 'large'",
+  required: true,
   description: null,
   defaultValue: "'small'",
   control: 'select',
@@ -28,6 +29,15 @@ const accepts = (overrides: object) =>
 describe('BuildStories', () => {
   it('reads a document, with no thumbnails when it names none', () => {
     expect(BuildStories.parse(document)).toEqual({ ...document, thumbnails: {} });
+  });
+
+  it('takes a prop that does not say whether it is required for an optional one', () => {
+    const rest = { ...prop, required: undefined };
+    const parsed = BuildStories.parse({
+      ...document,
+      components: { Button: { description: null, props: [rest] } },
+    });
+    expect(parsed.components.Button?.props[0]?.required).toBe(false);
   });
 
   it('refuses another version, so an old reader never misreads a new document', () => {

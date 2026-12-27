@@ -23,6 +23,8 @@ function fakeGit(
     calls,
     headSha: () => record('headSha', head),
     currentBranch: () => record('currentBranch', 'feature/button'),
+    folder: () => Promise.resolve('apps/mobile/'),
+    filesAt: (sha) => Promise.resolve([`${sha}.ts`]),
     isShallow: () => record('isShallow', false),
     headParents: () => record('headParents', []),
     fetchBase: (branch) => record(`fetchBase ${branch}`, undefined),
@@ -51,6 +53,7 @@ describe('readGitInfo', () => {
       sha: head,
       mergeBaseSha: mergeBase,
       ancestors: [ancestor],
+      repository: { folder: 'apps/mobile/', files: [`${head}.ts`] },
     });
     expect(git.calls).toEqual([
       'headSha',
@@ -70,7 +73,14 @@ describe('readGitInfo', () => {
       sha: override,
       mergeBaseSha: mergeBase,
       ancestors: [ancestor],
+      repository: { folder: 'apps/mobile/', files: [`${override}.ts`] },
     });
+  });
+
+  it('goes on without the files when git cannot list them', async () => {
+    const git = fakeGit({ filesAt: () => Promise.reject(new Error('git took too long')) });
+
+    expect(await readGitInfo(git, 'main')).toMatchObject({ sha: head, repository: null });
   });
 
   it('explains a missing git checkout', async () => {
@@ -96,6 +106,7 @@ describe('readGitInfo base branch', () => {
       sha: head,
       mergeBaseSha: null,
       ancestors: [],
+      repository: { folder: 'apps/mobile/', files: [`${head}.ts`] },
     });
   });
 

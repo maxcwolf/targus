@@ -1,4 +1,4 @@
-import type { SkippedStory, StoryIndexEntry } from '@targus/core';
+import type { BuildStories, SkippedStory, StoryIndexEntry } from '@targus/core';
 
 import {
   captureStory,
@@ -10,6 +10,7 @@ import {
 import { StoryEndedAppError } from './device-app.ts';
 import { defaultSettings, DeviceSwitch } from './device-variants.ts';
 import { selectStories } from './select-stories.ts';
+import { describeCaptured, mergeDetails } from './story-details.ts';
 
 export type { CaptureDevice, CaptureOptions, CaptureResult } from './capture-story.ts';
 
@@ -17,6 +18,8 @@ export interface CaptureReport {
   readonly stories: readonly CaptureResult[];
   /** Stories left out on purpose, by their own parameters, `filter`, `limit` or `leaveOut`. */
   readonly skipped: readonly SkippedStory[];
+  /** What Storybook said of the stories, for the review UI; absent in an older capture. */
+  readonly details?: BuildStories | undefined;
   readonly startedAt: string;
   readonly durationMs: number;
 }
@@ -76,10 +79,12 @@ export async function captureStories(input: CaptureStoriesInput): Promise<Captur
   const { stories, skipped: notSelected } = selectStories(index, options);
   const results: CaptureResult[] = [];
   const skipped = [...notSelected];
+  const details: (BuildStories | null)[] = [];
   if (stories.length > 0) await checkAppearance(input);
   for (const [position, story] of stories.entries()) {
     const outcome = await captureOne(input, story);
     input.signal?.throwIfAborted();
+    details.push(await describeCaptured(channel, story, outcome === 'skipped' ? [] : outcome));
     if (outcome === 'skipped') {
       skipped.push({ storyId: story.id, reason: 'parameter' });
       input.onProgress?.({
@@ -98,6 +103,7 @@ export async function captureStories(input: CaptureStoriesInput): Promise<Captur
   return {
     stories: results,
     skipped,
+    details: mergeDetails(details),
     startedAt: startedAt.toISOString(),
     durationMs: elapsedMs(clock, startedAt),
   };

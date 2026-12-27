@@ -3,12 +3,15 @@ import { pendingAssets, waitForAssets } from '../capture/web-page-scripts.ts';
 import {
   applyGlobals,
   hasStarted,
+  isPlaying,
   readStoryOutcome,
   readStoryParameters,
   waitForStore,
   type PreviewOutcome,
   type StoryParametersRead,
 } from '../capture/web-preview-scripts.ts';
+import { unfinishedPlay } from '../capture/play-error.ts';
+import { readStoryDocs, toMarked, type StoryDocs } from '../capture/web-story-docs.ts';
 import type { BrowserPage } from './browser-page.ts';
 
 /** How long the network has to be quiet before a story counts as loaded. */
@@ -55,8 +58,14 @@ export class OpenStory {
     return this.evaluate(inPage(readStoryParameters, waitForStore, this.id), 'could not be loaded');
   }
 
+  /** What Storybook knows of the story; null for a page that is stuck, or does not know it. */
+  readDocs(): Promise<StoryDocs | null> {
+    const asked = this.page.evaluate<StoryDocs | null>(inPage(readStoryDocs, toMarked, this.id));
+    return withTimeout(asked, lastWordsMs, () => 'the page is stuck').catch(() => null);
+  }
+
   whenRendered(): Promise<PreviewOutcome> {
-    return this.evaluate(inPage(readStoryOutcome), 'did not render');
+    return this.whileItPlays(this.evaluate(inPage(readStoryOutcome), 'did not render'));
   }
 
   /** Whether the preview started, so that what went wrong is this story's own problem. */
@@ -67,9 +76,11 @@ export class OpenStory {
 
   /** Make sure a mode's globals are in force; one that Storybook does not take is an error. */
   async applyGlobals(globals: Readonly<Record<string, unknown>>): Promise<void> {
-    const refused = await this.evaluate<string[]>(
-      inPage(applyGlobals, globals),
-      'did not render again with the globals of its mode',
+    const refused = await this.whileItPlays(
+      this.evaluate<string[]>(
+        inPage(applyGlobals, globals),
+        'did not render again with the globals of its mode',
+      ),
     );
     if (refused.length > 0) {
       throw new Error(
@@ -88,6 +99,18 @@ export class OpenStory {
     await this.whenAssetsLoaded();
     await this.page.whenNetworkQuiet(networkQuietMs, networkLimitMs);
     await this.whenAssetsLoaded();
+  }
+
+  /** `render`, whose timeout is put down to the play function when the story still waits for it. */
+  private async whileItPlays<T>(render: Promise<T>): Promise<T> {
+    try {
+      return await render;
+    } catch (error) {
+      if (!(error instanceof PageTimeoutError)) throw error;
+      const asked = this.page.evaluate<boolean>(inPage(isPlaying));
+      const playing = await withTimeout(asked, lastWordsMs, () => '').catch(() => false);
+      throw playing ? new Error(unfinishedPlay(this.timeoutMs), { cause: error }) : error;
+    }
   }
 
   private async whenAssetsLoaded(): Promise<void> {

@@ -81,3 +81,4 @@ the same change.
 | [0064](0064-the-bundler-says-what-changed.md) | The bundler says what changed, and only that is captured | accepted |
 | [0065](0065-a-capture-proves-what-it-shows.md) | A device capture proves what it shows, and one story does not end it | accepted |
 | [0066](0066-a-main-build-needs-proof.md) | A build is one of the default branch only when the CI event proves it | accepted |
+| [0067](0067-what-storybook-knows-of-a-story.md) | What Storybook knows of a story comes with its capture | accepted |

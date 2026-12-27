@@ -80,6 +80,14 @@ describe('WsStorybookChannel with a play function', () => {
     });
   });
 
+  it('says so when the play function never ends', async () => {
+    const { app, selection } = await selecting('toggle--stuck');
+    phase(app, 'toggle--stuck', 'playing');
+    app.send('targus/storyParameters', { storyId: 'toggle--stuck' });
+
+    await expect(selection).rejects.toThrow('play function: it did not finish within 1000 ms');
+  });
+
   it("ignores another story's phases and a phase it cannot read", async () => {
     const { app, selection } = await selecting('toggle--plain');
     phase(app, 'toggle--other', 'playing');
@@ -88,5 +96,29 @@ describe('WsStorybookChannel with a play function', () => {
     app.send('targus/storyParameters', { storyId: 'toggle--plain' });
 
     expect(await selection).toMatchObject({ kind: 'rendered' });
+  });
+});
+
+describe('WsStorybookChannel.describeStory', () => {
+  it('answers with what Storybook said when it prepared the story', async () => {
+    const { app, selection } = await selecting('toggle--played');
+    app.send('storyPrepared', {
+      id: 'toggle--played',
+      parameters: { docs: { description: { component: 'Two tabs' } } },
+      argTypes: { active: { type: { name: 'boolean', required: true } } },
+      initialArgs: { active: true, onToggle: '_undefined_' },
+    });
+    phase(app, 'toggle--played', 'playing');
+    app.send('targus/storyParameters', { storyId: 'toggle--played' });
+    app.send('storyRendered', 'toggle--played');
+    await selection;
+
+    expect(await channel?.describeStory('toggle--played')).toMatchObject({
+      component: { description: 'Two tabs', props: [{ name: 'active', required: true }] },
+      description: null,
+      args: [{ name: 'active', value: 'true' }],
+      hasPlay: true,
+    });
+    expect(await channel?.describeStory('toggle--other')).toBeNull();
   });
 });

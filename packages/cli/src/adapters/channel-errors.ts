@@ -1,6 +1,8 @@
 import { TargusError, type CaptureMode } from '@targus/core';
 
+import { unfinishedPlay } from '../capture/play-error.ts';
 import { formatDuration } from '../duration.ts';
+import type { StoryProgress } from './story-tracker.ts';
 
 export function notConnected(port: number, timeoutMs: number): TargusError {
   return new TargusError(
@@ -43,10 +45,12 @@ export function undeclared(
 export function selectionTimeout(
   storyId: string,
   timeoutMs: number,
-  { isRendered, isAwake }: { readonly isRendered: boolean; readonly isAwake: boolean },
+  progress: StoryProgress | undefined,
+  isAwake: boolean,
 ): Error {
+  if (progress === 'playing') return new Error(unfinishedPlay(timeoutMs));
   const timeout = `timeout after ${timeoutMs}ms`;
-  if (!isRendered) return new Error(`${timeout} waiting for storyRendered ${storyId}`);
+  if (progress !== 'rendered') return new Error(`${timeout} waiting for storyRendered ${storyId}`);
   if (!isAwake) return new Error(`${timeout}: the app is still rendering ${storyId}`);
   return new Error(
     `${timeout}: ${storyId} never mounted inside withTargus. A decorator ` +

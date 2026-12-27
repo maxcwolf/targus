@@ -29,6 +29,7 @@ import {
   type DiffImage,
   type StoryJudge,
 } from './story-result.ts';
+import { uploadStoryDetails, type RepositoryFiles } from './story-details.ts';
 import type { TargusApi } from './targus-api.ts';
 import { imageWorkers, uploadImages } from './upload-images.ts';
 import { withinRequest } from './within-request.ts';
@@ -40,6 +41,8 @@ export interface RunGitInfo {
   readonly sha: string;
   readonly mergeBaseSha: string | null;
   readonly ancestors: readonly string[];
+  /** What the commit holds; null, or left out, when git does not say, and then no story has a link. */
+  readonly repository?: RepositoryFiles | null;
 }
 
 /** The limit on differing pixels is not an input: the server sends it with the new build (ADR 0028). */
@@ -237,6 +240,7 @@ export async function runBuild(input: RunBuildInput): Promise<RunBuildOutput> {
   const request = createBuildRequest(input);
   const created = await input.api.createBuild(request);
   await uploadModules(input, created.build.id);
+  await uploadStoryDetails(input, created);
   const { results, diffs } = await judgeAll(input, created);
   const captured = input.report.stories.filter(isCaptured);
   const { api, clock, log = () => undefined } = input;

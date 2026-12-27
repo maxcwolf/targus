@@ -62,6 +62,22 @@ describe('GitCli timeouts', () => {
 });
 
 describe('GitCli commands', () => {
+  it('reads the folder it runs in, which is empty at the root', async () => {
+    const inFolder = fakeGit({ 'rev-parse --show-prefix': 'apps/my app/\n' });
+    await expect(new GitCli({ exec: inFolder.exec }).folder()).resolves.toBe('apps/my app/');
+    const atRoot = fakeGit({ 'rev-parse --show-prefix': '\n' });
+    await expect(new GitCli({ exec: atRoot.exec }).folder()).resolves.toBe('');
+  });
+
+  it('lists the files of a commit, whatever their names', async () => {
+    const command = `ls-tree -r -z --name-only --full-tree ${sha}`;
+    const fake = fakeGit({ [command]: 'README.md\0apps/my app/é.stories.tsx\0' });
+    expect(await new GitCli({ exec: fake.exec }).filesAt(sha)).toEqual([
+      'README.md',
+      'apps/my app/é.stories.tsx',
+    ]);
+  });
+
   it('reads HEAD and the current branch', async () => {
     const fake = fakeGit({
       'rev-parse HEAD': `${sha}\n`,

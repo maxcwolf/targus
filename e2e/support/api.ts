@@ -31,6 +31,21 @@ const BuildBody = z.object({
 });
 export type BuildBody = z.infer<typeof BuildBody>;
 
+const BuildStoriesBody = z.object({
+  components: z.record(
+    z.string(),
+    z.object({ props: z.array(z.object({ name: z.string(), required: z.boolean() })) }),
+  ),
+  stories: z.record(
+    z.string(),
+    z.object({
+      description: z.string().nullable(),
+      args: z.array(z.object({ name: z.string(), value: z.string() })),
+      play: z.string(),
+    }),
+  ),
+});
+
 const SnapshotsBody = z.object({
   snapshots: z.array(
     z.object({
@@ -91,6 +106,16 @@ export async function listSnapshots(
     headers: bearer(token),
   });
   return SnapshotsBody.parse(await json(response)).snapshots;
+}
+
+/** What the build knows of its stories: descriptions, args and the props of their components. */
+export async function getBuildStories(
+  request: APIRequestContext,
+  token: string,
+  buildId: string,
+): Promise<z.infer<typeof BuildStoriesBody>> {
+  const response = await request.get(`/api/builds/${buildId}/stories`, { headers: bearer(token) });
+  return BuildStoriesBody.parse(await json(response));
 }
 
 export async function getImage(

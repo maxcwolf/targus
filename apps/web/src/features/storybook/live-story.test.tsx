@@ -91,7 +91,8 @@ describe('what the preview says', () => {
       args: { [name]: name },
     });
 
-    expect(controls().getAllByText(name)).toHaveLength(2);
+    expect(controls().getByText(name)).toBeVisible();
+    expect(controls().getByText(JSON.stringify(name))).toBeVisible();
     expect(document.querySelector('.controls img')).toBeNull();
   });
 

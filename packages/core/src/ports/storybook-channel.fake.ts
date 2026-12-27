@@ -1,5 +1,6 @@
 import type {
   CaptureMode,
+  ReportedStory,
   ShownStory,
   StoryIndexEntry,
   StorybookChannel,
@@ -32,6 +33,8 @@ export interface FakeStorybookChannel extends StorybookChannel {
   setAnimating(storyId: string): void;
   /** Make selecting `storyId` open a native dialog: `dialogOpened` until the next `relaunch`. */
   setOpensDialog(storyId: string): void;
+  /** Script what Storybook says of `storyId`; by default it says nothing. */
+  setDescription(storyId: string, description: ReportedStory): void;
   /** Drop the app's connection: `whenDisconnected()` resolves. */
   disconnect(): void;
 }
@@ -53,6 +56,18 @@ function createShownQueue(): Pick<FakeStorybookChannel, 'queueShown'> & {
       next.set(storyId, [...(next.get(storyId) ?? []), ...shown]);
     },
     shownStory: (storyId) => next.get(storyId)?.shift() ?? { kind: 'shown' },
+  };
+}
+
+function createDescriptions(): Pick<FakeStorybookChannel, 'setDescription'> & {
+  readonly describeStory: (storyId: string) => Promise<ReportedStory | null>;
+} {
+  const descriptions = new Map<string, ReportedStory>();
+  return {
+    setDescription: (storyId, description) => {
+      descriptions.set(storyId, description);
+    },
+    describeStory: (storyId) => Promise.resolve(descriptions.get(storyId) ?? null),
   };
 }
 
@@ -137,6 +152,7 @@ export function createFakeStorybookChannel(
     setOutcome: (storyId, outcome) => {
       outcomes.set(storyId, outcome);
     },
+    ...createDescriptions(),
     ...createShownQueue(),
     ...leftovers,
     get dialogOpened() {

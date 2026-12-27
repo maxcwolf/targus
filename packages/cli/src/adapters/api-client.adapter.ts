@@ -1,6 +1,7 @@
 import { setTimeout as delay } from 'node:timers/promises';
 
 import {
+  BuildStories,
   CompleteStorybookResponse,
   CreateBuildResponse,
   CurrentProjectResponse,
@@ -72,6 +73,9 @@ interface ApiRequest {
 const modulesRoute = (buildId: string): string =>
   `/api/builds/${encodeURIComponent(buildId)}/modules`;
 
+const storiesRoute = (buildId: string): string =>
+  `/api/builds/${encodeURIComponent(buildId)}/stories`;
+
 const bytesOf = async (response: Response): Promise<Uint8Array> =>
   new Uint8Array(await response.arrayBuffer());
 
@@ -131,6 +135,17 @@ export class TargusApiClient implements TargusApi {
     const body = new Uint8Array(modules);
     const request = { method: 'PUT', route: modulesRoute(buildId), body, idempotent: true };
     await this.send({ ...request, contentType: 'application/gzip' }, bytesOf);
+  }
+
+  async getBuildStories(buildId: string): Promise<BuildStories> {
+    const request = { method: 'GET', route: storiesRoute(buildId), idempotent: true };
+    return this.send(request, (response) => parse(request, response, BuildStories));
+  }
+
+  /** Retried: it replaces what the build had. */
+  async putBuildStories(buildId: string, stories: BuildStories): Promise<void> {
+    const send = { method: 'PUT', route: storiesRoute(buildId), idempotent: true };
+    await this.json(send, stories, UploadFileResponse);
   }
 
   async uploadImage(hash: string, png: Uint8Array): Promise<UploadImageResponse> {

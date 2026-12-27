@@ -1,4 +1,4 @@
-import { mkdtemp, rm, readFile, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -38,6 +38,8 @@ const run = {
   settleMs: 300,
   stabilityGapMs: 150,
 };
+
+const startedAt = '2026-11-04T10:00:00.000Z';
 
 let dir: string;
 
@@ -117,5 +119,35 @@ describe('loadCapture of a directory that was changed', () => {
     await writeFile(manifest, text.replace('"a--ok.png"', '"../secret.png"'));
 
     await expect(loadCapture(dir)).rejects.toThrow('is not a file beside the manifest');
+  });
+});
+
+describe('loadCapture of the details', () => {
+  it('reads back what the stories said of themselves', async () => {
+    const details = {
+      version: 1 as const,
+      components: { A: { description: 'An A', props: [] } },
+      stories: {
+        'a--ok': {
+          ...{ title: 'A', sourcePath: './A.stories.tsx', description: null, args: [] },
+          play: 'passed' as const,
+        },
+      },
+      thumbnails: {},
+    };
+    const report = { stories: [base], skipped: [], details, startedAt, durationMs: 9 };
+    await writeCaptureOutput(dir, report, run);
+
+    expect((await loadCapture(dir)).report).toEqual(report);
+  });
+
+  it('goes without them when it cannot read them, which costs the build nothing', async () => {
+    const report = { stories: [base], skipped: [], startedAt, durationMs: 9 };
+    await writeCaptureOutput(dir, report, run);
+    const file = path.join(dir, 'manifest.json');
+    const manifest = JSON.parse(await readFile(file, 'utf8')) as object;
+    await writeFile(file, JSON.stringify({ ...manifest, details: { version: 2 } }));
+
+    expect((await loadCapture(dir)).report).toEqual({ ...report, details: undefined });
   });
 });

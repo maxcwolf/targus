@@ -4,6 +4,7 @@ import {
   PublishStorybookRequest,
   SubmitResultsRequest,
   TargusError,
+  type BuildStories,
   type CreateBuildRequest,
   type CreateBuildResponse,
   type CurrentProjectResponse,
@@ -23,6 +24,12 @@ export type FakeApiCall =
   | { readonly method: 'findBaseline'; readonly request: FindBaselineRequest }
   | { readonly method: 'getModules'; readonly buildId: string }
   | { readonly method: 'putModules'; readonly buildId: string; readonly modules: Uint8Array }
+  | { readonly method: 'getBuildStories'; readonly buildId: string }
+  | {
+      readonly method: 'putBuildStories';
+      readonly buildId: string;
+      readonly stories: BuildStories;
+    }
   | { readonly method: 'createBuild'; readonly request: CreateBuildRequest }
   | { readonly method: 'uploadImage'; readonly hash: string }
   | { readonly method: 'getImage'; readonly hash: string }
@@ -71,6 +78,10 @@ export interface FakeTargusApiOptions {
   readonly modules?: Uint8Array | Error;
   /** What `putModules` rejects with; it stores the list if unset. */
   readonly putModulesError?: Error;
+  /** What `getBuildStories` answers, or the error it rejects with; `not_found` if unset. */
+  readonly buildStories?: BuildStories | Error;
+  /** What `putBuildStories` rejects with; it stores the document if unset. */
+  readonly putBuildStoriesError?: Error;
   /** What `listSnapshots` answers; nothing if unset. */
   readonly snapshots?: readonly Snapshot[];
   /** Why `skipReview` posts no check; it posts one if unset. */
@@ -179,6 +190,26 @@ function moduleCalls(
   };
 }
 
+/** The calls about the details of the stories. */
+function detailsCalls(
+  { buildStories, putBuildStoriesError }: FakeTargusApiOptions,
+  calls: FakeApiCall[],
+): Pick<TargusApi, 'getBuildStories' | 'putBuildStories'> {
+  return {
+    getBuildStories: (buildId) => {
+      calls.push({ method: 'getBuildStories', buildId });
+      const answer = buildStories ?? new TargusError('not_found', 'Not found');
+      return answer instanceof Error ? Promise.reject(answer) : Promise.resolve(answer);
+    },
+    putBuildStories: (buildId, stories) => {
+      calls.push({ method: 'putBuildStories', buildId, stories });
+      return putBuildStoriesError === undefined
+        ? Promise.resolve()
+        : Promise.reject(putBuildStoriesError);
+    },
+  };
+}
+
 /** Publishing a Storybook: only a complete one has a page, as on the real server. */
 function storybookCalls(
   { sentFiles = [], publishStorybookError, uploadFileError }: FakeTargusApiOptions,
@@ -253,6 +284,7 @@ export function createFakeTargusApi(options: FakeTargusApiOptions = {}): FakeTar
       calls.filter((call): call is Extract<FakeApiCall, { method: M }> => call.method === method),
     ...answers(options, calls),
     ...moduleCalls(options, calls),
+    ...detailsCalls(options, calls),
     ...storybookCalls(options, calls),
     createBuild: (request): Promise<CreateBuildResponse> => {
       calls.push({ method: 'createBuild', request });

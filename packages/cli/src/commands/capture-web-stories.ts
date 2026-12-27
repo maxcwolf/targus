@@ -19,6 +19,7 @@ import { compareWithCore } from '../capture/compare-images.ts';
 import { inParallel } from '../capture/in-parallel.ts';
 import { sha256Hex } from '../capture/png.ts';
 import { selectStories, type StorySelection } from '../capture/select-stories.ts';
+import { mergeDetails } from '../capture/story-details.ts';
 import { progressLine } from './capture.ts';
 
 /**
@@ -113,6 +114,7 @@ class WebStoriesCapture {
     return {
       stories: reports.flatMap((report) => report.stories),
       skipped: [...skipped, ...reports.flatMap((report) => report.skipped)],
+      details: mergeDetails(reports.map((report) => report.details)),
       startedAt: startedAt.toISOString(),
       durationMs: clock.now().getTime() - startedAt.getTime(),
     };

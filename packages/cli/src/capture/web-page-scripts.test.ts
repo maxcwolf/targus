@@ -35,6 +35,7 @@ function assetsWindow(
     __targus: {
       outcome: Promise.resolve({ kind: 'rendered' }),
       renders: 1,
+      playing: false,
       lateError: null,
       previewError: null,
       store: () => undefined,

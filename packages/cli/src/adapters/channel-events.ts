@@ -1,9 +1,12 @@
 import {
+  describeStory,
+  fromTelejson,
   parseCaptureParameters,
   StoryParametersPayload,
   storyParametersEvent,
   type ParsedStoryParameters,
   type RawCaptureParameters,
+  type StoryDescription,
   type StoryIndexEntry,
 } from '@targus/core';
 import { z } from 'zod';
@@ -22,11 +25,12 @@ export type StoryEvent =
   /** The app's own start-up selection: until it, a selection of ours would be overridden. */
   | { readonly kind: 'opened'; readonly storyId: string }
   | { readonly kind: 'selected'; readonly storyId: string }
-  /** The story's parameters, sent before it renders. */
+  /** What the story is made of, sent before it renders. */
   | {
       readonly kind: 'prepared';
       readonly storyId: string;
       readonly parameters: ParsedStoryParameters;
+      readonly description: StoryDescription;
     }
   | { readonly kind: 'signal'; readonly storyId: string; readonly signal: RenderSignal }
   | { readonly kind: 'phase'; readonly storyId: string; readonly phase: string }
@@ -58,51 +62,6 @@ const StoryErrorPayload = StoryParametersPayload.extend({ message: z.string() })
 const RenderPhasePayload = z.object({ storyId: z.string(), newPhase: z.string() });
 const ThrownPayload = z.object({ message: z.string().min(1) });
 const ErroredPayload = z.object({ title: z.string(), description: z.string().optional() });
-
-/**
- * Storybook's channel serialises with telejson, which has no `undefined` and sends it as this
- * string instead (an app on an older decorator sends `targus: undefined` for every story that
- * sets no parameters). Put the value back before validating.
- */
-export const telejsonUndefined = '_undefined_';
-
-/**
- * What telejson sends for an object or array it has sent before in the same message, such as a
- * constant that two parameters share: this, then the JSON path of the first one.
- */
-const telejsonDuplicate = '_duplicate_';
-
-/** How many references are followed one inside the other; only a circular value has more. */
-const maxReferences = 5;
-
-/** The value in `payload`, a message's first argument, that a telejson reference stands for. */
-function referenced(reference: string, payload: unknown): unknown {
-  const path = z.array(z.string()).safeParse(parseJson(reference.slice(telejsonDuplicate.length)));
-  // The path starts at the message: `args`, then `0`.
-  return path.data?.slice(2).reduce<unknown>((value, key) => {
-    return typeof value === 'object' && value !== null ? Reflect.get(value, key) : undefined;
-  }, payload);
-}
-
-function parseJson(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return undefined;
-  }
-}
-
-function fromTelejson(value: unknown, payload: unknown, references = 0): unknown {
-  if (value === telejsonUndefined) return undefined;
-  if (typeof value === 'string' && value.startsWith(telejsonDuplicate)) {
-    if (references === maxReferences) return undefined;
-    return fromTelejson(referenced(value, payload), payload, references + 1);
-  }
-  const decode = (item: unknown): unknown => fromTelejson(item, payload, references);
-  if (Array.isArray(value)) return value.map(decode);
-  if (typeof value !== 'object' || value === null) return value;
-  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, decode(item)]));
-}
 
 /** The first argument of a message, as it was before Storybook serialised it. */
 export function decodedPayload({ args: [payload] }: ChannelEvent): unknown {
@@ -143,6 +102,7 @@ function readPrepared(payload: unknown): StoryEvent | null {
     kind: 'prepared',
     storyId: id,
     parameters: parametersOf({ targus, chromatic }, payload),
+    description: describeStory(payload),
   };
 }
 

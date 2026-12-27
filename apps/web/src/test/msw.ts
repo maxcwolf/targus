@@ -279,6 +279,7 @@ export const handlers = [
       snapshots: apiState.snapshots.filter((s) => s.buildId === build.id),
     });
   }),
+  http.get('*/api/builds/:buildId/stories', () => notFound()),
   http.post('*/api/snapshots/:snapshotId/review', async ({ params, request }) => {
     apiState.calls.push(`POST /api/snapshots/${String(params.snapshotId)}/review`);
     const { decision, reason } = ReviewRequest.parse(await request.json());

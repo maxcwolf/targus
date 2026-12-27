@@ -20,8 +20,17 @@ interface GlobalsStore {
   get(): Record<string, unknown>;
 }
 
+/** A story as the store has it, as far as a capture reads it. */
+export interface PreparedStory {
+  readonly parameters?: Record<string, unknown>;
+  readonly argTypes?: Record<string, unknown>;
+  readonly initialArgs?: Record<string, unknown>;
+  readonly component?: unknown;
+  readonly playFunction?: unknown;
+}
+
 export interface StoryStore {
-  loadStory(input: { storyId: string }): Promise<{ parameters?: Record<string, unknown> }>;
+  loadStory(input: { storyId: string }): Promise<PreparedStory>;
   /** The globals in force: `userGlobals` since Storybook 8, `globals` in 7. */
   readonly userGlobals?: GlobalsStore;
   readonly globals?: GlobalsStore;
@@ -33,6 +42,8 @@ export interface PreviewRecord {
   readonly outcome: Promise<PreviewOutcome>;
   /** How many times the story has rendered. */
   renders: number;
+  /** Whether the play function of the story is running. */
+  playing: boolean;
   /** An error the preview reported after the story had rendered. */
   lateError: string | null;
   /** Why the preview itself did not start: a broken `.storybook/preview`, for one. */
@@ -66,6 +77,9 @@ export function listenToPreview(
     const { message } = (payload ?? {}) as { message?: unknown };
     return typeof message === 'string' ? message : String(payload);
   };
+  channel.on('storyRenderPhaseChanged', (payload) => {
+    record.playing = ((payload ?? {}) as { newPhase?: unknown }).newPhase === 'playing';
+  });
   channel.on('storyRendered', () => {
     record.renders += 1;
     settle({ kind: 'rendered' });
@@ -103,6 +117,7 @@ export function recordPreview(win: PreviewWindow, listen: typeof listenToPreview
       settle = resolve;
     }),
     renders: 0,
+    playing: false,
     lateError: null,
     previewError: null,
     // Storybook 8 also has a `storyStore`, which throws until `storyStoreValue` is there.
@@ -143,6 +158,11 @@ export function readStoryOutcome(win: Pick<PreviewWindow, '__targus'>): Promise<
     win.__targus?.outcome ??
     Promise.resolve({ kind: 'error', message: 'the targus init script did not run in the page' })
   );
+}
+
+/** Whether the story waits for its play function. */
+export function isPlaying(win: Pick<PreviewWindow, '__targus'>): boolean {
+  return win.__targus?.playing ?? false;
 }
 
 /** The error the preview reported after the story had rendered, if it did. */

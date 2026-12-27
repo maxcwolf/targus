@@ -1,6 +1,7 @@
 import type { Appearance } from '../contracts/build.ts';
 import type { ContentSize } from '../contracts/content-size.ts';
 import type { IgnoredRegion } from '../contracts/snapshot.ts';
+import type { StoryDescription } from '../stories/describe-story.ts';
 
 /** One entry of the story index the app reports over `RN_GET_INDEX`. */
 export interface StoryIndexEntry {
@@ -75,6 +76,11 @@ export type ShownStory =
   | { readonly kind: 'replaced'; readonly by: string }
   | { readonly kind: 'error'; readonly message: string };
 
+/** What Storybook said of a story, for the review UI to show beside its captures. */
+export interface ReportedStory extends StoryDescription {
+  readonly hasPlay: boolean;
+}
+
 /** What the device is set to while a story is on screen, for `StorybookChannel.followSettings`. */
 export interface FollowedSettings {
   readonly appearance: Appearance;
@@ -126,6 +132,11 @@ export interface StorybookChannel {
    * without it cannot tell.
    */
   isAnimating?(): Promise<boolean>;
+  /**
+   * What Storybook said of `storyId`, the story selected last, or null when it said nothing. Asked
+   * for once the story is captured. A channel without it knows of no story more than the index has.
+   */
+  describeStory?(storyId: string): Promise<ReportedStory | null>;
   /**
    * Run `change`, which sets the device, and wait until the app has drawn the story on screen in
    * what the device is set to then: its JavaScript may take seconds, and the screen shows the

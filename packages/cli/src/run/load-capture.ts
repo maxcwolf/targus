@@ -55,6 +55,7 @@ export async function loadCapture(dir: string): Promise<LoadedCapture> {
   const report: CaptureReport = {
     stories,
     skipped: manifest.summary.skipped,
+    details: manifest.details,
     startedAt: manifest.summary.startedAt,
     durationMs: manifest.summary.durationMs,
   };

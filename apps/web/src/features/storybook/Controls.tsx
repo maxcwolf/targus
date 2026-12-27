@@ -2,7 +2,7 @@ import { type ReactElement, useId, useState } from 'react';
 
 import { Button } from '../../components/Button.tsx';
 import { Switch } from '../../components/Switch.tsx';
-import { type ArgControl, type ArgRow, valueText } from './arg-controls.ts';
+import type { ArgControl, ArgRow } from './arg-controls.ts';
 import type { LiveStory } from './useLiveStory.ts';
 
 interface FieldProps {
@@ -130,7 +130,9 @@ function RadioField({ id, value, onChange, control }: ChoiceProps): ReactElement
   );
 }
 
-function Field(props: FieldProps & { readonly control: ArgControl }): ReactElement {
+type FieldControl = Exclude<ArgControl, { readonly kind: 'none' }>;
+
+function Field(props: FieldProps & { readonly control: FieldControl }): ReactElement {
   const { control, ...field } = props;
   switch (control.kind) {
     case 'text':
@@ -143,14 +145,12 @@ function Field(props: FieldProps & { readonly control: ArgControl }): ReactEleme
       return <RadioField {...field} control={control} />;
     case 'boolean':
       return <Switch id={field.id} checked={field.value === true} onChange={field.onChange} />;
-    case 'none':
-      return <span className="mono arg-value">{valueText(field.value)}</span>;
   }
 }
 
 function Row(props: { readonly row: ArgRow; readonly setArg: LiveStory['setArg'] }): ReactElement {
   const { row, setArg } = props;
-  const { name, control, value } = row;
+  const { name, control, value, text } = row;
   const id = useId();
   const onChange = (next: unknown): void => {
     setArg(name, next);
@@ -160,7 +160,11 @@ function Row(props: { readonly row: ArgRow; readonly setArg: LiveStory['setArg']
   return (
     <div className="arg" role={single ? undefined : 'group'} aria-label={single ? undefined : name}>
       {single ? <label htmlFor={id}>{name}</label> : <span className="arg-name">{name}</span>}
-      <Field {...{ id, control, value, onChange }} />
+      {control.kind === 'none' ? (
+        <span className="mono arg-value">{text}</span>
+      ) : (
+        <Field {...{ id, control, value, onChange }} />
+      )}
     </div>
   );
 }

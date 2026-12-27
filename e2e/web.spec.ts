@@ -2,10 +2,10 @@ import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { expect, test } from '@playwright/test';
+import { expect, test, type APIRequestContext } from '@playwright/test';
 
 import { e2eConfig } from './config.ts';
-import { createProject, getBuild, listSnapshots } from './support/api.ts';
+import { createProject, getBuild, getBuildStories, listSnapshots } from './support/api.ts';
 import { headSha, targusRun } from './support/cli.ts';
 
 const apiUrl = `http://127.0.0.1:${e2eConfig.port}`;
@@ -27,6 +27,20 @@ async function runWeb(token: string) {
   const sha = await headSha();
   const target = ['--platform', 'web', '--storybook', storybook, '--out', outDir];
   return targusRun(token, [...target, '--branch', 'main', '--sha', sha, '--api-url', apiUrl]);
+}
+
+/** What the fixture's story store says of a story is stored with the build. */
+async function expectStoryDetails(request: APIRequestContext, token: string, buildId: string) {
+  const { stories, components } = await getBuildStories(request, token, buildId);
+  expect(stories['swatch--red']).toMatchObject({
+    description: 'The colour of an error.',
+    args: [
+      { name: 'colour', value: '"#e00000"' },
+      { name: 'onPress', value: 'function press' },
+    ],
+    play: 'none',
+  });
+  expect(components.Swatch?.props).toMatchObject([{ name: 'colour', required: true }]);
 }
 
 test('targus run --platform web captures a Storybook in Chromium and opens a web build', async ({
@@ -66,6 +80,8 @@ test('targus run --platform web captures a Storybook in Chromium and opens a web
   ]);
   const themed = snapshots.filter((snapshot) => snapshot.storyId === 'swatch--themed');
   expect(new Set(themed.map((snapshot) => snapshot.imageHash)).size).toBe(3);
+
+  await expectStoryDetails(request, token, run.buildId);
 
   expect((await readdir(outDir)).sort()).toEqual([
     'manifest.json',

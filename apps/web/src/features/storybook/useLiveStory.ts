@@ -144,10 +144,7 @@ function ask<Type extends keyof PreviewRequests>(
 }
 
 function useArgRows(prepared: Prepared | undefined): readonly ArgRow[] | undefined {
-  return useMemo(
-    () => prepared && argRows(prepared.argTypes, prepared.args, prepared.read),
-    [prepared],
-  );
+  return useMemo(() => prepared && argRows(prepared.argTypes, prepared.args), [prepared]);
 }
 
 function phaseOf(gone: boolean, running: boolean, silent: boolean): LiveStory['phase'] {

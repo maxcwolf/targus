@@ -1,7 +1,7 @@
 // Features import data access from here only, never from the files behind it
 // (.dependency-cruiser.cjs `web-features-use-api-client-index`).
 export { getMe, logout, signInUrl } from './auth.ts';
-export { approveAll, getBuild, listSnapshots, reviewSnapshots } from './builds.ts';
+export { approveAll, getBuild, getBuildStories, listSnapshots, reviewSnapshots } from './builds.ts';
 export {
   countComments,
   editComment,

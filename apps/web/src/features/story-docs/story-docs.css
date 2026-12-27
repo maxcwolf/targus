@@ -1,0 +1,114 @@
+/* What is known of a story beside its pictures: a few lines about it, and its props. */
+.story-docs {
+  max-width: 960px;
+  font-size: var(--fs-md);
+}
+.story-docs > .section-label:first-child {
+  margin-top: var(--space-5);
+}
+.story-docs code {
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+.story-about {
+  max-width: 720px;
+}
+.story-about > * + * {
+  margin-top: var(--space-2);
+}
+.story-about a {
+  overflow-wrap: anywhere;
+}
+.play-passed,
+.play-failed {
+  font-weight: 700;
+}
+.play-passed {
+  color: var(--positive-text);
+}
+.play-failed {
+  color: var(--negative-text);
+}
+.props-table {
+  width: 100%;
+  table-layout: fixed;
+  border: 1px solid var(--border);
+  border-collapse: collapse;
+  background: var(--surface);
+}
+.props-table :is(th, td) {
+  padding: var(--space-2) var(--space-3);
+  text-align: left;
+  vertical-align: top;
+}
+.props-table tbody tr {
+  border-top: 1px solid var(--border);
+}
+.props-table thead th {
+  color: var(--lighter);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+}
+.props-table thead th:first-child {
+  width: 26%;
+}
+.props-table thead th:nth-child(2):not(:last-child) {
+  width: 32%;
+}
+.props-table tbody th {
+  font-weight: 400;
+}
+.props-table tbody th code {
+  font-weight: 700;
+}
+.prop-required {
+  color: var(--lighter);
+  font-size: var(--fs-sm);
+}
+.story-docs :is(ul, ol) {
+  margin: 0;
+  padding-left: var(--space-5);
+}
+.story-docs pre {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius);
+  background: var(--fill);
+  font-family: var(--mono);
+  font-size: var(--fs-sm);
+  overflow-x: auto;
+}
+.prop-about > * + * {
+  margin-top: 2px;
+}
+.props-more {
+  margin-top: var(--space-2);
+}
+@media (width < 640px) {
+  /* Name and value side by side, and what the prop is under both. */
+  .props-table,
+  .props-table tbody {
+    display: block;
+  }
+  .props-table thead {
+    display: none;
+  }
+  .props-table tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2px var(--space-3);
+    padding: var(--space-2) var(--space-3);
+  }
+  .props-table tbody tr:first-child {
+    border-top: 0;
+  }
+  .props-table tbody :is(th, td) {
+    padding: 0;
+  }
+  .prop-about {
+    grid-column: 1 / -1;
+  }
+  .prop-about:empty {
+    display: none;
+  }
+}

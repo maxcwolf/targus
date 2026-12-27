@@ -1,11 +1,16 @@
 import type {
   ParsedStoryParameters,
+  ReportedStory,
   ShownStory,
   StoryCaptureParameters,
+  StoryDescription,
   StorySelection,
 } from '@targus/core';
 
 import type { RenderSignal, StoryEvent } from './channel-events.ts';
+
+/** Storybook says `rendered` once the play function, if there is one, is done. */
+export type StoryProgress = 'rendering' | 'playing' | 'rendered';
 
 /** What the app has said about one story since it was last selected. */
 interface StoryState {
@@ -36,6 +41,7 @@ export class StoryTracker {
   /** The story the app opened by itself at start-up, or null until it has. */
   opened: string | null = null;
   private readonly states = new Map<string, StoryState>();
+  private readonly descriptions = new Map<string, StoryDescription>();
   /** Stories seen running a play function. */
   private readonly players = new Set<string>();
   /** Each story's state before its last selection, for a `storyUnchanged` answer. */
@@ -68,6 +74,18 @@ export class StoryTracker {
   /** Whether `storyId` has a play function, which it was seen running. */
   hasPlay(storyId: string): boolean {
     return this.players.has(storyId);
+  }
+
+  /** How far `storyId` has got. */
+  progressOf(storyId: string): StoryProgress {
+    if (this.hasSignal(storyId)) return 'rendered';
+    return this.states.get(storyId)?.playing === true ? 'playing' : 'rendering';
+  }
+
+  /** What Storybook said of `storyId` when it prepared it, or null when it has not. */
+  description(storyId: string): ReportedStory | null {
+    const description = this.descriptions.get(storyId);
+    return description === undefined ? null : { ...description, hasPlay: this.hasPlay(storyId) };
   }
 
   /** The parameters the app has reported for `storyId`, when they are valid. */
@@ -146,6 +164,7 @@ export class StoryTracker {
         break;
       case 'prepared':
         this.state(event.storyId).parameters = event.parameters;
+        this.descriptions.set(event.storyId, event.description);
         break;
       case 'signal':
         this.observeSignal(event.storyId, event.signal);

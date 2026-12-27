@@ -1,7 +1,7 @@
+import { displayValue, isTelejsonMark, resolveTelejson } from '@targus/core/browser';
 import { z } from 'zod';
 
-import type { ArgRecord } from './channel.ts';
-import { Mark, type ReadValue } from './telejson.ts';
+import type { Told } from './channel.ts';
 
 /** A value that arrives whole through the channel, so it can be sent back as it was. */
 export type PlainValue = string | number | boolean | null | undefined;
@@ -13,7 +13,8 @@ export interface ArgOption {
 
 /** How an arg is changed. One that is not listed here can only be looked at. */
 export type ArgControl =
-  | { readonly kind: 'text' | 'boolean' | 'none' }
+  | { readonly kind: 'none' }
+  | { readonly kind: 'text' | 'boolean' }
   | {
       readonly kind: 'number';
       readonly min?: number | undefined;
@@ -27,6 +28,8 @@ export interface ArgRow {
   readonly name: string;
   readonly control: ArgControl;
   readonly value: unknown;
+  /** The value in words, for an arg that can only be looked at. */
+  readonly text: string;
 }
 
 /** More than any component has; a message of many thousands must not freeze the page. */
@@ -53,9 +56,14 @@ const ArgType = z.object({
 
 const none: ArgControl = { kind: 'none' };
 
+/** Not so for a date or a function, which arrive as text that stands for them. */
 function isPlain(value: unknown): value is PlainValue {
+  if (isTelejsonMark(value)) return false;
   return value === null || ['string', 'number', 'boolean', 'undefined'].includes(typeof value);
 }
+
+/** Reads a value nested in what is known of the args. */
+type ReadValue = (value: unknown) => unknown;
 
 /** The control for a list of options, if each of them can be sent back as it came. */
 function choice(kind: 'select' | 'radio', labels: Labels, options: unknown, read: ReadValue) {
@@ -103,33 +111,16 @@ function controlOf(argType: z.infer<typeof ArgType>, value: unknown, read: ReadV
  * A row for each arg the story documents, in the order Storybook lists them. One that has no value
  * and cannot be given one says nothing about the story, so it is left out.
  */
-export function argRows(argTypes: ArgRecord, args: ArgRecord, read: ReadValue): ArgRow[] {
-  return Object.entries(argTypes)
+export function argRows(argTypes: Told, { values, payload }: Told): ArgRow[] {
+  const read: ReadValue = (value) => resolveTelejson(value, argTypes.payload);
+  return Object.entries(argTypes.values)
     .slice(0, maxRows)
     .flatMap(([name, raw]) => {
       const { data } = ArgType.safeParse(raw);
       if (data === undefined || data.table?.disable === true) return [];
-      const value = Object.hasOwn(args, name) ? args[name] : undefined;
+      const value = Object.hasOwn(values, name) ? values[name] : undefined;
       const control = controlOf(data, value, read);
-      return control === none && value === undefined ? [] : [{ name, control, value }];
+      if (control === none && value === undefined) return [];
+      return [{ name, control, value, text: displayValue(value, payload) }];
     });
-}
-
-const maxTextLength = 300;
-
-/** `value` as JSON. The preview can send one so deep that writing it out overflows the stack. */
-function jsonText(value: unknown): string {
-  try {
-    return JSON.stringify(value);
-  } catch {
-    return '(a value too deep to show)';
-  }
-}
-
-/** A value as text, for an arg that cannot be changed here. */
-export function valueText(value: unknown): string {
-  if (value === undefined) return '–';
-  if (value instanceof Mark) return valueText(value.text);
-  const text = typeof value === 'string' ? value : jsonText(value);
-  return text.length > maxTextLength ? `${text.slice(0, maxTextLength)}…` : text;
 }

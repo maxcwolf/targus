@@ -15,8 +15,8 @@
     <div id="storybook-root"></div>
     <script>
       // A stand-in for a built Storybook's preview, with only the parts a web capture reads
-      // (ADR 0037): the addons channel and its render events, the story store's parameters
-      // and globals, `globals=` in the URL, and `#storybook-root`. It keeps the e2e suite free of a
+      // (ADR 0037): the addons channel and its render events, the story store's parameters,
+      // args, arg types and globals, `globals=` in the URL, and `#storybook-root`. It keeps the e2e suite free of a
       // Storybook build; the capture spike checked the same contract against real Storybooks.
       (() => {
         const query = new URLSearchParams(window.location.search);
@@ -32,7 +32,12 @@
           root.append(element);
         };
         const stories = {
-          'swatch--red': { parameters: {}, render: block('#e00000', 80) },
+          'swatch--red': {
+            parameters: { docs: { description: { story: 'The colour of an error.' } } },
+            argTypes: { colour: { type: { name: 'string', required: true } } },
+            initialArgs: { colour: '#e00000', onPress: function press() {} },
+            render: block('#e00000', 80),
+          },
           'swatch--themed': {
             parameters: {
               targus: {
@@ -74,8 +79,7 @@
         };
         window.__STORYBOOK_PREVIEW__ = {
           storyStoreValue: {
-            loadStory: ({ storyId }) =>
-              Promise.resolve({ parameters: stories[storyId]?.parameters ?? {} }),
+            loadStory: ({ storyId }) => Promise.resolve(stories[storyId] ?? { parameters: {} }),
             userGlobals: { get: () => globals },
           },
         };

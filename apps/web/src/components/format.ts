@@ -84,6 +84,12 @@ export function commitUrl(repo: string, sha: string): string {
   return `https://github.com/${repo}/commit/${sha}`;
 }
 
+/** A file of the repository as it is at a commit. */
+export function fileUrl(repo: string, sha: string, file: string): string {
+  const path = file.split('/').map(encodeURIComponent).join('/');
+  return `https://github.com/${repo}/blob/${sha}/${path}`;
+}
+
 /** `1 change` / `3 changes`. */
 export function plural(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? '' : 's'}`;

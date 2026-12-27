@@ -23,6 +23,8 @@ function fakeGit(overrides: Partial<GitMetadata> = {}): GitMetadata {
     fetchBase: () => Promise.resolve(),
     headSha: () => Promise.resolve(head),
     currentBranch: () => Promise.resolve('feature/button'),
+    folder: () => Promise.resolve(''),
+    filesAt: () => Promise.resolve([]),
     isShallow: () => Promise.resolve(false),
     headParents: () => Promise.resolve([]),
     resolveCommit: (ref) => Promise.resolve(ref === 'origin/main' ? mergeBase : null),

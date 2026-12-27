@@ -12,6 +12,8 @@ export interface ScriptedStory {
   readonly root?: { left: number; top: number; width: number; height: number } | null;
   /** The boxes `querySelectorAll` finds for the selectors of ignored elements. */
   readonly ignored?: readonly { left: number; top: number; width: number; height: number }[];
+  /** The phases of the render, reported before the event. */
+  readonly phases?: readonly string[];
   /** An error the preview reports right after the event. */
   readonly lateError?: string;
   /** The preview never gets a story store: it is broken, or not one targus knows. */
@@ -60,7 +62,7 @@ export class FakePage implements BrowserPage {
   goto(url: string): Promise<void> {
     this.url = url;
     this.story = this.browser.stories[new URL(url).searchParams.get('id') ?? ''] ?? {};
-    const { event, payload, lateError, pageError } = this.story;
+    const { event, payload, lateError, pageError, phases = [] } = this.story;
     if (pageError !== undefined) this.errors.push(pageError);
     this.globals = { ...this.story.globals };
     const listeners = new Map<string, Listener[]>([
@@ -84,6 +86,7 @@ export class FakePage implements BrowserPage {
       },
       emit,
     };
+    for (const newPhase of phases) emit('storyRenderPhaseChanged', { newPhase });
     if (event !== undefined) {
       setTimeout(() => {
         emit(event, payload);

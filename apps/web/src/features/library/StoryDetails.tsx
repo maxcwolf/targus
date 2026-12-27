@@ -4,6 +4,7 @@ import type { ReactElement } from 'react';
 
 import { ReviewPill, StateBadge } from '../../components/Badges.tsx';
 import { StoryHistory } from '../history/index.ts';
+import { StoryDocs } from '../story-docs/index.ts';
 import { LibraryBuild } from './LibraryHeader.tsx';
 import type { StoryListing } from './stories.ts';
 import { variantLabel } from '../../components/variant-label.ts';
@@ -61,7 +62,7 @@ function Uncaptured({ project, library, entry }: StoryDetailsProps): ReactElemen
   );
 }
 
-/** What is under the story: how its build found it, which build that is, and where it changed. */
+/** What is under the story: how its build found it, what it is made of, and where it changed. */
 export function StoryDetails(props: StoryDetailsProps): ReactElement {
   const { project, library, entry, variant } = props;
   const { basis, build } = library;
@@ -73,6 +74,7 @@ export function StoryDetails(props: StoryDetailsProps): ReactElement {
       </p>
       <InBuild {...{ build, variant }} />
       <p className="mono library-story-id">{entry.storyId}</p>
+      <StoryDocs build={build} repo={project.repo} storyId={entry.storyId} />
       {entry.variants.length > 1 ? (
         <p className="history-variant">
           This story’s history is of <strong>{variantLabel(variant.variant)}</strong>.
