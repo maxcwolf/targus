@@ -4,8 +4,10 @@ import { AppHungError } from '../capture/app-hung-error.ts';
 import { unfinishedPlay } from '../capture/play-error.ts';
 import { formatDuration } from '../duration.ts';
 import type { AppConnection } from './app-connection.ts';
+import { defaultHangGraceMs } from './channel-options.ts';
 import type { ChannelConnections } from './channel-server.ts';
 import type { StoryProgress } from './story-tracker.ts';
+import type { Waits } from './waits.ts';
 
 export function notConnected(
   { port, unmatched = null }: Pick<ChannelConnections, 'port' | 'unmatched'>,
@@ -47,25 +49,6 @@ export function undeclared(
   );
 }
 
-/**
- * Pings without an answer that, after a selection timed out, mean the app hangs (ADR 0057): two
- * that each had a whole interval to be answered, and the one just sent, which had no time yet.
- */
-const hungAfterPings = 3;
-
-/** Why a selection ran out of time; an app that has gone silent ends the capture. */
-export function unanswered(
-  app: AppConnection | undefined,
-  storyId: string,
-  timeoutMs: number,
-  isAwake: boolean,
-): Error {
-  if (app !== undefined && app.silentPings >= hungAfterPings) {
-    return new AppHungError(app.heardDuring ?? storyId);
-  }
-  return selectionTimeout(storyId, timeoutMs, app?.tracker.progressOf(storyId), isAwake);
-}
-
 /** Why a selection ran out of time in an app that still answers, by how far the story got. */
 function selectionTimeout(
   storyId: string,
@@ -82,4 +65,28 @@ function selectionTimeout(
       'outside it may have thrown or still be loading (fonts, translations): put withTargus ' +
       'last in `decorators`, so that it reports the error',
   );
+}
+
+interface Unanswered {
+  readonly storyId: string;
+  readonly timeoutMs: number;
+  /** Whether the app has answered since the story's `storyRendered`. */
+  readonly isAwake: boolean;
+  readonly hangGraceMs: number | undefined;
+}
+
+/**
+ * Why a selection ran out of time. The app is asked at once whether it hangs (ADR 0057), since the next
+ * story would time out in it too; in one that answers it is the story's own failure, without a wait.
+ */
+export async function unanswered(
+  app: AppConnection | undefined,
+  waits: Waits,
+  { storyId, timeoutMs, isAwake, hangGraceMs = defaultHangGraceMs }: Unanswered,
+): Promise<Error> {
+  const timeout = selectionTimeout(storyId, timeoutMs, app?.tracker.progressOf(storyId), isAwake);
+  if (app === undefined) return timeout;
+  const hasAnswered = app.ping();
+  const answer = await waits.until(() => hasAnswered() || undefined, hangGraceMs);
+  return answer === true ? timeout : new AppHungError(app.heardDuring ?? storyId);
 }

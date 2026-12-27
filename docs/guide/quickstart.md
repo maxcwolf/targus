@@ -58,11 +58,16 @@ The first native build takes some minutes. For a web Storybook, build that: `ini
 targus captures what was built, not your source. After a change to a story or a component, run
 `bash scripts/bundle-js.sh`, which puts the current JavaScript into the same app in seconds. Build
 again when native code changed, such as after adding a package. When you forget, `targus run` says which
-file is newer than the app.
+file is newer than the app, before the capture and at the end.
 
 ## 3. Send the first build
 
-Point the CLI at your server, with the two lines in the settings of your project there, under **Tokens**:
+Commit and push what `init` wrote. A build belongs to the commit you are on, and GitHub shows its check
+only on a commit it has. With files that are not committed, or a commit that is not pushed, `targus run`
+warns and publishes all the same.
+
+Then point the CLI at your server, with the two lines in the settings of your project there, under
+**Tokens**:
 
 ```sh
 export TARGUS_API_URL=https://<targus host>
@@ -82,7 +87,7 @@ in the first build from CI: review that build once, and it is the baseline from 
 ## If something does not work
 
 ```sh
-npx targus doctor
+npx @targus/cli doctor
 ```
 
 It checks everything a build needs, from Xcode and the simulator to the token and the git history,

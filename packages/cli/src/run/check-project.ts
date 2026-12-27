@@ -28,8 +28,9 @@ export async function checkProject(
     if (error.code === 'unauthorized') {
       throw reworded(
         error,
-        `the targus API at ${apiUrl} rejected TARGUS_TOKEN: export the token printed when the ` +
-          'project was created (a revoked token, or one whose project was deleted, is rejected)',
+        `the targus API at ${apiUrl} rejected TARGUS_TOKEN: export a token of this project; ` +
+          'make a new one in its settings, under Tokens (a revoked token, or one whose project ' +
+          'was deleted, is rejected)',
       );
     }
     if (error.code === 'not_found') {

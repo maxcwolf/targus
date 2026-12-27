@@ -128,3 +128,21 @@ describe('runBuild with mode variants', () => {
     expect(output.counts.removed).toBe(1);
   });
 });
+
+describe('the counts of runBuild', () => {
+  it("are the server's when it sends them: it knows of quarantine and of what still waits", async () => {
+    const api = createFakeTargusApi();
+    const counts = {
+      ...{ unchanged: 0, changed: 0, new: 0, removed: 0, unstable: 0, error: 0, skipped: 0 },
+      quarantined: 1,
+    };
+    const counting: FakeTargusApi = {
+      ...api,
+      submitResults: async (...args) => ({ ...(await api.submitResults(...args)), counts }),
+    };
+
+    const output = await runBuild(input(counting, [story('a', white)]));
+
+    expect(output.counts).toEqual(counts);
+  });
+});

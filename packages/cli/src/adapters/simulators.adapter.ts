@@ -97,6 +97,8 @@ export interface DeviceFacts extends SimulatorInfo {
   /** Device pixels per point; null when the device does not say. */
   readonly pixelRatio: number | null;
   readonly isIpad: boolean;
+  /** It is off, so a capture on it ends with it off; it counts as on when this is left out. */
+  readonly isOff?: boolean;
   /** What the system draws over the app; the home indicator of iOS when left out. */
   readonly systemRegions?: (screen: PngSize) => readonly IgnoredRegion[];
 }
@@ -119,6 +121,7 @@ export async function describeSimulator(
       deviceType: typeId(simulator.deviceTypeIdentifier),
       pixelRatio: type === undefined ? null : await screenScale(type, exec),
       isIpad: type !== undefined && isIpad(type),
+      isOff: simulator.state === 'Shutdown',
     };
   }
   return null;

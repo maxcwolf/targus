@@ -192,7 +192,8 @@ export class DeviceCapture {
 
   /** Take a simulator, install and launch the app, and answer the stories the app has. */
   private async open(count: number): Promise<readonly StoryIndexEntry[]> {
-    const station = await this.pool.take(this.options, count, this.deps.log);
+    const isOff = this.facts?.isOff === true;
+    const station = await this.pool.take(this.options, { count, isOff }, this.deps.log);
     this.stations.push(station);
     await this.prepare(station);
     return whileAppRuns(this.appOf(station), 'before any story was captured', () =>

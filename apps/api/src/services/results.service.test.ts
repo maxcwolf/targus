@@ -1,4 +1,5 @@
 import {
+  emptyTally,
   SubmitResultsResponse,
   type GitHubClient,
   type SnapshotState,
@@ -87,6 +88,7 @@ describe('submitResults', () => {
         deniedCount: 0,
         errorCount: 1,
       },
+      counts: { ...emptyTally.counts, new: 1, error: 1 },
       reviewUrl: `https://targus.test/builds/${buildId}`,
       checkRun: null,
       checkRunMissing: 'no_installation',

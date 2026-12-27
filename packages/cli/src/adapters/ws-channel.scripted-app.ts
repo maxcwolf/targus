@@ -18,12 +18,14 @@ export async function connectApp(port: number, onCapture: () => void = () => und
   const unread: AppMessage[] = [];
   const waiters: ((message: AppMessage) => void)[] = [];
   let hangs = false;
+  let unanswered = 0;
   socket.on('message', (data: Buffer) => {
     const message = JSON.parse(data.toString('utf8')) as AppMessage;
     if (message.type === 'ping') {
       // After what the test does with the messages before it: Storybook takes them one at a time.
       setImmediate(() => {
-        if (!hangs) socket.send(JSON.stringify({ type: 'pong' }));
+        if (hangs) unanswered += 1;
+        else socket.send(JSON.stringify({ type: 'pong' }));
       });
       return;
     }
@@ -46,6 +48,11 @@ export async function connectApp(port: number, onCapture: () => void = () => und
     /** From now on the app's JavaScript is stuck: it answers nothing. */
     hang: () => {
       hangs = true;
+    },
+    /** It was only busy: it gets to what it was asked meanwhile. */
+    wake: () => {
+      hangs = false;
+      for (; unanswered > 0; unanswered -= 1) socket.send(JSON.stringify({ type: 'pong' }));
     },
     nextMessage: () =>
       new Promise<AppMessage>((resolve) => {

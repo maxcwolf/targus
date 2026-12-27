@@ -19,6 +19,19 @@ export interface Station {
 
 const attempt = (step: Promise<unknown>): Promise<unknown> => step.catch(() => undefined);
 
+/**
+ * One that was on stays on: somebody left it on. One of ours that we started is only shut down: the
+ * next run sets everything again, and a CI runner that cancelled the job may not leave the time to put
+ * it back first. The user's own keeps its settings while it is off, so those are put back before.
+ */
+async function giveBack(
+  driver: NativeDriver,
+  { isBooted, isOurs }: { readonly isBooted: boolean; readonly isOurs: boolean },
+): Promise<void> {
+  if (isBooted || !isOurs) await attempt(driver.restore());
+  if (!isBooted) await driver.shutdown();
+}
+
 /** The simulators a run has taken and not given back, so that whatever ends the run can. */
 export class SimulatorPool {
   private readonly taken = new Set<Station>();
@@ -30,17 +43,20 @@ export class SimulatorPool {
     private readonly stop: AbortSignal,
   ) {}
 
-  /** The device's first simulator, or with `count` 2 its second; created if there is none yet. */
+  /**
+   * The device's first simulator, or with `count` 2 its second; created if there is none yet. `isOff`
+   * says that the one the user named is off.
+   */
   async take(
     { simulator, port }: CaptureCommandOptions,
-    count: number,
+    { count, isOff }: { readonly count: number; readonly isOff: boolean },
     log: (line: string) => void,
   ): Promise<Station> {
     const { exec, createDriver } = this.deps;
     this.stop.throwIfAborted();
     const found =
       'udid' in simulator
-        ? { udid: simulator.udid, name: simulator.udid, isBooted: true, isNew: false }
+        ? { udid: simulator.udid, name: simulator.udid, isBooted: !isOff, isNew: false }
         : await ownSimulator({ chosen: simulator, port, count }, exec, log);
     this.stop.throwIfAborted();
     const { udid, name, isBooted, isNew } = found;
@@ -52,10 +68,7 @@ export class SimulatorPool {
       close: () => {
         closed ??= Promise.all([
           attempt(channel.close()),
-          // One of ours that was on already belongs to somebody who left it on, so it stays on. One we
-          // started is only shut down: the next run sets everything again, and a CI runner that
-          // cancelled the job may not leave the time to put it back first.
-          attempt(isBooted ? driver.restore() : driver.shutdown()),
+          attempt(giveBack(driver, { isBooted, isOurs: !('udid' in simulator) })),
         ]).then(() => {
           this.taken.delete(station);
         });

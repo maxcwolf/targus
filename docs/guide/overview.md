@@ -76,7 +76,7 @@ The first build on `main` has nothing to be compared with, so it becomes the bas
 | `changed`     | it differs from the baseline: needs review                                                                 |
 | `new`         | the baseline has no such story: needs review                                                               |
 | `removed`     | the baseline had the story and this build does not: counted in the check, and needs review only when most stories are gone |
-| `unstable`    | the story never held still, and nothing else in it changed: shown, never blocks the check, never becomes the baseline |
+| `unstable`    | the story never held still, and nothing else in it changed: shown, never blocks the check, never becomes the baseline. A story without a baseline is `new` first, whether it holds still or not, and that capture is what later builds are compared with |
 | `error`       | the story threw while rendering: fails the build until a later build renders it                            |
 | `skipped`     | the story asked to be left out with [`parameters.targus.skip`](../reference/story-parameters.md): not captured, and it keeps its baseline. Also a story that [`--only-changed`](only-changed.md), `--filter` or `--limit` left out |
 | `quarantined` | a flaky story that somebody [took out of the check](review.md#flaky-stories): still captured and shown, but it does not block |

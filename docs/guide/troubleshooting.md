@@ -16,7 +16,7 @@ or [skip them](#a-story-is-unstable-error-or-skipped).
 
 ## Start here
 
-`npx targus doctor` checks everything a build needs and names one fix for each problem it finds. If it
+`npx @targus/cli doctor` checks everything a build needs and names one fix for each problem it finds. If it
 says `Ready`, or its fix does not help, look for the message below.
 
 ## The app never connects
@@ -217,7 +217,7 @@ replaces the `decorators` of `preview.tsx`.
 error: TARGUS_TOKEN is not set: export the project token
 error: TARGUS_TOKEN is empty: export the project token
 error: TARGUS_TOKEN has a space, a line break or another character no token has: copy it again
-error: the targus API at https://<targus host> rejected TARGUS_TOKEN: export the token printed when the project was created (a revoked token, or one whose project was deleted, is rejected)
+error: the targus API at https://<targus host> rejected TARGUS_TOKEN: export a token of this project; make a new one in its settings, under Tokens (a revoked token, or one whose project was deleted, is rejected)
 ```
 
 The token is read only from `TARGUS_TOKEN`; there is no flag. In GitHub Actions, check that the
@@ -359,8 +359,8 @@ One of the last lines of `targus run` says what happened to the check:
 | `check: none (the project has no GitHub App installation)`                | Ask your targus admin to install the targus GitHub App on the repository's account or org and record the installation on the project ([how](quickstart.md#get-a-project-token)). Until then nobody can open its builds either. |
 | `check: none (the server has no GitHub App configured)`                   | The targus service itself has no GitHub App set up. An admin issue.                                         |
 | `check: still being created by an earlier attempt or a review`            | A retried submission or a review is creating it right now. Nothing to do: it appears on the PR shortly. |
-| `check: not created, GitHub failed; the next review of this build creates it` | GitHub was unavailable. Nothing to do: the first review decision on the build creates it.              |
-| ``check: not created, GitHub failed; run `targus run` again to retry``         | GitHub was unavailable and the build has nothing to review, so no review will create it. Re-run the job. |
+| `check: not created, GitHub failed; the next review of this build creates it` | GitHub was unavailable, or it does not have the commit yet: push it. The first review decision on the build then creates the check. |
+| ``check: not created, GitHub failed; run `targus run` again to retry``         | The same, for a build with nothing to review, so no review will create the check. Push the commit if it is not pushed yet, then run again. |
 
 ## A flag or a setting is missing
 

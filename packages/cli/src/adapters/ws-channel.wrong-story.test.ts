@@ -133,6 +133,7 @@ describe('WsStorybookChannel with a slow story', () => {
     await app.nextMessage();
     app.hang();
     showStory(app, 'chat--mine');
+    void wait(500).then(app.wake);
 
     await expect(selection).rejects.toThrow('the app is still rendering chat--mine');
   });
@@ -174,7 +175,8 @@ describe('WsStorybookChannel with a slow story and no decorator', () => {
   });
 
   it('fails the story when the app is still busy at the end', async () => {
-    const { selection } = await selecting(400);
+    const { app, selection } = await selecting(400);
+    void wait(500).then(app.wake);
 
     await expect(selection).rejects.toThrow('the app is still rendering chat--mine');
   });

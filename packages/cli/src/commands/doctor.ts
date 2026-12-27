@@ -49,7 +49,7 @@ import {
 import { defaultPrepareDeps } from '../run/prepare-deps.ts';
 import type { PrepareDeps } from '../run/prepare-target.ts';
 import type { TargusApi } from '../run/targus-api.ts';
-import { readText } from '../setup/app-files.ts';
+import { installedVersion, readText } from '../setup/app-files.ts';
 import { detectApp, askGit, type DetectedApp } from '../setup/detect-app.ts';
 import { workflowPath } from '../setup/github-workflow.ts';
 
@@ -177,6 +177,18 @@ function webChecks(input: AppCheckInput, { launchBrowser, exec }: DoctorCommandD
   ];
 }
 
+/**
+ * The app, with a targus command that works before the CLI is installed in it. `npx targus` would
+ * then run whatever npm has under that name, and `yarn targus` nothing. npx comes with Node, so this
+ * is right for every package manager.
+ */
+async function detectAppForDoctor({ cwd, exec }: DoctorCommandDeps): Promise<DetectedApp> {
+  const app = await detectApp(cwd, exec);
+  const hasScript = app.packageJson.scripts.targus !== undefined;
+  const hasCli = hasScript || (await installedVersion(app.root, '@targus/cli')) !== null;
+  return hasCli ? app : { ...app, targus: 'npx @targus/cli' };
+}
+
 /** The project's default branch, asked of origin when the checkout does not know it. */
 const isOnOrigin =
   (exec: Exec, cwd: string) =>
@@ -257,7 +269,7 @@ export async function runDoctor(
       for (const line of formatFinding(finding)) log(line);
     }
   };
-  const app = await detectApp(deps.cwd, deps.exec);
+  const app = await detectAppForDoctor(deps);
   const { config, finding } = await loadConfigFinding(options.loadProjectConfig, app);
   const platforms = platformsOf(options, config, app);
   const input = { app, config, exec: deps.exec };

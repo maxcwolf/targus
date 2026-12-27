@@ -177,6 +177,20 @@ describe('runPublish and the commit', () => {
   });
 });
 
+describe('runPublish and the branch', () => {
+  it('is the default one on CircleCI, whatever pull request is open from it', async () => {
+    const storybook = await writeBuiltStorybook(parent);
+    const pull = 'https://github.com/example-org/example-app/pull/5';
+
+    const { request } = await publish(
+      { storybook },
+      { ci: { CIRCLE_BRANCH: 'main', CIRCLE_PULL_REQUEST: pull } },
+    );
+
+    expect(request).toMatchObject({ sha: headSha, branch: 'main', prNumber: null });
+  });
+});
+
 describe('runPublish without a built Storybook', () => {
   const needed = 'publishing needs the directory `storybook build` wrote';
 

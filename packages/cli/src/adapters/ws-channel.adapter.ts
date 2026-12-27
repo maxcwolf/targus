@@ -64,6 +64,7 @@ export class WsStorybookChannel implements StorybookChannel {
   private isAwake = (): boolean => true;
   private readonly connectTimeoutMs: number;
   private readonly reportGraceMs: number;
+  private readonly hangGraceMs: number | undefined;
   private readonly warn: (line: string) => void;
 
   private constructor(
@@ -72,6 +73,7 @@ export class WsStorybookChannel implements StorybookChannel {
   ) {
     this.connectTimeoutMs = options.connectTimeoutMs;
     this.reportGraceMs = options.reportGraceMs ?? defaultReportGraceMs;
+    this.hangGraceMs = options.hangGraceMs;
     this.warn = options.warn ?? ((line) => process.stderr.write(`${line}\n`));
     this.follower = new SettingsFollower(this.waits, {
       graceMs: decoratorGraces * this.reportGraceMs,
@@ -129,7 +131,7 @@ export class WsStorybookChannel implements StorybookChannel {
   ): Promise<StorySelection> {
     const left = countdown(timeoutMs);
     const isRedrawn = await this.applyGlobals(mode?.globals ?? {}, left);
-    if (isRedrawn === undefined) throw this.unanswered(storyId, timeoutMs);
+    if (isRedrawn === undefined) throw await this.unanswered(storyId, timeoutMs);
     if (mode !== undefined) return this.selectInMode(storyId, mode, isRedrawn, timeoutMs, left);
     const selection = await this.select(storyId, timeoutMs, left);
     const parameters = this.app?.tracker.parametersOf(storyId);
@@ -159,7 +161,7 @@ export class WsStorybookChannel implements StorybookChannel {
       if (!isOnScreen) return selection;
     }
     if (isRedrawn && !(await this.redraw(app, storyId, left))) {
-      throw this.unanswered(storyId, timeoutMs);
+      throw await this.unanswered(storyId, timeoutMs);
     }
     return app.tracker.outcomeOf(storyId);
   }
@@ -172,7 +174,7 @@ export class WsStorybookChannel implements StorybookChannel {
     for (let selections = 1; ; selections += 1) {
       this.begin(storyId);
       const outcome = await this.outcome(storyId, left);
-      if (outcome === undefined) throw this.unanswered(storyId, timeoutMs);
+      if (outcome === undefined) throw await this.unanswered(storyId, timeoutMs);
       if (outcome.kind !== 'replaced') return outcome;
       if (selections === maxSelections) {
         throw new Error(`the app keeps switching to ${outcome.by} by itself`);
@@ -382,8 +384,9 @@ export class WsStorybookChannel implements StorybookChannel {
     return by === null ? this.app?.tracker.answer(storyId) : { kind: 'replaced', by };
   }
 
-  /** Why a selection ran out of time; an app that has gone silent ends the capture. */
-  private unanswered(storyId: string, timeoutMs: number): Error {
-    return unanswered(this.app, storyId, timeoutMs, this.isAwake());
+  /** Why a selection ran out of time, once the app has been asked whether it hangs. */
+  private unanswered(storyId: string, timeoutMs: number): Promise<Error> {
+    const { app, waits, hangGraceMs } = this;
+    return unanswered(app, waits, { storyId, timeoutMs, hangGraceMs, isAwake: this.isAwake() });
   }
 }

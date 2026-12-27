@@ -26,7 +26,7 @@ export function formatCaptureSummary(manifest: CaptureManifest): string[] {
   const lines = [
     `captured ${summary.captured}/${summary.storyCount} snapshots in ${(summary.durationMs / 1000).toFixed(1)}s`,
     `failed: ${summary.failed}`,
-    `unstable (${summary.unstable.length}): ${summary.unstable.join(', ') || 'none'}`,
+    `never held still (${summary.unstable.length}): ${summary.unstable.join(', ') || 'none'}`,
   ];
   if (summary.blank.length > 0)
     lines.push(`blank (${summary.blank.length}): ${summary.blank.join(', ')}`);

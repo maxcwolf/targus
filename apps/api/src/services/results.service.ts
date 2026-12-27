@@ -3,7 +3,6 @@ import {
   isReviewable,
   tallySnapshots,
   TargusError,
-  type BuildStatusSummary,
   type Quarantine,
   type StoryResult,
   type SubmitResultsRequest,
@@ -141,15 +140,15 @@ const isPending = (snapshot: SnapshotRecord): boolean =>
 /**
  * Approve the pending stories of a build that was just stored whose change was approved on another
  * build since the approvals were read. That review could not see this build yet, and this build did
- * not see that approval, so without this second look both would leave the story pending.
+ * not see that approval, so without this second look both would leave the story pending. Answers the
+ * build as it then is.
  */
 async function approveMeanwhile(
   deps: ResultsDeps,
   project: Project,
   build: BuildRecord,
-): Promise<BuildStatusSummary> {
-  const summary = buildStatusFromTally(build.tally);
-  if (summary.pendingCount === 0) return summary;
+): Promise<BuildRecord> {
+  if (build.tally.pendingCount === 0) return build;
   const pending = (await deps.builds.listSnapshots(build.id)).filter(isPending);
   const changes = pending.map((snapshot) => pairOf(build.projectId, snapshot));
   const approvals = await loadApprovals(deps, build.projectId, changes);
@@ -163,14 +162,14 @@ async function approveMeanwhile(
           known.some((a) => a.fromHash === pair.fromHash && a.toHash === pair.toHash),
         );
     });
-  if (approvedNow(pending).length === 0) return summary;
+  if (approvedNow(pending).length === 0) return build;
   const committed = await commitDecision(deps, project, build, approvedNow, {
     review: 'approved',
     reviewedBy: null,
     reviewedAt: null,
     approvals: () => ({ record: [], withdraw: [] }),
   });
-  return committed.summary;
+  return committed.build;
 }
 
 /**
@@ -200,12 +199,13 @@ export async function submitResults(
 
   const stored = await recountIfStale(deps, project, completed, quarantined);
   const meanwhile = await approveMeanwhile(deps, project, stored);
-  const summary = await acceptIfAsked(deps, project, stored, request, meanwhile);
+  const { tally } = await acceptIfAsked(deps, project, meanwhile, request);
   await announceResults(deps, project, stored);
   const outcome = await createCheckRun(deps, project, stored);
   return {
     build: { id: build.id, number: build.number },
-    summary,
+    summary: buildStatusFromTally(tally),
+    counts: tally.counts,
     reviewUrl: reviewUrlOf(deps, build.id),
     ...('id' in outcome
       ? { checkRun: { id: outcome.id }, checkRunMissing: null }

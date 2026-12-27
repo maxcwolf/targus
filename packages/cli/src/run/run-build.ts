@@ -2,7 +2,7 @@ import {
   CreateBuildRequest,
   maxNearAncestors,
   maxOlderAncestors,
-  SnapshotState,
+  emptyTally,
   type Appearance,
   TargusError,
   type BaselineEntry,
@@ -11,6 +11,7 @@ import {
   type FindBaselineRequest,
   type IdGenerator,
   type SkippedStory,
+  type SnapshotCounts,
   type StoryResult,
   type SubmitResultsResponse,
 } from '@targus/core';
@@ -79,8 +80,6 @@ export interface RunBuildInput extends Omit<StoryJudge, 'api' | 'maxDiffPixels'>
   readonly log?: (line: string) => void;
 }
 
-export type StateCounts = Record<SnapshotState, number>;
-
 export interface RunBuildOutput {
   readonly build: CreateBuildResponse['build'];
   /** What the build was opened with: its commit, platform, target and place in history. */
@@ -90,11 +89,8 @@ export interface RunBuildOutput {
   readonly baselineBuild: CreateBuildResponse['baselineBuild'];
   readonly response: SubmitResultsResponse;
   readonly results: readonly StoryResult[];
-  /**
-   * Per-state counts. `removed` counts the baseline stories this capture did not have, and
-   * `skipped` the ones among them that it left out on purpose.
-   */
-  readonly counts: StateCounts;
+  /** Per-state counts, as the server counted them; an older one does not send them. */
+  readonly counts: SnapshotCounts;
   /** Stories left out on purpose, and why: they keep their baseline (ADR 0056). */
   readonly skipped: readonly SkippedStory[];
   /** Every hash uploaded: missing captures first, then diff images. */
@@ -157,12 +153,11 @@ function baselineKey(storyId: string, variant: string): string {
 }
 
 /** The baseline stories without a result: the ones left out on purpose, and the ones gone. */
-type AbsentCounts = Pick<StateCounts, 'removed' | 'skipped'>;
+type AbsentCounts = Pick<SnapshotCounts, 'removed' | 'skipped'>;
 
-function countStates(results: readonly StoryResult[], absent: AbsentCounts): StateCounts {
-  const counts = Object.fromEntries(
-    SnapshotState.options.map((state) => [state, 0]),
-  ) as StateCounts;
+/** The counts as far as the capture tells them, for a server that does not send its own. */
+function countStates(results: readonly StoryResult[], absent: AbsentCounts): SnapshotCounts {
+  const counts = { ...emptyTally.counts };
   for (const { state } of results) counts[state] += 1;
   return { ...counts, ...absent };
 }
@@ -279,7 +274,7 @@ export async function runBuild(input: RunBuildInput): Promise<RunBuildOutput> {
     baselineBuild: created.baselineBuild,
     response,
     results,
-    counts: countStates(results, absentCounts(input, created.baselines)),
+    counts: response.counts ?? countStates(results, absentCounts(input, created.baselines)),
     skipped: input.report.skipped,
     uploaded,
   };

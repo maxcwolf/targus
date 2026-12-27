@@ -174,8 +174,8 @@ the simulator services that post system notices such as "Ready for Apple Intelli
 simulator in light or dark mode (`--appearance`, default `light`), turns on Reduce Motion and a caret
 that does not blink, and sets the status bar to 9:41 with full battery and signal. The app is launched
 in `en-US` and UTC. When the capture ends, fails or is stopped, the CLI stops the app and puts the
-simulator back as it was, except that the notices stay off and the status bar is cleared of any
-override. Ctrl-C ends with exit code 130 once that is done; a second Ctrl-C does not wait for it.
+simulator back as it was, off if it was off, except that the notices stay off and the status bar is cleared
+of any override. Ctrl-C ends with exit code 130 once that is done; a second Ctrl-C does not wait for it.
 
 A simulator that has never booted is booted twice, about 15 to 30 seconds extra once, because its first boot queues that notice before the CLI can stop it. Leave
 the simulator shut down before targus runs, so it can tell a first boot.
@@ -393,9 +393,17 @@ check: targus/ios on 9b1c2de
 next: open the review and approve or deny each change; the check passes only then
 ```
 
+When a changed or failing story is [quarantined](../guide/review.md#flaky-stories), a `quarantined` line
+follows the states, and the story is not counted under its state.
+
 The `baseline` line is a warning when the build was not compared with the commit your branch starts
 from, which happens when that commit has no finished build. The review then also shows what changed
 on the default branch in between. Run targus on every push to the default branch to avoid it.
+
+Outside CI a run also warns, before the capture and again in its last lines, when the app or the
+Storybook was built before a source file was changed, and when files are not committed: the build is
+published for the commit you are on, and sets the check of that commit. When everything is committed, it
+warns when that commit does not look pushed, since GitHub shows a check only on a commit it has.
 
 For scripts, `--json <file>` writes the same as data, and `--junit-report <file>` writes a report
 most CI services show as test results, with one test per story:
@@ -411,8 +419,8 @@ most CI services show as test results, with one test per story:
 The JSON has a `version` (now `1`), the `cliVersion`, the `exitCode`, the `error` that kept the run or a
 platform of it from being published (else `null`) and a list of `builds`, one per platform. Each has its
 `id`, `number`, `platform`, `target`, `sha`, `branch`, `prNumber`, `status`,
-`pendingCount`, `deniedCount`, `errorCount`, `reviewUrl`, `check`, `baseline`, `counts` per state,
-`onlyChanged`, and `stories` with the `storyId`, `variant`, `state`, `review`, `diffPixels`, `error` and
+`pendingCount`, `deniedCount`, `errorCount`, `reviewUrl`, `check`, `baseline`, `counts` per state (with
+`quarantined` for the stories that are set aside), `onlyChanged`, and `stories` with the `storyId`, `variant`, `state`, `review`, `diffPixels`, `error` and
 `quarantined` of each. `onlyChanged` is `null` without `--only-changed`, else what it compared:
 `capturedEverything` with the reason or `null`, `comparedWith`, `changedModules`, and `withoutImage`, the
 stories captured only because the build compared with has no accepted image of them. A run that
@@ -425,10 +433,12 @@ report prints a warning; its exit code stays that of the builds.
 `--auto-accept-changes` approves what the build changed as soon as it is published, signed `targus`.
 Give it a branch to do so only there, for example `--auto-accept-changes main` for a team that
 reviews its pull requests by other means, or `--auto-accept-changes "renovate/*"`, where `*` stands
-for any text. A branch counts only as this repository's own: see
-[Jobs that handle someone else's code](#jobs-that-handle-someone-elses-code). Stories that failed to render still fail the build, and a build that lost most of its
-stories still waits for a reviewer. It leaves alone the changes of quarantined stories, and those of
-stories that `--filter` or `--limit` left out and that still wait.
+for any text. On GitHub Actions and on GitLab a branch counts only as this repository's own: see
+[Jobs that handle someone else's code](#jobs-that-handle-someone-elses-code). On other services targus
+goes by the name alone, and a fork can call its branch `renovate/x` too: do not give the token to builds
+of forks there, which would show it to anybody anyway. Stories that failed to render still fail the
+build, and a build that lost most of its stories still waits for a reviewer. It leaves alone the changes
+of quarantined stories, and those of stories that `--filter` or `--limit` left out and that still wait.
 
 ### Publishing the web Storybook too
 
@@ -492,7 +502,8 @@ overrides that too.
 
 The **default branch** is the one in the [project's settings](../guide/project-settings.md#general);
 `--base-branch` names another. A build on it without a pull request is a `main` build; everything
-else is a `pr` build. `targus run` fetches it from `origin` and sends the merge base with its first
+else is a `pr` build. CircleCI names any pull request that is open from the branch it builds; on the default
+branch targus leaves that number out unless `--pr` gives it. `targus run` fetches it from `origin` and sends the merge base with its first
 2,000 first-parent ancestors, so the server can pick the baseline (see
 [How baselines work](../guide/review.md#how-baselines-and-approvals-work)).
 
@@ -502,6 +513,9 @@ On GitHub Actions a job may run on the default branch, with its secrets, for cod
 branch. targus counts a build as one of the default branch only when the event is a `push`, a `schedule`
 or a `workflow_dispatch` on it, or when `--branch` says so. Without a pull request number, any other build
 is on a branch of its own, such as `somebody:main` for the `main` of somebody's fork, or `issue_comment:main`.
+
+On GitLab the same holds for a merge request from a fork, whose pipeline a maintainer can start in your
+project: its build is on `somebody/app:main`.
 
 For pull requests from forks, capture in a workflow on `pull_request`, which has no secrets, upload the
 capture as an artifact, and publish it from a second workflow on `workflow_run`:
@@ -642,8 +656,8 @@ was stopped`.
 - Every API request is aborted after 60 seconds, body included.
 - `--connect-timeout` bounds the wait for the app to connect to the channel, then for its story
   index, then for it to open its first story.
-- An app whose JavaScript is stuck in an endless loop is started again once a story has timed out and
-  nothing was heard from the app for about 20 seconds.
+- When a story times out, the app is asked whether its JavaScript still runs. When it does not answer
+  within 10 seconds, as in an endless loop, it is started again, and only the story that did it is an error.
 - The app is watched for the whole capture. A crash at launch stops the run within about a
   second. A crash in a story does not: the app is started again, and the story is an error if it
   crashes once more. When three stories in a row end the app, the run stops, and the stories

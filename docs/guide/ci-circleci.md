@@ -79,6 +79,8 @@ workflows:
   test there, but does not fail the job.
 - **Only pull requests.** When the project builds every push, a branch without a pull request gets a build
   too, and its check. That is harmless.
+- **The default branch** gets builds of its own, also while a pull request is open from it, such as one
+  from `develop` to `main` for a release.
 - **Pull requests from forks** get no secrets, unless the project is set to pass them, which would show the
   token to anybody. Without the token the job fails.
 

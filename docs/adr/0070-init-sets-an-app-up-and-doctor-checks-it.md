@@ -49,7 +49,11 @@ choose the simulators, the same server binds the port, the same browser launch r
 exit 1. What it cannot tell is a warning, which does not, but then it does not say `Ready` either.
 
 **A build that is older than the source is said so**, by doctor and, outside CI, by `targus run`, which
-captures what was built and would otherwise show no change without a word.
+captures what was built and would otherwise show no change without a word. `targus run` says it before the
+capture and again in its last lines, after a line for each story. In the same two places it says that files
+are not committed: the build is the one of the last commit, whose check and baseline it can change. When all
+is committed but the commit does not look pushed, it says that instead, since GitHub refuses a check on a commit
+it does not have. All are warnings and never refuse, since none is certain to matter.
 
 ## Consequences
 

@@ -143,47 +143,68 @@ describe('WsStorybookChannel heartbeat', () => {
   });
 });
 
-describe('WsStorybookChannel when the app hangs', () => {
-  /** An app whose JavaScript stops in `loop--forever`, and that story's failed selection. */
-  async function hangingApp() {
-    const server = await listen();
-    const app = await connectApp(server.port);
-    const select = async (storyId: string): Promise<unknown> => {
-      const failed = server.selectStory(storyId, heartbeatIntervalMs).catch((e: unknown) => e);
-      await app.nextMessage();
-      if (storyId === 'loop--forever') {
-        app.send('currentStoryWasSet', { storyId });
-        await vi.waitFor(() => {
-          expect(server.shownStory('other').kind).toBe('replaced');
-        });
-        app.hang();
-      }
-      await vi.advanceTimersByTimeAsync(heartbeatIntervalMs);
-      return failed;
-    };
-    expect(await select('loop--forever')).not.toBeInstanceOf(AppHungError);
-    return { app, server, select };
-  }
+/** An app, and how to select a story in it that takes longer than there is time. */
+async function slowApp() {
+  const server = await listen();
+  const app = await connectApp(server.port);
+  /** The failure of a selection, once its time has run out and `waitMs` have passed. */
+  const select = async (storyId: string, during: () => void, waitMs = 0): Promise<unknown> => {
+    const failed = server.selectStory(storyId, heartbeatIntervalMs).catch((e: unknown) => e);
+    await app.nextMessage();
+    app.send('currentStoryWasSet', { storyId });
+    await vi.waitFor(() => {
+      expect(server.shownStory('other').kind).toBe('replaced');
+    });
+    during();
+    await vi.advanceTimersByTimeAsync(heartbeatIntervalMs);
+    await vi.advanceTimersByTimeAsync(waitMs);
+    return failed;
+  };
+  return { app, server, select };
+}
 
-  it('ends the run once two pings went a whole interval unanswered, naming the story', async () => {
-    const { select } = await hangingApp();
+describe('WsStorybookChannel when a selection times out', () => {
+  it('says that the app hangs, and in which story, when it does not answer a ping', async () => {
+    const { app, select } = await slowApp();
 
-    expect(await select('next--story')).not.toBeInstanceOf(AppHungError);
-    const hung = await select('last--story');
+    const hung = await select('loop--forever', app.hang, heartbeatIntervalMs);
+
     expect(hung).toBeInstanceOf(AppHungError);
     expect(String(hung)).toContain('the app stopped responding while it showed loop--forever');
   });
 
-  it('goes on with an app that was only slow', async () => {
-    const { app, server, select } = await hangingApp();
-    await select('next--story');
-    app.socket.send(JSON.stringify({ type: 'pong' }));
-    app.send('currentStoryWasSet', { storyId: 'awake' });
-    await vi.waitFor(() => {
-      expect(server.shownStory('next--story')).toEqual({ kind: 'replaced', by: 'awake' });
-    });
+  it('names the story before when that is the one the app fell silent in', async () => {
+    const { app, server } = await slowApp();
+    const shown = server.selectStory('late--hang', heartbeatIntervalMs);
+    await app.nextMessage();
+    app.send('targus/storyParameters', { storyId: 'late--hang' });
+    await shown;
+    app.hang();
 
-    expect(await select('last--story')).not.toBeInstanceOf(AppHungError);
+    const failed = server.selectStory('next--story', heartbeatIntervalMs).catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(2 * heartbeatIntervalMs);
+
+    expect(await failed).toBeInstanceOf(AppHungError);
+    expect(String(await failed)).toContain('while it showed late--hang');
+  });
+
+  it('does not wait any longer for a story that is only slow, in an app that answers', async () => {
+    const { select } = await slowApp();
+
+    const failed = await select('endless--play', () => undefined);
+
+    expect(failed).not.toBeInstanceOf(AppHungError);
+    expect(String(failed)).toContain('timeout after 10000ms waiting for storyRendered');
+  });
+
+  it('goes on with an app that answers late', async () => {
+    const { app, server } = await slowApp();
+    app.hang();
+    const failed = server.selectStory('blocks--long', heartbeatIntervalMs).catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(1.5 * heartbeatIntervalMs);
+    app.wake();
+
+    expect(await failed).not.toBeInstanceOf(AppHungError);
   });
 });
 

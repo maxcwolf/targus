@@ -56,6 +56,18 @@ describe('formatRunSummary', () => {
   });
 });
 
+describe('formatRunSummary of a build with quarantined stories', () => {
+  const counts = { ...fakeOutput().counts, changed: 0, new: 0, quarantined: 2 };
+
+  it('counts them, and does not say that nothing changed', () => {
+    const lines = formatRunSummary(fakeOutput({ counts }, { status: 'passed', pendingCount: 0 }));
+
+    expect(lines).toContain('  unchanged      10');
+    expect(lines).toContain('  quarantined     2');
+    expect(lines).toContain('build #7 (targus/ios): nothing to review, 2 quarantined');
+  });
+});
+
 describe('the last block of formatRunSummary', () => {
   it('says there is nothing to do when nothing changed or everything is approved', () => {
     const closed = { pendingCount: 0, conclusion: 'success' } as const;

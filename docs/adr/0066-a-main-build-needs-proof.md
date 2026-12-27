@@ -43,6 +43,21 @@ build off the default branch, the run prints a warning that says so. A branch pa
 When the event file cannot be read and the job does not check out the commit by itself, the run stops and
 asks for `--sha`.
 
+**GitLab.** A maintainer can start the pipeline of a fork's merge request in the parent project, with its
+variables. The branch is then the fork's, so when the source project is not the target project, or is not
+named, the build is on `<source project>:<branch>`, or on `merge_request:<branch>`.
+
+**CircleCI** builds branches, and names any pull request that is open from the one it builds. A pull request
+from the default branch, as a release has one, does not make a build of that branch another one, so its
+number is left out there unless `--pr` gives it. That is safe since CircleCI calls the branch of a fork
+`pull/<number>`.
+
+**The other services** (Bitrise, Buildkite, Codemagic) name the branch of a pull request and its number, not
+the fork. A build with a pull request number is never one of the default branch, but a pattern of
+`--auto-accept-changes` matches the branch of a fork by its name. Treating every pull request there as
+unproven would break the patterns for the repository's own branches, and a fork's build that holds the token
+can accept its changes in any case. The CLI reference says not to give it the token.
+
 ## Consequences
 
 ### Positive

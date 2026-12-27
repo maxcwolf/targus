@@ -9,10 +9,13 @@ import type { PrepareDeps } from '../run/prepare-target.ts';
 import { createFakeTargusApi } from '../run/targus-api.fake.ts';
 import { fakeRuntime, fakeSimulators } from '../run/this-mac.fake.ts';
 import { createFakeExec } from '../setup/app-dir.fake.ts';
-import { fakeRunDeps, runOptions } from './run.fake.ts';
+import { fakeRunDeps, headSha, runOptions } from './run.fake.ts';
 import { runRun } from './run.ts';
 
 // What `targus run` says of an app that will not show what somebody expects.
+
+/** What git says of a changed file and one it does not know yet. */
+const dirty = ' M src/bin.ts\n?? src/New.stories.tsx\n';
 
 let dir: string;
 
@@ -29,14 +32,18 @@ afterEach(async () => {
 
 /** Run with an app that was built long before the source of this very package was written. */
 async function run(env: Record<string, string>, overrides: Partial<PrepareDeps> = {}) {
+  return (await runLines(env, overrides)).filter((line) => line.startsWith('warning: ')).join('\n');
+}
+
+async function runLines(env: Record<string, string>, overrides: Partial<PrepareDeps> = {}) {
   const lines: string[] = [];
-  const { exec } = createFakeExec({ 'ls-files': 'src/bin.ts' });
+  const { exec } = createFakeExec({ 'ls-files': 'src/bin.ts', 'status --porcelain': dirty });
   await runRun(
     runOptions({ app: path.join(dir, 'A.app'), branch: 'x' }),
     loadConfig({ TARGUS_TOKEN: 't', ...env }),
     fakeRunDeps(dir, createFakeTargusApi(), (line) => lines.push(line), { exec, ...overrides }),
   );
-  return lines.filter((line) => line.startsWith('warning: ')).join('\n');
+  return lines;
 }
 
 describe('targus run with an app that is older than its source', () => {
@@ -45,6 +52,27 @@ describe('targus run with an app that is older than its source', () => {
     expect(await run({ CIRCLECI: 'true', CIRCLE_BUILD_URL: 'https://ci.example/1' })).not.toContain(
       'was changed after',
     );
+  });
+
+  it('ends with the warnings that came before the capture', async () => {
+    const lines = await runLines({});
+    const warnings = lines.slice(-2);
+
+    expect(warnings).toEqual([
+      expect.stringContaining('warning: src/bin.ts was changed after'),
+      `warning: 2 files are not committed, but this build is published for commit ${headSha.slice(0, 7)} ` +
+        'and sets its check: commit and push first, or use `targus capture` to only look',
+    ]);
+    expect(lines.filter((line) => warnings.includes(line))).toHaveLength(4);
+    expect(lines.indexOf(warnings[0] ?? '')).toBeLessThan(
+      lines.findIndex((line) => line.startsWith('build: ')),
+    );
+  });
+
+  it('says nothing of uncommitted files in CI', async () => {
+    const env = { CIRCLECI: 'true', CIRCLE_BUILD_URL: 'https://ci.example/1' };
+
+    expect(await run(env)).not.toContain('not committed');
   });
 });
 

@@ -42,7 +42,7 @@ const list = {
       own('targus iPhone 16 (iOS 26.0) #2', { state: 'Booted' }),
       own('targus iPhone 16 (iOS 26.0) #3', { isAvailable: false }),
       own('My iPad', { udid: 'PAD', deviceTypeIdentifier: pad.identifier }),
-      own('Odd', { udid: 'ODD', deviceTypeIdentifier: 'gone' }),
+      own('Odd', { udid: 'ODD', state: 'Booting', deviceTypeIdentifier: 'gone' }),
     ],
   },
 };
@@ -91,12 +91,15 @@ describe('describeSimulator', () => {
         deviceType: 'iPad mini',
         pixelRatio: 2,
         isIpad: true,
+        isOff: true,
       },
     });
     expect(calls.at(-1)?.slice(-1)).toEqual([
       '/types/iPad mini.simdevicetype/Contents/Resources/capabilities.plist',
     ]);
-    expect(await describeSimulator('ODD', exec)).toMatchObject({ pixelRatio: null, isIpad: false });
+    expect(await describeSimulator('ODD', exec)).toMatchObject({
+      ...{ pixelRatio: null, isIpad: false, isOff: false },
+    });
     expect(await describeSimulator('NOPE', exec)).toBeNull();
   });
 

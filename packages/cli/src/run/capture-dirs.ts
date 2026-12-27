@@ -4,21 +4,26 @@ import path from 'node:path';
 import { TargusError } from '@targus/core';
 
 import {
+  clearCapture,
   hasCaptureManifest,
   readCaptureManifest,
   type CaptureManifest,
 } from '../capture/manifest.ts';
+import type { CapturePlatformName } from '../project-config.ts';
 import type { AndroidTarget } from './android-targets.ts';
 import type { IosTarget } from './ios-targets.ts';
 import type { DirTarget, WebTarget } from './run-targets.ts';
 import { optional, refuse } from './target-flags.ts';
 
+async function foldersIn(dir: string): Promise<string[]> {
+  const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
+  return entries.filter((entry) => entry.isDirectory()).map(({ name }) => name);
+}
+
 /** The capture directories `dir` stands for: itself, or the ones a run of several left in it. */
 async function captureDirs(dir: string): Promise<string[]> {
-  const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
-  const children = entries.filter((entry) => entry.isDirectory()).map(({ name }) => name);
   const found: string[] = [];
-  for (const name of children.sort()) {
+  for (const name of (await foldersIn(dir)).sort()) {
     const child = path.join(dir, name);
     if (await hasCaptureManifest(child)) found.push(child);
   }
@@ -36,6 +41,23 @@ async function captureDirs(dir: string): Promise<string[]> {
 /** What a capture of several is called: `ios`, `ios-ipad` or `web`, also its directory in `--out`. */
 export function captureName({ kind, buildTarget }: IosTarget | AndroidTarget | WebTarget): string {
   return kind === 'ios' && buildTarget !== undefined ? `${kind}-${buildTarget}` : kind;
+}
+
+/**
+ * Forget what earlier captures of several devices left in `out`, before another of the platforms `kinds`:
+ * also that of a device that is no longer captured, which `--from-capture` would publish for a commit
+ * it is not of. A capture of another platform stays: it may be the other half of the same build.
+ */
+export async function forgetCaptures(
+  out: string,
+  kinds: readonly CapturePlatformName[],
+): Promise<void> {
+  await clearCapture(out);
+  const isOfKind = (name: string): boolean =>
+    kinds.some((kind) => name === kind || name.startsWith(`${kind}-`));
+  for (const name of await foldersIn(out)) {
+    if (isOfKind(name)) await clearCapture(path.join(out, name));
+  }
 }
 
 /** What a capture is published under when no flag says it. */

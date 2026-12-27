@@ -59,9 +59,12 @@ screenshot. `StoryTracker` in the CLI keeps what the app says; `WsStorybookChann
   `parameters.chromatic` is the fallback on a device as on the web (ADR 0037). The decorator's
   reports carry both for the same reason.
 - **Errors** are given to the story the `errored` phase names, not to the one being waited for.
-- **A hang.** When a selection has timed out and two pings each went a whole 10 s interval without
-  an answer, the run ends and names the story that was selected when the app fell silent. A story
-  that blocks JavaScript for less than 20 s therefore fails alone.
+- **A hang.** When a selection has timed out the CLI pings the app at once. One that does not answer
+  within 10 s hangs, which ends the attempt and names the story that was selected when the app fell silent
+  ([ADR 0065](0065-a-capture-proves-what-it-shows.md) says what comes next). A story that blocks JavaScript
+  for less than 20 s (the default `--render-timeout` and those 10 s) therefore fails alone. The app is asked
+  about the story that timed out, and not after a number of silent heartbeats: by then the next story has
+  timed out in the same app, and it did nothing wrong. An app that answers costs no wait.
 - **Who may connect.** The channel listens on `127.0.0.1` and `::1` only, unless `--host` names
   an address, and refuses a browser page of another site: the origin has to be local or, with
   `--host`, the address the client connected to, which is what React Native sends. The first app that connects is the app;

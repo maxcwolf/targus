@@ -80,6 +80,7 @@ const cases: readonly Case[] = [
     job: {
       branch: 'feature/x',
       prNumber: 5,
+      isOfOwnBranch: true,
       commit: sha,
       url: 'https://circleci.com/gh/example-org/example-app/3',
     },
@@ -145,8 +146,29 @@ const cases: readonly Case[] = [
   },
   {
     name: 'GitLab CI on a merge request, whose number is not a GitHub one',
-    env: { CI_MERGE_REQUEST_SOURCE_BRANCH_NAME: 'feature/x', CI_COMMIT_REF_NAME: 'other' },
+    env: {
+      ...{ CI_MERGE_REQUEST_SOURCE_BRANCH_NAME: 'feature/x', CI_COMMIT_REF_NAME: 'other' },
+      CI_MERGE_REQUEST_SOURCE_PROJECT_PATH: 'example-org/app',
+      CI_MERGE_REQUEST_PROJECT_PATH: 'example-org/app',
+    },
     job: { branch: 'feature/x' },
+  },
+  {
+    name: 'GitLab CI on a merge request from a fork',
+    env: {
+      CI_MERGE_REQUEST_SOURCE_BRANCH_NAME: 'main',
+      CI_MERGE_REQUEST_SOURCE_PROJECT_PATH: 'somebody/app',
+      CI_MERGE_REQUEST_PROJECT_PATH: 'example-org/app',
+    },
+    job: { branch: 'main', codeFrom: 'somebody/app' },
+  },
+  {
+    name: 'GitLab CI on a merge request that does not say where it is from',
+    env: {
+      CI_MERGE_REQUEST_SOURCE_BRANCH_NAME: 'main',
+      CI_MERGE_REQUEST_PROJECT_PATH: 'example-org/app',
+    },
+    job: { branch: 'main', codeFrom: 'merge_request' },
   },
   { name: 'GitLab CI on a tag', env: { CI_COMMIT_REF_NAME: 'v1' }, job: { branch: 'v1' } },
   {

@@ -68,16 +68,16 @@ export async function replayResults(
   if ((await deps.builds.findResultsDigest(build.id)) !== digest) {
     throw new TargusError('conflict', `build ${build.id} already has other results`);
   }
-  const stored = buildStatusFromTally(build.tally);
-  const summary = await acceptIfAsked(deps, project, build, request, stored);
+  const accepted = await acceptIfAsked(deps, project, build, request);
   // The first attempt may have ended before it could.
   await announceResults(deps, project, build);
   // Accepted only now, so a check that was created before still asks for the review.
-  if (summary !== stored && build.checkRunId !== null) await syncCheckRun(deps, project, build);
+  if (accepted !== build && build.checkRunId !== null) await syncCheckRun(deps, project, build);
   const checkRun = await replayCheckRun(deps, project, build);
   return {
     build: { id: build.id, number: build.number },
-    summary,
+    summary: buildStatusFromTally(accepted.tally),
+    counts: accepted.tally.counts,
     reviewUrl: reviewUrlOf(deps, build.id),
     ...checkRun,
   };

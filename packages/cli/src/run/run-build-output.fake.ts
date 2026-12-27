@@ -25,7 +25,10 @@ export function fakeOutput(
     results: [],
     uploaded: [],
     skipped: [],
-    counts: { unchanged: 10, changed: 2, new: 1, removed: 0, unstable: 1, error: 0, skipped: 0 },
+    counts: {
+      ...{ unchanged: 10, changed: 2, new: 1, removed: 0, unstable: 1, error: 0, skipped: 0 },
+      quarantined: 0,
+    },
     response: {
       build: { id: 'b1', number: 7 },
       summary: {

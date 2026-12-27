@@ -27,16 +27,17 @@ export function FirstBuildSteps(props: {
       </p>
       <CommandBlock label="the setup of the app" command="npx @targus/cli init" />
       <p>
-        Build the app for the simulator, then capture and publish every story. With a Storybook for
-        the web, build that too: the setup ends with the exact commands.
+        Commit and push those changes: a build belongs to a commit, and GitHub shows its check only
+        on a commit it has. Build the app for the simulator, then capture and publish every story.
+        With a Storybook for the web, build that too: the setup ends with the exact commands.
       </p>
       <CommandBlock
         label="the first run"
         command={'bash scripts/build-ios-sim.sh\nnpx targus run'}
       />
       <p className="muted">
-        Something in the way? <span className="mono">npx targus doctor</span> checks everything a
-        build needs and names a fix for each problem. The{' '}
+        Something in the way? <span className="mono">npx @targus/cli doctor</span> checks everything
+        a build needs and names a fix for each problem. The{' '}
         <GuideLink page="quickstart.md">quickstart</GuideLink> explains the steps.
       </p>
     </section>

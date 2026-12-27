@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { writeCaptureOutput } from '../capture/manifest.ts';
 import { fixtureCaptureReport } from '../fixtures/fixture-capture.ts';
-import { expandCaptures } from './capture-dirs.ts';
+import { expandCaptures, forgetCaptures } from './capture-dirs.ts';
 
 let dir: string;
 
@@ -75,5 +75,25 @@ describe('expandCaptures', () => {
     );
     await expect(expand(dir, { buildTarget: 'x' })).rejects.toThrow(/^--target is for one capture/);
     await expect(expand(dir, { deviceName: 'x' })).rejects.toThrow(/^--device-name is for one/);
+  });
+});
+
+describe('forgetCaptures', () => {
+  it('forgets what a run of several devices left, and not the capture of another platform', async () => {
+    await capture('ios');
+    await capture('ios-ipad', { target: 'ipad' });
+    await capture('web', { target: 'web' });
+    await capture('iossify', { target: 'other' });
+
+    await forgetCaptures(dir, ['ios']);
+
+    expect((await expand(dir)).map((found) => path.basename(found.dir))).toEqual([
+      'iossify',
+      'web',
+    ]);
+  });
+
+  it('has nothing to do in a directory that is not there', async () => {
+    await expect(forgetCaptures(path.join(dir, 'none'), ['ios'])).resolves.toBeUndefined();
   });
 });

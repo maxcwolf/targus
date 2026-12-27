@@ -3,6 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { expoAppFiles } from '../setup/app-dir.fake.ts';
 import { doctor, findings, type Broken } from './doctor.fake.ts';
 
+const packageOf = (files: Readonly<Record<string, string>>): object =>
+  JSON.parse(files['package.json'] ?? '{}') as object;
+
 describe('targus doctor', () => {
   it('says that everything is ready, and exits 0', async () => {
     const { exitCode, output } = await doctor();
@@ -27,6 +30,34 @@ describe('targus doctor', () => {
     expect(output).toContain('in the settings of your project on the targus server, under Tokens');
     expect(output).toContain('4 problems, listed in the order to fix');
     expect(exitCode).toBe(1);
+  });
+});
+
+describe('targus doctor in an app that does not have the CLI', () => {
+  const bare: Broken = {
+    without: ['targus.config.json', 'node_modules/@targus/cli'],
+    env: {},
+  };
+
+  it.each(['package-lock.json', 'yarn.lock'])(
+    'names the published package in every command, with a %s',
+    async (lockfile) => {
+      const { output } = await doctor({ ...bare, files: { [lockfile]: '' } });
+
+      expect(output).toContain('fix: npx @targus/cli init');
+      expect(output).toContain('run `npx @targus/cli doctor` again');
+      expect(output).not.toMatch(/(npx|yarn) targus/);
+    },
+  );
+
+  it('uses the script of an app that runs targus from a checkout', async () => {
+    const manifest = { ...packageOf(expoAppFiles), scripts: { targus: 'node ../targus/bin.js' } };
+    const { output } = await doctor({
+      ...bare,
+      files: { 'package.json': JSON.stringify(manifest) },
+    });
+
+    expect(output).toContain('fix: npm run targus -- init');
   });
 });
 
@@ -60,7 +91,7 @@ const appProblems: [string, Broken, string][] = [
   [
     'no @targus/react-native',
     { without: ['node_modules/@targus'] },
-    '@targus/react-native is not installed -> npx targus init',
+    '@targus/react-native is not installed -> npx @targus/cli init',
   ],
   [
     'an entry file it does not understand',

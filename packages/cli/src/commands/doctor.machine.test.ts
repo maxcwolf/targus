@@ -199,6 +199,18 @@ const rejects = (code: 'unauthorized' | 'internal', message: string): Broken => 
   currentProject: () => Promise.reject(new TargusError(code, message)),
 });
 
+const refused = new TargusError(
+  'internal',
+  'GET /api/projects/current: cannot reach http://127.0.0.1:9399',
+  {
+    cause: Object.assign(new Error('x'), {
+      code: 'ECONNREFUSED',
+      address: '127.0.0.1',
+      port: 9399,
+    }),
+  },
+);
+
 const publishingProblems: [string, Broken, string][] = [
   [
     'an empty token',
@@ -208,12 +220,27 @@ const publishingProblems: [string, Broken, string][] = [
   [
     'a token the server does not know',
     rejects('unauthorized', 'no'),
-    'the targus API at https://targus.example rejected TARGUS_TOKEN -> export the token printed',
+    'the targus API at https://targus.example rejected TARGUS_TOKEN -> export a token of ' +
+      'this project; make a new one in its settings, under Tokens',
   ],
   [
     'a server that does not answer',
     rejects('internal', 'GET /api/projects/current failed'),
     'GET /api/projects/current failed -> check TARGUS_API_URL',
+  ],
+  [
+    'a wrong address, with the cause beside the problem',
+    { currentProject: () => Promise.reject(refused) },
+    'cannot reach http://127.0.0.1:9399: connection refused: 127.0.0.1:9399 -> check the API URL',
+  ],
+  [
+    'a server that does not match, with what to do as the fix',
+    rejects(
+      'internal',
+      'this CLI and the targus server do not match: upgrade the older one\n' +
+        'GET /api/projects/current returned an unexpected body:\n✖ Invalid input\n  → at project',
+    ),
+    'this CLI and the targus server do not match -> upgrade the older one',
   ],
   [
     'a shallow clone',

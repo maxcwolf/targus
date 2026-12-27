@@ -361,7 +361,9 @@ These rules decide what each build is compared with, and when you are asked to r
 9. **`unstable` never blocks the check, and never becomes the baseline.** A story is `unstable` when
    only the part that keeps moving differs. Nobody reviewed that capture, so the story keeps its
    accepted image, and the next build that captures it stably is compared with that. A difference
-   in the part that held still is `changed`, so a regression beside a spinner is reviewed.
+   in the part that held still is `changed`, so a regression beside a spinner is reviewed. A story
+   without a baseline is `new` first, whether it holds still or not, and that capture is what later
+   builds are compared with.
 
 Each platform has its own baselines, and so has each target of a platform. The device has not: after a
 switch to another simulator the stories that look different there are `changed`.

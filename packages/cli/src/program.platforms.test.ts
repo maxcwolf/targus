@@ -1,3 +1,7 @@
+import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
 import { CommanderError } from 'commander';
 import { describe, expect, it } from 'vitest';
 
@@ -116,6 +120,26 @@ describe('targus capture web flags', () => {
       limit: 3,
       concurrency: 4,
     });
+  });
+});
+
+describe('targus capture of several devices', () => {
+  it('forgets what it left in --out for a device that is not in the config any more', async () => {
+    const out = await mkdtemp(path.join(tmpdir(), 'targus-capture-several-'));
+    for (const name of ['ios-old', 'web']) {
+      await mkdir(path.join(out, name));
+      await writeFile(path.join(out, name, 'manifest.json'), '{}');
+    }
+    const devices = [{ name: 'iPhone 16' }, { name: 'iPad mini (A17 Pro)', target: 'ipad' }];
+
+    const { native } = await parse(['capture', '--out', out], {
+      platforms: { ios: { app: 'A.app', devices } },
+    });
+
+    expect(native.map((options) => path.basename(options.out))).toEqual(['ios', 'ios-ipad']);
+    expect(await readdir(path.join(out, 'ios-old'))).toEqual([]);
+    expect(await readdir(path.join(out, 'web'))).toEqual(['manifest.json']);
+    await rm(out, { recursive: true });
   });
 });
 

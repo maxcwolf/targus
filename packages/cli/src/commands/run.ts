@@ -14,6 +14,7 @@ import { loadProjectConfig, type ProjectConfig } from '../project-config.ts';
 import { publishAfterRun, storybookOfRun } from '../publish/run-storybook.ts';
 import { acceptsChanges, type AutoAccept } from '../run/auto-accept.ts';
 import { checkProject } from '../run/check-project.ts';
+import { checkoutWarning } from '../run/checkout-warning.ts';
 import { chooseSimulators } from '../run/choose-simulators.ts';
 import { commitUnderTest, unprovenBranchNote } from '../run/ci-context.ts';
 import type { Machine } from '../run/device-plan.ts';
@@ -115,14 +116,21 @@ async function publishStorybook(
   await publishAfterRun({ dir, ...commit, api, apiUrl: options.apiUrl, log });
 }
 
-/** Not in CI, where a checkout gives every file the time of the job, whatever the build has in it. */
-async function warnOfStaleBuilds(
+/**
+ * What on somebody's own computer makes a build show something else than its commit, or keeps its check
+ * from GitHub. Not in CI, which builds what it checks out, and where a checkout gives every file the time of the job.
+ */
+async function localWarnings(
   prepared: readonly PreparedTarget[],
-  { ci }: PublishContext,
-  { exec, log }: RunCommandDeps,
-): Promise<void> {
-  if (ci.url !== null) return;
-  for (const line of await staleBuilds(prepared, process.cwd(), exec)) log(line);
+  { ci, git }: PublishContext,
+  { exec }: RunCommandDeps,
+): Promise<string[]> {
+  if (ci.url !== null) return [];
+  const dir = process.cwd();
+  return [
+    ...(await staleBuilds(prepared, dir, exec)),
+    ...(await checkoutWarning(git.sha, dir, exec)),
+  ];
 }
 
 /** The builds, and the first error, which is the one the run ends with. */
@@ -150,7 +158,8 @@ async function captureAndPublish(
   const api = deps.createApi(options.apiUrl, token, log);
   const project = await checkProject(api, options.apiUrl, log);
   const context = { api, ...(await readCheckout(options, config, project.defaultBranch, deps)) };
-  await warnOfStaleBuilds(prepared, context, deps);
+  const warnings = await localWarnings(prepared, context, deps);
+  for (const line of warnings) log(line);
   const { simulators = 1 } = options;
   const devices = prepared.filter(isDevice);
   const choices = await chooseSimulators(devices, context, { simulators, machine, log });
@@ -163,7 +172,8 @@ async function captureAndPublish(
     await reports.write(api, builds, { exitCode, error: error?.message ?? null });
   }
   await publishStorybook(storybook, context, { options, log });
-  for (const line of formatTargetsSummary(runs)) log(line);
+  // The warnings again: a line for each story has pushed them off the screen by now.
+  for (const line of [...formatTargetsSummary(runs), ...warnings]) log(line);
   if (error !== null) throw error;
   if (exit.reason !== null) log(`exit code ${exit.code}: ${exit.reason}`);
   return { builds, exitCode };

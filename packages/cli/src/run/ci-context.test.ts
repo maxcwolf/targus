@@ -162,6 +162,50 @@ describe('resolveCiContext in a GitHub Actions job that may run the code of a pu
   });
 });
 
+describe('resolveCiContext on CircleCI, which names any pull request that is open from the branch', () => {
+  const pull = { CIRCLE_PULL_REQUEST: 'https://github.com/example-org/example-app/pull/5' };
+  const onDevelop = { ...pull, CIRCLE_BRANCH: 'develop' };
+  const base = { baseBranch: 'develop' };
+
+  it('counts a build of the default branch as one while a release pull request is open', () => {
+    const main = { branch: 'develop', prNumber: null, trigger: 'main', isBranchProven: true };
+
+    expect(resolve(onDevelop, base)).toMatchObject(main);
+    expect(resolve(onDevelop, { ...base, branch: 'develop' })).toMatchObject(main);
+  });
+
+  it('keeps the number of --pr, of another branch and of a fork', () => {
+    const pr = { prNumber: 5, trigger: 'pr' };
+
+    expect(resolve(onDevelop, { ...base, pr: 5 })).toMatchObject(pr);
+    expect(resolve({ ...pull, CIRCLE_BRANCH: 'feature/x' }, base)).toMatchObject(pr);
+    expect(resolve({ ...onDevelop, CIRCLE_PR_NUMBER: '5' }, base)).toMatchObject(pr);
+    expect(
+      resolve({ ...pull, CIRCLE_BRANCH: 'pull/5' }, { ...base, branch: 'develop' }),
+    ).toMatchObject(pr);
+  });
+
+  it('keeps it on a service that may name the branch of a fork like that', () => {
+    const env = { BUILDKITE_BRANCH: 'develop', BUILDKITE_PULL_REQUEST: '5' };
+
+    expect(resolve(env, base)).toMatchObject({ prNumber: 5, trigger: 'pr' });
+  });
+});
+
+describe("resolveCiContext on GitLab, in a pipeline for a fork's merge request", () => {
+  it('never counts the main of the fork as main', () => {
+    const context = resolve({
+      CI_MERGE_REQUEST_SOURCE_BRANCH_NAME: 'main',
+      CI_MERGE_REQUEST_SOURCE_PROJECT_PATH: 'somebody/app',
+      CI_MERGE_REQUEST_PROJECT_PATH: 'example-org/app',
+    });
+
+    expect(context).toMatchObject({
+      ...{ branch: 'somebody/app:main', prNumber: null, trigger: 'pr', isBranchProven: false },
+    });
+  });
+});
+
 describe('resolveCiContext and what --branch and the event say', () => {
   it('counts a push, a schedule or a manual run as main, and no job a comment starts', () => {
     const triggers = ['push', 'schedule', 'workflow_dispatch', 'issue_comment'].map(

@@ -34,7 +34,9 @@ export const ciVariables = [
   'CI_EXTERNAL_PULL_REQUEST_SOURCE_BRANCH_NAME',
   'CI_EXTERNAL_PULL_REQUEST_SOURCE_BRANCH_SHA',
   'CI_JOB_URL',
+  'CI_MERGE_REQUEST_PROJECT_PATH',
   'CI_MERGE_REQUEST_SOURCE_BRANCH_NAME',
+  'CI_MERGE_REQUEST_SOURCE_PROJECT_PATH',
 ] as const;
 type CiVariable = (typeof ciVariables)[number];
 
@@ -44,6 +46,11 @@ export type CiEnv = Readonly<Partial<Record<CiVariable, string | undefined>>> & 
 export interface CiJob {
   readonly branch?: string | undefined;
   readonly prNumber?: number | undefined;
+  /**
+   * The number is of any pull request that is open from `branch`, a branch of this repository: the job
+   * was started by the branch and not by that pull request.
+   */
+  readonly isOfOwnBranch?: boolean | undefined;
   /** The commit under test. HEAD may be a merge of it that the service made. */
   readonly commit?: string | undefined;
   /**
@@ -53,7 +60,8 @@ export interface CiJob {
   readonly isElsewhere?: boolean | undefined;
   /**
    * Where the code may be from, when nothing proves that it is of this repository's branch of that
-   * name: the owner of a fork, which may have a `main` too, or else the event that started the job.
+   * name: the owner of a fork, which may have a `main` too (on GitLab the fork itself), or else the
+   * event that started the job.
    */
   readonly codeFrom?: string | undefined;
   readonly url?: string | undefined;
@@ -137,12 +145,16 @@ function gitHubActions(env: CiEnv): CiJob {
   };
 }
 
+/** CircleCI builds branches. That of a fork's pull request is called `pull/<number>`. */
 function circleCi(env: CiEnv): CiJob {
+  const branch = present(env.CIRCLE_BRANCH);
+  const openFromBranch = pullRequest(part(env.CIRCLE_PULL_REQUEST, /\/pull\/(\d+)\/?$/));
+  const ofFork = pullRequest(env.CIRCLE_PR_NUMBER);
+  const isFork = ofFork !== undefined || branch?.startsWith('pull/') === true;
   return {
-    branch: present(env.CIRCLE_BRANCH),
-    prNumber:
-      pullRequest(part(env.CIRCLE_PULL_REQUEST, /\/pull\/(\d+)\/?$/)) ??
-      pullRequest(env.CIRCLE_PR_NUMBER),
+    branch,
+    prNumber: openFromBranch ?? ofFork,
+    isOfOwnBranch: openFromBranch !== undefined && !isFork ? true : undefined,
     commit: commit(env.CIRCLE_SHA1),
     url: present(env.CIRCLE_BUILD_URL),
   };
@@ -185,6 +197,17 @@ function eas(env: CiEnv): CiJob {
 }
 
 /**
+ * Where the code of a GitLab merge request is from, unless that is this project. A pipeline for one of
+ * a fork can run here, with the project's variables, when a maintainer starts it.
+ */
+function mergeRequestFrom(env: CiEnv): string | undefined {
+  if (present(env.CI_MERGE_REQUEST_SOURCE_BRANCH_NAME) === undefined) return undefined;
+  const source = present(env.CI_MERGE_REQUEST_SOURCE_PROJECT_PATH);
+  if (source === undefined) return 'merge_request';
+  return source === present(env.CI_MERGE_REQUEST_PROJECT_PATH) ? undefined : source;
+}
+
+/**
  * GitLab CI, for a repository that is mirrored from GitHub. The number of a merge request is not
  * sent: it is GitLab's own, and names some other pull request on GitHub.
  */
@@ -197,6 +220,7 @@ function gitLab(env: CiEnv): CiJob {
       present(env.CI_COMMIT_REF_NAME),
     prNumber: pullRequest(env.CI_EXTERNAL_PULL_REQUEST_IID),
     commit: commit(env.CI_EXTERNAL_PULL_REQUEST_SOURCE_BRANCH_SHA),
+    codeFrom: mergeRequestFrom(env),
     url: present(env.CI_JOB_URL),
   };
 }

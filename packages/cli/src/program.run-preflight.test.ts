@@ -217,9 +217,9 @@ describe('targus run with a token or URL the API rejects', () => {
 
     expect(exitCode).toBe(unauthorizedExitCode);
     expect(stderr).toBe(
-      `error: the targus API at ${apiUrl} rejected TARGUS_TOKEN: export the token printed when ` +
-        'the project was created (a revoked token, or one whose project was deleted, is ' +
-        'rejected) (request id: r-1)\n',
+      `error: the targus API at ${apiUrl} rejected TARGUS_TOKEN: export a token of this ` +
+        'project; make a new one in its settings, under Tokens (a revoked token, or one whose ' +
+        'project was deleted, is rejected) (request id: r-1)\n',
     );
     expectNothingSlowRan();
   });

@@ -2,6 +2,7 @@ import type { CurrentProjectResponse } from '@targus/core';
 
 import type { GitMetadata } from '../adapters/git.adapter.ts';
 import type { CliConfig } from '../config.ts';
+import { causeOf } from '../errors/describe-error.ts';
 import { checkProject } from '../run/check-project.ts';
 import type { TargusApi } from '../run/targus-api.ts';
 import { ok, problem, reasonOf, warning, type Check, type Finding } from './check.ts';
@@ -16,11 +17,13 @@ export interface ServerCheckInput {
   readonly onProject: (project: Project) => void;
 }
 
-/** The headline of an error, and the advice under it when there is any. */
+/** The headline of an error, with its cause, and what to do about it. */
 function toFinding(error: unknown, fallback: string): Finding {
   const [what = '', ...rest] = reasonOf(error).split('\n');
+  const cause = causeOf(error);
+  if (cause?.hint !== undefined) return problem(`${what}: ${cause.summary}`, cause.hint);
   const advice = rest.map((line) => line.trim()).join('\n');
-  const [headline = what, inline] = what.split(/: (?=export |check )/);
+  const [headline = what, inline] = what.split(/: (?=export |check |upgrade )/);
   return problem(headline, inline ?? (advice === '' ? fallback : advice));
 }
 

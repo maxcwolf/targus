@@ -55,14 +55,23 @@ function resolveBranch(
 }
 
 /**
+ * Whether the pull request is only one from the default branch, such as one for a release: that makes
+ * no other builds of the builds of that branch.
+ */
+function isAside(job: CiJob, { pr, baseBranch }: CiOverrides, branch: string | null): boolean {
+  return pr === undefined && job.isOfOwnBranch === true && branch === baseBranch;
+}
+
+/**
  * Branch, PR number, commit and job of the run, from the variables of the CI service it is on
  * (`readCiJob`). Explicit overrides win; git's branch is the last resort. A build on `baseBranch`
  * with no PR is a `main` build, anything else a `pr` build.
  */
 export function resolveCiContext(env: CiEnv, overrides: CiOverrides): CiContext {
   const job = readCiJob(env);
-  const prNumber = overrides.pr ?? job.prNumber ?? null;
-  const { branch, isBranchProven } = resolveBranch(job, overrides, prNumber);
+  const named = overrides.pr ?? job.prNumber ?? null;
+  const { branch, isBranchProven } = resolveBranch(job, overrides, named);
+  const prNumber = isAside(job, overrides, branch) ? null : named;
   return {
     branch,
     prNumber,

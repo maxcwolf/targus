@@ -124,6 +124,19 @@ describe('runCapture with variants', () => {
 });
 
 describe('runCapture and the simulator it was given', () => {
+  it('is put back and shut down again when it was off, and left on when it was not', async () => {
+    driver.queueScreenshots(white);
+    const facts = { name: 'mine', runtime: null, deviceType: null, pixelRatio: 3, isIpad: false };
+    const endOf = async (isOff: boolean): Promise<string[]> => {
+      const describeSimulator = () => Promise.resolve({ ...facts, isOff });
+      await runCapture(options({ limit: 1 }), { ...deps(), describeSimulator });
+      return driver.calls.slice(-2).map(({ method }) => method);
+    };
+
+    expect(await endOf(true)).toEqual(['restore', 'shutdown']);
+    expect(await endOf(false)).toEqual(['screenshot', 'restore']);
+  });
+
   it('is put back on Ctrl-C, in the middle of a story', async () => {
     const signals = new EventEmitter();
     channel.selectStory = () => {

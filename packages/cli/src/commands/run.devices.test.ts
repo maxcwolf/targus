@@ -289,6 +289,18 @@ describe('runRun into the directory of an earlier run', () => {
     expect(targets()).toEqual(['']);
   });
 
+  it('leaves no capture of a device that is not in the config any more', async () => {
+    const out = path.join(dir, 'out');
+    const three = [...devices, { name: 'iPhone 16', target: 'small' }];
+    await run({ out }, {}, { config: withDevices({ devices: three }) });
+    await run({ out });
+    api = createFakeTargusApi();
+
+    await run({ fromCapture: out }, {}, { config: null });
+
+    expect(targets()).toEqual(['', 'ipad']);
+  });
+
   it('takes the place of a capture of one device', async () => {
     const out = path.join(dir, 'out');
     await run({ out, device: 'ipad' });

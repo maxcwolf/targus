@@ -4,7 +4,7 @@ import { InterruptedError } from '../capture/interrupt.ts';
 import { clearCapture } from '../capture/manifest.ts';
 import type { ChooseStories, OnlyChanged } from '../only-changed/choose-stories.ts';
 import type { DeviceChoice } from '../run/choose-simulators.ts';
-import { captureName } from '../run/capture-dirs.ts';
+import { captureName, forgetCaptures } from '../run/capture-dirs.ts';
 import { nativeCaptureSettings } from '../run/ios-targets.ts';
 import {
   isAndroid,
@@ -141,7 +141,9 @@ class TargetRuns {
   /** Remove what an earlier run left in `--out`, so that it is never published for this commit. */
   private async forgetEarlier(): Promise<void> {
     const { prepared, flags } = this.input;
-    if (flags.out === undefined || prepared.some(({ target }) => target.kind === 'dir')) return;
+    const kinds = prepared.flatMap(({ target: { kind } }) => (kind === 'dir' ? [] : [kind]));
+    if (flags.out === undefined || kinds.length < prepared.length) return;
+    if (kinds.length > 1) return forgetCaptures(flags.out, kinds);
     await clearCapture(flags.out);
     for (const target of prepared) await clearCapture(path.join(flags.out, this.nameOf(target)));
   }

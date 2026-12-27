@@ -36,8 +36,6 @@ export class AppConnection {
   readonly globals = new StoryGlobals();
   /** The stories of the last index the app sent. */
   index: readonly StoryIndexEntry[] | undefined;
-  /** Pings sent since the app last said anything. */
-  silentPings = 0;
   /** The story that was selected when the app last said anything. */
   heardDuring: string | null = null;
   /** Whether the app has opened a native dialog, which stays until it is launched again. */
@@ -61,7 +59,6 @@ export class AppConnection {
     listeners: { readonly onChange: () => void; readonly onClose: () => void },
   ) {
     const heartbeat = setInterval(() => {
-      this.silentPings += 1;
       this.ping();
     }, heartbeatIntervalMs);
     socket.on('close', () => {
@@ -159,7 +156,6 @@ export class AppConnection {
   }
 
   private receive(data: RawData): void {
-    this.silentPings = 0;
     this.heardDuring = this.selected;
     const event = parseEvent(data);
     if (event === null) return;

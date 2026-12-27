@@ -122,11 +122,10 @@ export async function runPublish(
   const dir = await storybookDir(options, deps);
   const { git, log } = deps;
   const sha = await commitToPublish(options, config, git);
-  // Which branch is the default makes no difference to a Storybook.
-  const { branch, pr } = options;
-  const ci = await readCiContext(config.ci, { branch, pr, baseBranch: '' }, git);
   const api = deps.createApi(options.apiUrl, token, log);
-  await checkProject(api, options.apiUrl, log);
+  const { defaultBranch: baseBranch } = await checkProject(api, options.apiUrl, log);
+  const { branch, pr } = options;
+  const ci = await readCiContext(config.ci, { branch, pr, baseBranch }, git);
   await publishStorybook({
     ...{ dir, sha, branch: ci.branch, prNumber: ci.prNumber },
     ...{ api, apiUrl: options.apiUrl, log },

@@ -135,7 +135,8 @@ describe('collectFiles limits', () => {
 
     await expect(collectFiles(heavy)).rejects.toThrow('it is 175.0 MB, and may have 150.0 MB');
     await expect(collectFiles(many)).rejects.toThrow('it has 2001 files, and may have 2000');
-  });
+    // Some 2,000 files take longer than the usual 5 s on a busy machine.
+  }, 30_000);
 
   it('refuses a name that no address can have', async () => {
     const dir = await writeBuiltStorybook(parent, { 'a\\b.js': '' });

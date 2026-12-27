@@ -54,7 +54,9 @@ export function outcome(output: RunBuildOutput): string {
   if (isFirstBuild(output)) {
     return `first build, ${plural(output.counts.new, 'snapshot is', 'snapshots are')} now the baseline`;
   }
-  return status === 'accepted' ? 'every change is approved' : 'no visual changes';
+  if (status === 'accepted') return 'every change is approved';
+  const { quarantined } = output.counts;
+  return quarantined > 0 ? `nothing to review, ${quarantined} quarantined` : 'no visual changes';
 }
 
 type Status = SubmitResultsResponse['summary']['status'];
@@ -87,10 +89,11 @@ function errorLines({ results }: RunBuildOutput): string[] {
 }
 
 function countLines({ counts }: RunBuildOutput): string[] {
-  const width = Math.max(...SnapshotState.options.map((state) => state.length));
-  return SnapshotState.options.map(
-    (state) => `  ${state.padEnd(width)}  ${String(counts[state]).padStart(4)}`,
-  );
+  // Changed and failing stories that do not hold the check back, and that no state counts.
+  const setAside = counts.quarantined > 0 ? (['quarantined'] as const) : [];
+  const states = [...SnapshotState.options, ...setAside];
+  const width = Math.max(...states.map((state) => state.length));
+  return states.map((state) => `  ${state.padEnd(width)}  ${String(counts[state]).padStart(4)}`);
 }
 
 /** The stories their own parameters skip, by name. */

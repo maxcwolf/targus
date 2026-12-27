@@ -64,7 +64,10 @@ before the stories are shared is left out instead.
 
 **A directory for each device.** With several, `targus capture` and `--out` write `<out>/ios` and
 `<out>/ios-<target>`, and `--from-capture <out>` publishes them all. The manifest of an earlier capture
-is removed first, so that what a failed device left behind is not published for another commit.
+is removed first, so that what a failed device left behind is not published for another commit. So are those
+of every other `<platform>` and `<platform>-<target>` directory of the platforms that are captured: they are of
+a device that is no longer in the config. A capture of another platform stays, since iOS and the web are often
+captured into one directory by two commands.
 
 ## Consequences
 
@@ -78,7 +81,6 @@ is removed first, so that what a failed device left behind is not published for 
 
 - The simulators we create take 1 to 2 GB of disk each, until the user deletes them.
 - Routing depends on `lsof` and `ps`, and on where CoreSimulator puts an app.
-- A device taken out of the config leaves its directory in an `--out` that is used again.
 - The pull request that adds a device shows all of its stories as new.
 - More simulators on a small Mac, or new ones, can be slower than one. We warn, and do as told.
 

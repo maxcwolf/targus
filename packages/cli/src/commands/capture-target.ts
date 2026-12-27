@@ -3,7 +3,7 @@ import path from 'node:path';
 import { clearCapture } from '../capture/manifest.ts';
 import type { CapturePlatformName, ProjectConfig } from '../project-config.ts';
 import type { AndroidTarget } from '../run/android-targets.ts';
-import { captureName } from '../run/capture-dirs.ts';
+import { captureName, forgetCaptures } from '../run/capture-dirs.ts';
 import { nativeCaptureSettings, type IosTarget } from '../run/ios-targets.ts';
 import {
   chooseSimulator,
@@ -119,7 +119,7 @@ export function captureAction(
       'kind' in targets
         ? await androidOptions(targets, shared, prepareDeps)
         : await captureOptions(targets, shared, prepareDeps);
-    await clearCapture(flags.out);
+    await (devices.length > 1 ? forgetCaptures(flags.out, ['ios']) : clearCapture(flags.out));
     return runners.capture(devices);
   };
 }

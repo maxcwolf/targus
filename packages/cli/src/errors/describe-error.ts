@@ -59,9 +59,14 @@ function lines(headline: string, ...rest: (string | undefined)[]): string {
   return [`error: ${headline}`, ...indented].join('\n');
 }
 
+/** What a TargusError says of the error under it, such as why the server cannot be reached. */
+export function causeOf(error: unknown): Explanation | null {
+  return isTargusError(error) ? explainChain(error.cause) : null;
+}
+
 function describe(error: unknown): ErrorReport {
   if (isTargusError(error)) {
-    const cause = explainChain(error.cause);
+    const cause = causeOf(error);
     return {
       message: lines(error.message, cause?.summary, cause?.hint),
       exitCode: error instanceof InterruptedError ? error.exitCode : exitCodeFor(error.code),

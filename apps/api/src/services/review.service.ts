@@ -4,7 +4,6 @@ import {
   needsReview,
   TargusError,
   type ApproveAllResponse,
-  type BuildStatusSummary,
   type BuildWithSummary,
   type ReviewDecision,
   type ReviewSnapshotResponse,
@@ -154,15 +153,15 @@ export async function reviewSnapshot(
  * Approve what still waits on a build that was just stored, in the name of `reviewedBy`, as the run
  * asked with `autoAccept` (ADR 0058). Removals that wait for somebody to confirm them stay pending:
  * they are the sign of a run that found only a few of the stories (ADR 0056). So do quarantined ones,
- * as in `approveAll`, and what waits from an earlier build, which this run did not capture. The caller
- * sends the check of the build.
+ * as in `approveAll`, and what waits from an earlier build, which this run did not capture. Answers the
+ * build as it then is; the caller sends its check.
  */
 export async function acceptChanges(
   deps: AcceptDeps,
   project: Project,
   build: BuildRecord,
   reviewedBy: string,
-): Promise<BuildStatusSummary> {
+): Promise<BuildRecord> {
   const made = await decisionOf(deps, project, build, reviewedBy, 'approve', []);
   const committed = await commitDecision(
     deps,
@@ -179,7 +178,7 @@ export async function acceptChanges(
     made,
   );
   await passOnToLaterBuilds(deps, project, committed, made);
-  return committed.summary;
+  return committed.build;
 }
 
 /**

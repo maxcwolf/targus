@@ -139,7 +139,7 @@ describe('runCapture', () => {
     ]);
     expect(lines).toContain('1/3 a--one render=0ms total=675ms');
     expect(lines.some((line) => line.startsWith('3/3 c--three ERROR No QueryClient'))).toBe(true);
-    expect(lines).toContain('unstable (1): b--two');
+    expect(lines).toContain('never held still (1): b--two');
     expect(driver.calls.at(-1)).toEqual({ method: 'restore' });
     expect(channel.closed).toBe(true);
   });
@@ -255,7 +255,7 @@ describe('formatCaptureSummary', () => {
     expect(formatCaptureSummary(manifest)).toEqual([
       'captured 0/0 snapshots in 0.0s',
       'failed: 0',
-      'unstable (0): none',
+      'never held still (0): none',
     ]);
   });
 });

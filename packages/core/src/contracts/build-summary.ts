@@ -132,11 +132,14 @@ export type CheckRunMissing = z.infer<typeof CheckRunMissing>;
 /**
  * `POST /api/builds/:id/results` response: the build's new status and where to review it.
  * `checkRun` is null when there is no check run, and `checkRunMissing` then says why; it is null
- * when there is one, and defaults to null so a body from an older server still parses.
+ * when there is one, and defaults to null so a body from an older server still parses. `counts` are the
+ * build's snapshots by state as the server counts them, which no client can: it knows of quarantine and
+ * of what still waits from an earlier build. Absent from an older server.
  */
 export const SubmitResultsResponse = z.object({
   build: z.object({ id: z.string().min(1), number: z.number().int().positive() }),
   summary: BuildStatusSummary,
+  counts: SnapshotCounts.optional(),
   reviewUrl: z.url(),
   checkRun: z.object({ id: z.number().int().positive() }).nullable(),
   checkRunMissing: CheckRunMissing.nullable().default(null),

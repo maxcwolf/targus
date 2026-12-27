@@ -37,6 +37,7 @@ async function start({ draw = report, plays = false }: Behaviour = {}) {
     port: 0,
     connectTimeoutMs: 2000,
     reportGraceMs: 20,
+    hangGraceMs: 50,
   });
   const app = await startApp(channel);
   const log: string[] = [];
@@ -247,10 +248,12 @@ describe('WsStorybookChannel with a mode of an app that hangs', () => {
     await server.selectStory('chat--mine', 1000);
     app.hang();
 
-    await expect(server.selectStory('chat--mine', 100, undeclared)).rejects.toThrow('timeout');
+    await expect(server.selectStory('chat--mine', 100, undeclared)).rejects.toThrow(
+      'the app stopped responding while it showed chat--mine',
+    );
   });
 
-  it('times out when the app hangs in a mode', async () => {
+  it('says so when the app hangs in a mode', async () => {
     const { server, app } = await start({
       draw: (drawing, storyId, theme) => {
         if (theme === 'dark') drawing.hang();
@@ -261,7 +264,7 @@ describe('WsStorybookChannel with a mode of an app that hangs', () => {
     app.hang();
 
     await expect(server.selectStory('chat--mine', 100, dark)).rejects.toThrow(
-      'timeout after 100ms',
+      'the app stopped responding while it showed chat--mine',
     );
   });
 });
