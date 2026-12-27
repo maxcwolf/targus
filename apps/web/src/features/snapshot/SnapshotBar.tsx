@@ -93,7 +93,7 @@ function TitleBlock(props: SnapshotBarProps): ReactElement {
           <QuarantineMark snapshot={snapshot} />
           {phone ? null : <ReviewedBy snapshot={snapshot} />}
         </p>
-        {props.variants}
+        {phone ? null : props.variants}
       </div>
       {phone ? props.commentsButton : null}
       {storiesButton}
@@ -108,6 +108,8 @@ export function SnapshotBar(props: SnapshotBarProps): ReactElement {
   return (
     <div className="snapshot-bar">
       <TitleBlock {...props} />
+      {/* Under the title there, with the whole width for as many as there are. */}
+      {phone ? props.variants : null}
       <Tabs
         label="Viewer mode"
         items={modes}

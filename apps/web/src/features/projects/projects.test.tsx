@@ -73,10 +73,21 @@ describe('BuildsPage', () => {
       'href',
       'https://github.com/acme/mobile/commit/abcdef1234567890abcdef1234567890abcdef12',
     );
-    expect(cells.getByText('3 changes · 1 new · 1 removed')).toBeInTheDocument();
+    expect(cells.getByText('3 changes (1 new), 1 removed')).toBeInTheDocument();
     expect(cells.getByText('4 snapshots')).toBeInTheDocument();
     expect(row).toHaveTextContent('2026');
     expect(cells.getByText('iOS')).toBeInTheDocument();
+  });
+
+  it('says of a first build that it is one, and not that all of it changed', async () => {
+    const [newest, ...others] = apiState.builds;
+    if (!newest) throw new Error('expected a build');
+    apiState.builds = [{ ...newest, firstBuild: true }, ...others];
+    renderApp(`/projects/${project.id}`);
+
+    const row = buildRow(await screen.findByRole('link', { name: 'Build 12' }));
+    expect(within(row).getByText('First build, 1 removed')).toBeInTheDocument();
+    expect(row).not.toHaveTextContent(/changes|new/);
   });
 
   it('shows the failed main build with its error count and no PR', async () => {
@@ -84,7 +95,7 @@ describe('BuildsPage', () => {
 
     const row = buildRow(await screen.findByRole('link', { name: 'Build 11' }));
     expect(within(row).getByRole('status', { name: 'Build status' })).toHaveTextContent('Failed');
-    expect(within(row).getByText('0 changes · 1 unstable · 1 error')).toHaveClass('has-error');
+    expect(within(row).getByText('0 changes, 1 unstable, 1 error')).toHaveClass('has-error');
     expect(within(row).getByText('2 snapshots')).toBeInTheDocument();
     expect(within(row).queryByRole('link', { name: /PR/ })).not.toBeInTheDocument();
   });
@@ -169,7 +180,7 @@ describe('builds that have no results', () => {
     act(() => {
       vi.advanceTimersByTime(5_000);
     });
-    expect(await screen.findByText('3 changes · 1 new · 1 removed')).toBeInTheDocument();
+    expect(await screen.findByText('3 changes (1 new), 1 removed')).toBeInTheDocument();
     expect(screen.queryByText('Capturing…')).not.toBeInTheDocument();
   });
 });

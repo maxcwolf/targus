@@ -36,7 +36,7 @@ export function SettingsPage({ projectId }: { readonly projectId: string }): Rea
   const settings = useSettings(projectId);
   if (settings.isPending) return <Skeleton label="Loading settings…" rows={6} />;
   // Only a failed first load replaces the page; a failed refetch keeps what was typed.
-  if (settings.isLoadingError) return <ErrorView error={settings.error} />;
+  if (settings.isLoadingError) return <ErrorView error={settings.error} missing="project" />;
   const { project, defaultMaxDiffPixels, readOnlyReason } = settings.data;
   const readOnly = readOnlyReason !== null;
   return (

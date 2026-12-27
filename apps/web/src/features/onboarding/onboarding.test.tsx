@@ -173,7 +173,9 @@ describe('NewProjectPage for one installation', () => {
     renderApp('/new?installation=9');
 
     const repos = await repoStep();
-    expect(await within(repos).findByText('Installation not found')).toBeInTheDocument();
+    expect(
+      await within(repos).findByText('There is no such installation, or you cannot see it.'),
+    ).toBeInTheDocument();
   });
 
   it('shows the error when the accounts cannot be loaded', async () => {

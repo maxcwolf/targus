@@ -6,6 +6,7 @@ export { NoStorybook } from './NoStorybook.tsx';
 export { StorybookFrame, type ScreenSize } from './StorybookFrame.tsx';
 export { type LiveStory, useLiveStory } from './useLiveStory.ts';
 export {
+  isNamed,
   type PublishedStorybook,
   type StorybookEntry,
   type StorybookLookup,

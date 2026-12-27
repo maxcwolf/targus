@@ -131,7 +131,7 @@ export function RepoList({ installationId, ...found }: RepoListProps): ReactElem
       <h2 id="onboarding-repo">2. Repository</h2>
       {searchable ? <RepoSearch search={search} onSearch={setSearch} /> : null}
       {repos.isPending ? <Skeleton label="Loading repositories…" rows={3} /> : null}
-      {repos.isLoadingError ? <ErrorView error={repos.error} /> : null}
+      {repos.isLoadingError ? <ErrorView error={repos.error} missing="installation" /> : null}
       {repos.data === undefined ? null : (
         <FoundRepos found={repos.data} search={search} {...found} />
       )}

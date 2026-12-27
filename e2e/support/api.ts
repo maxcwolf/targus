@@ -49,6 +49,7 @@ const BuildStoriesBody = z.object({
 const SnapshotsBody = z.object({
   snapshots: z.array(
     z.object({
+      id: z.string(),
       storyId: z.string(),
       variant: z.string(),
       state: z.string(),

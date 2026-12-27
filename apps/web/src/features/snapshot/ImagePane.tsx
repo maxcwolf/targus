@@ -1,7 +1,7 @@
 import type { Snapshot } from '@targus/core/browser';
 import type { ReactElement, ReactNode } from 'react';
 
-import { Stage } from './Stage.tsx';
+import { canvasStyle, Stage, stageClass } from './Stage.tsx';
 import { captureLayers, diffLayers, diffTitle } from './stage-layers.ts';
 import { StageMarks } from './StageMarks.tsx';
 import type { ImageKind, ViewerState } from './useViewer.ts';
@@ -14,6 +14,19 @@ function missingText(kind: ImageKind, snapshot: Snapshot): string {
   if (snapshot.state === 'error') return 'No new image: the story failed to render.';
   if (snapshot.state === 'skipped') return 'No new image: this build skipped the story.';
   return 'No new image';
+}
+
+/** In place of a capture that does not exist: as large as the other one, once that has loaded. */
+function Missing({ kind, snapshot, viewer }: ImagePaneProps): ReactElement {
+  const { canvas } = viewer.stage;
+  return (
+    <div
+      className={canvas ? `missing ${stageClass(canvas)}` : 'missing'}
+      style={canvasStyle(canvas)}
+    >
+      {missingText(kind, snapshot)}
+    </div>
+  );
 }
 
 export interface ImagePaneProps {
@@ -44,7 +57,7 @@ export function ImagePane(props: ImagePaneProps): ReactElement {
     <div className="viewer-capture">
       {label}
       {shown.length === 0 ? (
-        <div className="missing">{missingText(kind, snapshot)}</div>
+        <Missing {...props} />
       ) : (
         <Stage
           canvas={viewer.stage.canvas}

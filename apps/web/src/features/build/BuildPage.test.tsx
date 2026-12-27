@@ -229,7 +229,7 @@ describe('BuildPage without results', () => {
     renderApp('/builds/nope');
 
     expect(await screen.findByRole('heading', { name: 'Not found' })).toBeInTheDocument();
-    expect(screen.getByText('Build not found')).toBeInTheDocument();
+    expect(screen.getByText('There is no such build, or you cannot see it.')).toBeInTheDocument();
   });
 
   it('disables both actions while the build is still uploading', async () => {

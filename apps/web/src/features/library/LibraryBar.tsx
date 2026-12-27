@@ -7,10 +7,11 @@ import {
 } from '@targus/core/browser';
 import type { ReactElement } from 'react';
 
+import { useIsPhone } from '../../components/breakpoints.ts';
 import { CopyButton } from '../../components/CopyButton.tsx';
 import { formatDateTime, platformLabel, shortSha } from '../../components/format.ts';
 import { LinkIcon } from '../../components/icons.tsx';
-import { Select, type SelectOption } from '../../components/Select.tsx';
+import { Select, type SelectOption, type SelectProps } from '../../components/Select.tsx';
 import { Tabs } from '../../components/Tabs.tsx';
 import type { PublishedStorybook } from '../storybook/index.ts';
 import type { LibraryPlace } from './LibraryLink.tsx';
@@ -113,6 +114,13 @@ function buildOptions(props: LibraryBarProps, shown: Shown): SelectOption<string
   ];
 }
 
+/** One of a few: side by side, or as a list on a phone, where it shares the row of the branch. */
+function Switch<Id extends string>(props: SelectProps<Id>): ReactElement {
+  const { label, options, value, onSelect } = props;
+  if (useIsPhone()) return <Select {...props} />;
+  return <Tabs segmented items={options} active={value} {...{ label, onSelect }} />;
+}
+
 /** The platforms, and the targets of the one on screen, each when there is more than one. */
 function ScopeTabs(props: {
   readonly library: GetLibraryResponse;
@@ -128,22 +136,21 @@ function ScopeTabs(props: {
   return (
     <>
       {shown.platform !== null && platforms.length > 1 ? (
-        <Tabs
+        <Switch
           label="Platform"
-          segmented
-          items={platforms.map((id) => ({ id, label: platformLabel(id) }))}
-          active={shown.platform}
+          options={platforms.map((id) => ({ id, label: platformLabel(id) }))}
+          value={shown.platform}
           onSelect={(platform) => {
             go({ platform, target: undefined });
           }}
         />
       ) : null}
       {library.targets.length > 0 && targets.length > 1 ? (
-        <Tabs
+        <Switch
           label="Target"
-          segmented
-          items={targets.map((id) => ({ id, label: id === '' ? 'Standard' : id }))}
-          active={shown.target}
+          className="target"
+          options={targets.map((id) => ({ id, label: id === '' ? 'Standard' : id }))}
+          value={shown.target}
           onSelect={(target) => {
             go({ target });
           }}

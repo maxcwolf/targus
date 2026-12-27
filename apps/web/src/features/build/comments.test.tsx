@@ -179,7 +179,7 @@ describe('the end of a review', () => {
       });
     }
 
-    const link = await screen.findByRole('link', { name: '1 story has unresolved comments' });
+    const link = await screen.findByRole('link', { name: '1 snapshot has unresolved comments' });
 
     expect(link).toHaveAttribute('href', '/builds/build-12?filter=unresolved');
   });

@@ -18,7 +18,7 @@ describe('a build with quarantined stories', () => {
     renderApp('/builds/build-12');
 
     expect(
-      await screen.findByText('1 change awaiting review, 1 removed, 1 quarantined'),
+      await screen.findByText('1 change awaiting review, 1 removed, 1 quarantined snapshot'),
     ).toBeInTheDocument();
     expect(await screen.findByRole('button', { name: '1 Unreviewed' })).toBeInTheDocument();
     expect(screen.getByRole('img', { name: '1 of 2 reviewed' })).toBeInTheDocument();
@@ -67,7 +67,9 @@ describe('a build that was counted before a quarantine', () => {
       }),
     );
     renderApp('/builds/build-12');
-    expect(await screen.findByText(/awaiting review, 1 removed, 1 quarantined$/)).toBeVisible();
+    expect(
+      await screen.findByText(/awaiting review, 1 removed, 1 quarantined snapshot$/),
+    ).toBeVisible();
     expect(reads).toBe(2);
   });
 
@@ -84,7 +86,9 @@ describe('a build that was counted before a quarantine', () => {
       }),
     );
     renderApp('/builds/build-12');
-    expect(await screen.findByText(/^1 change awaiting review, .* 1 quarantined$/)).toBeVisible();
+    expect(
+      await screen.findByText(/^1 change awaiting review, .* 1 quarantined snapshot$/),
+    ).toBeVisible();
     expect(reads).toBe(2);
   });
 });

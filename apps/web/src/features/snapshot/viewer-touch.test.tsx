@@ -2,6 +2,7 @@ import { fireEvent, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { mediaQuery } from '../../test/media.ts';
+import { apiState } from '../../test/msw.ts';
 import { renderApp } from '../../test/render.tsx';
 
 const frame = (): HTMLElement => {
@@ -69,6 +70,24 @@ describe('a finger on the capture, on a phone', () => {
     vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockReturnValue(900);
     touch(80);
     expect(shown()).toBe('New');
+  });
+});
+
+describe('the variants of a story, on a phone', () => {
+  it('scroll to the one on screen', async () => {
+    const [first] = apiState.snapshots.filter(({ id }) => id === 'snap-changed');
+    if (!first) throw new Error('expected a snapshot');
+    apiState.snapshots.push({ ...first, id: 'snap-dark', variant: 'dark' });
+    const at = (left: number, width: number) => DOMRect.fromRect({ x: left, width });
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      if (this.matches('.variant-links')) return at(0, 100);
+      return this.matches('.variant-link[aria-current]') ? at(300, 40) : at(0, 0);
+    });
+    await openOnPhone('snap-dark');
+
+    expect(screen.getByRole('navigation', { name: 'Variants' }).scrollLeft).toBe(270);
   });
 });
 

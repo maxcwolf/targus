@@ -206,6 +206,6 @@ function LoadedBuild(props: {
 export function BuildPage({ buildId, filter }: BuildPageProps): ReactElement {
   const data = useBuildData(buildId);
   if (data.status === 'pending') return <Skeleton label="Loading build…" rows={8} />;
-  if (data.status === 'error') return <ErrorView error={data.error} />;
+  if (data.status === 'error') return <ErrorView error={data.error} missing="build" />;
   return <LoadedBuild key={buildId} data={data} filter={filter} />;
 }

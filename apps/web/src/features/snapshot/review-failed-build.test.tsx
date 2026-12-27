@@ -52,10 +52,10 @@ describe('the end of a review of a build that failed', () => {
     loadImages();
     press('a');
 
-    const failed = await screen.findByRole('link', { name: '1 story failed to render' });
+    const failed = await screen.findByRole('link', { name: '1 snapshot failed to render' });
     expect(failed).toHaveAttribute('href', '/builds/build-12?filter=error');
     const done = document.querySelector('.banner-warning');
-    expect(done).toHaveTextContent('1 story failed to render, so the check still fails.');
+    expect(done).toHaveTextContent('1 snapshot failed to render, so the check still fails.');
     expect(document.querySelector('.banner-success')).not.toBeInTheDocument();
   });
 

@@ -17,7 +17,7 @@ import {
 import { isDevice, isTall, type SafeArea, safeArea, type Size } from './capture-sizes.ts';
 import { CaptureFigure } from './Captures.tsx';
 import type { LibraryPlace } from './LibraryLink.tsx';
-import { liveLabel } from './live-label.ts';
+import { liveLabel, plainLabel } from './live-label.ts';
 import { entryTitle, librarySearch } from './stories.ts';
 import type { CanvasSettings } from './useCanvasSettings.ts';
 import type { Capture } from './useOtherPlatforms.ts';
@@ -32,7 +32,11 @@ export interface LiveStoryViewProps {
   readonly settings: CanvasSettings;
   /** The screen the story gets to see; null takes all the room there is. */
   readonly size: ScreenSize | null;
-  /** The capture to compare it with, */
+  /** The app is known to have a dark look, which it then has on a dark system. */
+  readonly dark: boolean;
+  /** The capture of the same story, if there is one, which is not on screen; */
+  readonly captured?: Capture | undefined;
+  /** or the one to compare it with, */
   readonly beside?: Capture;
   /** and the size of that, which can be taller than the screen. */
   readonly points?: Size;
@@ -41,9 +45,10 @@ export interface LiveStoryViewProps {
 type Running = LiveStoryViewProps & { readonly live: LiveStory };
 
 /** What this is, and what it is not: neither the device nor, perhaps, the commit of the captures. */
-function LiveNote({ place, live, entry, build }: Running): ReactElement {
+function LiveNote({ place, live, entry, build, captured }: Running): ReactElement {
   const { projectId } = place;
   const { branch, sha } = live.storybook;
+  const label = captured ? liveLabel(captured) : plainLabel;
   // Its branch may be another one than that of the captures, to which the way back leads.
   const search = librarySearch({ ...place, story: entry.id, sha, full: undefined });
   return (
@@ -51,6 +56,7 @@ function LiveNote({ place, live, entry, build }: Running): ReactElement {
       {build === null || isDevice(build) ? (
         <span>Web preview (react-native-web), not the device</span>
       ) : null}
+      {label === plainLabel ? null : <span>{label}, so it can differ from the capture</span>}
       <span>
         Storybook of <span className="mono">{branch}</span> at{' '}
         <span className="mono">{shortSha(sha)}</span>
@@ -85,12 +91,12 @@ function bezelClass({ size, beside, settings }: LiveStoryViewProps): string {
 const noArea: SafeArea = { top: 0, bottom: 0 };
 
 /** The live screen: the story between the bars that a phone draws, as in a capture of one. */
-function LiveScreen({ live, entry, size, build }: Running): ReactElement {
+function LiveScreen({ live, entry, size, build, dark }: Running): ReactElement {
   const android = build?.platform === 'android';
   const { top, bottom } = (size === null || android ? null : safeArea(size)) ?? noArea;
   const style = { '--safe-top': String(top), '--safe-bottom': String(bottom) } as CSSProperties;
   return (
-    <div className="capture-screen live-screen" style={style}>
+    <div className={`capture-screen live-screen${dark ? ' goes-dark' : ''}`} style={style}>
       <StorybookFrame
         live={live}
         size={size && { width: size.width, height: size.height - top - bottom }}
@@ -122,7 +128,7 @@ function LiveStrip(props: Running): ReactElement {
           <div className={bezelClass(props)}>
             <LiveScreen {...props} />
           </div>
-          <p className="capture-label">{beside ? liveLabel(beside) : 'Live'}</p>
+          <p className="capture-label">{beside ? liveLabel(beside) : plainLabel}</p>
         </li>
       </ul>
     </div>

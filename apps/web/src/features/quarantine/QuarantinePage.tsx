@@ -123,7 +123,7 @@ export function QuarantinePage({ projectId }: { readonly projectId: string }): R
     if (released !== null) heading.current?.focus();
   }, [released]);
   if (list.isPending) return <Skeleton label="Loading quarantined stories…" rows={6} />;
-  if (list.isLoadingError) return <ErrorView error={list.error} />;
+  if (list.isLoadingError) return <ErrorView error={list.error} missing="project" />;
   return (
     <section>
       <PageTitle parts={['Quarantine', project?.name]} />

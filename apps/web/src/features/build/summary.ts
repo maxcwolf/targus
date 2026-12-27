@@ -5,28 +5,27 @@ import { changesAndRemovals } from './removals.ts';
 
 /** The one-line status under the build header. */
 export interface SummaryLine {
-  /** "2 snapshots failed to render", for the page to link to them; null when none did. */
-  readonly errors: string | null;
-  /** The rest of the line; empty when the errors are all there is to say. */
+  /** What keeps the check red, each with the filter that shows it: "1 change denied". */
+  readonly links: readonly { readonly filter: 'error' | 'denied'; readonly text: string }[];
+  /** The rest of the line; empty when the links are all there is to say. */
   readonly text: string;
 }
+
+/** How many snapshots that a reviewer had to confirm as removed have this review. */
+const removals = (snapshots: readonly Snapshot[], review: Snapshot['review']): number =>
+  snapshots.filter((s) => s.state === 'removed' && isReviewable(s) && s.review === review).length;
 
 function decisions(
   { summary, counts }: BuildWithSummary,
   snapshots: readonly Snapshot[],
 ): string[] {
-  const { status, pendingCount, deniedCount } = summary;
+  const { status, pendingCount } = summary;
   if (status === 'accepted') return ['All changes approved'];
   if (status === 'passed') {
     return [counts.quarantined > 0 ? 'Nothing to review' : 'No visual changes'];
   }
-  const removals = (review: Snapshot['review']): number =>
-    snapshots.filter((s) => s.state === 'removed' && isReviewable(s) && s.review === review).length;
-  const [denied, pending] = [removals('denied'), removals('pending')];
-  return [
-    deniedCount > 0 ? `${changesAndRemovals(deniedCount, denied)} denied` : '',
-    pendingCount > 0 ? `${changesAndRemovals(pendingCount, pending)} awaiting review` : '',
-  ];
+  if (pendingCount === 0) return [];
+  return [`${changesAndRemovals(pendingCount, removals(snapshots, 'pending'))} awaiting review`];
 }
 
 function finished(item: BuildWithSummary, snapshots: readonly Snapshot[]): string {
@@ -36,12 +35,13 @@ function finished(item: BuildWithSummary, snapshots: readonly Snapshot[]): strin
         `First build: ${plural(counts.new, 'snapshot')} ${counts.new === 1 ? 'is' : 'are'} now the baseline`,
       ]
     : decisions(item, snapshots);
-  const saysRemoved = outcome.some((part) => part.includes('removed'));
+  const saysRemoved =
+    removals(snapshots, 'denied') > 0 || outcome.some((part) => part.includes('removed'));
   return [
     ...outcome,
     counts.removed > 0 && !saysRemoved ? `${String(counts.removed)} removed` : '',
     counts.skipped > 0 ? `${String(counts.skipped)} skipped` : '',
-    counts.quarantined > 0 ? `${String(counts.quarantined)} quarantined` : '',
+    counts.quarantined > 0 ? plural(counts.quarantined, 'quarantined snapshot') : '',
   ]
     .filter((part) => part !== '')
     .join(', ');
@@ -50,13 +50,18 @@ function finished(item: BuildWithSummary, snapshots: readonly Snapshot[]): strin
 /** `snapshots` are the build's, to tell the changes that wait from the removals that do. */
 export function summaryLine(item: BuildWithSummary, snapshots: readonly Snapshot[]): SummaryLine {
   const { build, summary } = item;
-  if (build.abandonedAt !== null) return { errors: null, text: 'The run did not finish' };
+  if (build.abandonedAt !== null) return { links: [], text: 'The run did not finish' };
   if (summary.status === 'in_progress') {
-    return { errors: null, text: 'Capture in progress: snapshots are still uploading.' };
+    return { links: [], text: 'Capture in progress: snapshots are still uploading.' };
   }
-  const { errorCount } = summary;
+  const { errorCount, deniedCount } = summary;
+  const errors = `${plural(errorCount, 'snapshot')} failed to render`;
+  const denied = `${changesAndRemovals(deniedCount, removals(snapshots, 'denied'))} denied`;
   return {
-    errors: errorCount > 0 ? `${plural(errorCount, 'snapshot')} failed to render` : null,
+    links: [
+      ...(errorCount > 0 ? [{ filter: 'error', text: errors } as const] : []),
+      ...(deniedCount > 0 ? [{ filter: 'denied', text: denied } as const] : []),
+    ],
     text: finished(item, snapshots),
   };
 }

@@ -47,8 +47,24 @@ export function NotFound({
   );
 }
 
+/** What the API says in the middle of its own sentence, as one. */
+function asSentence(message: string): string {
+  const text = message.charAt(0).toUpperCase() + message.slice(1);
+  return /[.!?]$/.test(text) ? text : `${text}.`;
+}
+
+/**
+ * Why a page cannot be read. The API says so of an address it does not know in words that are for its
+ * log ("no build 0000…"), so those are not repeated; of a refusal it says why.
+ */
+function reasonOf(error: Error, gone: string): string {
+  if (!(error instanceof ApiRequestError)) return error.message;
+  if (error.status === 404) return gone;
+  return error.status === 403 ? asSentence(error.message) : error.message;
+}
+
 /** A 403 that says nothing but its own name; the API says why whenever it knows. */
-const isGeneric = (message: string): boolean => /^forbidden$/i.test(message);
+const isGeneric = (message: string): boolean => /^forbidden\.?$/i.test(message);
 
 function Forbidden({
   message,
@@ -106,7 +122,7 @@ function SomethingWrong({
     <section className="panel" role="alert">
       <PageTitle parts={[title]} />
       <h1>{title}</h1>
-      <p>{error.message}</p>
+      <p>{reasonOf(error, 'It is no longer there, or you cannot see it.')}</p>
       <RequestId requestId={requestIdOf(error)} />
       <div className="panel-actions">
         <Button variant="primary" onClick={outdated ? reloadPage : retry}>
@@ -123,16 +139,23 @@ function SomethingWrong({
 /**
  * Turns a failed query into the right page: sign in, no access, not found, or a generic error.
  * Each but the sign-in page shows the request id when the API answered with one. `what` names the
- * part of a page that failed: then a 403 or 404 says nothing about the page itself.
+ * part of a page that failed: then a 403 or 404 says nothing about the page itself. `missing` names
+ * what a 404 is about: "build".
  */
-export function ErrorView(props: { readonly error: Error; readonly what?: string }): ReactElement {
-  const { error, what } = props;
+export function ErrorView(props: {
+  readonly error: Error;
+  readonly what?: string;
+  readonly missing?: string;
+}): ReactElement {
+  const { error, what, missing } = props;
   if (isSignedOut(error)) return <SignedOut />;
   if (what !== undefined) return <SomethingWrong error={error} title={`Could not load ${what}`} />;
   const requestId = requestIdOf(error);
+  const nothing = missing ? `There is no such ${missing}` : 'There is nothing at this address';
+  const message = reasonOf(error, `${nothing}, or you cannot see it.`);
   if (error instanceof ApiRequestError) {
-    if (error.status === 403) return <Forbidden message={error.message} requestId={requestId} />;
-    if (error.status === 404) return <NotFound message={error.message} requestId={requestId} />;
+    if (error.status === 403) return <Forbidden {...{ message, requestId }} />;
+    if (error.status === 404) return <NotFound {...{ message, requestId }} />;
   }
   return <SomethingWrong error={error} />;
 }

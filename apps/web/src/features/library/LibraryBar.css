@@ -18,16 +18,23 @@
   .library-bar {
     padding-inline: var(--space-3);
   }
-  /* The branch, the build and the link share the first row; the platforms are under them. */
+  /* The branch, the build, the platform and the link share the first row; a target is under them. */
+  .library-bar .target {
+    order: 1;
+  }
   .library-bar .select {
-    flex: 1 1 32%;
+    flex: 1 1 72px;
     min-width: 0;
     max-width: none;
   }
+  /* The build has the longest word that is always there: Accepted. */
+  .library-bar .select:nth-child(1) {
+    flex-basis: 80px;
+  }
+  .library-bar .select:nth-child(2) {
+    flex-basis: 108px;
+  }
   .library-bar .permalink-text {
     display: none;
-  }
-  .library-bar > .tabs {
-    order: 1;
   }
 }

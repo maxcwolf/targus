@@ -110,13 +110,13 @@ describe('error pages', () => {
     );
   });
 
-  it('shows only what the API said when it said why', async () => {
+  it('shows only what the API said when it said why, as a sentence', async () => {
     const message = 'nobody can open the projects of acme until the App is installed there';
     server.use(http.get('*/api/projects', () => apiError(403, 'forbidden', message)));
     renderApp('/');
 
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent(message);
+    expect(alert).toHaveTextContent(`N${message.slice(1)}.`);
     expect(alert).not.toHaveTextContent(/not a member/);
   });
 

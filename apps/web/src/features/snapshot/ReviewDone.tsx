@@ -4,7 +4,7 @@ import type { ReactElement } from 'react';
 
 import { Banner } from '../../components/Banner.tsx';
 import { buttonClass } from '../../components/button-class.ts';
-import { storyLabel } from '../../components/format.ts';
+import { plural } from '../../components/format.ts';
 import {
   isReviewable,
   matchesFilter,
@@ -88,7 +88,7 @@ export function ReviewDone(props: {
         <StoriesLink
           buildId={props.buildId}
           filter="error"
-          link={`${storyLabel(failed)} failed to render`}
+          link={`${plural(failed, 'snapshot')} failed to render`}
         >
           , so the check still fails.
         </StoriesLink>
@@ -97,7 +97,7 @@ export function ReviewDone(props: {
         <StoriesLink
           buildId={props.buildId}
           filter="unresolved"
-          link={`${storyLabel(unresolved)} ${unresolved === 1 ? 'has' : 'have'} unresolved comments`}
+          link={`${plural(unresolved, 'snapshot')} ${unresolved === 1 ? 'has' : 'have'} unresolved comments`}
         >
           .
         </StoriesLink>

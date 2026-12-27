@@ -280,6 +280,19 @@
   color: var(--lighter);
   font-size: var(--fs-md);
 }
+/* As large as the card of the capture that there is, whose size it has (`.stage`), but never lower
+   than its own words: next to a flat capture on a phone there is no room for them. */
+.missing.stage {
+  box-sizing: content-box;
+  flex: none;
+  min-width: min(200px, var(--col-w) - var(--frame-edge));
+  max-width: none;
+  height: auto;
+  min-height: auto;
+  max-height: var(--fit-h);
+  padding: var(--frame-pad);
+  background: var(--surface);
+}
 @media (prefers-reduced-motion: reduce) {
   /* Still a strobe, or the button would seem broken, but a slow fade in place of the blink. */
   .stage .diff-layer.diff-strobe {
@@ -332,6 +345,14 @@
     height: 40px;
     padding: 0 11px;
     color: var(--muted);
+  }
+  /* Under the tools, which it would part otherwise, and on one line. */
+  .size-note {
+    flex-basis: 100%;
+    order: 1;
+  }
+  .size-note-more {
+    display: none;
   }
   /* The line under the title says which build this is, and the row has no room for the hint. */
   .side-label,

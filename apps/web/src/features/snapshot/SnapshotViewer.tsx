@@ -46,7 +46,8 @@ function SizeNote({ viewer }: { readonly viewer: ViewerState }): ReactElement | 
   if (change === null) return null;
   return (
     <p className="size-note" role="note">
-      <strong>Size changed</strong> {change}. Both are shown at one scale, aligned top left.
+      <strong>Size changed</strong> {change}
+      <span className="size-note-more">. Both are shown at one scale, aligned top left.</span>
     </p>
   );
 }

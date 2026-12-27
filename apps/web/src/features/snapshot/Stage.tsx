@@ -48,7 +48,13 @@ export function DiffFilter(): ReactElement {
   );
 }
 
-function stageClass(canvas: Size | null): string {
+/** The size of the canvas, for the CSS. */
+export function canvasStyle(canvas: Size | null): CSSProperties | undefined {
+  if (!canvas) return undefined;
+  return { '--w': String(canvas.width), '--h': String(canvas.height) } as CSSProperties;
+}
+
+export function stageClass(canvas: Size | null): string {
   if (!canvas) return 'stage stage-unsized';
   return isTall(canvas) ? 'stage stage-tall' : 'stage';
 }
@@ -83,12 +89,9 @@ export interface StageProps {
  */
 export function Stage(props: StageProps): ReactElement {
   const { canvas, zoomed } = props;
-  const size = canvas
-    ? ({ '--w': String(canvas.width), '--h': String(canvas.height) } as CSSProperties)
-    : undefined;
   return (
     <div className="frame" title={props.title} {...scrollable(canvas, zoomed)}>
-      <div className={stageClass(canvas)} style={size}>
+      <div className={stageClass(canvas)} style={canvasStyle(canvas)}>
         {props.layers.map((layer) => (
           <SnapshotImage
             key={layer.alt}

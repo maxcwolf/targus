@@ -128,8 +128,53 @@ describe('the views of a story', () => {
       'Storybook of main at fffffff, the captures are of 1234567',
     );
   });
+});
 
-  it('say when the Storybook lacks the story', async () => {
+describe('the live view of a story', () => {
+  const liveScreen = (): Element | null => document.querySelector('.live-screen');
+
+  it('says when the reader’s system is in another mode than the capture', async () => {
+    const { unmount } = renderApp(`${library}?story=button--primary&view=interactive`);
+    await liveFrame();
+    expect(document.querySelector('.live-note')).not.toHaveTextContent('the capture');
+    unmount();
+
+    vi.stubGlobal('matchMedia', (media: string) => mediaQuery(media, media.includes('dark')));
+    renderApp(`${library}?story=button--primary&view=interactive`);
+    await liveFrame();
+    // Whether the story follows the system cannot be seen from here, so this promises neither.
+    expect(document.querySelector('.live-note')).toHaveTextContent(
+      'Live, with your system in dark mode, so it can differ from the capture',
+    );
+  });
+
+  it.each([
+    { library: 'has a dark variant', variant: 'dark', appearance: 'light', isDark: true },
+    { library: 'has one with larger text', variant: 'dark-ax5', appearance: 'light', isDark: true },
+    { library: 'is of a dark run', variant: 'default', appearance: 'dark', isDark: true },
+    { library: 'has no dark capture', variant: 'ax5', appearance: 'light', isDark: false },
+  ] as const)(
+    'has dark bars on a dark system only when the app is known to go dark: the library $library',
+    async ({ variant, appearance, isDark }) => {
+      const { stories, build, ...rest } = initialLibrary();
+      apiState.library = {
+        ...rest,
+        build: build && { ...build, appearance },
+        stories: stories.map((story) =>
+          story.storyId === 'legacy--old' ? { ...story, variant } : story,
+        ),
+      };
+      renderApp(`${library}?story=button--primary&view=interactive`);
+      await liveFrame();
+      expect(liveScreen()?.classList.contains('goes-dark')).toBe(isDark);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Compare' }));
+      await screen.findByRole('img', { name: 'Button : Primary' });
+      expect(liveScreen()?.classList.contains('goes-dark')).toBe(isDark);
+    },
+  );
+
+  it('says when the Storybook lacks the story', async () => {
     renderApp(`${library}?story=card--default&view=interactive`);
 
     expect(
@@ -185,7 +230,7 @@ describe('the live view without a Storybook to show', () => {
 
     const problem = await screen.findByRole('alert');
     expect(problem).toHaveTextContent('Could not load the published Storybook');
-    expect(problem).toHaveTextContent(reason);
+    expect(problem).toHaveTextContent('A published Storybook opens only over https.');
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
     expect(screen.queryByText('No access')).not.toBeInTheDocument();
   });

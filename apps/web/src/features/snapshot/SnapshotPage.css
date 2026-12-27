@@ -58,10 +58,18 @@
 .variant-link {
   padding: 1px var(--space-2);
   border-radius: var(--radius);
+  white-space: nowrap;
 }
 .variant-link[aria-current] {
   background: var(--primary-tint);
   font-weight: 700;
+}
+@media (pointer: coarse) {
+  .variant-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+  }
 }
 .bar-title .sidebar-toggle {
   flex: none;
@@ -90,10 +98,15 @@
 /* While the bar is stuck (not on a phone, below). */
 @media (width >= 640px) and (height >= 500px) {
   .snapshot-main {
-    --stuck-top: 136px;
+    --stuck-top: 150px;
   }
   .snapshot-bar * {
     scroll-margin-block: 0;
+  }
+}
+@media (width >= 640px) and (height >= 500px) and (pointer: coarse) {
+  .snapshot-main {
+    --stuck-top: 178px;
   }
 }
 /* A phone on its side: stuck, the two rows would leave no room for the capture. */
@@ -134,7 +147,7 @@
     align-items: center;
     gap: 0 var(--space-2);
   }
-  .bar-title-text > :is(.story-title, .variant-links) {
+  .bar-title-text > .story-title {
     flex: 1 0 100%;
   }
   .snapshot-bar .story-title {
@@ -161,9 +174,16 @@
     margin: 0;
   }
   .variant-links {
+    grid-column: 1 / -1;
     flex-wrap: nowrap;
+    margin-top: 0;
     overflow-x: auto;
-    white-space: nowrap;
+  }
+  .variant-label {
+    display: none;
+  }
+  .variant-link {
+    flex: none;
   }
   .snapshot-bar .sidebar-toggle span {
     display: none;

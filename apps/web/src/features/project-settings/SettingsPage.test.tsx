@@ -38,7 +38,7 @@ describe('SettingsPage', () => {
     );
     renderApp(path);
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('you are not a member of acme');
+    expect(await screen.findByRole('alert')).toHaveTextContent('You are not a member of acme.');
   });
 });
 

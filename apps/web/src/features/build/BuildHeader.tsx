@@ -1,8 +1,9 @@
 import { Link } from '@tanstack/react-router';
 import type { GetBuildResponse, ProjectSummary, Snapshot } from '@targus/core/browser';
-import type { ReactElement, ReactNode } from 'react';
+import { Fragment, type ReactElement, type ReactNode } from 'react';
 
 import { BetaBadge } from '../../components/Badges.tsx';
+import { useIsPhone } from '../../components/breakpoints.ts';
 import {
   deviceLabel,
   changeCount,
@@ -99,22 +100,39 @@ function InfoCard({ item, project }: Omit<BuildHeaderProps, 'snapshots'>): React
   );
 }
 
-/** The state of the build in words; the stories that failed to render are one click away. */
+/** The card, which a phone keeps folded: it would push the list of stories off the screen. */
+function BuildFacts(props: Omit<BuildHeaderProps, 'snapshots'>): ReactElement {
+  const { branch, prNumber, sha } = props.item.build;
+  if (!useIsPhone()) return <InfoCard {...props} />;
+  return (
+    <details className="build-facts">
+      <summary>
+        {prNumber === null ? branch : `PR #${String(prNumber)}`} · {shortSha(sha)}
+      </summary>
+      <InfoCard {...props} />
+    </details>
+  );
+}
+
+/** The state of the build in words; what keeps its check red is one click away. */
 function Summary({ item, snapshots }: BuildHeaderProps): ReactElement {
-  const { errors, text } = summaryLine(item, snapshots);
+  const { links, text } = summaryLine(item, snapshots);
   return (
     <p className="summary-line">
-      {errors === null ? null : (
-        <Link
-          to="/builds/$buildId"
-          params={{ buildId: item.build.id }}
-          search={{ filter: 'error', q: undefined }}
-          className="summary-errors"
-        >
-          {errors}
-        </Link>
-      )}
-      {errors !== null && text !== '' ? ', ' : null}
+      {links.map((link, index) => (
+        <Fragment key={link.filter}>
+          {index > 0 ? ', ' : null}
+          <Link
+            to="/builds/$buildId"
+            params={{ buildId: item.build.id }}
+            search={{ filter: link.filter, q: undefined }}
+            className="summary-problem"
+          >
+            {link.text}
+          </Link>
+        </Fragment>
+      ))}
+      {links.length > 0 && text !== '' ? ', ' : null}
       {text}
     </p>
   );
@@ -143,7 +161,7 @@ export function BuildHeader(props: BuildHeaderProps): ReactElement {
         </div>
       </div>
       <BuildSiblings item={item} />
-      <InfoCard item={item} project={project} />
+      <BuildFacts item={item} project={project} />
     </>
   );
 }

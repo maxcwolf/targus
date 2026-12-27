@@ -124,7 +124,7 @@ export function isUnreviewed(snapshot: Snapshot): boolean {
 
 /**
  * Without `?filter=`, open on what needs someone: the stories that failed to render, which fail the
- * build, then the unreviewed changes, else every story.
+ * build, then the unreviewed changes, then the denied ones, else every story.
  */
 export function effectiveFilter(
   filter: SnapshotFilter | undefined,
@@ -132,7 +132,8 @@ export function effectiveFilter(
 ): SnapshotFilter {
   if (filter) return filter;
   if (snapshots.some((s) => matchesFilter(s, 'error'))) return 'error';
-  return snapshots.some(isUnreviewed) ? 'unreviewed' : 'all';
+  if (snapshots.some(isUnreviewed)) return 'unreviewed';
+  return snapshots.some((s) => matchesFilter(s, 'denied')) ? 'denied' : 'all';
 }
 
 /**

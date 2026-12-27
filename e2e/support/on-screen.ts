@@ -2,7 +2,31 @@ import { expect, type Page } from '@playwright/test';
 
 // Checks of the review pages that only a real browser can make: what is drawn, and where.
 
-/** What only a real browser can show: the change is found in the pixels of the diff image. */
+/** On a small phone the menu that says how the diff is drawn is all on the screen, wherever its button is. */
+async function expectDiffMenuOnScreen(page: Page): Promise<void> {
+  const wide = page.viewportSize();
+  await page.setViewportSize({ width: 360, height: 740 });
+  const menu = page.getByRole('menu', { name: 'Diff options' });
+  const expectOnScreen = async (): Promise<void> => {
+    await page.getByRole('button', { name: 'Diff options' }).click();
+    const box = await menu.boundingBox();
+    expect(box?.x).toBeGreaterThanOrEqual(0);
+    expect(box && box.x + box.width).toBeLessThanOrEqual(360);
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+  };
+  await expectOnScreen();
+  // The number of the change pushes the button to the left.
+  await page.getByRole('button', { name: 'Go to change' }).click();
+  await expectOnScreen();
+  await page.keyboard.press('0');
+  if (wide) await page.setViewportSize(wide);
+}
+
+/**
+ * What only a real browser can show: the change is found in the pixels of the diff image, and the menu of
+ * the diff is on the screen of a phone.
+ */
 export async function expectZoomToChange(page: Page): Promise<void> {
   const pane = page.locator('.viewer-pane');
   const width = async (): Promise<number> =>
@@ -23,6 +47,7 @@ export async function expectZoomToChange(page: Page): Promise<void> {
   await page.keyboard.press('0');
   await expect(pane).toHaveAttribute('data-zoom', 'fit');
   expect(await width()).toBe(fitted);
+  await expectDiffMenuOnScreen(page);
 }
 
 /** Whether the middle of an element is what a click there would reach: nothing covers it. */

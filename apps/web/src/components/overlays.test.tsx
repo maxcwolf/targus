@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { type ReactElement, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -221,6 +221,19 @@ const openMenu = (): HTMLElement => {
 };
 
 describe('Menu', () => {
+  it('moves into the window when its button is too far left for it', () => {
+    const box = vi.spyOn(Element.prototype, 'getBoundingClientRect');
+    box.mockReturnValue(DOMRect.fromRect({ x: -49, width: 220 }));
+    openMenu();
+    expect(screen.getByRole('menu').style.translate).toBe('57px');
+    cleanup();
+
+    box.mockReturnValue(DOMRect.fromRect({ x: 100, width: 220 }));
+    openMenu();
+    expect(screen.getByRole('menu').style.translate).toBe('');
+    box.mockRestore();
+  });
+
   it('opens on its first item, and the arrows, Home and End move through all of them', () => {
     const button = openMenu();
     expect(button).toHaveAttribute('aria-expanded', 'true');

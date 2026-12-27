@@ -3,6 +3,7 @@ import { http, HttpResponse } from 'msw';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { fixture, hash } from '../../test/fixtures.ts';
+import { mediaQuery } from '../../test/media.ts';
 import { apiState, server } from '../../test/msw.ts';
 import { renderApp } from '../../test/render.tsx';
 
@@ -161,6 +162,47 @@ describe('finding a story', () => {
 
     expect(search()).toHaveValue('button');
     expect(screen.getByText('1 of 1')).toBeInTheDocument();
+  });
+});
+
+describe('a denied build', () => {
+  it('opens on what was denied, which its header leads to as well', async () => {
+    apiState.snapshots = apiState.snapshots.map((snapshot) =>
+      snapshot.review === 'pending'
+        ? { ...snapshot, review: snapshot.id === 'snap-changed' ? 'denied' : 'approved' }
+        : snapshot,
+    );
+    server.use(
+      http.get('*/api/builds/build-12', () =>
+        HttpResponse.json({
+          build: apiState.builds[0],
+          summary: { ...noDecisions, status: 'denied', deniedCount: 1 },
+          counts: { ...noCounts, unchanged: 1, changed: 2, new: 1 },
+        }),
+      ),
+    );
+    renderApp('/builds/build-12');
+
+    expect(
+      await screen.findByRole('button', { name: '1 Denied', pressed: true }),
+    ).toBeInTheDocument();
+    expect(rowNames()).toEqual(['Primary']);
+    expect(screen.getByRole('link', { name: '1 change denied' })).toHaveAttribute(
+      'href',
+      '/builds/build-12?filter=denied',
+    );
+  });
+});
+
+describe('a build on a phone', () => {
+  it('folds what it is of away, so that the stories start higher up', async () => {
+    vi.spyOn(window, 'matchMedia').mockImplementation((media) => mediaQuery(media, true));
+    renderApp('/builds/build-12');
+
+    const folded = (await screen.findByText('PR #34 · abcdef1')).closest('details');
+    expect(folded).not.toHaveAttribute('open');
+    expect(folded).toHaveTextContent('Baseline');
+    vi.restoreAllMocks();
   });
 });
 

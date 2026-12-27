@@ -34,7 +34,7 @@ function BuildsList({ project }: { readonly project: ProjectSummary }): ReactEle
   const builds = useBuilds(project.id);
   if (builds.isPending) return <Skeleton label="Loading builds…" rows={6} />;
   // Only a failed first page replaces the list; a failed later page is shown beside it.
-  if (builds.isLoadingError) return <ErrorView error={builds.error} />;
+  if (builds.isLoadingError) return <ErrorView error={builds.error} missing="project" />;
   const items = builds.data.pages.flatMap((page) => page.builds);
   const stale = <RefetchNotice error={builds.isRefetchError ? builds.error : null} />;
   if (items.length === 0) {

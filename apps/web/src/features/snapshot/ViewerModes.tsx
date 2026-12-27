@@ -3,7 +3,7 @@ import { type ReactElement, type ReactNode, useState } from 'react';
 
 import { SplitControl } from '../../components/CompareSlider.tsx';
 import { ImagePane } from './ImagePane.tsx';
-import { Stage } from './Stage.tsx';
+import { Stage, type StageLayer } from './Stage.tsx';
 import { captureLayers, captureNames, diffLayers, diffTitle } from './stage-layers.ts';
 import { splitClip } from './stage-sizes.ts';
 import { StageMarks } from './StageMarks.tsx';
@@ -53,7 +53,8 @@ function SliderFallback(props: ViewerBodyProps & { readonly why: string }): Reac
 
 /**
  * Both captures on one canvas, cut at the split: left of the line is the baseline, right of it
- * the new capture. With Diff on, the changes are marked on both.
+ * the new capture. With Diff on, the changes are marked on the new one only, as in the other modes:
+ * over the baseline, a mark would hide what the slider is there to compare.
  */
 function Slider(props: ViewerBodyProps): ReactElement {
   const { snapshot, viewer, labels } = props;
@@ -65,13 +66,15 @@ function Slider(props: ViewerBodyProps): ReactElement {
   if (viewer.images === 'failed') {
     return <SliderFallback {...props} why="The slider needs both images to have loaded." />;
   }
-  const cut = (kind: ImageKind) =>
-    captureLayers(kind, snapshot, viewer).map((layer) => ({
+  const cut = (kind: ImageKind, layers: readonly StageLayer[]) =>
+    layers.map((layer) => ({
       ...layer,
-      look: { style: { clipPath: splitClip(kind, position, layer.size, canvas) } },
+      look: {
+        ...layer.look,
+        style: { ...layer.look?.style, clipPath: splitClip(kind, position, layer.size, canvas) },
+      },
     }));
-  // The diff covers the whole canvas, on both sides of the split.
-  const overlay = diffLayers(snapshot, viewer);
+  const overlay = cut('current', diffLayers(snapshot, viewer));
   return (
     <div className="viewer-capture compare-slider">
       <span className="slider-labels">
@@ -80,7 +83,11 @@ function Slider(props: ViewerBodyProps): ReactElement {
       </span>
       <Stage
         canvas={canvas}
-        layers={[...cut('current'), ...cut('baseline'), ...overlay]}
+        layers={[
+          ...cut('current', captureLayers('current', snapshot, viewer)),
+          ...cut('baseline', captureLayers('baseline', snapshot, viewer)),
+          ...overlay,
+        ]}
         onImageLoad={viewer.onImageLoad}
         onImageError={viewer.onImageError}
         zoomed={viewer.zoom.level !== 'fit'}

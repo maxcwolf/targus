@@ -33,6 +33,11 @@ describe('effectiveFilter', () => {
     expect(effectiveFilter(undefined, initialSnapshots())).toBe('error');
     expect(effectiveFilter(undefined, ofPrBuild())).toBe('unreviewed');
     expect(effectiveFilter(undefined, [])).toBe('all');
+    const [first, ...rest] = ofPrBuild().map((s) => ({ ...s, review: 'approved' as const }));
+    if (!first) throw new Error('expected a snapshot');
+    expect(effectiveFilter(undefined, [first, ...rest])).toBe('all');
+    const denied = { ...first, state: 'changed', review: 'denied' } as const;
+    expect(effectiveFilter(undefined, [denied, ...rest])).toBe('denied');
     expect(effectiveFilter('removed', initialSnapshots())).toBe('removed');
   });
 });

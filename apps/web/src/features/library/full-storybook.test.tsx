@@ -64,6 +64,35 @@ describe('the whole Storybook', () => {
   });
 });
 
+describe('the whole Storybook, by an address that names none', () => {
+  it('is that of the default branch', async () => {
+    renderApp(`/projects/${project.id}/storybook`);
+
+    await wholeFrame();
+    expect(apiState.storybookQueries).toEqual(['?branch=main']);
+  });
+
+  it('names that branch when nothing is published there', async () => {
+    apiState.storybook = null;
+    renderApp(`/projects/${project.id}/storybook`);
+
+    expect(await screen.findByText(/No Storybook is published for/)).toHaveTextContent(
+      'No Storybook is published for main yet.',
+    );
+  });
+
+  it('says so when there is no such project, or its name cannot be read', async () => {
+    const { unmount } = renderApp('/projects/unknown/storybook');
+    expect(await screen.findByRole('alert')).toHaveTextContent(/No project with this id/);
+    unmount();
+
+    server.use(http.get('*/api/projects', () => apiError(500, 'internal', 'Broken')));
+    renderApp(`/projects/${project.id}/storybook`);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Broken');
+    expect(apiState.storybookQueries).toEqual([]);
+  });
+});
+
 describe('the way back from the whole Storybook', () => {
   it('is to the captures it was opened from, though it was published for another branch', async () => {
     apiState.storybook = { ...publishedStorybook, branch: 'next' };

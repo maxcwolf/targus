@@ -7,6 +7,7 @@ import {
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from 'react';
@@ -26,6 +27,16 @@ function targetIndex(key: string, index: number, count: number): number | undefi
   return undefined;
 }
 
+/** The room kept between the popup and the left edge of the window, in CSS pixels. */
+const edge = 8;
+
+/** The popup ends where its button does. One whose button is far to the left is moved into sight. */
+function moveIntoSight(popup: HTMLElement | null): void {
+  if (popup === null) return;
+  const hidden = edge - popup.getBoundingClientRect().left;
+  if (hidden > 0) popup.style.translate = `${String(hidden)}px`;
+}
+
 function MenuPopup(props: {
   readonly id: string;
   readonly label: string;
@@ -33,6 +44,9 @@ function MenuPopup(props: {
   readonly children: ReactNode;
 }): ReactElement {
   const popup = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    moveIntoSight(popup.current);
+  }, []);
   const items = (): HTMLElement[] => [
     ...(popup.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? []),
   ];

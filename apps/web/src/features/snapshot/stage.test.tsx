@@ -107,6 +107,22 @@ describe('a capture with no known size', () => {
   });
 });
 
+describe('a capture that is missing', () => {
+  it('leaves room as large as the other one, not an empty phone', async () => {
+    const { container } = renderApp('/builds/build-12/snapshots/snap-removed?filter=removed');
+    const missing = await screen.findByText('No new image: this story was removed.');
+    expect(missing).not.toHaveClass('stage');
+
+    load('Baseline', 300, 40);
+    expect(missing).toHaveClass('missing', 'stage');
+    for (const stage of stages(container)) {
+      expect(stage.style.getPropertyValue('--w')).toBe('300');
+      expect(stage.style.getPropertyValue('--h')).toBe('40');
+    }
+    expect(stages(container)).toHaveLength(2);
+  });
+});
+
 describe('diff styles', () => {
   const style = (name: string): HTMLElement => screen.getByRole('button', { name });
 
@@ -148,7 +164,8 @@ describe('diff styles', () => {
     load('New', 840, 290);
     load('Baseline', 840, 290);
     expect(image('Diff')).toHaveStyle({ width: '100%', opacity: '0.6' });
-    expect(image('Diff').style.clipPath).toBe('');
+    // The baseline's half shows the old look, with nothing over it.
+    expect(image('Diff').style.clipPath).toBe('inset(0 0 0 50%)');
     expect(screen.getByRole('button', { name: 'Approve' })).toHaveAttribute(
       'aria-disabled',
       'true',

@@ -51,6 +51,13 @@
   padding: calc(var(--screen-w) * var(--safe-top) / var(--w)) 0
     calc(var(--screen-w) * var(--safe-bottom) / var(--w));
 }
+/* What a dark story is on cannot be read from here, but it is not white. An app without a dark look
+   stays light on a dark system, and so do its bars. */
+@media (prefers-color-scheme: dark) {
+  .live-screen.goes-dark {
+    background: var(--frame);
+  }
+}
 /* All the room there is, from edge to edge: what the bars above it leave of the window. */
 .story-stage:has(.fill) {
   display: flex;

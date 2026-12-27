@@ -79,5 +79,16 @@
   /* The variants get a row of their own, or there is only room for two of them. */
   .canvas-tools .tabs:not(.segmented) {
     flex-basis: 100%;
+    order: 1;
+  }
+  .canvas-tools .menu {
+    margin-left: auto;
+  }
+  .canvas-tools .menu-button {
+    height: 40px;
+    color: var(--muted);
+  }
+  .canvas-tools .menu + .live-tools {
+    margin-left: 0;
   }
 }

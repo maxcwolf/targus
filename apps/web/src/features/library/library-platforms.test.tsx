@@ -1,13 +1,18 @@
 import type { GetLibraryResponse, Platform } from '@targus/core/browser';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { delay, http } from 'msw';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { hash, initialLibrary, libraryStory, project } from '../../test/fixtures.ts';
+import { mediaQuery } from '../../test/media.ts';
 import { apiState, server } from '../../test/msw.ts';
 import { renderApp } from '../../test/render.tsx';
 
 const library = `/projects/${project.id}/library`;
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 /** A project with an iOS and a web library; the web one holds a single story. */
 function twoPlatforms(): void {
@@ -64,6 +69,29 @@ describe('LibraryPage platforms', () => {
       'href',
       `${library}?platform=web`,
     );
+  });
+});
+
+describe('a library on a phone', () => {
+  it('has its platforms in a list beside the branch, and the zoom in a menu', async () => {
+    vi.spyOn(window, 'matchMedia').mockImplementation((media) => mediaQuery(media, true));
+    twoPlatforms();
+    const { router } = renderApp(`${library}?story=button--primary`);
+
+    const platform = await screen.findByRole('combobox', { name: 'Platform' });
+    fireEvent.change(platform, { target: { value: 'web' } });
+    await waitFor(() => {
+      expect(router.state.location.search).toEqual({ story: 'button--primary', platform: 'web' });
+    });
+    fireEvent.change(platform, { target: { value: 'ios' } });
+
+    const strip = (): Element | null => document.querySelector('.captures');
+    fireEvent.click(await screen.findByRole('button', { name: 'Zoom and frame' }));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: '100%' }));
+    expect(strip()).toHaveClass('actual');
+    expect(document.querySelector('.device')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Hide' }));
+    expect(document.querySelector('.device')).not.toBeInTheDocument();
   });
 });
 

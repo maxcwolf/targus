@@ -302,7 +302,7 @@ function SnapshotDetail(props: DetailProps): ReactElement {
 export function SnapshotPage(props: SnapshotPageProps): ReactElement {
   const { buildId, snapshotId, filter, commentsOpen } = props;
   const data = useBuildData(buildId);
-  if (data.status === 'error') return <ErrorView error={data.error} />;
+  if (data.status === 'error') return <ErrorView error={data.error} missing="build" />;
   // The stories to step through are fixed when the page opens, so it waits for what picks them.
   if (data.status === 'pending' || (filter === 'unresolved' && data.comments.loading)) {
     return <Skeleton label="Loading snapshot…" variant="viewer" />;

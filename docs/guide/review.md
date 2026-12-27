@@ -28,12 +28,13 @@ and **Unreviewed**, with **New**, **Removed** and **Changed** under **More**. Wh
 **Errors**, **Unstable**, **Skipped** and **Quarantined** are there too, and so is **Unresolved**: the
 stories with an unresolved [comment](#comments). A snapshot is one capture: a story with a dark variant
 has two. **Changes** are the changed and the new ones; removed snapshots are counted apart. The page
-opens on **Unreviewed**, or on **Errors** when a story failed to render: that is what keeps the check
-red. **Find stories** narrows any filter to the stories with those words in their component, name, id or
+opens on what needs somebody: **Errors** when a story failed to render, then **Unreviewed**, then
+**Denied**. The line under the build's number links to the errors and the denied changes, which keep the
+check red. **Find stories** narrows any filter to the stories with those words in their component, name, id or
 variant. The filter and the search are part of the address, so a copied link shows the same stories.
 
 The header shows the platform and device, the PR, the commit with its CI job, and the baseline
-build the build was compared with. A line above it says when a newer build of the branch is the one
+build the build was compared with; on a phone, tap the PR and the commit to unfold them. A line above it says when a newer build of the branch is the one
 to review, when there was nothing to compare with (in a project's first build, or on a pull
 request whose starting point has no build yet), and when the build was compared with an earlier one
 of the same pull request. Below it are links to what the same commit has on other
@@ -72,7 +73,7 @@ one, and **Variants** links the story's other captures in the build (dark, large
   screen, tap the image, or swipe to either side. `1` switches too when you are in 1 up already.
   Each story opens on its new image.
 - **2 up**: baseline and new side by side. They zoom and scroll as one.
-- **Slider**: drag across the image to wipe from one to the other.
+- **Slider**: drag across the image to wipe from one to the other. The diff is marked on the new side only.
 - **Diff**: marks the changed pixels on top of the new image, in every mode. It is on when a review
   opens; `3` turns it off, and on again, for the stories that follow too. In 1 up, turning it on
   shows the new image. While it is on, choose how: **Highlight** tints them, **Focus** dims
@@ -121,7 +122,7 @@ In the **Unreviewed** filter, a decision moves straight on to the next snapshot 
 pending, so `a`, `a`, `d`, `a` walks through a build. The list of stories stays as it was when you
 started: a decided story keeps its place, so `k` goes back to it to change the decision, and stories
 you skipped come round again at the end. After the last decision the page says how many changes were
-approved and denied, and how many stories failed to render when that still keeps the check red, with a
+approved and denied, and how many snapshots failed to render when that still keeps the check red, with a
 link to the build.
 
 **Undo** takes a decision back, so that the story is unreviewed again. It undoes the decision on the
@@ -296,7 +297,8 @@ to get a link to it.
 - `j` / `→` and `k` / `←` go to the next and previous story, `Esc` back to all of them, at the one
   you were on.
 
-On a phone or tablet, **Stories** opens the list, and the captures are a strip to swipe through.
+On a phone or tablet, **Stories** opens the list, and the captures are a strip to swipe through. On a
+phone, the zoom and the frame are in a menu beside the views.
 
 ### Other branches and builds
 

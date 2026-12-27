@@ -167,7 +167,7 @@ describe('comparing', () => {
     renderApp(legacy);
 
     await liveFrame();
-    expect(screen.getByText('Live, in your system’s light mode')).toBeInTheDocument();
+    expect(screen.getByText('Live, with your system in light mode')).toBeInTheDocument();
   });
 
   it('switches between the variants, and keeps the live story going', async () => {

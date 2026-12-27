@@ -46,16 +46,23 @@ function lookup(
   return { status: 'ready', storybook, checkedAt: found.dataUpdatedAt, entries };
 }
 
-/** The Storybook of the commit, else the newest of the branch, and what is in it. */
+/** Whether there is a Storybook to ask for: the API needs its commit or its branch. */
+export const isNamed = ({ sha, branch }: GetStorybookQuery): boolean =>
+  sha !== undefined || branch !== undefined;
+
+/**
+ * The Storybook of the commit, else the newest of the branch, and what is in it. Loading for as long as
+ * neither is known.
+ */
 export function usePublishedStorybook(
   projectId: string,
   { sha, branch }: GetStorybookQuery,
 ): StorybookLookup {
-  const enabled = useFeature('publishedStorybook');
+  const isOn = useFeature('publishedStorybook');
   const found = useQuery({
     queryKey: queryKeys.storybook(projectId, sha ?? null, branch ?? null),
     queryFn: () => getStorybook(projectId, { sha, branch }),
-    enabled,
+    enabled: isOn && isNamed({ sha, branch }),
     staleTime: linkRefreshMs,
     refetchInterval: linkRefreshMs,
     placeholderData: keepPreviousData,
@@ -69,5 +76,5 @@ export function usePublishedStorybook(
     staleTime: Infinity,
     placeholderData: keepPreviousData,
   });
-  return enabled ? lookup(found, index) : { status: 'off' };
+  return isOn ? lookup(found, index) : { status: 'off' };
 }

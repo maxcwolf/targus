@@ -19,7 +19,7 @@
   font-size: var(--fs-md);
   font-weight: 700;
 }
-.summary-errors {
+.summary-problem {
   color: var(--negative-text);
   text-decoration: underline;
 }
@@ -46,6 +46,20 @@
   grid-template-columns: repeat(6, minmax(0, 1fr));
   margin-top: var(--space-4);
   overflow: hidden;
+}
+.build-facts {
+  margin-top: var(--space-2);
+}
+.build-facts > summary {
+  padding: 10px 0;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  font-size: var(--fs-md);
+  font-weight: 700;
+  cursor: pointer;
+}
+.build-facts > .info-card {
+  margin-top: 0;
 }
 .info-cell {
   display: flex;

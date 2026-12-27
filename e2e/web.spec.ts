@@ -5,7 +5,13 @@ import path from 'node:path';
 import { expect, test, type APIRequestContext } from '@playwright/test';
 
 import { e2eConfig } from './config.ts';
-import { createProject, getBuild, getBuildStories, listSnapshots } from './support/api.ts';
+import {
+  createProject,
+  getBuild,
+  getBuildStories,
+  listSnapshots,
+  signInAsOctocat,
+} from './support/api.ts';
 import { headSha, targusRun } from './support/cli.ts';
 
 const apiUrl = `http://127.0.0.1:${e2eConfig.port}`;
@@ -91,4 +97,31 @@ test('targus run --platform web captures a Storybook in Chromium and opens a web
     'swatch--themed@light.png',
     'swatch--themed@narrow.png',
   ]);
+});
+
+test('a phone keeps the words for a missing capture inside a box that is next to flat', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(120_000);
+  const repo = `e2e/web-${path.basename(outDir)}`;
+  const token = await createProject(request, repo, e2eConfig.installationId);
+  const { buildId } = await runWeb(token);
+  const snapshots = await listSnapshots(request, token, buildId);
+  // 1200 by 80: as wide as the phone allows, it is lower than a line of text.
+  const red = snapshots.find(({ storyId }) => storyId === 'swatch--red');
+  await signInAsOctocat(page.request);
+  await page.setViewportSize({ width: 390, height: 844 });
+
+  await page.goto(`/builds/${buildId}/snapshots/${red?.id ?? ''}?filter=all`);
+  await page.getByRole('button', { name: '2 up' }).click();
+
+  const missing = page.locator('.missing.stage');
+  await expect(missing).toHaveText('No baseline: this story is new.');
+  const spill = await missing.evaluate((box) => {
+    const text = document.createRange();
+    text.selectNodeContents(box);
+    return text.getBoundingClientRect().height - box.clientHeight;
+  });
+  expect(spill).toBeLessThanOrEqual(0);
 });
