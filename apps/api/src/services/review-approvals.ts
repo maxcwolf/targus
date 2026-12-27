@@ -1,4 +1,4 @@
-import { approvedImageFrom, type ReviewDecision, type ReviewState } from '@targus/core';
+import { approvedImagesFrom, type ReviewDecision, type ReviewState } from '@targus/core';
 
 import type { ApprovalIdentity } from '../ports/approval-repository.ts';
 import type { BuildRecord, SnapshotRecord } from '../ports/build-repository.ts';
@@ -42,16 +42,26 @@ async function pairsOf(
 }
 
 /**
- * The snapshot, and as the approved image it passed for: an approval nobody gave on this build, of a
- * capture that is only nearly the approved image, came from the image `POST /api/builds` offered
- * for the story, the one approved last when the build was opened (ADR 0056). Withdrawing the approval
- * of the capture must withdraw that one too, or the next capture passes by it again.
+ * The snapshot, and as the approved image it was found to look like when its results came. An approval
+ * of either covers it (ADR 0056).
+ */
+export function asApprovable(snapshot: SnapshotRecord): SnapshotRecord[] {
+  const { matchedApprovalHash: imageHash } = snapshot;
+  return imageHash === null ? [snapshot] : [snapshot, { ...snapshot, imageHash }];
+}
+
+/**
+ * `asApprovable`, also for a build from before the image a capture passed as was stored. There, an
+ * approval nobody gave on the build, of a capture that is only nearly an approved image, came from the
+ * one image such a build was offered: the one approved last when it was opened. Withdrawing the
+ * approval of the capture must withdraw that one too, or the next capture passes by it again.
  */
 export function withLookalike(
   known: ApprovalsByStory,
   build: BuildRecord,
   snapshot: SnapshotRecord,
 ): SnapshotRecord[] {
+  if (snapshot.matchedApprovalHash !== null) return asApprovable(snapshot);
   const { review, reviewedBy, baselineHash } = snapshot;
   const isCarried = review === 'approved' && reviewedBy === null;
   if (snapshot.state === 'removed' || !isCarried) return [snapshot];
@@ -61,8 +71,8 @@ export function withLookalike(
   );
   if (isExact) return [snapshot];
   const offered = ofStory.filter((approval) => approval.approvedAt <= build.createdAt);
-  const imageHash = approvedImageFrom(offered, baselineHash);
-  return imageHash === null ? [snapshot] : [snapshot, { ...snapshot, imageHash }];
+  const imageHash = approvedImagesFrom(offered, baselineHash).at(-1);
+  return imageHash === undefined ? [snapshot] : [snapshot, { ...snapshot, imageHash }];
 }
 
 /** The review a decision leaves a snapshot with. */

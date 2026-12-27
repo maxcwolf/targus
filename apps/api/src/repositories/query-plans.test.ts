@@ -108,7 +108,7 @@ describe('query plans of what a page or a run asks for by name', () => {
       createStorybookRepository(db).findReady('p', { sha: 'a' }),
     );
     const byBranch = await planOf((db) =>
-      createStorybookRepository(db).findReady('p', { branch: 'main' }),
+      createStorybookRepository(db).findReady('p', { branch: 'main', pullRequests: false }),
     );
 
     expect(byCommit).toContain(
@@ -191,6 +191,11 @@ describe('query plans of what came after a build', () => {
 
     expect(plan).toMatch(/^SEARCH builds USING INDEX builds_pr_idx/);
     expect(plan).not.toMatch(/SCAN|USE TEMP B-TREE FOR ORDER BY/);
+
+    const onBranch = { ...build, prNumber: null, trigger: 'pr' } as const;
+    const next = await planOf((db) => new D1BuildRepository(db).findNewerOnLine(onBranch));
+    expect(next).toMatch(/^SEARCH builds USING INDEX builds_branch_platform_target_idx/);
+    expect(next).not.toMatch(/SCAN|USE TEMP B-TREE FOR ORDER BY/);
   });
 
   it('finds the other builds of a commit from those of the commit', async () => {
@@ -231,7 +236,9 @@ describe('query plans of what came after a build', () => {
     const [own = '', carried = '', ...threads] = await Promise.all(plans.map(explain));
 
     expect(own).toBe('SEARCH comments USING INDEX comments_snapshot_id_idx (snapshot_id=?)');
-    expect(carried).toContain('SEARCH builds USING INDEX builds_pr_idx');
+    // Through the branch, as its builds from before the pull request count too.
+    expect(carried).toContain('SEARCH builds USING INDEX builds_branch_platform_target_idx');
+    expect(carried).not.toContain('USE TEMP B-TREE');
     expect(carried).toContain('SEARCH comments USING INDEX comments_project_build_idx');
     expect(threads.join('\n')).toContain('comments_parent_id_idx');
     expect([carried, ...threads].join('\n')).not.toMatch(/SCAN (builds|comments|users)/);

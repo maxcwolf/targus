@@ -46,7 +46,7 @@ export { checkRunName, displayPixelRatio, platformLabel, pullRequestUrl } from '
 export * from './ports/index.ts';
 export { acceptedImageHash } from './snapshots/accepted-image-hash.ts';
 export {
-  approvedImageFrom,
+  approvedImagesFrom,
   compareSnapshot,
   defaultMaxDiffPixels,
   isWithinDiffLimit,

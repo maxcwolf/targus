@@ -150,6 +150,19 @@ describe('GET /api/projects/:id/storybook', () => {
     expect((await shownStorybook(project.id, cookie, 'branch=feature')).id).toBe(feature);
   });
 
+  it("does not take a pull request from a fork's main for the default branch", async () => {
+    const { project, token } = await installedProject();
+    const { cookie } = await signIn('octocat');
+    const main = await publish(token);
+    const fork = await publish(token, smallStorybook, { sha: sha('b'), prNumber: 5 });
+
+    expect((await shownStorybook(project.id, cookie, 'branch=main')).id).toBe(main);
+    const ofCommit = `sha=${sha('b')}&branch=main`;
+    expect((await shownStorybook(project.id, cookie, ofCommit)).id).toBe(fork);
+  });
+});
+
+describe('GET /api/projects/:id/storybook, as to who sees which', () => {
   it('does not show a Storybook whose files have not all arrived', async () => {
     const { project, token } = await installedProject();
     const { cookie } = await signIn('octocat');

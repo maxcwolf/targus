@@ -31,6 +31,7 @@ function snapshot(fields: Partial<Snapshot> & Pick<Snapshot, 'storyId' | 'state'
     error: null,
     skipReason: null,
     confirmRemoval: false,
+    matchedApprovalHash: null,
     ...fields,
   };
 }

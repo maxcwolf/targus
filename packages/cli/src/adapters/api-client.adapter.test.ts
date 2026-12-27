@@ -105,6 +105,9 @@ describe('TargusApiClient.createBuild', () => {
 
     const error = await rejection(client(stub.fetch).createBuild(buildRequest));
     expect(error.code).toBe('internal');
+    expect(error.message).toMatch(
+      /^this CLI and the targus server do not match: upgrade the older one\nPOST \/api\/builds /,
+    );
     expect(error.message).toContain('unexpected body');
     expect(error.message).toContain('missingImageHashes');
   });

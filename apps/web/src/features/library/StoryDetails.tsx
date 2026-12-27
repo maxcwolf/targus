@@ -85,7 +85,12 @@ export function StoryDetails(props: StoryDetailsProps): ReactElement {
       ) : null}
       <StoryHistory
         projectId={project.id}
-        story={{ storyId: entry.storyId, variant: variant.variant, platform: build.platform }}
+        story={{
+          storyId: entry.storyId,
+          variant: variant.variant,
+          platform: build.platform,
+          target: build.target,
+        }}
       />
     </div>
   );

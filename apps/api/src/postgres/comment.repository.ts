@@ -7,7 +7,6 @@ import {
   getTableColumns,
   gte,
   isNull,
-  lt,
   or,
   sql,
 } from 'drizzle-orm';
@@ -19,8 +18,8 @@ import {
   type CommentRepository,
   type CountedThread,
 } from '../ports/comment-repository.ts';
-import { isOnLine } from './baseline-queries.ts';
 import { byteOrder, inJson, type PostgresDatabase } from './database.ts';
+import { isEarlierOnLine } from './later-builds.ts';
 import { builds, comments, snapshots, users } from './schema.ts';
 
 const resolver = aliasedTable(users, 'resolver');
@@ -82,12 +81,12 @@ async function listThreads(
   return rows.map(toRecord);
 }
 
-/** The last builds before `build` of its line and scope. */
+/** The last builds that `build` goes on from. */
 function earlierBuilds(db: PostgresDatabase, build: BuildRecord) {
   return db
     .select({ id: builds.id })
     .from(builds)
-    .where(and(isOnLine(builds, build.projectId, build, build), lt(builds.number, build.number)))
+    .where(isEarlierOnLine(builds, build))
     .orderBy(desc(builds.number))
     .limit(maxCarriedBuilds)
     .as('earlier');

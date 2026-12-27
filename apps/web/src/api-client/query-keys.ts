@@ -1,5 +1,7 @@
 import type { QueryKey } from '@tanstack/react-query';
-import type { GetLibraryQuery, Platform } from '@targus/core/browser';
+import type { GetLibraryQuery } from '@targus/core/browser';
+
+import type { StoryRef } from './projects.ts';
 
 /** Every TanStack Query key in the app, so invalidation and `setQueryData` agree on them. */
 export const queryKeys = {
@@ -38,12 +40,13 @@ export const queryKeys = {
     search,
   ],
   /** Under `builds(projectId)`, so whatever refreshes the project's builds refreshes it too. */
-  storyHistory: (projectId: string, storyId: string, variant: string, platform: Platform) => [
+  storyHistory: (projectId: string, { platform, target, storyId, variant }: StoryRef) => [
     'projects',
     projectId,
     'builds',
     'history',
     platform,
+    target,
     storyId,
     variant,
   ],

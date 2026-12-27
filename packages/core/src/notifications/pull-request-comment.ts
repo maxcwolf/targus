@@ -33,10 +33,14 @@ const outcomes = {
   denied: { headline: 'visual changes were denied', result: 'Denied' },
   pending: { headline: 'visual changes need review', result: 'Needs review' },
   accepted: { headline: 'visual changes are approved', result: 'Approved' },
+  /** All that changed is quarantined. */
+  setAside: { headline: 'nothing to review', result: 'Nothing to review' },
   passed: { headline: 'no visual changes', result: 'No visual changes' },
 } as const;
 
 type Outcome = keyof typeof outcomes;
+
+const needsNobody: readonly Outcome[] = ['accepted', 'setAside', 'passed'];
 
 const byUrgency = Object.keys(outcomes) as Outcome[];
 const platformOrder: readonly Platform[] = ['ios', 'android', 'web'];
@@ -59,7 +63,9 @@ function escaped(text: string): string {
 }
 
 function outcomeOf({ tally, unfinished }: CommentedTarget): Outcome {
-  return unfinished ? 'unfinished' : buildStatusFromTally(tally).status;
+  if (unfinished) return 'unfinished';
+  const { status } = buildStatusFromTally(tally);
+  return status === 'passed' && tally.counts.quarantined > 0 ? 'setAside' : status;
 }
 
 /** Whether everything that waits is new because there is nothing to compare it with. */
@@ -132,5 +138,5 @@ export function pullRequestComment(
     `<sub>${escaped(project.name)} at ${shortSha(newest.build.sha)}. ` +
       'This comment is updated as builds are reviewed.</sub>',
   ].join('\n');
-  return { body, isWorthWriting: worst !== 'passed' && worst !== 'accepted' };
+  return { body, isWorthWriting: !needsNobody.includes(worst) };
 }

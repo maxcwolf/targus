@@ -65,4 +65,19 @@ describe('a review a build is owed', () => {
 
     expect(await reviewsOf(deps, 'b2')).toEqual({ 'b2-a': 'approved' });
   });
+
+  it('waits again when the only approval left is of another image', async () => {
+    const { deps, project, octocat, later } = await oneTooMany('owed-other-image');
+    await reviewSnapshot(deps, octocat, 'b1-a', 'approve');
+    const line = { branch: 'other', prNumber: 200 };
+    await reviewableBuild(deps, project, 'b13', [changed('a', '4')], line);
+    await reviewSnapshot(deps, octocat, 'b13-a', 'approve');
+    await later();
+    expect(await reviewsOf(deps, 'b2')).toEqual({ 'b2-a': 'approved' });
+
+    await reviewSnapshot(deps, octocat, 'b1-a', 'undo');
+    await later();
+
+    expect(await reviewsOf(deps, 'b2')).toEqual({ 'b2-a': 'pending' });
+  });
 });

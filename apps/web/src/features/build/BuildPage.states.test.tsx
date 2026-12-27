@@ -149,7 +149,7 @@ describe('finding a story', () => {
       'href',
       '/builds/build-12/snapshots/snap-new?filter=unreviewed',
     );
-    expect(screen.getByRole('link', { name: '1 story failed to render' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: '1 snapshot failed to render' })).toHaveAttribute(
       'href',
       '/builds/build-12?filter=error',
     );

@@ -83,8 +83,8 @@ that predates the target.
 
 The first whole build of the default branch in a scope that has no baseline has nothing to compare
 with. Its `new` stories are approved by `targus` as it is stored, with their approvals, and the check
-says "First build: 42 stories are now the baseline". A story that errored there is not. On a pull
-request nothing is accepted without a reviewer; the check says "No baseline yet: 42 new stories
+says "First build: 42 snapshots are now the baseline". A story that errored there is not. On a pull
+request nothing is accepted without a reviewer; the check says "No baseline yet: 42 new snapshots
 awaiting review".
 
 ### Stories that are not there
@@ -96,9 +96,10 @@ awaiting review".
 - **Left out while it waits.** The new build decides the check, so what waited must wait in it too, or
   leaving out a denied story would turn the check green. A story left out by `filter` that is `changed`,
   `new` or `error` and not approved in the build before, on the same line and device, is stored as it is
-  there, `pending`, with `skipReason` set. So is one left out for any reason when that build is of the
-  same commit. `unaffected` and `parameter` on a new commit say something about the code, and end the
-  wait. `autoAccept` does not approve such a story, and `--only-changed` does not carry it over.
+  there, `pending`, with `skipReason` set. So is one left out by `parameter` when that build is of the
+  same commit. On a new commit `parameter` says something about the code, and ends the wait.
+  `unaffected` always does: the story was proved to be as in a baseline that is accepted, which the
+  build before may not have been compared with. `autoAccept` does not approve such a story, and `--only-changed` does not carry it over.
 - **Removed.** Still needs no review, but the check says how many: "No visual changes, 2 removed".
 - **Mass removal.** When a build loses more than 5 stories and more than half of the baseline's, the
   removed ones are `pending` and a reviewer decides. Denied or undecided, they stay in the baseline, and
@@ -111,12 +112,21 @@ awaiting review".
 ### An approved look, captured again
 
 `POST /api/builds` also returns `approvedImages`: for a captured story that is not its baseline, the
-image that was last approved in place of that baseline. The CLI compares the capture with it too.
-When they match under the same rule that makes a story `unchanged`, the result names that image in
+images that were last approved in place of that baseline, five at most. They can be several, as an
+approval says nothing about where it was given: a new story looks different on a phone and a tablet,
+and two pull requests may change one story. The newest comes last, because a CLI from before there were
+several takes the last. The CLI compares the capture with them too, the newest first, until one matches.
+When one does under the same rule that makes a story `unchanged`, the result names that image in
 `matchedApprovalHash`, and the server stores the story as `changed` and approved. An `unstable` story
 that matches keeps the approved image as its baseline. The server checks that the approval stands.
+It then keeps `matchedApprovalHash` with the snapshot, whatever becomes of the approval, and an approval
+of either image covers the snapshot. So undoing the approval of the image makes the snapshot wait again,
+and approving it again settles it, at once or when the build is owed the review (ADR 0059).
 Denying a capture that was approved this way withdraws the approval of the image it matched too.
 Otherwise the next capture would match it again, and the denial would last for one build.
+A snapshot from before the column has none. For those the image is taken to be the one approved last when
+the build was opened, which was the only one offered then. That guess can only take a review away: a
+build that is owed one keeps it for an approval of the capture or of the image that is stored, no other.
 
 ### The check
 

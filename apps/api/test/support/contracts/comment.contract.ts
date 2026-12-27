@@ -179,6 +179,7 @@ function describeCarried(name: string, harness: Harness): void {
       await on('other-story', {}, 'other');
       const current = await on('current', { createdAt: second(20).toISOString() });
       await h.repository.create(commentOn(first, 'cm-variant', { authorId, variant: 'large' }));
+      await on('branch', { prNumber: null, trigger: 'pr' });
       await on('later');
 
       const listed = await h.repository.listForSnapshot(current, snapshotOf(current));
@@ -189,6 +190,39 @@ function describeCarried(name: string, harness: Harness): void {
         { snapshotId: 'cm-d-current-s', comments: 1, resolved: false },
         { snapshotId: 'cm-d-current-s', comments: 2, resolved: false },
       ]);
+    });
+  });
+}
+
+function describeCarriedToPullRequest(name: string, harness: Harness): void {
+  describe(`${name} listForSnapshot`, () => {
+    it('carries what was said on a branch over to its pull request', async () => {
+      const h = harness();
+      const projectId = await h.seedProject('cm-g');
+      const authorId = await seedUser(h, 'cm-ivy');
+      const carriedTo = async (
+        key: string,
+        before: Partial<NewBuild>,
+        after: Partial<NewBuild>,
+      ) => {
+        const first = await seedBuild(h, projectId, `cm-g-${key}-1`, { prNumber: null, ...before });
+        await h.repository.create(commentOn(first, `cm-g-${key}`, { authorId, kind: 'denial' }));
+        const next = await seedBuild(h, projectId, `cm-g-${key}-2`, after);
+        const listed = await h.repository.listForSnapshot(next, snapshotOf(next));
+        expect(await h.repository.countForBuild(next)).toHaveLength(listed.length);
+        return listed.map(({ id }) => id);
+      };
+      const pr = { trigger: 'pr' } as const;
+
+      expect(await carriedTo('pr', pr, pr)).toEqual(['cm-g-pr']);
+      const [from, to] = [
+        { ...pr, branch: 'a' },
+        { ...pr, branch: 'b' },
+      ];
+      expect(await carriedTo('branch', from, to)).toEqual([]);
+      // A pull request from a fork's `main` is not the default branch.
+      const main = { branch: 'main' };
+      expect(await carriedTo('main', main, { ...main, ...pr })).toEqual([]);
     });
   });
 }
@@ -288,6 +322,7 @@ export function describeCommentContract(name: string, harness: Harness): void {
   describeThreads(name, harness);
   describeChanges(name, harness);
   describeCarried(name, harness);
+  describeCarriedToPullRequest(name, harness);
   describeResolvedCarried(name, harness);
   describeCarriedLimit(name, harness);
 }

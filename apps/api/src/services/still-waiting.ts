@@ -38,9 +38,9 @@ async function buildBefore(
 }
 
 /**
- * What the build before `build` waits for among the stories this run left out. A story that is left out
- * because the code says so, or because the new commit cannot have changed it from its baseline, no
- * longer waits: that says something about the commit, where a filter does not.
+ * What the build before `build` waits for among the stories this run left out. A story that the commit
+ * cannot have changed from its baseline does not wait, whatever was captured before: that baseline is
+ * accepted. Nor does one that a new commit marks to be left out. A filter says nothing about the code.
  */
 export async function stillWaiting(
   deps: Pick<ServiceDeps, 'builds'>,
@@ -51,7 +51,9 @@ export async function stillWaiting(
   const before = await buildBefore(deps, build);
   if (before === undefined) return [];
   const isSameCommit = before.sha === build.sha;
-  const left = skipped.filter(({ reason }) => isSameCommit || reason === 'filter');
+  const left = skipped.filter(
+    ({ reason }) => reason === 'filter' || (isSameCommit && reason === 'parameter'),
+  );
   const reasons = new Map(left.map(({ storyId, reason }) => [storyId, reason]));
   return (await deps.builds.listSnapshots(before.id)).flatMap((snapshot) => {
     const reason = reasons.get(snapshot.storyId);

@@ -85,7 +85,9 @@ story and variant are repeated so a story's comments are found without its snaps
 yet.
 
 **Contracts.** Every new field in core is optional or has a default, so an older CLI and a newer
-server, or the reverse, still understand each other. `FeatureFlags` is parsed the same way: a flag
+server, or the reverse, still understand each other. [ADR 0055](0055-a-few-pixels-not-a-share-of-the-image.md)
+breaks with this once: a CLI from before it, which sends no `cliVersion`, is told to upgrade before a
+build is opened. `FeatureFlags` is parsed the same way: a flag
 the server does not name takes its default, and one the page does not know is dropped, so a page
 loaded before a deploy keeps working after it (ADR 0048).
 

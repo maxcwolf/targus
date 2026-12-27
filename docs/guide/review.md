@@ -142,15 +142,17 @@ Every decision updates the check at once:
 | ---------------------------------------- | ----------------------------------------------------------- |
 | the run is still capturing               | pending: "Capturing"                                        |
 | no results two hours after it was opened | failure: "The run did not finish"                           |
-| the first one on the default branch      | success: "First build: N stories are now the baseline"      |
+| the first one on the default branch      | success: "First build: N snapshots are now the baseline"      |
 | changes still pending                    | pending: "N changes awaiting review"                        |
-| most stories gone, and nothing else to review | pending: "N removed stories awaiting review"           |
-| a pull request with nothing to compare with | pending: "No baseline yet: N new stories awaiting review" |
+| most stories gone, and nothing else to review | pending: "N removed snapshots awaiting review"           |
+| a pull request with nothing to compare with | pending: "No baseline yet: N new snapshots awaiting review" |
 | every change approved                    | success: "All visual changes approved"                      |
 | nothing changed                          | success: "No visual changes"                                |
 | none, because of [`targus skip`](../reference/cli.md#targus-skip) | success: "Skipped: nothing to review for this commit" |
 | at least one change denied               | failure: "N changes denied"                                 |
-| at least one story threw while rendering | failure: "N stories failed to render"                       |
+| at least one story threw while rendering | failure: "N snapshots failed to render"                       |
+
+A story has one snapshot in each of its variants, such as `dark`, and the check counts those.
 
 Stories that are gone, and quarantined ones that would otherwise hold the check back, do not decide
 it. They are counted at the end of its text: "No visual changes, 2 removed".
@@ -175,7 +177,9 @@ Denying is not final. Approve the story later, or push a fix: the next build is 
 
 An approval can be taken back until the default branch has moved on from it. Once a later build of `main`
 was compared with the approved image, that image is the baseline, and undoing or denying the approval
-is refused, with the number of that build. To go back then, change the code and push it.
+is refused, with the number of that build. To go back then, change the code and push it. The same goes for a
+pull request that has nothing on `main` to compare with, such as the one that adds targus: once it has a
+newer build, which was compared with the approved image, change the code to go back.
 
 ### Comments
 
@@ -265,7 +269,8 @@ tokens and customer data out of stories.
 ### History
 
 Under the viewer, **History** lists every build in which this story was new, changed, removed,
-unstable or failed to render, on any branch, newest first, with what the reviewer decided. Builds
+unstable or failed to render, on any branch, newest first, with what the reviewer decided. It is of the
+platform and target on screen: what an iPad captured is not in the history of the iPhone. Builds
 where it was unchanged are left out. When you push a pull request again and the story looks the same,
 its builds share one row, which opens the newest of them and says how many came before it. **Show
 older** reads further back. Click a row to open the story in that build. The library

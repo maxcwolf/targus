@@ -45,9 +45,9 @@ describe('summaryLine', () => {
   });
 
   it('says what is left to review in a failed build too', () => {
-    expect(line({ status: 'failed', errorCount: 2 })).toBe('2 stories failed to render | ');
+    expect(line({ status: 'failed', errorCount: 2 })).toBe('2 snapshots failed to render | ');
     expect(line({ status: 'failed', errorCount: 1, deniedCount: 1, pendingCount: 8 })).toBe(
-      '1 story failed to render | 1 change denied, 8 changes awaiting review',
+      '1 snapshot failed to render | 1 change denied, 8 changes awaiting review',
     );
   });
 

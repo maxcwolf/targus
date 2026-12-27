@@ -84,7 +84,7 @@ function Entries(props: {
 }
 
 /**
- * Where a story changed: every build of its platform in which it was new, changed, removed,
+ * Where a story changed: every build of its platform and target in which it was new, changed, removed,
  * unstable or errored, on any branch, newest first. Builds of a pull request that only repeat the
  * one after them share its row. Each row opens that build's snapshot.
  */
@@ -93,11 +93,9 @@ export function StoryHistory({
   story,
   currentSnapshotId,
 }: StoryHistoryProps): ReactElement {
-  const { storyId, variant, platform } = story;
   const history = useInfiniteQuery({
-    queryKey: queryKeys.storyHistory(projectId, storyId, variant, platform),
-    queryFn: ({ pageParam }) =>
-      getStoryHistory(projectId, { storyId, variant, platform }, pageParam),
+    queryKey: queryKeys.storyHistory(projectId, story),
+    queryFn: ({ pageParam }) => getStoryHistory(projectId, story, pageParam),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
   });

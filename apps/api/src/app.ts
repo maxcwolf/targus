@@ -3,6 +3,7 @@ import { Hono } from 'hono';
 import type { AppEnv } from './app-env.ts';
 import { systemObservability, type AppDeps } from './composition.ts';
 import { errorHandler, notFoundHandler } from './errors.ts';
+import { refuseNul } from './middleware/refuse-nul.ts';
 import { requestLogger, type Observability } from './middleware/request-log.ts';
 import { requestServices } from './middleware/request-services.ts';
 import { securityHeaders } from './middleware/security-headers.ts';
@@ -41,6 +42,7 @@ export function createApp(
   app.notFound(notFoundHandler);
   app.use(requestLogger(observe));
   app.use(securityHeaders);
+  app.use('/api/*', refuseNul);
   app.use('/api/*', requestServices(deps, observe));
   app.route('/api/health', healthRoute);
   app.route('/api/admin', adminRoute);

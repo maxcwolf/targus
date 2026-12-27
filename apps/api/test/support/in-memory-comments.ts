@@ -5,6 +5,7 @@ import {
   type CommentRepository,
   type NewComment,
 } from '../../src/ports/comment-repository.ts';
+import { earlierOnLine } from '../../src/ports/newer-on-line.ts';
 import type { UserRepository } from '../../src/ports/user-repository.ts';
 import { compareText, foreignKeyViolation } from './d1-semantics.ts';
 import type { InMemoryBuilds } from './in-memory-builds.ts';
@@ -53,11 +54,10 @@ function toRecordWith({ builds, users }: CommentParents) {
   };
 }
 
-/** The ids of the last builds before `build` of its line and scope. */
+/** The ids of the last builds that `build` goes on from. */
 function earlierBuilds(builds: readonly BuildRecord[], build: BuildRecord): string[] {
-  const fields = ['projectId', 'branch', 'prNumber', 'platform', 'target'] as const;
-  return builds
-    .filter((b) => fields.every((field) => b[field] === build[field]) && b.number < build.number)
+  const ofProject = builds.filter(({ projectId }) => projectId === build.projectId);
+  return earlierOnLine(ofProject, build)
     .sort((a, b) => b.number - a.number)
     .slice(0, maxCarriedBuilds)
     .map((b) => b.id);

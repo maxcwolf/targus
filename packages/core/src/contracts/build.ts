@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { identifier, storable } from './text.ts';
+
 /** What started a build: a pull request or a push to the default branch. */
 export const BuildTrigger = z.enum(['pr', 'main']);
 export type BuildTrigger = z.infer<typeof BuildTrigger>;
@@ -55,16 +57,19 @@ const maxNameLength = 64;
  * one platform more than once; '' for the only one (ADR 0050). Not the device: that may change
  * from build to build of the same target.
  */
-export const BuildTarget = z.string().max(maxNameLength);
+export const BuildTarget = z.string().max(maxNameLength).regex(storable.pattern, storable.message);
 
 /** The system a build was captured on, such as `iOS 26.0`. */
-export const BuildRuntime = z.string().min(1).max(maxNameLength);
+export const BuildRuntime = identifier(maxNameLength);
 
 /** The version of the CLI that opened a build. */
-export const CliVersion = z.string().min(1).max(maxNameLength);
+export const CliVersion = identifier(maxNameLength);
 
 /** The CI job a build came from. The review UI links to it, so nothing but http and https. */
-export const CiUrl = z.url({ protocol: /^https?$/ }).max(2048);
+export const CiUrl = z
+  .url({ protocol: /^https?$/ })
+  .max(2048)
+  .regex(storable.pattern, storable.message);
 
 /** A full 40-character git commit sha, lowercase hex. */
 export const GitSha = z.string().regex(/^[0-9a-f]{40}$/, 'expected a full 40-character git sha');

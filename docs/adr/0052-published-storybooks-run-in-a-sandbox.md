@@ -107,7 +107,8 @@ whole Storybook changes to it, and so starts again, only once the one it has may
 hours.
 
 **The address names the Storybook.** `?branch=` and `?sha=` in the address of a page are what is asked
-for: the commit, else the newest of the branch. Only an address with neither gets the Storybook that
+for: the commit, else the newest of the branch. A pull request from a fork's `main` is not the default
+branch, and does not take the place of its Storybook. Only an address with neither gets the Storybook that
 belongs to the captures, that of their build's commit. In the library `?branch=` names the captures as
 well: what the newest build of that branch captured, or, for the default branch, what is accepted
 there. `?build=` names the captures of one build, or with `?basis=accepted` what is accepted as of it, and leaves `?branch=` and `?sha=` to the Storybook.

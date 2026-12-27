@@ -49,8 +49,9 @@ function captured(png: Uint8Array, diff: Partial<StoryDiff> = {}, stable = true)
 async function judge(
   story: CaptureResult,
   baselines: Record<string, Uint8Array> = { s: baseline },
+  approvedImages: readonly Uint8Array[] = [approved],
 ) {
-  const api = createFakeTargusApi({ baselines, approvedImages: { s: approved } });
+  const api = createFakeTargusApi({ baselines, approvedImages: { s: approvedImages } });
   const output = await runBuild({
     report: { stories: [story], skipped: [], startedAt: '2026-12-26T10:00:00.000Z', durationMs: 1 },
     git: { sha: 'a'.repeat(40), mergeBaseSha: null, ancestors: [] },
@@ -97,13 +98,27 @@ describe('runBuild with an approved image', () => {
     expect(result).toMatchObject({ state: 'changed', matchedApprovalHash: null });
   });
 
+  it('tries every approved image, the last approved one first, until one matches', async () => {
+    const oldest = square(30, 4);
+    const newest = square(20, 8);
+
+    const { result, api } = await judge(captured(almostApproved), {}, [oldest, approved, newest]);
+
+    expect(result).toMatchObject({ state: 'new', matchedApprovalHash: sha256Hex(approved) });
+    expect(api.callsOf('getImage').map(({ hash }) => hash)).toEqual(
+      [newest, approved].map(sha256Hex),
+    );
+  });
+
   it('does not look at it for a story that still matches its baseline', async () => {
     const { result, api } = await judge(captured(square(0, 2)));
 
     expect(result).toMatchObject({ state: 'unchanged', matchedApprovalHash: null });
     expect(api.callsOf('getImage').map(({ hash }) => hash)).toEqual([sha256Hex(baseline)]);
   });
+});
 
+describe('runBuild with an approved image and a story that never holds still', () => {
   it('is unstable against the approved image when all that moved never held still', async () => {
     const movingRegions = [{ x: 20, y: 20, width: 20, height: 20 }];
     const moved = encodeRgbaPng(size, size, (column, row) => {

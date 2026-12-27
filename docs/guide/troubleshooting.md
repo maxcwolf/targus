@@ -8,7 +8,7 @@ Exit codes: `1` is any failure, `3` means the API rejected the project token. A 
 waiting for review exits `0`: the `targus/ios` check gates the merge, not the CI step.
 
 ```text
-exit code 1: 2 stories failed to render (--exit-zero ignores that)
+exit code 1: 2 snapshots failed to render (--exit-zero ignores that)
 ```
 
 The build is published, and the stories that failed are listed above with what they threw. Fix them,
@@ -535,12 +535,12 @@ not refused (the service answers it as it did the first time), so this is not a 
 Run `targus run` again: every run opens a new build.
 
 ```text
-error: POST /api/builds/<id>/results failed with 400: ✖ Invalid input: expected string, received undefined
-  → at results[0].baselineHash
+error: this CLI and the targus server do not match: upgrade the older one
+error: POST /api/builds failed with 400: this targus server needs a newer @targus/cli: upgrade it
 ```
 
-The CLI is older than the service: since `@targus/cli` sends the baseline each story was diffed
-against, the service refuses results without it. Upgrade `@targus/cli` to match the service.
+The server was upgraded and the CLI was not, or the other way round. Raise `@targus/cli` wherever its version
+is pinned, in `package.json` and in the CI jobs, together with the server.
 
 ```text
 error: PUT /api/images/<hash> failed with 413: image larger than 25 MB

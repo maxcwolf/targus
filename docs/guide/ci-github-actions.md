@@ -117,7 +117,7 @@ menu. GitHub gives its jobs no other secrets, and they would stop with `TARGUS_T
 ## 3. Open a pull request
 
 1. Merge the workflow into the default branch. If that branch has no build yet, its first one becomes the
-   baseline, without a review: "First build: 42 stories are now the baseline".
+   baseline, without a review: "First build: 42 snapshots are now the baseline".
 2. Open a pull request that changes a component. It gets the `targus/ios` check: "3 changes awaiting
    review". The end of the job's log has a count per state and the link to the review.
 3. Click the check, sign in with GitHub and [review the changes](review.md). The check turns green when

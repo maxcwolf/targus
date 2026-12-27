@@ -101,7 +101,9 @@ function newestReady(
   const [newest] = records
     .filter((record) => record.projectId === projectId && record.status === 'ready')
     .filter((record) =>
-      'sha' in selector ? record.sha === selector.sha : record.branch === selector.branch,
+      'sha' in selector
+        ? record.sha === selector.sha
+        : record.branch === selector.branch && (selector.pullRequests || record.prNumber === null),
     )
     .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || compareText(b.id, a.id));
   return newest ?? null;
@@ -115,6 +117,16 @@ function publishKey(
   return JSON.stringify([projectId, sha, branch, manifestHash]);
 }
 
+/** `record`, published again: one without a pull request stays the branch's own. */
+const republish = (
+  record: StorybookRecord,
+  again: Pick<StorybookRecord, 'prNumber' | 'storybookVersion' | 'createdAt'>,
+): StorybookRecord => ({
+  ...record,
+  ...again,
+  prNumber: record.prNumber === null ? null : again.prNumber,
+});
+
 /** Takes the old rows out of `rows`, but for the newest ready one of each default branch. */
 async function deleteOlderThan(
   projects: Projects,
@@ -126,7 +138,7 @@ async function deleteOlderThan(
   const lost = new Set<string>();
   for (const { id, projectId } of old) {
     const branch = (await projects.findById(projectId))?.defaultBranch ?? '';
-    if (newestReady(records, projectId, { branch })?.id === id) continue;
+    if (newestReady(records, projectId, { branch, pullRequests: false })?.id === id) continue;
     rows.splice(
       rows.findIndex((row) => row.record.id === id),
       1,
@@ -157,7 +169,7 @@ export function createInMemoryStorybooks(projects: Projects): InMemoryStorybooks
       const record: StorybookRecord =
         existing === undefined
           ? { id, projectId, sha, branch, ...republished, status: 'uploading', readyAt: null }
-          : { ...existing.record, ...republished };
+          : republish(existing.record, republished);
       if (existing === undefined) rows.push({ record, manifest, manifestHash });
       else replace(record.id, (row) => ({ ...row, record }));
       return record;

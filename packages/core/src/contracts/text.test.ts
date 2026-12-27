@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { CreateBuildRequest } from './create-build.ts';
+import { CreateProjectTokenRequest, UpdateProjectRequest } from './project-settings.ts';
 import { maxStoryErrorLength, maxStories } from './text.ts';
 import { StoryResult, SubmitResultsRequest } from './submit-results.ts';
 
@@ -83,12 +84,38 @@ describe('names that identify something', () => {
     ['branch', 'main\0'],
     ['device', 'x'.repeat(256)],
     ['device', '\0'],
+    ['target', 'dark\0'],
+    ['runtime', 'iOS\0 26'],
+    ['ciUrl', 'https://ci.test/\0'],
+    ['cliVersion', '1.0.0\0'],
+    ['baselineBuildId', 'b\0'],
+    ['prNumber', 2 ** 31],
   ])('refuses a build whose %s cannot be stored as it is', (field, value) => {
     expect(refused(CreateBuildRequest, { ...build, [field]: value })).toEqual([field]);
   });
 
+  it('refuses a width, a height or a difference no database column holds', () => {
+    const image = { ...failed, state: 'new', error: null, imageHash: 'a'.repeat(64) };
+    const baselineHash = 'b'.repeat(64);
+    const size = { width: 2 ** 31, height: 2 ** 31 };
+
+    expect(refused(StoryResult, { ...image, ...size, baselineHash, diffPixels: 2 ** 31 })).toEqual([
+      'width',
+      'height',
+      'diffPixels',
+    ]);
+    expect(refused(StoryResult, { ...image, width: 2 ** 31 - 1, height: 1 })).toEqual([]);
+  });
+
+  it('refuses the name of a project or a token with a NUL', () => {
+    expect(UpdateProjectRequest.safeParse({ name: 'store\0front' }).success).toBe(false);
+    expect(CreateProjectTokenRequest.safeParse({ name: 'CI\0' }).success).toBe(false);
+    expect(CreateProjectTokenRequest.safeParse({ name: ' ' }).success).toBe(false);
+    expect(CreateProjectTokenRequest.parse({ name: ' CI ' })).toEqual({ name: 'CI' });
+  });
+
   it('takes a branch with a slash, an accent and an emoji', () => {
-    expect(refused(CreateBuildRequest, { ...build, branch: 'féature/😀' })).toEqual([]);
+    expect(refused(CreateBuildRequest, { ...build, branch: 'féature/😀', target: '' })).toEqual([]);
   });
 });
 

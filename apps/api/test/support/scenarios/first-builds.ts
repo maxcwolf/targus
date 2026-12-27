@@ -39,7 +39,7 @@ export const firstBuilds: readonly Scenario[] = [
         ...firstBuild(kit),
         stories: { button: 'red', card: '!' },
         status: 'failed',
-        check: '1 story failed to render',
+        check: '1 snapshot failed to render',
         states: { button: added, card: 'error pending' },
       },
       {
@@ -66,7 +66,7 @@ export const firstBuilds: readonly Scenario[] = [
         stories: { ...kit, badge: 'new' },
         baseline: null,
         status: 'pending',
-        check: 'No baseline yet: 1 new story awaiting review',
+        check: 'No baseline yet: 1 new snapshot awaiting review',
         states: { button: added, card: added, badge: 'new pending' },
       },
     ],

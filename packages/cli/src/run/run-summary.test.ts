@@ -77,7 +77,7 @@ describe('the last block of formatRunSummary', () => {
       { status: 'accepted', pendingCount: 0 },
     );
 
-    expect(lines[0]).toBe('build #7 (targus/ios): first build, 1 story is now the baseline');
+    expect(lines[0]).toBe('build #7 (targus/ios): first build, 1 snapshot is now the baseline');
     expect(lines.at(-1)).toBe(
       'next: open a pull request, whose stories are compared with this build',
     );
@@ -92,7 +92,7 @@ describe('the last block of formatRunSummary', () => {
     const lines = lastBlock({ results }, { status: 'failed', errorCount: 12, deniedCount: 1 });
 
     expect(lines[0]).toBe(
-      'build #7 (targus/ios): 12 stories failed to render, 1 change denied, 3 changes to review',
+      'build #7 (targus/ios): 12 snapshots failed to render, 1 change denied, 3 changes to review',
     );
     expect(lines[1]).toBe('  a--one@dark: boom');
     expect(lines).toContain('  and 2 more');

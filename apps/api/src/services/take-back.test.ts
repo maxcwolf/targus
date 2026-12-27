@@ -93,3 +93,108 @@ describe('taking back an approval the default branch only has from it', () => {
     expect(await reviewsOf(deps, 'b1')).toMatchObject({ 'b1-a': 'pending' });
   });
 });
+
+/** Story `a`, new and approved in b1 of a pull request without a baseline; b2 shows it as `after`. */
+async function withoutBaseline(key: string, after: Partial<SnapshotRecord>) {
+  const setup = await reviewedProject(key);
+  const { deps, project, octocat } = setup;
+  const added = { storyId: 'a', state: 'new', imageHash: imageHash('2') } as const;
+  await reviewableBuild(deps, project, 'b1', [added]);
+  await reviewSnapshot(deps, octocat, 'b1-a', 'approve');
+  const onFirst = { baselineBuildId: 'b1' };
+  await reviewableBuild(deps, project, 'b2', [after, changed('c', '3')], onFirst);
+  return setup;
+}
+
+describe('taking back an approval in a pull request that has no other baseline', () => {
+  it.each(['undo', 'deny'] as const)(
+    'is refused for %s once the pull request has a build that was compared with it',
+    async (decision) => {
+      const { deps, octocat } = await withoutBaseline(`own-${decision}`, unchanged('2'));
+
+      await expect(reviewSnapshot(deps, octocat, 'b1-a', decision)).rejects.toMatchObject({
+        code: 'conflict',
+        message: expect.stringContaining('Build #2 of feature already has') as string,
+      });
+
+      expect(await reviewsOf(deps, 'b1')).toEqual({ 'b1-a': 'approved' });
+    },
+  );
+
+  it('is possible while the story has not been captured again, or was changed since', async () => {
+    const { deps, octocat } = await withoutBaseline('own-changed', {
+      ...changed('a', '5'),
+      baselineHash: imageHash('2'),
+    });
+
+    await reviewSnapshot(deps, octocat, 'b1-a', 'deny');
+
+    expect(await reviewsOf(deps, 'b1')).toEqual({ 'b1-a': 'denied' });
+  });
+
+  it('is possible when later builds are compared with the default branch', async () => {
+    const setup = await reviewedProject('own-compared');
+    const { deps, project, octocat } = setup;
+    await reviewableBuild(deps, project, 'b0', [unchanged('1')], main);
+    const onMain = { baselineBuildId: 'b0' };
+    await reviewableBuild(deps, project, 'b1', [changed('a', '2')], onMain);
+    await reviewSnapshot(deps, octocat, 'b1-a', 'approve');
+    // It moved, but its still part is that of the approved image, which it keeps (ADR 0056).
+    const moving = { ...unchanged('2'), state: 'unstable', imageHash: imageHash('6') } as const;
+    await reviewableBuild(deps, project, 'b2', [moving], onMain);
+
+    await reviewSnapshot(deps, octocat, 'b1-a', 'deny');
+
+    expect(await reviewsOf(deps, 'b1')).toEqual({ 'b1-a': 'denied' });
+  });
+});
+
+/** Story `a`, new and approved in b1, a build of the branch from before it had a pull request. */
+async function beforePullRequest(key: string) {
+  const setup = await reviewedProject(key);
+  const { deps, project, octocat } = setup;
+  const added = { storyId: 'a', state: 'new', imageHash: imageHash('2') } as const;
+  await reviewableBuild(deps, project, 'b1', [added], { prNumber: null, trigger: 'pr' });
+  await reviewSnapshot(deps, octocat, 'b1-a', 'approve');
+  /** A build of the pull request, which has no baseline but its own builds. */
+  const push = (id: string, a: Partial<SnapshotRecord>, baselineBuildId: string | null) =>
+    reviewableBuild(deps, project, id, [a, changed('c', '3')], { trigger: 'pr', baselineBuildId });
+  return { ...setup, added, push };
+}
+
+describe('taking back an approval given on the branch before it had a pull request', () => {
+  it.each([
+    ['undo', '2'],
+    ['deny', '2'],
+    // The pull request captured it a few pixels off, and is compared with that since (ADR 0056).
+    ['deny', '4'],
+  ] as const)('is refused for %s once the pull request has image %s', async (decision, image) => {
+    const { deps, project, octocat, added, push } = await beforePullRequest(
+      `before-${decision}-${image}`,
+    );
+    const matchedApprovalHash = image === '2' ? null : imageHash('2');
+    const passed = { ...added, imageHash: imageHash(image), matchedApprovalHash };
+    await push('b2', { ...passed, review: 'approved' }, null);
+    await push('b3', unchanged(image), 'b2');
+    // CI that builds every push too, so the newest build of the branch is not of the pull request.
+    const ofPush = { prNumber: null, trigger: 'pr' } as const;
+    await reviewableBuild(deps, project, 'b4', [changed('c', '3')], ofPush);
+
+    await expect(reviewSnapshot(deps, octocat, 'b1-a', decision)).rejects.toMatchObject({
+      code: 'conflict',
+      message: expect.stringContaining('Build #3 of feature already has') as string,
+    });
+
+    expect(await reviewsOf(deps, 'b1')).toEqual({ 'b1-a': 'approved' });
+  });
+
+  it('takes it back in the first build of the pull request too', async () => {
+    const { deps, octocat, added, push } = await beforePullRequest('before-first');
+    await push('b2', { ...added, review: 'approved' }, null);
+
+    await reviewSnapshot(deps, octocat, 'b1-a', 'deny');
+
+    expect(await reviewsOf(deps, 'b1')).toEqual({ 'b1-a': 'denied' });
+    expect(await reviewsOf(deps, 'b2')).toMatchObject({ 'b2-a': 'pending' });
+  });
+});

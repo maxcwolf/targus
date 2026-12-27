@@ -157,7 +157,7 @@ describe('a GitHub sign-in that fails', () => {
     const answers = await Promise.all([
       callback('code=octocat-code&state=forged-state', cookie),
       callback(`code=octocat-code&state=${sameName}`, cookie),
-      callback('code=octocat-code&state=%00;', cookie),
+      callback('code=octocat-code&state=%01;', cookie),
       callback(`code=octocat-code&state=${start.state}`, undefined),
       callback(`code=octocat-code&state=${start.state}`, `${cookie}x`),
       callback('code=octocat-code', cookie),

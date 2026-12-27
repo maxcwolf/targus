@@ -34,7 +34,8 @@ change of the same story, whatever their branch, so that they look as if they ha
   reviewer, as an approval carried forward by the results is. A denied one stays denied.
 - An approval that is **withdrawn**, by denying or undoing, is taken from the snapshots that have it
   only from an earlier build, including a capture that passed because it looked like the approved
-  image (ADR 0056). They are pending again. What somebody approved there stays.
+  image (ADR 0056). They are pending again. What somebody approved there stays, and so does what another
+  approval covers.
 
 Each later build is changed by the same guarded commit as a review, and its check is sent. This is
 best effort: the review itself is stored, so a later build that cannot be changed is logged
@@ -52,6 +53,10 @@ A review is not passed back to earlier builds. The page of such a build names th
 (`newerBuild`): the newest build with results of the same line, platform and target, of a commit that
 was not built before it. Running CI again on an old commit outdates nothing.
 
+For this, and for the comments below, the builds a branch had before its pull request are of the line of
+that pull request (`ports/newer-on-line.ts`): some CI services build every push. Builds of the default branch are not, as a
+pull request from a branch of that name is a fork's. A baseline is still looked for on one line only (ADR 0056).
+
 ### Undo
 
 `undo` is a third decision beside `approve` and `deny`. It makes the story pending, with no reviewer,
@@ -65,6 +70,11 @@ baseline, whatever becomes of the approval. Undoing or denying it on the pull re
 it worked and change nothing. So it is refused (`conflict`) and the answer names the build
 (`take-back.ts`). It is still possible as long as the newest baseline of the default branch has the
 image only by that approval: then it is taken back there too.
+
+A pull request without a baseline on the default branch is compared with its own builds (ADR 0056), so the
+same holds there: an approval is not taken back once the newest build was compared with the approved
+image. The story is unchanged in that build, which has no button to decide it. An approval given on the
+branch before it had the pull request is not taken back either once the pull request has such a build.
 
 ### A batch may leave other decisions alone
 

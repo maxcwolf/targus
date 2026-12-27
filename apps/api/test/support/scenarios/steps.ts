@@ -12,7 +12,7 @@ export const allApproved = { status: 'accepted', check: 'All visual changes appr
 /** The first main build, on commit `a`, which accepts `stories` as they are. */
 export function firstBuild(stories: Step['stories']): Step {
   const count = Object.keys(stories).length;
-  const noun = count === 1 ? 'story is' : 'stories are';
+  const noun = count === 1 ? 'snapshot is' : 'snapshots are';
   return {
     name: 'first',
     on: 'a',

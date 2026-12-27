@@ -17,7 +17,12 @@ import {
 import type { DrizzleD1Database } from 'drizzle-orm/d1';
 
 import { builds, snapshots } from '../db/schema.ts';
-import type { BuildRecord, StoryRef, StoryVariants } from '../ports/build-repository.ts';
+import type {
+  BuildRecord,
+  StoryHistoryPage,
+  StoryRef,
+  StoryVariants,
+} from '../ports/build-repository.ts';
 import { isOnLine, isOnLineOfSha } from './baseline-queries.ts';
 import { inStoryHistory, storyHistoryFilter } from './build-rows.ts';
 import { inJson } from './json-rows.ts';
@@ -26,16 +31,54 @@ import { inJson } from './json-rows.ts';
 // (ADR 0059). The Postgres adapter has the same queries; the build contract suites hold the two to the
 // same answers.
 
+type Builds = typeof builds;
+
+/** The builds of the branch of `build`, on its platform and target. */
+const isOfBranch = (b: Builds, { projectId, branch, platform, target }: BuildRecord) =>
+  and(
+    eq(b.projectId, projectId),
+    eq(b.branch, branch),
+    eq(b.platform, platform),
+    eq(b.target, target),
+  );
+
+/** Whether `b` had no pull request yet, though it is not of the default branch. */
+const isBeforePullRequest = (b: Builds) => and(isNull(b.prNumber), eq(b.trigger, 'pr'));
+
+/** The SQL form of `earlierOnLine` (ports/newer-on-line.ts). */
+export const isEarlierOnLine = (b: Builds, build: BuildRecord) =>
+  and(
+    isOfBranch(b, build),
+    build.prNumber === null
+      ? isNull(b.prNumber)
+      : or(eq(b.prNumber, build.prNumber), isBeforePullRequest(b)),
+    lt(b.number, build.number),
+  );
+
+/** The later builds that go on from `build`. */
+const isLaterOnLine = (b: Builds, build: BuildRecord) =>
+  and(
+    build.prNumber === null && build.trigger === 'pr'
+      ? isOfBranch(b, build)
+      : isOnLine(b, build.projectId, build, build),
+    gt(b.number, build.number),
+  );
+
 /** The SQL form of `findNewerOnLine`: walks the line from its newest build. */
 export function newerOnLine(db: DrizzleD1Database, build: BuildRecord) {
-  const { projectId, sha, device, appearance, number, completedAt } = build;
+  const { projectId, sha, branch, prNumber, device, appearance, number, completedAt } = build;
   const before = aliasedTable(builds, 'before');
+  const ofSha = (pullRequest: number | null) =>
+    isOnLineOfSha(before, projectId, build, { branch, prNumber: pullRequest }, builds.sha);
   const wasBuiltBefore = db
     .select({ id: before.id })
     .from(before)
     .where(
       and(
-        isOnLineOfSha(before, projectId, build, build, builds.sha),
+        or(
+          ofSha(prNumber),
+          prNumber === null ? undefined : and(ofSha(null), isBeforePullRequest(before)),
+        ),
         lt(sql`+${before.number}`, number),
       ),
     );
@@ -54,8 +97,7 @@ export function newerOnLine(db: DrizzleD1Database, build: BuildRecord) {
     .from(builds)
     .where(
       and(
-        isOnLine(builds, projectId, build, build),
-        gt(builds.number, number),
+        isLaterOnLine(builds, build),
         ne(builds.status, 'in_progress'),
         isNull(builds.abandonedAt),
         or(replaces, and(ne(builds.sha, sha), notExists(wasBuiltBefore))),
@@ -103,14 +145,15 @@ export function storyHistory(
   db: DrizzleD1Database,
   projectId: string,
   story: StoryRef,
-  before: number | undefined,
+  { limit, before, target }: StoryHistoryPage,
 ) {
   return db
     .select({ build: builds, snapshot: snapshots })
     .from(snapshots)
     .crossJoin(builds)
-    .where(storyHistoryFilter(projectId, story, before))
-    .orderBy(desc(builds.number));
+    .where(storyHistoryFilter(projectId, story, { before, target }))
+    .orderBy(desc(builds.number))
+    .limit(limit);
 }
 
 /** The SQL form of `listRecentCaptures`: the project's newest builds, then the story's variants in each. */

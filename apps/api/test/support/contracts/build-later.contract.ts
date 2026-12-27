@@ -72,6 +72,36 @@ function describeNewer(name: string, harness: Harness): void {
   });
 }
 
+function describeFirstPullRequest(name: string, harness: Harness): void {
+  describe(`${name} findNewerOnLine of a branch that gets its pull request`, () => {
+    it('goes on from the builds of the branch to those of the pull request', async () => {
+      const h = harness();
+      const build = builder(h, await h.seedProject('nl-c'), 'nl-c');
+      const branch = { prNumber: null, trigger: 'pr' } as const;
+      const first = await build({ sha: sha('1'), ...branch });
+      const second = await build({ sha: sha('2'), ...branch });
+      const opened = await build({ sha: sha('2'), trigger: 'pr' });
+
+      expect((await h.repository.findNewerOnLine(first))?.id).toBe(opened.id);
+      expect((await h.repository.findNewerOnLine(second))?.id).toBe(opened.id);
+      // An old commit of the branch, built again for the pull request.
+      await build({ sha: sha('1'), trigger: 'pr' });
+      expect(await h.repository.findNewerOnLine(opened)).toBeNull();
+    });
+
+    it("does not go on from the default branch to a pull request from a fork's main", async () => {
+      const h = harness();
+      const build = builder(h, await h.seedProject('nl-d'), 'nl-d');
+      const main = await build({ sha: sha('1'), branch: 'main', prNumber: null });
+      await build({ sha: sha('2'), branch: 'main', trigger: 'pr' });
+
+      expect(await h.repository.findNewerOnLine(main)).toBeNull();
+      const next = await build({ sha: sha('3'), branch: 'main', prNumber: null });
+      expect((await h.repository.findNewerOnLine(main))?.id).toBe(next.id);
+    });
+  });
+}
+
 function describeLater(name: string, harness: Harness): void {
   describe(`${name} listLaterSnapshots`, () => {
     it('lists the stories in later builds of the project by their review', async () => {
@@ -164,6 +194,7 @@ function describeDue(name: string, harness: Harness): void {
 /** What the builds port says of later builds and due checks, for every implementation. */
 export function describeLaterBuilds(name: string, harness: Harness): void {
   describeNewer(name, harness);
+  describeFirstPullRequest(name, harness);
   describeLater(name, harness);
   describeDue(name, harness);
 }

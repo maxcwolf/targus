@@ -50,9 +50,9 @@ export interface CommentRepository {
   listThread(id: string): Promise<CommentRecord[]>;
   /**
    * The comments of every thread on `snapshot` of `build`, and of those carried over to it: on the
-   * same story and variant in the last `maxCarriedBuilds` builds before it of the same line and scope,
-   * and not resolved before `build` was made. One resolved since stays, so that it can be opened again
-   * where it was resolved.
+   * same story and variant in the last `maxCarriedBuilds` builds it goes on from (newer-on-line.ts),
+   * and not resolved before `build` was made. One resolved since stays, so that it can be opened
+   * again where it was resolved.
    */
   listForSnapshot(
     build: BuildRecord,

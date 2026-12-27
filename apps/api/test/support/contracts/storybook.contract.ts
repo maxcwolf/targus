@@ -70,7 +70,7 @@ async function republishes({ repository, seedProject }: StorybookHarness): Promi
   await repository.markReady('sb-again', at(1));
 
   const again = await repository.open(
-    newStorybook('sb-again-2', projectId, { prNumber: 7, createdAt: at(9) }),
+    newStorybook('sb-again-2', projectId, { storybookVersion: '10.1.0', createdAt: at(9) }),
   );
   const elsewhere = await repository.open(newStorybook('sb-again-3', other));
   const changed = await repository.open(
@@ -86,7 +86,7 @@ async function republishes({ repository, seedProject }: StorybookHarness): Promi
     status: 'ready',
     readyAt: at(1),
     branch: 'main',
-    prNumber: 7,
+    storybookVersion: '10.1.0',
     createdAt: at(9),
   });
   expect(await repository.findById('sb-again')).toMatchObject(again);
@@ -129,11 +129,34 @@ async function findsTheNewestReady({ repository, seedProject }: StorybookHarness
 
   // The fourth is not ready, and the second and third are as old as each other.
   expect(await find({ sha: sha('a') })).toBe('sb-new-3');
-  expect(await find({ branch: 'main' })).toBe('sb-new-3');
+  expect(await find({ branch: 'main', pullRequests: true })).toBe('sb-new-3');
   expect(await find({ sha: sha('b') })).toBe('sb-new-5');
-  expect(await find({ branch: 'pr' })).toBe('sb-new-5');
+  expect(await find({ branch: 'pr', pullRequests: true })).toBe('sb-new-5');
   expect(await find({ sha: sha('c') })).toBeUndefined();
-  expect(await find({ branch: 'none' })).toBeUndefined();
+  expect(await find({ branch: 'none', pullRequests: true })).toBeUndefined();
+}
+
+/** The branch keeps a Storybook it published, whatever a pull request publishes after it. */
+async function staysTheBranches({ repository, seedProject }: StorybookHarness): Promise<void> {
+  const projectId = await seedProject('sb-pr');
+  const publish = (id: string, prNumber: number | null, seconds: number) =>
+    repository.open(
+      newStorybook(id, projectId, { sha: sha(id.slice(-1)), prNumber, createdAt: at(seconds) }),
+    );
+  const find = async (pullRequests: boolean) =>
+    (await repository.findReady(projectId, { branch: 'main', pullRequests }))?.id;
+  await publish('sb-pr-1', null, 1);
+  await publish('sb-pr-2', 5, 2);
+  for (const id of ['1', '2']) await repository.markReady(`sb-pr-${id}`, at(3));
+
+  // A fork's `main` is not the default branch.
+  expect([await find(false), await find(true)]).toEqual(['sb-pr-1', 'sb-pr-2']);
+  // A pull request from the project's own `main`, then a push of what a pull request had.
+  expect(await publish('sb-pr-1', 9, 4)).toMatchObject({ prNumber: null });
+  expect(await find(false)).toBe('sb-pr-1');
+  expect(await publish('sb-pr-2', 6, 5)).toMatchObject({ prNumber: 6 });
+  expect(await publish('sb-pr-2', null, 6)).toMatchObject({ prNumber: null });
+  expect(await find(false)).toBe('sb-pr-2');
 }
 
 /** Long before what any other suite publishes: `deleteOlderThan` looks at every project. */
@@ -144,22 +167,28 @@ async function deletesOldOnes({ repository, seedProject }: StorybookHarness): Pr
   const other = await seedProject('sb-old-other');
   const untouched = await seedProject('sb-old-none');
   let count = 0;
-  const publish = async (id: string, project: string, day: number, branch = 'main') => {
+  const publish = async (
+    id: string,
+    project: string,
+    day: number,
+    line: Partial<Pick<NewStorybook, 'branch' | 'prNumber'>> = {},
+  ) => {
     count += 1;
     const manifestHash = String(count).padStart(64, '0');
     const createdAt = onDay(day);
-    await repository.open(newStorybook(id, project, { manifestHash, createdAt, branch }));
+    await repository.open(newStorybook(id, project, { manifestHash, createdAt, ...line }));
   };
   await publish('sb-old-1', projectId, 1);
   await publish('sb-old-2', projectId, 2);
   await publish('sb-old-3', projectId, 2);
   await publish('sb-old-uploading', projectId, 3);
-  await publish('sb-old-branch', projectId, 4, 'pr');
-  await publish('sb-old-recent', projectId, 9, 'pr');
+  await publish('sb-old-branch', projectId, 4, { branch: 'pr' });
+  await publish('sb-old-recent', projectId, 9, { branch: 'pr' });
+  await publish('sb-old-fork', projectId, 5, { prNumber: 5 });
   await publish('sb-old-replaced', other, 1);
   await publish('sb-old-main', other, 9);
   await publish('sb-old-only', untouched, 1);
-  for (const id of ['1', '2', '3', 'branch', 'recent', 'replaced', 'main', 'only']) {
+  for (const id of ['1', '2', '3', 'branch', 'fork', 'recent', 'replaced', 'main', 'only']) {
     await repository.markReady(`sb-old-${id}`, onDay(9));
   }
 
@@ -167,7 +196,8 @@ async function deletesOldOnes({ repository, seedProject }: StorybookHarness): Pr
 
   expect([...lost].sort()).toEqual([projectId, other].sort());
   const kept: string[] = [];
-  for (const id of ['1', '2', '3', 'uploading', 'branch', 'recent', 'replaced', 'main', 'only']) {
+  const ids = ['1', '2', '3', 'uploading', 'branch', 'fork', 'recent', 'replaced', 'main', 'only'];
+  for (const id of ids) {
     if ((await repository.findById(`sb-old-${id}`)) !== null) kept.push(id);
   }
   expect(kept).toEqual(['3', 'recent', 'main', 'only']);
@@ -190,6 +220,8 @@ export function describeStorybookContract(name: string, harness: () => Storybook
     it('keeps the time a Storybook first became ready', () => marksReadyOnce(harness()));
     it('finds the newest ready Storybook of a commit or a branch', () =>
       findsTheNewestReady(harness()));
+    it('keeps the Storybook of a branch apart from one of a pull request', () =>
+      staysTheBranches(harness()));
     it('deletes old ones, but for the newest ready one of each default branch', () =>
       deletesOldOnes(harness()));
     it('rejects a Storybook of a project that does not exist', () => needsAProject(harness()));

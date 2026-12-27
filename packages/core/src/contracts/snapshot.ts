@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { maxInteger } from './text.ts';
+
 /** SHA-256 of the PNG bytes, lowercase hex. Images are content-addressed by this. */
 export const ImageHash = z
   .string()
@@ -47,7 +49,7 @@ export type SkipReason = z.infer<typeof SkipReason>;
 /** The most rectangles one snapshot may ignore. */
 export const maxIgnoredRegions = 100;
 
-const pixels = z.number().int().nonnegative();
+const pixels = z.number().int().nonnegative().max(maxInteger);
 
 /**
  * A per-pixel colour tolerance, from 0 (any difference counts) to 1: how far apart two colours may
@@ -144,6 +146,12 @@ export const Snapshot = z.object({
    * stays so once it is decided.
    */
   confirmRemoval: z.boolean().default(false),
+  /**
+   * The approved image this capture was found to look like when its results came, so that it passed
+   * with that approval (ADR 0056). It stays when the approval is withdrawn. Null for a capture that
+   * needed no other image, and from before this was kept.
+   */
+  matchedApprovalHash: ImageHash.nullable().default(null),
   /**
    * Set while the story is quarantined, and only by `GET /api/builds/:id/snapshots`: it belongs to
    * the story and not to the build, so it is not stored with the snapshot.

@@ -167,35 +167,37 @@ async function judgeAgainst(
 }
 
 /**
- * Judge a changed or new story once more, against the image that was `approved` in place of its
- * baseline (ADR 0056). When it is the same picture, within the limit, the result says so, and the
- * server carries the approval over. When all that differs is a part that never held still, the
- * story is `unstable` against the approved image, which stays the accepted one.
+ * Judge a changed or new story once more, against each image that was `approved` in place of its
+ * baseline, the last approved one first, until one matches (ADR 0056). When it is the same picture,
+ * within the limit, the result says so, and the server carries the approval over. When all that
+ * differs is a part that never held still, the story is `unstable` against the approved image, which
+ * stays the accepted one.
  */
 async function judgeApproved(
   story: CapturedStory,
   judgement: Judgement,
-  approved: BaselineEntry | undefined,
+  approved: readonly BaselineEntry[],
   judge: StoryJudge,
 ): Promise<{ readonly judgement: Judgement; readonly matchedApprovalHash: string | null }> {
-  if (approved === undefined || !needsReview(judgement.state)) {
-    return { judgement, matchedApprovalHash: null };
+  if (!needsReview(judgement.state)) return { judgement, matchedApprovalHash: null };
+  for (const image of approved.toReversed()) {
+    const again = await judgeAgainst(story, image, judge);
+    const matchedApprovalHash = image.imageHash;
+    if (again.state === 'unchanged') return { judgement, matchedApprovalHash };
+    if (again.state === 'unstable') return { judgement: again, matchedApprovalHash };
   }
-  const again = await judgeAgainst(story, approved, judge);
-  if (again.state === 'unchanged') return { judgement, matchedApprovalHash: approved.imageHash };
-  if (again.state !== 'unstable') return { judgement, matchedApprovalHash: null };
-  return { judgement: again, matchedApprovalHash: approved.imageHash };
+  return { judgement, matchedApprovalHash: null };
 }
 
 /** The images the server offers for one story. */
 export interface OfferedImages {
   readonly baseline: BaselineEntry | undefined;
-  /** The image last approved in place of the baseline, when the capture is neither. */
-  readonly approved: BaselineEntry | undefined;
+  /** The images approved in place of the baseline, oldest first; none when the capture is one. */
+  readonly approved: readonly BaselineEntry[];
 }
 
 /**
- * Judge a captured story against its baseline and, if need be, the approved image. A diff image is
+ * Judge a captured story against its baseline and, if need be, the approved images. A diff image is
  * kept for `changed` and `unstable` stories, which the review UI shows; a diff within the limit is
  * not worth storing. The result names the image it was diffed against, so the server can tell when
  * the baseline moved before the submit and drop the diff instead of applying it to another image

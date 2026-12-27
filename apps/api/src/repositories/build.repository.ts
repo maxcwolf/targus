@@ -317,9 +317,9 @@ export class D1BuildRepository implements ApiBuildRepository {
   async listStoryHistory(
     projectId: string,
     story: StoryRef,
-    { limit, before }: StoryHistoryPage,
+    page: StoryHistoryPage,
   ): Promise<StoryHistoryRecord[]> {
-    const rows = await storyHistory(this.db, projectId, story, before).limit(limit);
+    const rows = await storyHistory(this.db, projectId, story, page);
     return rows.map(toHistoryRecord);
   }
 

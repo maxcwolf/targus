@@ -272,7 +272,7 @@ describe('submitResults check runs', () => {
       context: 'targus/ios',
       target_url: `https://targus.test/builds/${buildId}`,
       state: 'pending',
-      description: 'No baseline yet: 1 new story awaiting review',
+      description: 'No baseline yet: 1 new snapshot awaiting review',
     });
   });
 });

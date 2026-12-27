@@ -9,7 +9,7 @@ import { syncCheckRun } from './check-run.ts';
 import { commitDecision, pairOf, type Committed } from './commit-decision.ts';
 import type { ServiceDeps } from './deps.ts';
 import { lineOf } from './history.service.ts';
-import { withLookalike, type ReviewerDecision } from './review-approvals.ts';
+import { asApprovable, withLookalike, type ReviewerDecision } from './review-approvals.ts';
 
 // A build that already has its results does not read the approvals again. So a review of an older
 // build is passed on to the later ones that show the same change (ADR 0059), which then look as if
@@ -54,26 +54,35 @@ function approvalFrom({ approvals }: Committed): PassedOn {
     from: 'pending',
     to: 'approved',
     isAffected: (_build, snapshot) =>
-      snapshot.review === 'pending' && isReviewable(snapshot) && isShown(snapshot),
+      snapshot.review === 'pending' &&
+      isReviewable(snapshot) &&
+      asApprovable(snapshot).some(isShown),
   };
 }
 
-/** A withdrawn approval is taken from the snapshots that have it only from an earlier build. */
+/**
+ * A withdrawn approval is taken from the snapshots that have it only from an earlier build, unless
+ * another approval covers them: of the capture itself, or of the image it looks like.
+ */
 export function withdrawalFrom(
   { approvals }: Pick<Committed, 'approvals'>,
   known: NonNullable<ReviewerDecision['known']>,
 ): PassedOn {
   const pairs = approvals.withdraw;
-  const isShown = showsOneOf(pairs);
+  const isWithdrawn = showsOneOf(pairs);
+  const withdrawn = new Set(pairs.map(keyOf));
+  const left = [...known.values()].flat().filter((approval) => !withdrawn.has(keyOf(approval)));
+  const isStillApproved = showsOneOf(left);
   return {
     pairs,
     from: 'approved',
     to: 'pending',
-    isAffected: (build, snapshot) =>
-      snapshot.review === 'approved' &&
-      snapshot.reviewedBy === null &&
-      isReviewable(snapshot) &&
-      withLookalike(known, build, snapshot).some(isShown),
+    isAffected: (build, snapshot) => {
+      const { review, reviewedBy } = snapshot;
+      if (review !== 'approved' || reviewedBy !== null || !isReviewable(snapshot)) return false;
+      const covered = withLookalike(known, build, snapshot);
+      return covered.some(isWithdrawn) && !covered.some(isStillApproved);
+    },
   };
 }
 

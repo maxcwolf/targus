@@ -207,7 +207,7 @@ describe('BuildPage states', () => {
     expect(
       await screen.findByRole('button', { name: '1 Errors', pressed: true }),
     ).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '1 story failed to render' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: '1 snapshot failed to render' })).toHaveAttribute(
       'href',
       '/builds/build-11?filter=error',
     );

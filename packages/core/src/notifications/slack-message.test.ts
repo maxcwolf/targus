@@ -82,10 +82,10 @@ describe('the Slack message about results', () => {
     const first = { ...build, hasBaseline: false };
 
     expect(linesOf(needsReview({ build: first }))[0]).toBe(
-      `*<${url}|No baseline yet: 12 new stories need review>* in storefront · iOS dark`,
+      `*<${url}|No baseline yet: 12 new snapshots need review>* in storefront · iOS dark`,
     );
     expect(linesOf(needsReview({ build: first, storyCount: 1 }))[0]).toContain(
-      '|No baseline yet: 1 new story needs review>',
+      '|No baseline yet: 1 new snapshot needs review>',
     );
   });
 });
@@ -103,7 +103,7 @@ describe('the Slack message about a run that failed', () => {
         data: { ...data, outcome: 'stories_failed' },
       }),
     ).toEqual([
-      `*<${url}|3 stories failed to render>* in storefront · iOS`,
+      `*<${url}|3 snapshots failed to render>* in storefront · iOS`,
       'main · build 130 · <https://ci.example.org/run/1?a=1&amp;b=&lt;2&gt;%7C3|CI run>',
       'Header / Long title, Cart / Empty and 1 more',
     ]);

@@ -119,6 +119,15 @@ async function openBuild(
   return build;
 }
 
+/**
+ * A CLI from before `cliVersion` cannot read the answer (ADR 0055). It prints what the server refuses
+ * it with, and no build is left waiting for its results.
+ */
+function requireVersion({ cliVersion }: CreateBuildRequest): void {
+  if (cliVersion !== null) return;
+  throw new TargusError('bad_request', 'this targus server needs a newer @targus/cli: upgrade it');
+}
+
 type CreateBuildDeps = Pick<
   ServiceDeps,
   'approvals' | 'builds' | 'clock' | 'config' | 'github' | 'ids' | 'images' | 'log'
@@ -139,6 +148,7 @@ export async function createBuild(
   project: Project,
   request: CreateBuildRequest,
 ): Promise<CreateBuildResponse> {
+  requireVersion(request);
   const now = deps.clock.now();
   const build = await openBuild(deps, project, request, now);
   const { baselineBuildId } = build;

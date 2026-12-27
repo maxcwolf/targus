@@ -293,7 +293,8 @@ async function parse<T>(
     const detail = z.prettifyError(parsed.error);
     throw new ApiRequestError(
       'internal',
-      `${method} ${route} returned an unexpected body:\n${detail}`,
+      'this CLI and the targus server do not match: upgrade the older one\n' +
+        `${method} ${route} returned an unexpected body:\n${detail}`,
     );
   }
   return parsed.data;

@@ -65,7 +65,7 @@ describe('submitResults replayed', () => {
 
     expect(replayed).toMatchObject({ checkRun: { id: 901 }, checkRunMissing: null });
     expect(github.creates.map(({ state }) => state)).toEqual([
-      { status: 'in_progress', summary: 'No baseline yet: 2 new stories awaiting review' },
+      { status: 'in_progress', summary: 'No baseline yet: 2 new snapshots awaiting review' },
     ]);
     expect(deps.builds.builds[0]?.checkRunId).toBe(901);
   });

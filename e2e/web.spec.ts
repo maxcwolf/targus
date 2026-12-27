@@ -53,7 +53,7 @@ test('targus run --platform web captures a Storybook in Chromium and opens a web
 
   expect(run.stdout).toMatch(/opening .* in chromium [\d.]+ at 1200x900, pixel ratio 1/);
   // One story throws: the build is published, and the job fails.
-  expect(run.stdout).toContain('exit code 1: 1 story failed to render');
+  expect(run.stdout).toContain('exit code 1: 1 snapshot failed to render');
   expect(run.exitCode).toBe(1);
   expect((await getBuild(request, token, run.buildId)).build).toMatchObject({
     platform: 'web',

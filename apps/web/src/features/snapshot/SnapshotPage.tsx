@@ -92,6 +92,8 @@ function MoreAboutIt(props: {
 }): ReactElement {
   const { item, project, snapshots, snapshot } = props.detail;
   const { build } = item;
+  const { platform, target } = build;
+  const { storyId, variant } = snapshot;
   // Only its baseline still knows a story that is gone, and has its file.
   const described = snapshot.state === 'removed' ? props.baseline?.build : build;
   return (
@@ -102,15 +104,11 @@ function MoreAboutIt(props: {
         <QuarantineSection key={snapshot.id} {...{ build, snapshots, snapshot }} />
       )}
       {described === undefined ? null : (
-        <StoryDocs build={described} repo={project?.repo} storyId={snapshot.storyId} />
+        <StoryDocs build={described} repo={project?.repo} storyId={storyId} />
       )}
       <StoryHistory
         projectId={build.projectId}
-        story={{
-          storyId: snapshot.storyId,
-          variant: snapshot.variant,
-          platform: build.platform,
-        }}
+        story={{ storyId, variant, platform, target }}
         currentSnapshotId={snapshot.id}
       />
     </div>

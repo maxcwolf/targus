@@ -49,11 +49,12 @@ export function getLibrary(projectId: string, query: GetLibraryQuery): Promise<G
   return getJson(text === '' ? path : `${path}?${text}`, GetLibraryResponse);
 }
 
-/** One story of one platform: what a history is read by. */
+/** One story of one platform and target: what a history is read by. */
 export interface StoryRef {
   readonly storyId: string;
   readonly variant: string;
   readonly platform: Platform;
+  readonly target: string;
 }
 
 /**

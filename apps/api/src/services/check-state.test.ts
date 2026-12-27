@@ -37,17 +37,17 @@ const texts: readonly [string, string | null, BuildRecord][] = [
   ],
   ['All visual changes approved', 'success', build(tallyOf({ changed: 1 }))],
   ['2 changes denied', 'failure', build(denied(2))],
-  ['1 story failed to render', 'failure', build(tallyOf({ error: 1, changed: 1 }))],
-  ['2 stories failed to render', 'failure', build(tallyOf({ error: 2 }))],
+  ['1 snapshot failed to render', 'failure', build(tallyOf({ error: 1, changed: 1 }))],
+  ['2 snapshots failed to render', 'failure', build(tallyOf({ error: 2 }))],
   // B6: a removal needs no review, so the text is the only place the check mentions it.
   ['No visual changes, 2 removed', 'success', build(tallyOf({ unchanged: 9, removed: 2 }))],
   ['1 change awaiting review, 2 removed', null, build(pending({ changed: 1, removed: 2 }, 1))],
   // Unless most stories are gone: then it is what the check waits for, and what was approved.
-  ['8 removed stories awaiting review', null, build(pending({ removed: 8 }, 8))],
-  ['3 removed stories awaiting review, 8 removed', null, build(pending({ removed: 8 }, 3))],
+  ['8 removed snapshots awaiting review', null, build(pending({ removed: 8 }, 8))],
+  ['3 removed snapshots awaiting review, 8 removed', null, build(pending({ removed: 8 }, 3))],
   ['9 changes awaiting review, 8 removed', null, build(pending({ removed: 8, new: 1 }, 9))],
   [
-    '1 story failed to render, 8 removed',
+    '1 snapshot failed to render, 8 removed',
     'failure',
     build(tallyOf({ removed: 8, error: 1 }, { pendingCount: 8, removalsToConfirm: 8 })),
   ],
@@ -70,15 +70,23 @@ const texts: readonly [string, string | null, BuildRecord][] = [
     build(tallyOf({ changed: 1, removed: 1, quarantined: 3 })),
   ],
   // B3: the first build of the default branch, and a pull request that is compared with nothing.
-  ['First build: 300 stories are now the baseline', 'success', build(tallyOf({ new: 300 }), first)],
-  ['First build: 1 story is now the baseline', 'success', build(tallyOf({ new: 1 }), first)],
-  ['1 story failed to render', 'failure', build(tallyOf({ new: 5, error: 1 }), first)],
   [
-    'No baseline yet: 300 new stories awaiting review',
+    'First build: 300 snapshots are now the baseline',
+    'success',
+    build(tallyOf({ new: 300 }), first),
+  ],
+  ['First build: 1 snapshot is now the baseline', 'success', build(tallyOf({ new: 1 }), first)],
+  ['1 snapshot failed to render', 'failure', build(tallyOf({ new: 5, error: 1 }), first)],
+  [
+    'No baseline yet: 300 new snapshots awaiting review',
     null,
     build(pending({ new: 300 }, 300), noBaseline),
   ],
-  ['No baseline yet: 1 new story awaiting review', null, build(pending({ new: 1 }, 1), noBaseline)],
+  [
+    'No baseline yet: 1 new snapshot awaiting review',
+    null,
+    build(pending({ new: 1 }, 1), noBaseline),
+  ],
 ];
 
 describe('checkState of a build without results', () => {

@@ -8,7 +8,7 @@ import { awaitsResults } from './build-lifetime.ts';
 import { commitDecision, pairOf } from './commit-decision.ts';
 import type { ServiceDeps } from './deps.ts';
 import { storyKey } from './quarantine.ts';
-import { withLookalike } from './review-approvals.ts';
+import { asApprovable } from './review-approvals.ts';
 
 // A review changes only so many later builds at once and owes it to the others (later-builds.ts). What
 // it left for them is worked out from the approvals as they are now, so nothing but the due check has
@@ -16,14 +16,17 @@ import { withLookalike } from './review-approvals.ts';
 
 export type OwedDeps = AnnounceDeps & Pick<ServiceDeps, 'approvals'>;
 
-/** The approval of the change `snapshot` shows, or of the one it passed for. */
+/**
+ * The approval of the change `snapshot` shows, or of the one it passed for. A build from before that
+ * image was stored may have had another, but a guess (`withLookalike`) must not keep a review.
+ */
 function approvalOf(
   known: ApprovalsByStory,
-  build: BuildRecord,
+  { id }: Project,
   snapshot: SnapshotRecord,
 ): Approval | undefined {
   const ofStory = known.get(storyKey(snapshot)) ?? [];
-  const pairs = withLookalike(known, build, snapshot).map((s) => pairOf(build.projectId, s));
+  const pairs = asApprovable(snapshot).map((s) => pairOf(id, s));
   return ofStory.find((approval) =>
     pairs.some((pair) => approval.fromHash === pair.fromHash && approval.toHash === pair.toHash),
   );
@@ -55,7 +58,7 @@ export async function applyOwedReviews(
   const isOwed = (review: 'approved' | 'pending') => (snapshot: SnapshotRecord) =>
     isOpen(snapshot) &&
     snapshot.review !== review &&
-    (approvalOf(known, build, snapshot) !== undefined) === (review === 'approved');
+    (approvalOf(known, project, snapshot) !== undefined) === (review === 'approved');
   const take = (from: BuildRecord, review: 'approved' | 'pending') =>
     commitDecision(deps, project, from, (all) => all.filter(isOwed(review)), {
       review,
@@ -69,7 +72,7 @@ export async function applyOwedReviews(
     current = committed.build;
   }
   const approved = open.filter(isOwed('approved'));
-  const by = approved.map((s) => approvalOf(known, build, s)?.approvedBy).at(-1);
+  const by = approved.map((s) => approvalOf(known, project, s)?.approvedBy).at(-1);
   if (by !== undefined) {
     const committed = await take(current, 'approved');
     await announceReview(deps, project, committed, { by });

@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { Build, BuildStatus, BuildTarget, Platform } from './build.ts';
 import { ImageHash, Snapshot } from './snapshot.ts';
+import { maxInteger } from './text.ts';
 
 /**
  * The fold of a build's snapshots, as `buildStatus` computes it, in wire form. `in_progress`
@@ -81,9 +82,6 @@ export const defaultBuildsPageLimit = 50;
 /** The largest `limit` a builds list request may ask for. */
 export const maxBuildsPageLimit = 100;
 
-/** The largest number a Postgres `integer` column holds; a larger one in a query is an error there. */
-const maxPrNumber = 2_147_483_647;
-
 /**
  * `GET /api/projects/:id/builds` query. All are optional: with none, the newest
  * `defaultBuildsPageLimit` builds. `cursor` is opaque; send back a page's `nextCursor`, with the
@@ -95,7 +93,7 @@ export const ListBuildsQuery = z.object({
   branch: z.string().min(1).max(255).optional(),
   platform: Platform.optional(),
   status: BuildStatus.optional(),
-  pr: z.coerce.number().int().positive().max(maxPrNumber).optional(),
+  pr: z.coerce.number().int().positive().max(maxInteger).optional(),
 });
 export type ListBuildsQuery = z.infer<typeof ListBuildsQuery>;
 

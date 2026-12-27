@@ -40,17 +40,25 @@ export function readableText(max: number) {
     .transform((text) => shortened(text, max));
 }
 
+/** What `unstorable` finds is refused with this, where the text must stay as it is. */
+export const storable = {
+  pattern: /^[^\0\p{Cs}]*$/u,
+  message: 'contains a character that cannot be stored',
+} as const;
+
 /**
  * Text that identifies something, so it is refused, not cut: two long ids could become one. A NUL
  * is refused too: it separates a story id from its variant in keys.
  */
-function identifier(max: number) {
-  return z
-    .string()
-    .min(1)
-    .max(max)
-    .regex(/^[^\0\p{Cs}]*$/u, 'contains a character that cannot be stored');
+export function identifier(max: number) {
+  return z.string().min(1).max(max).regex(storable.pattern, storable.message);
 }
+
+/** The largest number a Postgres `integer` column holds. */
+export const maxInteger = 2_147_483_647;
+
+/** The number of a pull request, or one side of an image in pixels. */
+export const PositiveInteger = z.number().int().positive().max(maxInteger);
 
 export const StoryId = identifier(500);
 export const VariantName = identifier(120);

@@ -18,7 +18,7 @@ describe('runExit', () => {
     ]);
     expect(codeOf([clean, broken])).toBe(1);
     expect(runExit([broken], {}).reason).toBe(
-      '1 story failed to render (--exit-zero ignores that)',
+      '1 snapshot failed to render (--exit-zero ignores that)',
     );
   });
 

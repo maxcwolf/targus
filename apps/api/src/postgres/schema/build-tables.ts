@@ -193,6 +193,8 @@ export const snapshots = pgTable(
     skipReason: text('skip_reason', { enum: skipReasons }),
     /** A `removed` snapshot that a reviewer has to confirm, or has confirmed (ADR 0056). */
     confirmRemoval: boolean('confirm_removal').notNull().default(false),
+    /** The approved image the capture passed as; see core's `Snapshot`. */
+    matchedApprovalHash: text('matched_approval_hash'),
   },
   (table) => [
     // Covers the build_id foreign key and "snapshots of a build".

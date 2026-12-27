@@ -22,6 +22,7 @@ import { classifyResults, loadComparison } from './classify-results.ts';
 import { checkDueNow, commitDecision, pairOf } from './commit-decision.ts';
 import type { ServiceDeps } from './deps.ts';
 import { isIn, quarantineOf, storyKey } from './quarantine.ts';
+import { asApprovable } from './review-approvals.ts';
 import { recountIfStale } from './recount.ts';
 import { replayResults, resultsDigest } from './results-replay.ts';
 import { stillWaiting } from './still-waiting.ts';
@@ -155,9 +156,12 @@ async function approveMeanwhile(
   const approvedNow = (snapshots: readonly SnapshotRecord[]) =>
     snapshots.filter((snapshot) => {
       if (!isPending(snapshot)) return false;
-      const { fromHash, toHash } = pairOf(build.projectId, snapshot);
       const known = approvals.get(storyKey(snapshot)) ?? [];
-      return known.some((a) => a.fromHash === fromHash && a.toHash === toHash);
+      return asApprovable(snapshot)
+        .map((shown) => pairOf(build.projectId, shown))
+        .some((pair) =>
+          known.some((a) => a.fromHash === pair.fromHash && a.toHash === pair.toHash),
+        );
     });
   if (approvedNow(pending).length === 0) return summary;
   const committed = await commitDecision(deps, project, build, approvedNow, {

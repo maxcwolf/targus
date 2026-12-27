@@ -97,25 +97,30 @@ function judge(look: Look, offered: BaselineEntry | undefined, maxDiffPixels: nu
   return { state, baselineHash: offered?.imageHash ?? null, diffPixels, diffRatio };
 }
 
-/** One story's result, measured against its baseline and then the image approved in its place. */
+/**
+ * One story's result, measured against its baseline and then the images approved in its place, the
+ * last approved one first.
+ */
 function resultOf(storyId: string, look: Look, created: CreateBuildResponse): StoryResult {
-  const offered = (entries: readonly BaselineEntry[]) =>
-    entries.find((entry) => entry.storyId === storyId);
+  const { maxDiffPixels } = created;
+  const isOfStory = (entry: BaselineEntry) => entry.storyId === storyId;
+  const baseline = created.baselines.find(isOfStory);
   const title = `Kit/${storyId}`;
   if (look === '!') {
     const none = { imageHash: null, width: null, height: null };
-    const baselineHash = offered(created.baselines)?.imageHash ?? null;
+    const baselineHash = baseline?.imageHash ?? null;
     return storyResult(storyId, { ...none, title, state: 'error', error: 'boom', baselineHash });
   }
   const image = { title, imageHash: hashOf(look) };
-  const judged = judge(look, offered(created.baselines), created.maxDiffPixels);
-  const approved = offered(created.approvedImages);
-  if (approved === undefined) return storyResult(storyId, { ...image, ...judged });
-  const again = judge(look, approved, created.maxDiffPixels);
-  if (again.state === 'changed') return storyResult(storyId, { ...image, ...judged });
-  const measured = again.state === 'unstable' ? again : judged;
-  const matchedApprovalHash = approved.imageHash;
-  return storyResult(storyId, { ...image, ...measured, matchedApprovalHash });
+  const judged = judge(look, baseline, maxDiffPixels);
+  for (const approved of created.approvedImages.filter(isOfStory).reverse()) {
+    const again = judge(look, approved, maxDiffPixels);
+    if (again.state === 'changed') continue;
+    const measured = again.state === 'unstable' ? again : judged;
+    const matchedApprovalHash = approved.imageHash;
+    return storyResult(storyId, { ...image, ...measured, matchedApprovalHash });
+  }
+  return storyResult(storyId, { ...image, ...judged });
 }
 
 interface Run {

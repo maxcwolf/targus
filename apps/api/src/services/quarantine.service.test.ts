@@ -138,7 +138,7 @@ describe('releaseStory', () => {
 
     expect(answer).toMatchObject({ quarantine: null, summary: { status: 'pending' } });
     expect(await countedAs(setup, 'b1')).toEqual(['pending', 0]);
-    expect(lastCheck(setup, 'b2')).toBe('No baseline yet: 1 new story awaiting review');
+    expect(lastCheck(setup, 'b2')).toBe('No baseline yet: 1 new snapshot awaiting review');
     expect(await listQuarantine(deps, octocat, project.id)).toEqual({ stories: [] });
     expect(await releaseStory(deps, hubot, 'b2-a')).toMatchObject({ quarantine: null });
   });

@@ -19,6 +19,7 @@ const tallyOf = (
 const pending = tallyOf({ changed: 9, new: 2, removed: 1 }, { pendingCount: 11 });
 const approved = tallyOf({ changed: 4 });
 const denied = tallyOf({ changed: 1 }, { deniedCount: 1 });
+const setAside = tallyOf({ quarantined: 1 });
 const failed = tallyOf({ error: 2, quarantined: 1 });
 
 function shown(
@@ -67,6 +68,7 @@ describe('pullRequestComment', () => {
     ['visual changes were denied', [shown(1, denied), shown(2, pending, { platform: 'web' })]],
     ['visual changes need review', [shown(1, pending), shown(2, approved, { platform: 'web' })]],
     ['visual changes are approved', [shown(1, approved), shown(2, emptyTally, { target: 'b' })]],
+    ['nothing to review', [shown(1, setAside), shown(2, emptyTally, { target: 'b' })]],
     ['no visual changes', [shown(1, emptyTally)]],
   ])('says in the headline that %s, which is the worst of the rows', (headline, builds) => {
     expect(headlineOf(builds)).toBe(`**targus: ${headline}**`);
@@ -75,6 +77,7 @@ describe('pullRequestComment', () => {
   it('names a run that did not finish, failures and quarantined stories in the row', () => {
     expect(bodyOf([died])).toContain('| [Did not finish](');
     expect(bodyOf([shown(1, failed)])).toContain('| 2 failed to render, 1 quarantined | 1 |');
+    expect(bodyOf([shown(1, setAside)])).toMatch(/\[Nothing to review\]\S+ \| 1 quarantined \|/);
   });
 });
 
@@ -103,6 +106,7 @@ describe('pullRequestComment, at its limits', () => {
     expect(isWorthWriting(shown(1, pending))).toBe(true);
     expect(isWorthWriting(shown(1, denied), shown(2, approved, { target: 'b' }))).toBe(true);
     expect(isWorthWriting(shown(1, approved), shown(2, emptyTally, { target: 'b' }))).toBe(false);
+    expect(isWorthWriting(shown(1, setAside))).toBe(false);
     expect(pullRequestComment(project, [])).toBeNull();
   });
 

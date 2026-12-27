@@ -12,7 +12,7 @@ import {
   Platform,
 } from './build.ts';
 import { ImageHash } from './snapshot.ts';
-import { BuildLabel, perStory, StoryId, VariantName } from './text.ts';
+import { BuildLabel, identifier, perStory, PositiveInteger, StoryId, VariantName } from './text.ts';
 
 /** How many ancestors go into `ancestors`, which older servers limit, and into `olderAncestors`. */
 export const maxNearAncestors = 100;
@@ -23,8 +23,8 @@ export const CapturedSnapshot = z.object({
   storyId: StoryId,
   variant: VariantName.default('default'),
   imageHash: ImageHash,
-  width: z.number().int().positive(),
-  height: z.number().int().positive(),
+  width: PositiveInteger,
+  height: PositiveInteger,
 });
 export type CapturedSnapshot = z.infer<typeof CapturedSnapshot>;
 
@@ -50,14 +50,15 @@ const IdempotencyKey = z
  * `appearance` is absent from CLIs that predate it (ADR 0035) and reads as `null`. `platform`
  * and `pixelRatio` are absent from CLIs that predate them (ADR 0036) and read as `ios` and
  * `null`, so those builds keep the baselines and check run they had. `target`, `runtime`, `ciUrl`
- * and `cliVersion` came later still (ADR 0050): `''` and `null` when absent. `baselineBuildId` is
+ * and `cliVersion` came later still (ADR 0050): `''` and `null` when absent. The server opens no build
+ * without a `cliVersion`: a CLI that old cannot read its answer (ADR 0055). `baselineBuildId` is
  * the build that `targus run --only-changed` left stories out against (ADR 0064): the server uses
  * it, though a newer baseline may have come since, or answers `conflict` when it cannot be one.
  */
 export const CreateBuildRequest = z.object({
   sha: GitSha,
   branch: BuildLabel,
-  prNumber: z.number().int().positive().nullable(),
+  prNumber: PositiveInteger.nullable(),
   mergeBaseSha: GitSha.nullable(),
   ancestors: z.array(GitSha).max(maxNearAncestors),
   olderAncestors: z.array(GitSha).max(maxOlderAncestors).default([]),
@@ -71,7 +72,7 @@ export const CreateBuildRequest = z.object({
   cliVersion: CliVersion.nullable().default(null),
   pixelRatio: PixelRatio.nullable().default(null),
   snapshots: perStory(CapturedSnapshot),
-  baselineBuildId: z.string().min(1).max(64).optional(),
+  baselineBuildId: identifier(64).optional(),
   idempotencyKey: IdempotencyKey.optional(),
 });
 export type CreateBuildRequest = z.infer<typeof CreateBuildRequest>;
@@ -94,8 +95,9 @@ export const MaxDiffPixels = z.number().int().nonnegative();
  * a diff image for every story the server will store as changed (ADR 0028).
  *
  * `approvedImages` has, for each story whose capture is neither its baseline nor approved in its
- * place, the image that was approved last, if there is one. The CLI measures the capture against it
- * too, so that a pixel of noise does not ask for the same review again (ADR 0056).
+ * place, the images that were, oldest approval first: another target or pull request may have its own.
+ * The CLI measures the capture against them too, the last one first, so that a pixel of noise does
+ * not ask for the same review again (ADR 0056).
  */
 export const CreateBuildResponse = z.object({
   build: z.object({
@@ -112,7 +114,10 @@ export const CreateBuildResponse = z.object({
     .nullable()
     .default(null),
   baselines: z.array(BaselineEntry),
-  /** Absent from the answers of a server that predates it. */
+  /**
+   * At most a few per story, and only one from a server that predates several. Absent from the
+   * answers of a server that predates it.
+   */
   approvedImages: z.array(BaselineEntry).default([]),
   missingImageHashes: z.array(ImageHash),
   /**

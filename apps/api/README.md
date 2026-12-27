@@ -189,9 +189,10 @@ the two differ, it drops the CLI's ratio and diff image and classifies by hash a
 own baseline, and logs a `baseline_moved` warning (ADR 0032).
 
 `approvedImages` in the answer to `POST /api/builds` has, for a capture that is neither its story's
-baseline nor approved in its place, the image that was approved last in its place. A result whose
-capture is the same picture within the pixel limit names that image in `matchedApprovalHash`, and is
-approved with it if the approval still stands.
+baseline nor approved in its place, the images that were approved last in its place, at most five, the
+newest last. A result whose capture is the same picture as one of them within the pixel limit names that
+image in `matchedApprovalHash`, and is approved with it if the approval still stands. The snapshot then
+keeps the hash, so that undoing, denying or giving that approval again reaches it (ADR 0056).
 
 Reviews: only `changed` and `new` snapshots of a build that has its results can be reviewed, and
 `removed` ones of a build that lost most of its stories (409 otherwise); repeating a decision is
@@ -417,7 +418,8 @@ builds the web app and deploys to <https://targus.targus-api.workers.dev>, passi
 new migrations with `wrangler d1 migrations apply targus --remote` before deploying). Migration
 `0005_hashed_session_ids` drops and recreates `sessions`, so applying it signs every reviewer out
 once. Migration `0012_foundation_data` has a check to run before it and a statement to repeat after
-the deploy; ADR 0050 lists the steps.
+the deploy; ADR 0050 lists the steps. That version also refuses the builds of an older CLI, so raise
+every pinned `@targus/cli` together with it.
 
 ### Feature flags
 

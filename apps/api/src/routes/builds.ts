@@ -22,7 +22,7 @@ export const buildsRoute = new Hono<AppEnv>()
     return c.json(await c.var.services.createBuild(c.var.project, request), 201);
   })
   .post('/baseline', projectAuth, async (c) => {
-    const request = await jsonBody(c, FindBaselineRequest);
+    const request = await jsonBody(c, FindBaselineRequest, buildLimit);
     return c.json(await c.var.services.findBaseline(c.var.project, request));
   })
   .post('/skip', projectAuth, async (c) => {

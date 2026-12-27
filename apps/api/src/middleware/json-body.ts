@@ -17,7 +17,7 @@ export interface JsonLimit {
 /** Enough for every form and button of the review UI. A route that needs more says so. */
 const defaultLimit: JsonLimit = { maxBytes: 64 * kilobyte, what: 'request body' };
 
-/** The stories of a build. */
+/** The stories of a build, or the history of its commit. */
 export const buildLimit: JsonLimit = { maxBytes: maxResultsBytes, what: 'request body' };
 
 function sizeName(bytes: number): string {

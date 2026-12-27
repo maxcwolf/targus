@@ -14,7 +14,7 @@ export interface RunExit {
   readonly reason: string | null;
 }
 
-/** `1 story`, `3 stories`. */
+/** `1 change`, `3 changes`. */
 export function plural(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`;
 }
@@ -25,7 +25,7 @@ export function runExit(outputs: readonly RunBuildOutput[], flags: ExitFlags): R
   const changes = summaries.reduce((sum, s) => sum + s.pendingCount + s.deniedCount, 0);
   if (flags.exitZero === true) return { code: 0, reason: null };
   if (errors > 0) {
-    const failed = plural(errors, 'story', 'stories');
+    const failed = plural(errors, 'snapshot', 'snapshots');
     return {
       code: failureExitCode,
       reason: `${failed} failed to render (--exit-zero ignores that)`,

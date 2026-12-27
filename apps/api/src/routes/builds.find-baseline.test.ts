@@ -1,4 +1,4 @@
-import { FindBaselineResponse } from '@targus/core';
+import { FindBaselineResponse, maxNearAncestors, maxOlderAncestors } from '@targus/core';
 import { describe, expect, it } from 'vitest';
 
 import { createTestProject, postJson } from '../../test/support/api.ts';
@@ -22,6 +22,19 @@ describe('POST /api/builds/baseline', () => {
 
     expect(await ask(token)).toMatchObject({ id: buildId, sha: sha('a'), runtime: null });
     expect(await ask(other)).toBeNull();
+  });
+
+  it('takes the longest history the CLI sends', async () => {
+    const { token } = await createTestProject();
+    const shas = (count: number, digit: string) => Array.from({ length: count }, () => sha(digit));
+
+    const response = await postJson('/api/builds/baseline', token, {
+      ...line,
+      ancestors: shas(maxNearAncestors, 'b'),
+      olderAncestors: shas(maxOlderAncestors, 'c'),
+    });
+
+    expect(response.status).toBe(200);
   });
 
   it('refuses a wrong token and a request without a branch', async () => {

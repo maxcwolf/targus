@@ -101,6 +101,7 @@ function snapshot(
     error: null,
     skipReason: null,
     confirmRemoval: false,
+    matchedApprovalHash: null,
     ...fields,
   };
 }

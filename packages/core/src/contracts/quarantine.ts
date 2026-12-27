@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { BuildWithSummary } from './build-summary.ts';
 import { Platform } from './build.ts';
 import { Quarantine, SnapshotState } from './snapshot.ts';
+import { storable } from './text.ts';
 
 /** The longest reason, in UTF-16 code units. */
 export const maxQuarantineReasonLength = 500;
@@ -17,7 +18,7 @@ export const QuarantineRequest = z.object({
     .trim()
     .min(1)
     .max(maxQuarantineReasonLength)
-    .regex(/^[^\0\p{Cs}]*$/u, 'contains a character that cannot be stored'),
+    .regex(storable.pattern, storable.message),
   /** Quarantine the story's other variants in the build too: what is flaky in light is so in dark. */
   allVariants: z.boolean().default(false),
 });

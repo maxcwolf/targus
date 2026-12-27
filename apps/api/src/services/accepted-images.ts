@@ -1,6 +1,6 @@
 import {
   acceptedImageHash,
-  approvedImageFrom,
+  approvedImagesFrom,
   type Approval,
   type BaselineEntry,
   type CreateBuildRequest,
@@ -44,8 +44,16 @@ export async function loadApprovals(
 }
 
 /**
- * For each story of `captured` that is neither its baseline nor approved in its place, the image
- * that was approved last in place of that baseline, if any (ADR 0056).
+ * How many approved images a capture is measured against at most, the ones approved last: each is a
+ * download and a diff for the CLI.
+ */
+const maxOfferedImages = 5;
+
+/**
+ * For each story of `captured` that is neither its baseline nor approved in its place, the images
+ * approved last in place of that baseline (ADR 0056). They are several when the story looks different
+ * on two targets, or in two pull requests: an approval does not say of which it is. The newest comes
+ * last, since a CLI that predates several of them takes the last one of a story.
  */
 export async function approvedImages(
   deps: Pick<ServiceDeps, 'approvals'>,
@@ -64,8 +72,8 @@ export async function approvedImages(
     const key = storyKey({ storyId, variant });
     const from = accepted.get(key) ?? null;
     const known = approvals.get(key) ?? [];
-    const image = approvedImageFrom(known, from);
     const isApproved = known.some((a) => a.fromHash === from && a.toHash === imageHash);
-    return image === null || isApproved ? [] : [{ storyId, variant, imageHash: image }];
+    const offered = isApproved ? [] : approvedImagesFrom(known, from).slice(-maxOfferedImages);
+    return offered.map((image) => ({ storyId, variant, imageHash: image }));
   });
 }

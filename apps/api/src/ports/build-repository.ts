@@ -145,7 +145,7 @@ export interface BranchLibraryOptions {
   readonly pullRequests: boolean;
 }
 
-/** One story of one platform of a project: what its history is kept by. */
+/** One story of one platform of a project. */
 export interface StoryRef {
   readonly storyId: string;
   readonly variant: string;
@@ -159,6 +159,8 @@ export interface StoryVariants extends Omit<StoryRef, 'variant'> {
 
 /** Which part of a story's history to read. */
 export interface StoryHistoryPage {
+  /** Only builds of this target; absent for every target of the platform. */
+  readonly target?: string | undefined;
   readonly limit: number;
   /** Only builds with a lower number; absent for the newest. */
   readonly before?: number | undefined;
@@ -242,9 +244,9 @@ export interface ApiBuildRepository extends BuildRepository {
    */
   listRecentBranches(projectId: string): Promise<string[]>;
   /**
-   * The newest build with results that makes `build` outdated, or null: a later one of its line and
-   * scope, of a commit that had not been built when `build` was, or of the same commit when it
-   * `replaces` that. Running an old commit again outdates nothing.
+   * The newest build with results that makes `build` outdated, or null: a later one that goes on
+   * from it (newer-on-line.ts), of a commit that had not been built when `build` was, or of the same
+   * commit when it `replaces` that. Running an old commit again outdates nothing.
    */
   findNewerOnLine(build: BuildRecord): Promise<BuildRecord | null>;
   /**

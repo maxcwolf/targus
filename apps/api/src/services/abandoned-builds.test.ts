@@ -184,7 +184,9 @@ describe('the results of a build that was given up', () => {
 
     expect(response.summary.status).toBe('accepted');
     expect(replay.summary).toEqual(response.summary);
-    expect(github.creates.at(-1)?.state.summary).toBe('First build: 1 story is now the baseline');
+    expect(github.creates.at(-1)?.state.summary).toBe(
+      'First build: 1 snapshot is now the baseline',
+    );
     expect(await getBuild(deps, asProject(project), build.id)).toMatchObject({
       build: { abandonedAt: null },
     });

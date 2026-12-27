@@ -80,17 +80,16 @@ export function removedOutcome(
 }
 
 /**
- * The image most recently approved for a story in place of `fromHash`, or `null`. `approvals` are
- * the story's, oldest first. An approved removal is not an image.
+ * The images approved for a story in place of `fromHash`, in the order of `approvals`, which are the
+ * story's. An approved removal is not an image.
  */
-export function approvedImageFrom(
+export function approvedImagesFrom(
   approvals: readonly ApprovalPair[],
   fromHash: ImageHash | null,
-): ImageHash | null {
-  const images = approvals.filter(
-    (approval) => approval.fromHash === fromHash && approval.toHash !== removedImageHash,
-  );
-  return images.at(-1)?.toHash ?? null;
+): ImageHash[] {
+  return approvals
+    .filter((approval) => approval.fromHash === fromHash && approval.toHash !== removedImageHash)
+    .map(({ toHash }) => toHash);
 }
 
 /** A capture that rendered: it must have an image to compare. */

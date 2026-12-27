@@ -74,7 +74,7 @@ test('a first build is the baseline, and a reviewer denies, undoes and approves 
       body: {
         context: 'targus/ios',
         state: 'success',
-        description: 'First build: 3 stories are now the baseline',
+        description: 'First build: 3 snapshots are now the baseline',
       },
     },
   ]);
@@ -297,7 +297,7 @@ test('approve all accepts a pull request of a project without a baseline', async
   expect(await checkRunsFor(request, project.repo)).toMatchObject([
     { body: { state: 'pending', description: 'Capturing' } },
     {
-      body: { state: 'pending', description: 'No baseline yet: 3 new stories awaiting review' },
+      body: { state: 'pending', description: 'No baseline yet: 3 new snapshots awaiting review' },
     },
   ]);
 

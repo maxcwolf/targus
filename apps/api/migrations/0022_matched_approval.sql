@@ -1,0 +1,1 @@
+ALTER TABLE `snapshots` ADD `matched_approval_hash` text;

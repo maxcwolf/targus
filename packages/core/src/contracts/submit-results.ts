@@ -2,7 +2,14 @@ import { z } from 'zod';
 
 import { MaxDiffPixels } from './create-build.ts';
 import { Clipped, diffMeasurement, ImageHash, SkipReason, SnapshotState } from './snapshot.ts';
-import { maxStoryErrorLength, perStory, readableText, StoryId, VariantName } from './text.ts';
+import {
+  maxStoryErrorLength,
+  perStory,
+  PositiveInteger,
+  readableText,
+  StoryId,
+  VariantName,
+} from './text.ts';
 
 /** Longer than any title or name a person would read. */
 const StoryLabel = readableText(500);
@@ -15,8 +22,8 @@ const StoryResultFields = z.object({
   name: StoryLabel.nullable().default(null),
   state: SnapshotState,
   imageHash: ImageHash.nullable(),
-  width: z.number().int().positive().nullable(),
-  height: z.number().int().positive().nullable(),
+  width: PositiveInteger.nullable(),
+  height: PositiveInteger.nullable(),
   /** The baseline the CLI diffed against: the one `POST /api/builds` returned for the story. */
   baselineHash: ImageHash.nullable(),
   diffHash: ImageHash.nullable(),

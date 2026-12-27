@@ -34,10 +34,11 @@ function storyHistory(
   snapshots: ReadonlyMap<string, readonly SnapshotRecord[]>,
   projectId: string,
   story: StoryRef,
-  { limit, before = Infinity }: StoryHistoryPage,
+  { limit, before = Infinity, target }: StoryHistoryPage,
 ): StoryHistoryRecord[] {
   return builds
     .filter((build) => build.projectId === projectId && build.platform === story.platform)
+    .filter((build) => target === undefined || build.target === target)
     .sort((a, b) => b.number - a.number)
     .flatMap((build) =>
       (snapshots.get(build.id) ?? [])

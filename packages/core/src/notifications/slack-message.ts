@@ -92,7 +92,7 @@ function needsReviewText({ data }: EventOf<'build.needs_review'>): string {
   const names = stories.map((story) => nameText(componentOf(story)));
   const what = build.hasBaseline
     ? plural(storyCount, 'change needs', 'changes need')
-    : `No baseline yet: ${plural(storyCount, 'new story needs', 'new stories need')}`;
+    : `No baseline yet: ${plural(storyCount, 'new snapshot needs', 'new snapshots need')}`;
   return [
     headline(data, `${what} review`),
     buildLine(data, countsText(build)),
@@ -104,7 +104,7 @@ function failedText({ data }: EventOf<'build.failed'>): string {
   const { build, outcome, storyCount } = data;
   const line = buildLine(data, ...(build.ciUrl === null ? [] : [link(build.ciUrl, 'CI run')]));
   if (outcome === 'unfinished') return [headline(data, 'The run did not finish'), line].join('\n');
-  const what = `${plural(storyCount, 'story', 'stories')} failed to render`;
+  const what = `${plural(storyCount, 'snapshot', 'snapshots')} failed to render`;
   return [headline(data, what), line, storiesLine(data)].join('\n');
 }
 

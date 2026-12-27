@@ -5,7 +5,7 @@ import { buildStatus } from '../build-status.ts';
 import { TargusError } from '../errors.ts';
 import { removedImageHash } from '../contracts/approval.ts';
 import {
-  approvedImageFrom,
+  approvedImagesFrom,
   compareSnapshot,
   defaultMaxDiffPixels,
   isWithinDiffLimit,
@@ -208,6 +208,7 @@ describe('compareSnapshot properties', () => {
           ...approved(comparison),
           reviewedBy: null,
           confirmRemoval: false,
+          matchedApprovalHash: null,
         }));
 
         expect(buildStatus(snapshots).status).not.toBe('pending');
@@ -253,8 +254,8 @@ describe('removedOutcome', () => {
   });
 });
 
-describe('approvedImageFrom', () => {
-  it('is the image approved last in place of the given one, and never a removal', () => {
+describe('approvedImagesFrom', () => {
+  it('is every image approved in place of the given one, but never a removal', () => {
     const approvals = [
       { fromHash: before, toHash: after },
       { fromHash: before, toHash: other },
@@ -262,8 +263,8 @@ describe('approvedImageFrom', () => {
       { fromHash: before, toHash: removedImageHash },
     ];
 
-    expect(approvedImageFrom(approvals, before)).toBe(other);
-    expect(approvedImageFrom(approvals, null)).toBe(after);
-    expect(approvedImageFrom(approvals, after)).toBeNull();
+    expect(approvedImagesFrom(approvals, before)).toEqual([after, other]);
+    expect(approvedImagesFrom(approvals, null)).toEqual([after]);
+    expect(approvedImagesFrom(approvals, after)).toEqual([]);
   });
 });

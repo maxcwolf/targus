@@ -12,7 +12,8 @@ import type {
   RepoPermission,
 } from '@targus/core';
 
-import { isRateLimit, readCommentAccess, writeComment } from './github-comments.ts';
+import { readCommentAccess, writeComment } from './github-comments.ts';
+import { githubFetch } from './github-fetch.ts';
 import { InstallationTokenCache, type InstallationToken } from './installation-token-cache.ts';
 import { retryTransient } from './retry-transient.ts';
 import { systemClock } from './system-clock.adapter.ts';
@@ -32,9 +33,6 @@ function splitRepo(repo: string): { owner: string; repo: string } {
   const [owner = '', name = ''] = repo.split('/');
   return { owner, repo: name };
 }
-
-/** A reviewer waits for the status to be sent, so an attempt that takes longer has failed. */
-const statusTimeoutMs = 5_000;
 
 /** GitHub rejects a status description longer than this. */
 const descriptionLimit = 140;
@@ -79,15 +77,6 @@ function accountOf(account: unknown, installationId: number): InstallationAccoun
   throw new Error(`installation ${String(installationId)} names no account`);
 }
 
-/** GitHub was asked too often. It says so with a 403, which would read as a refusal. */
-class GitHubBusyError extends Error {
-  readonly status = 429;
-
-  constructor() {
-    super('GitHub was asked too often');
-  }
-}
-
 /** Request headers carrying the installation token (Octokit's headers are an open record). */
 interface AuthHeaders {
   [name: string]: string;
@@ -119,7 +108,7 @@ export class OctokitGitHubClient implements GitHubClient {
     this.request = octokitRequest.defaults({
       baseUrl,
       headers: { 'user-agent': 'targus' },
-      request: { fetch: fetchImpl },
+      request: { fetch: githubFetch(fetchImpl) },
     });
     this.auth = createAppAuth({
       appId: credentials.appId,
@@ -176,7 +165,6 @@ export class OctokitGitHubClient implements GitHubClient {
           context: name,
           target_url: detailsUrl,
           ...stateFields(state),
-          request: { signal: AbortSignal.timeout(statusTimeoutMs) },
         }),
       ),
     );
@@ -309,13 +297,8 @@ export class OctokitGitHubClient implements GitHubClient {
         this.withToken(installationId, send),
       appId: this.appId,
     };
-    const write = async () => {
-      try {
-        return await writeComment(calls, { ...splitRepo(repo), issue_number: prNumber }, comment);
-      } catch (error) {
-        throw isRateLimit(error) ? new GitHubBusyError() : error;
-      }
-    };
+    const write = () =>
+      writeComment(calls, { ...splitRepo(repo), issue_number: prNumber }, comment);
     try {
       return await write();
     } catch (error) {

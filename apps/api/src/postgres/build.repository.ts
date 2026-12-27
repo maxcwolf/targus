@@ -1,5 +1,5 @@
 import { emptyTally, type BuildScope, type ReviewState, type SnapshotTally } from '@targus/core';
-import { and, asc, desc, eq, gt, inArray, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 
 import { checkBuildPageLimit, decodeBuildCursor, toBuildPage } from '../ports/build-page.ts';
 import {
@@ -47,7 +47,13 @@ import {
 } from './build-rows.ts';
 import { commitReview, completeWithResults } from './build-writes.ts';
 import { byteOrder, returned, type PostgresDatabase } from './database.ts';
-import { dueChecks, laterSnapshots, newerOnLine, recentCaptures } from './later-builds.ts';
+import {
+  dueChecks,
+  laterSnapshots,
+  newerOnLine,
+  recentCaptures,
+  storyHistory,
+} from './later-builds.ts';
 import { pruneBuilds } from './prune-queries.ts';
 import { builds, projects, snapshots } from './schema.ts';
 
@@ -290,29 +296,12 @@ export class PostgresBuildRepository implements ApiBuildRepository {
     return (await snapshotsOf(this.db, buildId)).map(toSnapshotRecord);
   }
 
-  /** Reads the story's snapshots through `snapshots_story_history_idx`, then each one's build. */
   async listStoryHistory(
     projectId: string,
     story: StoryRef,
-    { limit, before }: StoryHistoryPage,
+    page: StoryHistoryPage,
   ): Promise<StoryHistoryRecord[]> {
-    const rows = await this.db
-      .select({ build: builds, snapshot: snapshots })
-      .from(snapshots)
-      .innerJoin(builds, eq(builds.id, snapshots.buildId))
-      .where(
-        and(
-          eq(snapshots.projectId, projectId),
-          eq(snapshots.storyId, story.storyId),
-          eq(snapshots.variant, story.variant),
-          // The index's own condition, in the same words, so that Postgres uses it.
-          sql`${snapshots.state} NOT IN ('unchanged', 'skipped')`,
-          eq(builds.platform, story.platform),
-          before === undefined ? undefined : lt(builds.number, before),
-        ),
-      )
-      .orderBy(desc(builds.number))
-      .limit(limit);
+    const rows = await storyHistory(this.db, projectId, story, page);
     return rows.map(toHistoryRecord);
   }
 

@@ -17,6 +17,8 @@ describe('GetStoryHistoryQuery', () => {
     expect(
       GetStoryHistoryQuery.parse({ storyId: 'a', variant: 'ax5', platform: 'ios', limit: '5' }),
     ).toMatchObject({ variant: 'ax5', limit: 5 });
+    const ofPhone = { storyId: 'a', platform: 'ios', target: '' };
+    expect(GetStoryHistoryQuery.parse(ofPhone).target).toBe('');
   });
 
   it('needs a story and a known platform, and a limit in range', () => {

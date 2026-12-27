@@ -35,11 +35,11 @@ are those of ADR 0013. An approval is read only for the stories that changed
 
 ### Requests have limits
 
-A JSON body may have 64 KB, and the two that carry a build's stories 5 MB
+A JSON body may have 64 KB, and those that carry a build's stories or the history of its commit 5 MB
 (`middleware/json-body.ts`); more is a 413. A build has at most 8,000 stories, whose results fit in
 that at about 600 bytes each. Text that people
 read has its NUL characters and broken surrogates replaced, and what identifies something
-is refused with them. The CLI cuts an error text to the 4,000 characters the server takes,
+is refused with them, as is an address with a NUL (`middleware/refuse-nul.ts`): Postgres takes neither. The CLI cuts an error text to the 4,000 characters the server takes,
 and further when thousands of stories failed, so that all of them fit in the 5 MB. It measures the bytes
 that are sent, since a Japanese character takes three and a line end in JSON takes two.
 
@@ -70,7 +70,7 @@ A daily job deletes what is older than `RETENTION_DAYS`: 90 by default, at least
   A commented snapshot stays.
 - **Images** go when nothing has used them for that long, no snapshot shows them or was compared with
   them, and nobody approved them.
-- **Storybooks** go, except the newest of the default branch. Their files go when no Storybook and no
+- **Storybooks** go, except the newest of the default branch, where one of a pull request does not count. Their files go when no Storybook and no
   build of the project names them and they were not sent within the last day.
 
 Rows are deleted before bytes. A run that dies in between leaves bytes that nobody can name; the

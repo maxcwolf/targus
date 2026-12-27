@@ -24,14 +24,20 @@ export interface NewStorybook extends Omit<StorybookRecord, 'status' | 'readyAt'
   readonly totalBytes: number;
 }
 
-/** What names the Storybook to show: a commit, or a branch for its newest one. */
-export type StorybookSelector = { readonly sha: string } | { readonly branch: string };
+/**
+ * What names the Storybook to show: a commit, or a branch for its newest one. `pullRequests` says
+ * whether those of a pull request from a branch of that name count, as in `BranchLibraryOptions`: one
+ * from a fork's `main` is not the default branch.
+ */
+export type StorybookSelector =
+  { readonly sha: string } | { readonly branch: string; readonly pullRequests: boolean };
 
 export interface StorybookRepository {
   /**
    * Store a new Storybook as `uploading`. When the project already published the same manifest for
    * the commit on the branch, that one is returned instead, with its own id and status, now with
-   * the pull request and time given: publishing again is the same Storybook, and the newest.
+   * the time given: publishing again is the same Storybook, and the newest. It gets the pull request
+   * given too, but one that was published without stays the branch's own.
    */
   open(storybook: NewStorybook): Promise<StorybookRecord>;
   /** Mark it `ready`. One that is ready already keeps the time it became so. */
@@ -42,7 +48,7 @@ export interface StorybookRepository {
   findReady(projectId: string, selector: StorybookSelector): Promise<StorybookRecord | null>;
   /**
    * Delete the Storybooks of every project last published before `before`, except each project's
-   * newest `ready` one of its default branch, which its library shows (ADR 0060). Answers the ids of
+   * newest `ready` one of its default branch, pull requests left out, which its library shows (ADR 0060). Answers the ids of
    * the projects that lost any, once each: their files may be unused now.
    */
   deleteOlderThan(before: Date): Promise<string[]>;

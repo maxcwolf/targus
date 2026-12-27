@@ -17,6 +17,7 @@ import type {
   BuildRecord,
   SnapshotRecord,
   StoryHistoryRecord,
+  StoryHistoryPage,
   StoryRef,
 } from '../ports/build-repository.ts';
 import {
@@ -146,6 +147,7 @@ export function toSnapshotRecord(row: StoredSnapshot): SnapshotRecord {
     state: row.state,
     skipReason: row.skipReason,
     confirmRemoval: row.confirmRemoval,
+    matchedApprovalHash: row.matchedApprovalHash,
     review: row.review,
     reviewedBy: row.reviewedBy,
     blank: row.blank,
@@ -221,12 +223,12 @@ export const inStoryHistory = sql`${snapshots.state} NOT IN ('unchanged', 'skipp
 
 /**
  * The rows of a story's history in `snapshots` joined to `builds`: the project's builds of the
- * story's platform in which something happened to it.
+ * story's platform, and target, in which something happened to it.
  */
 export function storyHistoryFilter(
   projectId: string,
   story: StoryRef,
-  before?: number,
+  { before, target }: Omit<StoryHistoryPage, 'limit'> = {},
 ): SQL | undefined {
   return and(
     eq(snapshots.projectId, projectId),
@@ -235,6 +237,7 @@ export function storyHistoryFilter(
     inStoryHistory,
     eq(builds.id, snapshots.buildId),
     eq(builds.platform, story.platform),
+    target === undefined ? undefined : eq(builds.target, target),
     before === undefined ? undefined : lt(builds.number, before),
   );
 }

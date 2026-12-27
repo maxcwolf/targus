@@ -19,6 +19,7 @@ import {
 
 import { sha256Hex } from '../capture/png.ts';
 import type { TargusApi } from './targus-api.ts';
+import { seedImages } from './seed-images.fake.ts';
 
 export type FakeApiCall =
   | { readonly method: 'currentProject' }
@@ -63,7 +64,8 @@ export interface FakeTargusApiOptions {
    */
   readonly baselines?: Readonly<Record<string, Uint8Array>>;
   /** The approved PNG per story that differs from its baseline, keyed and served as `baselines`. */
-  readonly approvedImages?: Readonly<Record<string, Uint8Array>>;
+  /** Oldest approval first, as from the server; a story may have several. */
+  readonly approvedImages?: Readonly<Record<string, readonly Uint8Array[]>>;
   /** Extra images the server already has. */
   readonly stored?: readonly Uint8Array[];
   readonly checkRunId?: number | null;
@@ -289,16 +291,6 @@ function missingOf({ snapshots }: CreateBuildRequest, images: ReadonlyMap<string
     missingImageHashes: [...byHash.keys()].filter((hash) => !images.has(hash)),
     missingThumbnails: large.map((capture) => capture.imageHash),
   };
-}
-
-/** Entries for images keyed `id` or `id@mode`, which are stored. */
-function seedImages(pngs: Readonly<Record<string, Uint8Array>>, images: Map<string, Uint8Array>) {
-  return Object.entries(pngs).map(([key, png]) => {
-    const imageHash = sha256Hex(png);
-    images.set(imageHash, png);
-    const [storyId = key, variant = 'default'] = key.split('@');
-    return { storyId, variant, imageHash };
-  });
 }
 
 /**

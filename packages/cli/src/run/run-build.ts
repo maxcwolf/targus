@@ -175,16 +175,26 @@ interface Judged {
 const byStory = (entries: readonly BaselineEntry[]): ReadonlyMap<string, BaselineEntry> =>
   new Map(entries.map((entry) => [baselineKey(entry.storyId, entry.variant), entry]));
 
+/** Every image of each story, in the order given. */
+function allByStory(entries: readonly BaselineEntry[]): ReadonlyMap<string, BaselineEntry[]> {
+  const images = new Map<string, BaselineEntry[]>();
+  for (const entry of entries) {
+    const key = baselineKey(entry.storyId, entry.variant);
+    images.set(key, [...(images.get(key) ?? []), entry]);
+  }
+  return images;
+}
+
 async function judgeAll(input: RunBuildInput, created: CreateBuildResponse): Promise<Judged> {
   const judge: StoryJudge = { ...input, maxDiffPixels: created.maxDiffPixels };
   const baselines = byStory(created.baselines);
-  const approvedImages = byStory(created.approvedImages);
+  const approvedImages = allByStory(created.approvedImages);
   // Several at a time, since a changed story waits for the image of its baseline.
   const judged = await inParallel(input.report.stories, imageWorkers(), async (story) => {
     const key = baselineKey(story.id, story.variant);
     const baseline = baselines.get(key);
     return isCaptured(story)
-      ? judgeStory(story, { baseline, approved: approvedImages.get(key) }, judge)
+      ? judgeStory(story, { baseline, approved: approvedImages.get(key) ?? [] }, judge)
       : { result: errorResult(story, baseline), diff: null };
   });
   return {

@@ -126,7 +126,9 @@ describe('runRun and its exit code', () => {
     const broken = { captureDevices: captureWithError };
 
     expect((await run({}, {}, broken)).exitCode).toBe(1);
-    expect(lines.at(-1)).toBe('exit code 1: 1 story failed to render (--exit-zero ignores that)');
+    expect(lines.at(-1)).toBe(
+      'exit code 1: 1 snapshot failed to render (--exit-zero ignores that)',
+    );
     expect((await run({ exitZero: true }, {}, broken)).exitCode).toBe(0);
   });
 

@@ -1,11 +1,11 @@
 import { type BuildWithSummary, isReviewable, type Snapshot } from '@targus/core/browser';
 
-import { plural, storyLabel } from '../../components/format.ts';
+import { plural } from '../../components/format.ts';
 import { changesAndRemovals } from './removals.ts';
 
 /** The one-line status under the build header. */
 export interface SummaryLine {
-  /** "2 stories failed to render", for the page to link to those stories; null when none did. */
+  /** "2 snapshots failed to render", for the page to link to them; null when none did. */
   readonly errors: string | null;
   /** The rest of the line; empty when the errors are all there is to say. */
   readonly text: string;
@@ -56,7 +56,7 @@ export function summaryLine(item: BuildWithSummary, snapshots: readonly Snapshot
   }
   const { errorCount } = summary;
   return {
-    errors: errorCount > 0 ? `${storyLabel(errorCount)} failed to render` : null,
+    errors: errorCount > 0 ? `${plural(errorCount, 'snapshot')} failed to render` : null,
     text: finished(item, snapshots),
   };
 }

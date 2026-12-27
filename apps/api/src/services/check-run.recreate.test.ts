@@ -51,7 +51,10 @@ describe('a check run missing after the results', () => {
       {
         target: { installationId: 42, repo: 'org-recreate/app', headSha: sha('a') },
         name: 'targus/ios',
-        state: { status: 'in_progress', summary: 'No baseline yet: 1 new story awaiting review' },
+        state: {
+          status: 'in_progress',
+          summary: 'No baseline yet: 1 new snapshot awaiting review',
+        },
         detailsUrl: `https://targus.test/builds/${buildId}`,
       },
     ]);

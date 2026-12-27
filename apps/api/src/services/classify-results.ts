@@ -97,6 +97,17 @@ export async function loadComparison(
   return { baselines, approvals, unconfirmed, carriedStories, clipped, maxDiffPixels };
 }
 
+/** The approved image the CLI found the capture to look like, if its approval from `from` stands. */
+function standingMatch(
+  result: StoryResult,
+  from: string | null,
+  { approvals }: Comparison,
+): string | null {
+  const { matchedApprovalHash: matched } = result;
+  const ofStory = approvals.get(storyKey(result)) ?? [];
+  return ofStory.some((a) => a.fromHash === from && a.toHash === matched) ? matched : null;
+}
+
 /** What one result is compared with, and whether it was judged at all. */
 interface Compared {
   readonly baselineHash: string | null;
@@ -112,12 +123,9 @@ interface Compared {
 function comparedWith(result: StoryResult, key: string, comparison: Comparison): Compared {
   const baselineHash = comparison.baselines.get(key)?.imageHash ?? null;
   const unstable = result.state === 'unstable';
-  const matched = result.matchedApprovalHash;
-  if (!unstable || matched === null) return { baselineHash, unstable };
-  const approvals = comparison.approvals.get(key) ?? [];
-  return approvals.some((a) => a.fromHash === baselineHash && a.toHash === matched)
-    ? { baselineHash: matched, unstable }
-    : { baselineHash, unstable: false };
+  if (!unstable || result.matchedApprovalHash === null) return { baselineHash, unstable };
+  const matched = standingMatch(result, baselineHash, comparison);
+  return matched === null ? { baselineHash, unstable: false } : { baselineHash: matched, unstable };
 }
 
 function outcomeOf(result: StoryResult, compared: Compared, comparison: Comparison) {
@@ -180,6 +188,7 @@ function recordFor(
     error: result.error,
     skipReason: null,
     confirmRemoval: false,
+    matchedApprovalHash: standingMatch(result, baselineHash, comparison),
   };
 }
 
@@ -211,6 +220,7 @@ function absentRecord(
     diffThreshold: null,
     diffIncludeAntiAliasing: null,
     ignoredRegions: [],
+    matchedApprovalHash: null,
     ...absence,
     ...undecided,
     blank: false,

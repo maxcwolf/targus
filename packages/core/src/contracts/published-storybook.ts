@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { GitSha } from './build.ts';
 import { ImageHash } from './snapshot.ts';
+import { BuildLabel, identifier, PositiveInteger } from './text.ts';
 
 // A static Storybook published for a commit (the `publishedStorybook` feature, ADR 0052): the CLI
 // names every file by its hash, uploads the ones the project has not sent before, and completes it.
@@ -38,14 +39,12 @@ export const StorybookFile = z.object({
 });
 export type StorybookFile = z.infer<typeof StorybookFile>;
 
-const BranchName = z.string().min(1).max(255);
-
 /** `POST /api/storybooks`: the commit and every file of its Storybook. */
 export const PublishStorybookRequest = z.object({
   sha: GitSha,
-  branch: BranchName,
-  prNumber: z.number().int().positive().nullable(),
-  storybookVersion: z.string().min(1).max(64).nullable(),
+  branch: BuildLabel,
+  prNumber: PositiveInteger.nullable(),
+  storybookVersion: identifier(64).nullable(),
   files: z
     .array(StorybookFile)
     .min(1)
@@ -89,7 +88,7 @@ export type CompleteStorybookResponse = z.infer<typeof CompleteStorybookResponse
 
 /** Which Storybook to show: the one of `sha`, else the newest of `branch`. */
 export const GetStorybookQuery = z
-  .object({ sha: GitSha.optional(), branch: BranchName.optional() })
+  .object({ sha: GitSha.optional(), branch: BuildLabel.optional() })
   .refine((query) => query.sha !== undefined || query.branch !== undefined, {
     message: 'sha or branch is required',
   });

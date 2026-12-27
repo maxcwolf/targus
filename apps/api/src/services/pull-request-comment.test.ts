@@ -146,7 +146,7 @@ describe('the comment and a quarantine', () => {
 
     await quarantineStory(deps, octocat, 'b1-a', { reason: 'Flaky', allVariants: false });
     await send();
-    expect(last(github)).toContain('**targus: no visual changes**');
+    expect(last(github)).toContain('**targus: nothing to review**');
     expect(last(github)).toContain('| 1 quarantined |');
 
     await releaseStory(deps, octocat, 'b1-a');
@@ -169,7 +169,7 @@ describe('the comment and a quarantine', () => {
     await listSnapshots(deps, asProject(project), 'b1');
     await send();
 
-    expect(ofFirst().at(-1)?.comment.body).toContain('**targus: no visual changes**');
+    expect(ofFirst().at(-1)?.comment.body).toContain('**targus: nothing to review**');
   });
 });
 

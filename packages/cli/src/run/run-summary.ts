@@ -46,13 +46,13 @@ function isFirstBuild({ request, response, baselineBuildId }: RunBuildOutput): b
 export function outcome(output: RunBuildOutput): string {
   const { errorCount, deniedCount, pendingCount, status } = output.response.summary;
   const open = [
-    ...(errorCount > 0 ? [`${plural(errorCount, 'story', 'stories')} failed to render`] : []),
+    ...(errorCount > 0 ? [`${plural(errorCount, 'snapshot', 'snapshots')} failed to render`] : []),
     ...(deniedCount > 0 ? [`${plural(deniedCount, 'change', 'changes')} denied`] : []),
     ...(pendingCount > 0 ? [`${plural(pendingCount, 'change', 'changes')} to review`] : []),
   ];
   if (open.length > 0) return open.join(', ');
   if (isFirstBuild(output)) {
-    return `first build, ${plural(output.counts.new, 'story is', 'stories are')} now the baseline`;
+    return `first build, ${plural(output.counts.new, 'snapshot is', 'snapshots are')} now the baseline`;
   }
   return status === 'accepted' ? 'every change is approved' : 'no visual changes';
 }

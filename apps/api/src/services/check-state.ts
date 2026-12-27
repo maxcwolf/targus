@@ -10,7 +10,8 @@ import {
 import type { BuildRecord } from '../ports/build-repository.ts';
 import { summaryOf } from './build-lifetime.ts';
 
-// What a commit's check says (plan.md section 5.2), from the newest build each device has of it.
+// What a commit's check says (plan.md section 5.2), from the newest build each device has of it. It
+// counts snapshots, as the build page does: a story has one in each of its variants.
 
 function count(n: number, singular: string, plural: string): string {
   return `${n} ${n === 1 ? singular : plural}`;
@@ -23,10 +24,10 @@ const isRemovalsOnly = ({ counts }: SnapshotTally): boolean => counts.changed + 
 function awaitingReview(builds: readonly BuildRecord[], tally: SnapshotTally): string {
   const { pendingCount } = tally;
   if (builds.every((build) => build.baselineBuildId === null)) {
-    return `No baseline yet: ${count(pendingCount, 'new story', 'new stories')} awaiting review`;
+    return `No baseline yet: ${count(pendingCount, 'new snapshot', 'new snapshots')} awaiting review`;
   }
   return isRemovalsOnly(tally)
-    ? `${count(pendingCount, 'removed story', 'removed stories')} awaiting review`
+    ? `${count(pendingCount, 'removed snapshot', 'removed snapshots')} awaiting review`
     : `${count(pendingCount, 'change', 'changes')} awaiting review`;
 }
 
@@ -37,11 +38,11 @@ function headline(
 ): string {
   const { counts } = tally;
   if (builds.some((build) => build.abandonedAt !== null)) return 'The run did not finish';
-  if (status === 'failed') return `${count(errorCount, 'story', 'stories')} failed to render`;
+  if (status === 'failed') return `${count(errorCount, 'snapshot', 'snapshots')} failed to render`;
   if (status === 'denied') return `${count(deniedCount, 'change', 'changes')} denied`;
   if (status === 'pending') return awaitingReview(builds, tally);
   if (builds.every((build) => build.firstBuild)) {
-    return `First build: ${count(counts.new, 'story is', 'stories are')} now the baseline`;
+    return `First build: ${count(counts.new, 'snapshot is', 'snapshots are')} now the baseline`;
   }
   if (status === 'accepted') return 'All visual changes approved';
   return counts.quarantined > 0 ? 'Nothing to review' : 'No visual changes';

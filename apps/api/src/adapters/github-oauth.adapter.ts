@@ -1,6 +1,8 @@
 import { TargusError } from '@targus/core';
 import { z } from 'zod';
 
+import { githubFetch } from './github-fetch.ts';
+
 /** The GitHub user behind an OAuth access token. */
 export interface GitHubUser {
   readonly githubId: number;
@@ -35,11 +37,15 @@ const UserResponse = z.object({
 
 /** `GitHubOAuth` over `fetch`, which is injectable so tests never touch the network. */
 export class GitHubAppOAuth implements GitHubOAuth {
+  private readonly fetchImpl: typeof fetch;
+
   constructor(
     private readonly options: GitHubAppOAuthOptions,
     // A wrapper, not `fetch` itself: workerd rejects `fetch` called with another `this`.
-    private readonly fetchImpl: typeof fetch = (input, init) => fetch(input, init),
-  ) {}
+    send: typeof fetch = (input, init) => fetch(input, init),
+  ) {
+    this.fetchImpl = githubFetch(send);
+  }
 
   authorizeUrl({ state, redirectUri }: { state: string; redirectUri: string }): string {
     const url = new URL(`${this.options.oauthOrigin}/login/oauth/authorize`);

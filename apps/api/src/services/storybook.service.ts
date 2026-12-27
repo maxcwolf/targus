@@ -87,12 +87,12 @@ type GetStorybookDeps = Pick<
 
 async function findStorybook(
   { storybooks }: Pick<ServiceDeps, 'storybooks'>,
-  projectId: string,
+  { id, defaultBranch }: Project,
   { sha, branch }: GetStorybookQuery,
 ): Promise<StorybookRecord | null> {
-  const ofCommit = sha === undefined ? null : await storybooks.findReady(projectId, { sha });
+  const ofCommit = sha === undefined ? null : await storybooks.findReady(id, { sha });
   if (ofCommit !== null || branch === undefined) return ofCommit;
-  return storybooks.findReady(projectId, { branch });
+  return storybooks.findReady(id, { branch, pullRequests: branch !== defaultBranch });
 }
 
 /**
@@ -108,7 +108,7 @@ export async function getStorybook(
   const project = await deps.projects.findById(projectId);
   if (project === null) throw new TargusError('not_found', `no project ${projectId}`);
   await requireProjectAccess(deps, { kind: 'reviewer', reviewer }, project);
-  const storybook = await findStorybook(deps, project.id, query);
+  const storybook = await findStorybook(deps, project, query);
   if (storybook === null) return { storybook: null };
   const { token, expiresAt } = await issueStorybookToken(deps, storybook.id);
   return {

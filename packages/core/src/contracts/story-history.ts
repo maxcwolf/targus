@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { Build, Platform } from './build.ts';
+import { Build, BuildTarget, Platform } from './build.ts';
 import { Snapshot } from './snapshot.ts';
 
 /** How many entries a story history request returns when it names no `limit`. */
@@ -10,13 +10,14 @@ export const maxStoryHistoryLimit = 50;
 
 /**
  * `GET /api/projects/:id/history` query: one story of one platform, by its id and variant
- * (`default` when absent). Baselines are per platform (ADR 0036), so a history is too. `cursor` is
- * opaque; send back a page's `nextCursor`.
+ * (`default` when absent). Baselines are per platform and target (ADR 0056), so a history is too;
+ * without `target` it is of all of them. `cursor` is opaque; send back a page's `nextCursor`.
  */
 export const GetStoryHistoryQuery = z.object({
   storyId: z.string().min(1),
   variant: z.string().min(1).default('default'),
   platform: Platform,
+  target: BuildTarget.optional(),
   limit: z.coerce.number().int().min(1).max(maxStoryHistoryLimit).default(defaultStoryHistoryLimit),
   cursor: z.string().min(1).max(128).optional(),
 });

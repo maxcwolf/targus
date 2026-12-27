@@ -127,6 +127,7 @@ export function toSnapshotRecord(row: StoredSnapshot): SnapshotRecord {
     state: row.state,
     skipReason: row.skipReason,
     confirmRemoval: row.confirmRemoval,
+    matchedApprovalHash: row.matchedApprovalHash,
     review: row.review,
     reviewedBy: row.reviewedBy,
     blank: row.blank,

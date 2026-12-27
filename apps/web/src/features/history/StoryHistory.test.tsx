@@ -134,3 +134,25 @@ describe('StoryHistory in the library', () => {
     expect(row).toHaveAttribute('href', '/builds/build-12/snapshots/snap-changed?filter=all');
   });
 });
+
+describe('StoryHistory of a project that captures several devices', () => {
+  it('asks for the changes on the device on screen only', async () => {
+    const asked: (string | null)[] = [];
+    server.use(
+      http.get('*/api/projects/:projectId/history', ({ request }) => {
+        asked.push(new URL(request.url).searchParams.get('target'));
+        return HttpResponse.json({ entries: [], nextCursor: null });
+      }),
+    );
+    apiState.builds = apiState.builds.map((build) =>
+      build.id === 'build-12' ? { ...build, target: 'ipad' } : build,
+    );
+    const onIpad = renderApp('/builds/build-12/snapshots/snap-changed');
+    await within(await history()).findByText('No build has changed this story yet.');
+    onIpad.unmount();
+    renderApp(`/projects/${project.id}/library?story=button--primary`);
+    await within(await history()).findByText('No build has changed this story yet.');
+
+    expect(asked).toEqual(['ipad', '']);
+  });
+});

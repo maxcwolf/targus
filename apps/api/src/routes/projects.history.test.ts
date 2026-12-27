@@ -58,3 +58,18 @@ describe('GET /api/projects/:id/history', () => {
     }
   });
 });
+
+describe('GET /api/projects/:id/history?target=', () => {
+  it('lists what the builds of one target captured', async () => {
+    const { project } = await projectWithBuild([storyResult('button')]);
+    const { cookie } = await signIn('octocat');
+    const entriesOf = async (target: string) => {
+      const query = `storyId=button&platform=ios&target=${target}`;
+      const response = await getAsReviewer(`/api/projects/${project.id}/history?${query}`, cookie);
+      return GetStoryHistoryResponse.parse(await response.json()).entries;
+    };
+
+    expect(await entriesOf('')).toHaveLength(1);
+    expect(await entriesOf('ipad')).toEqual([]);
+  });
+});

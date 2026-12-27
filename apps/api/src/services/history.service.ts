@@ -65,8 +65,8 @@ function toEntries(
 }
 
 /**
- * `GET /api/projects/:id/history`: where one story of one platform stopped being `unchanged`,
- * across the project's builds on every branch, newest first. Builds of one pull request or branch
+ * `GET /api/projects/:id/history`: where one story of one platform stopped being `unchanged`, of
+ * one target or of all of them, across the project's builds on every branch, newest first. Builds of one pull request or branch
  * that show the same change one after another make one entry. A story no build has captured has an
  * empty history rather than an error.
  */
@@ -79,10 +79,10 @@ export async function getStoryHistory(
   const project = await deps.projects.findById(projectId);
   if (project === null) throw new TargusError('not_found', `no project ${projectId}`);
   await requireProjectAccess(deps, { kind: 'reviewer', reviewer }, project);
-  const { limit, cursor, ...story } = query;
+  const { limit, cursor, target, ...story } = query;
   const before = cursor === undefined ? undefined : decodeBuildCursor(cursor);
   // One more than a page, which only says whether there is another.
-  const page = { limit: buildsPerPage + 1, before };
+  const page = { limit: buildsPerPage + 1, before, target };
   const records = await deps.builds.listStoryHistory(project.id, story, page);
   const { entries, read } = toEntries(records.slice(0, buildsPerPage), limit);
   const last = records[read - 1];

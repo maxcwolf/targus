@@ -108,6 +108,7 @@ export function snapshotRecord(
     error: null,
     skipReason: null,
     confirmRemoval: false,
+    matchedApprovalHash: null,
     ...overrides,
   };
 }
@@ -175,7 +176,7 @@ export function createBuildRequest(
     target: '',
     runtime: null,
     ciUrl: null,
-    cliVersion: null,
+    cliVersion: '0.5.0',
     pixelRatio: null,
     snapshots: [],
     ...overrides,

@@ -76,6 +76,17 @@ describe('createBuild with an idempotency key', () => {
   });
 });
 
+describe('createBuild for a CLI that does not say its version', () => {
+  it('says to upgrade it, and opens no build', async () => {
+    const { deps, project } = await setup();
+    const opening = createBuild(deps, project, createBuildRequest(sha('a'), { cliVersion: null }));
+
+    await expect(opening).rejects.toMatchObject({ code: 'bad_request' });
+    await expect(opening).rejects.toThrow('needs a newer @targus/cli: upgrade it');
+    expect(deps.builds.builds).toHaveLength(0);
+  });
+});
+
 describe('createBuild with an idempotency key and an appearance', () => {
   it('answers conflict when the key comes back captured in another appearance', async () => {
     const { deps, project } = await setup();

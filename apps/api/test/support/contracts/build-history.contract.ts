@@ -59,7 +59,7 @@ function describeOrder(name: string, harness: Harness): void {
 
 function describeScope(name: string, harness: Harness): void {
   describe(`${name} listStoryHistory scope`, () => {
-    it('keeps to the story, its variant, its platform and the project', async () => {
+    it('keeps to the story, its variant, its platform, the target asked for and the project', async () => {
       const h = harness();
       const projectId = await h.seedProject('history-scope');
       const otherProject = await h.seedProject('history-other');
@@ -69,14 +69,21 @@ function describeScope(name: string, harness: Harness): void {
         { state: 'new', storyId: 'card--default' },
       ]);
       await completedBuild(h, projectId, 'scope-web', [{ state: 'new' }], { platform: 'web' });
+      await completedBuild(h, projectId, 'scope-ipad', [{ state: 'new' }], { target: 'ipad' });
       await completedBuild(h, otherProject, 'scope-other', [{ state: 'new' }]);
 
-      const ids = async (story: StoryRef, project = projectId): Promise<string[]> =>
-        (await h.repository.listStoryHistory(project, story, { limit: 10 })).map(
+      const ids = async (
+        story: StoryRef,
+        project = projectId,
+        target?: string,
+      ): Promise<string[]> =>
+        (await h.repository.listStoryHistory(project, story, { limit: 10, target })).map(
           (entry) => entry.snapshot.id,
         );
 
-      expect(await ids(button)).toEqual(['scope-1-0']);
+      expect(await ids(button, projectId, '')).toEqual(['scope-1-0']);
+      expect(await ids(button, projectId, 'ipad')).toEqual(['scope-ipad-0']);
+      expect(await ids(button)).toEqual(['scope-ipad-0', 'scope-1-0']);
       expect(await ids({ ...button, variant: 'ax5' })).toEqual(['scope-1-1']);
       expect(await ids({ ...button, platform: 'web' })).toEqual(['scope-web-0']);
       expect(await ids({ ...button, platform: 'android' })).toEqual([]);

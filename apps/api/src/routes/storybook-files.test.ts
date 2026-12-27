@@ -186,7 +186,6 @@ describe('the path of a Storybook file', () => {
     'assets%5c..%5ciframe.html',
     '%E0%A4%A',
     '%',
-    'iframe.html%00',
     '__proto__',
     'constructor',
   ])('answers 404 for %s, which the Storybook does not list', async (path) => {

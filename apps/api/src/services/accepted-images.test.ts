@@ -11,7 +11,7 @@ import { createTestDeps } from '../../test/support/in-memory.ts';
 import { createBuild } from './build.service.ts';
 
 describe('createBuild approved images', () => {
-  it('names the last image approved for a story whose capture is neither it nor the baseline', async () => {
+  it('names the images approved for a story whose capture is neither one of them nor the baseline', async () => {
     const deps = createTestDeps();
     const project = await deps.projects.create(newProject('images'));
     const approve = async (storyId: string, toHash: string) => {
@@ -27,6 +27,7 @@ describe('createBuild approved images', () => {
     };
     await approve('again', imageHash('1'));
     await approve('again', imageHash('2'));
+    for (const digit of '6789abc') await approve('often', imageHash(digit));
     await approve('exact', imageHash('3'));
     await approve('exact', imageHash('4'));
 
@@ -36,14 +37,18 @@ describe('createBuild approved images', () => {
       createBuildRequest(sha('a'), {
         snapshots: [
           captured('again', imageHash('5')),
+          captured('often', imageHash('5')),
           captured('exact', imageHash('3')),
           captured('unknown', imageHash('6')),
         ],
       }),
     );
 
-    expect(response.approvedImages).toEqual([
-      { storyId: 'again', variant: 'default', imageHash: imageHash('2') },
+    // The last approved comes last, where a CLI that takes only one image of a story finds it.
+    const offered = response.approvedImages.map(({ storyId, imageHash: hash }) => [storyId, hash]);
+    expect(offered).toEqual([
+      ...['1', '2'].map((digit) => ['again', imageHash(digit)]),
+      ...['8', '9', 'a', 'b', 'c'].map((digit) => ['often', imageHash(digit)]),
     ]);
     // It is about to be downloaded, so it counts as used.
     expect(deps.images.records.get(imageHash('2'))?.lastReferencedAt).toEqual(deps.clock.now());

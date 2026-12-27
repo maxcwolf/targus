@@ -143,7 +143,7 @@ const notOurs =
 /** Example values, and what the CLI puts between two texts of three words or more. */
 const pieces = new Set(
   (
-    'ignored GET cannot reach host load invalid failed with stories have their picture attempts at MB ' +
+    'ignored GET POST api builds cannot reach host load invalid failed with stories have their picture attempts at MB ' +
     'xcrun buildVersion light mode the dark theme storybook static targus cli imported from use or ' +
     'using iOS Installed each one end it window without path'
   ).split(' '),

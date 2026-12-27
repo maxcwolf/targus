@@ -1,7 +1,14 @@
 import { z } from 'zod';
 
+import { identifier, storable } from './text.ts';
+
 /** A name people read in a list: a project's, a token's or a webhook's. */
-export const DisplayName = z.string().trim().min(1).max(100);
+export const DisplayName = z
+  .string()
+  .trim()
+  .min(1)
+  .max(100)
+  .regex(storable.pattern, storable.message);
 
 /** `owner/name` on github.com. */
 export const RepoFullName = z
@@ -32,10 +39,10 @@ export const BranchName = z
  * check runs are skipped until it is set.
  */
 export const CreateProjectRequest = z.object({
-  githubOrg: z.string().min(1).max(255),
+  githubOrg: identifier(255),
   installationId: z.number().int().positive().nullable(),
   repo: RepoFullName,
-  name: z.string().min(1).max(255),
+  name: identifier(255),
   defaultBranch: BranchName.default('main'),
 });
 export type CreateProjectRequest = z.infer<typeof CreateProjectRequest>;

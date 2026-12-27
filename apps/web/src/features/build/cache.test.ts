@@ -24,7 +24,12 @@ describe('applyBuildUpdate', () => {
       queryKeys.build('later-build'),
       queryKeys.snapshots('later-build'),
       queryKeys.builds(project.id),
-      queryKeys.storyHistory(project.id, 'button--primary', 'default', 'ios'),
+      queryKeys.storyHistory(project.id, {
+        storyId: 'button--primary',
+        variant: 'default',
+        platform: 'ios',
+        target: '',
+      }),
     ];
     const kept = [queryKeys.library(project.id), queryKeys.builds('another-project')];
     for (const key of [...stale, ...kept]) queryClient.setQueryData(key, {});

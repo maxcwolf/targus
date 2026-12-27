@@ -110,7 +110,7 @@ describe('a Slack channel, when builds of a commit differ', () => {
     await report('b3', [changed('b', '3')], web);
 
     expect((await told()).slack).toEqual([
-      '1 story failed to render>* in App sn-failed · iOS',
+      '1 snapshot failed to render>* in App sn-failed · iOS',
       '1 change needs review>* in App sn-failed · Web',
     ]);
   });
