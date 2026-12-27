@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>web capture fixture</title>
+  </head>
+  <body>
+    <!-- A stand-in for Storybook's manager: a page of its own, with the preview in a frame. -->
+    <h1>Manager</h1>
+    <iframe title="storybook-preview-iframe"></iframe>
+    <script>
+      const path = new URLSearchParams(window.location.search).get('path') ?? '/story/swatch--red';
+      document.querySelector('iframe').src = `iframe.html?id=${path.replace('/story/', '')}`;
+    </script>
+  </body>
+</html>

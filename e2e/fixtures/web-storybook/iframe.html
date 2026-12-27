@@ -16,8 +16,9 @@
     <script>
       // A stand-in for a built Storybook's preview, with only the parts a web capture reads
       // (ADR 0037): the addons channel and its render events, the story store's parameters,
-      // args, arg types and globals, `globals=` in the URL, and `#storybook-root`. It keeps the e2e suite free of a
-      // Storybook build; the capture spike checked the same contract against real Storybooks.
+      // args, arg types and globals, `globals=` in the URL, and `#storybook-root`. In an iframe it
+      // also speaks to the page around it as Storybook does, for the live view (ADR 0052). It keeps
+      // the e2e suite free of a Storybook build; both were checked against real Storybooks.
       (() => {
         const query = new URLSearchParams(window.location.search);
         const globals = Object.fromEntries(
@@ -34,9 +35,11 @@
         const stories = {
           'swatch--red': {
             parameters: { docs: { description: { story: 'The colour of an error.' } } },
-            argTypes: { colour: { type: { name: 'string', required: true } } },
+            argTypes: {
+              colour: { type: { name: 'string', required: true }, control: { type: 'text' } },
+            },
             initialArgs: { colour: '#e00000', onPress: function press() {} },
-            render: block('#e00000', 80),
+            render: (root, { colour }) => block(colour, 80)(root),
           },
           'swatch--themed': {
             parameters: {
@@ -83,17 +86,53 @@
             userGlobals: { get: () => globals },
           },
         };
-        const id = query.get('id');
-        const story = stories[id];
-        setTimeout(() => {
-          if (story === undefined) emit('storyMissing', id);
-          else if (story.error !== undefined) {
+        // What the page around it hears, and asks for: the args of the story, and another story.
+        const key = 'storybook-channel';
+        const tell = (type, payload) => {
+          if (window.parent === window) return;
+          window.parent.postMessage(JSON.stringify({ key, event: { type, args: [payload] } }), '*');
+        };
+        let id = query.get('id');
+        let args = {};
+        const show = () => {
+          const root = document.getElementById('storybook-root');
+          root.replaceChildren();
+          stories[id].render(root, args);
+          emit('storyRendered', id);
+        };
+        const open = () => {
+          const story = stories[id];
+          args = { ...story?.initialArgs };
+          tell('currentStoryWasSet', { storyId: id, viewMode: 'story' });
+          if (story === undefined) {
+            emit('storyMissing', id);
+            tell('storyMissing', id);
+          } else if (story.error !== undefined) {
             emit('storyThrewException', { message: story.error });
           } else {
-            story.render(document.getElementById('storybook-root'));
-            emit('storyRendered', id);
+            tell('storyPrepared', { id, args, argTypes: story.argTypes ?? {} });
+            show();
           }
-        }, 10);
+        };
+        const change = (next) => {
+          args = next;
+          tell('storyArgsUpdated', { storyId: id, args });
+          show();
+        };
+        const asked = {
+          setCurrentStory: ({ storyId }) => {
+            if (storyId === id) return;
+            id = storyId;
+            open();
+          },
+          updateStoryArgs: ({ updatedArgs }) => change({ ...args, ...updatedArgs }),
+          resetStoryArgs: () => change({ ...stories[id].initialArgs }),
+        };
+        window.addEventListener('message', ({ data }) => {
+          const { event } = JSON.parse(data);
+          asked[event.type]?.(event.args[0]);
+        });
+        setTimeout(open, 10);
       })();
     </script>
   </body>

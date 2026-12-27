@@ -17,6 +17,8 @@ accepted one, and holds a GitHub check until each change is approved.
 - [Run targus in GitHub Actions](guide/ci-github-actions.md), or [in CircleCI](guide/ci-circleci.md).
 - [Capture a web Storybook](guide/web.md): Chromium captures, Chromatic parameters, modes, and
   running native, web or both.
+- [Publish your web Storybook](guide/published-storybook.md): open each story live beside its
+  captures, with its controls.
 - [Capture only what changed](guide/only-changed.md): leave out the stories a pull request cannot
   affect.
 - [Play functions](guide/play-functions.md): capture a story after an interaction, on the web

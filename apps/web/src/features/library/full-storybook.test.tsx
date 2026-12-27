@@ -103,7 +103,9 @@ describe('the whole Storybook that cannot be shown', () => {
       http.get('*/api/projects/:projectId/storybook', () => apiError(500, 'internal', 'Broken')),
     );
     renderApp(page);
-    expect(await screen.findByText(/Broken/)).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      /Could not load the published Storybook.*Broken/,
+    );
   });
 });
 

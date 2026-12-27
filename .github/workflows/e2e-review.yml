@@ -45,3 +45,24 @@ jobs:
           name: playwright-report
           path: e2e/playwright-report
           retention-days: 7
+
+  # What a published Storybook can do is decided by the reviewer's browser too, so the page that
+  # tries everything runs in the engines of Safari and Firefox as well (ADR 0052).
+  hostile-storybook:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - run: corepack enable
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: yarn
+      - run: yarn install --immutable
+      - run: yarn playwright install --with-deps webkit firefox
+      - run: yarn e2e
+        env:
+          E2E_OTHER_BROWSERS: true

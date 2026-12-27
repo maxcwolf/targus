@@ -265,6 +265,9 @@ push to `main`, on Linux, with full git history.
   decision.
 - `e2e/run.spec.ts`: the built `targus run` against the local Worker from a fixture capture,
   checking the build, its snapshots and the stored PNGs.
+- `e2e/hostile-storybook.spec.ts`: a published Storybook that tries to reach the reviewer's session
+  and the review UI (ADR 0052). With `E2E_OTHER_BROWSERS=true` it runs alone, in WebKit and Firefox,
+  as a job of its own in CI.
 
 No e2e suite drives a simulator (6.2).
 
@@ -296,7 +299,7 @@ a merge.
 
 - `.github/workflows/check.yml` job `check` runs `yarn install --immutable` and exactly
   `yarn check`. The same workflow runs `gitleaks` and, on pull requests, `pr-title`.
-- `.github/workflows/e2e-review.yml` runs `yarn e2e`.
+- `.github/workflows/e2e-review.yml` runs `yarn e2e`, and the hostile Storybook in WebKit and Firefox.
 - `lefthook.yml`, installed by the root `postinstall`: `pre-commit` runs Prettier and ESLint
   with `--fix` on staged files; `commit-msg` runs commitlint; `pre-push` runs `yarn check`.
 

@@ -71,6 +71,9 @@ A story that renders differently each time (a clock, a random id, an endless ani
 [Make stories deterministic](prepare-your-app.md#4-make-stories-deterministic), or skip it with
 `parameters.targus.skip`.
 
+The same build can be [published](published-storybook.md), for reviewers to use the stories live beside
+their captures.
+
 ## Several stories at a time
 
 targus captures several stories at once: half as many as the machine has processors, from 2 to 8.

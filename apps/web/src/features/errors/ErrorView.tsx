@@ -84,11 +84,19 @@ function reloadPage(): void {
   globalThis.location.reload();
 }
 
+interface SomethingWrongProps {
+  readonly error: Error;
+  readonly title?: string;
+}
+
 /**
  * Anything else that went wrong. Trying again reads what failed once more; for a page that is older
  * than the server that cannot help, so it loads the page itself again.
  */
-function SomethingWrong({ error }: { readonly error: Error }): ReactElement {
+function SomethingWrong({
+  error,
+  title = 'Something went wrong',
+}: SomethingWrongProps): ReactElement {
   const queryClient = useQueryClient();
   const outdated = error instanceof OutdatedPageError;
   const retry = (): void => {
@@ -96,8 +104,8 @@ function SomethingWrong({ error }: { readonly error: Error }): ReactElement {
   };
   return (
     <section className="panel" role="alert">
-      <PageTitle parts={['Something went wrong']} />
-      <h1>Something went wrong</h1>
+      <PageTitle parts={[title]} />
+      <h1>{title}</h1>
       <p>{error.message}</p>
       <RequestId requestId={requestIdOf(error)} />
       <div className="panel-actions">
@@ -114,10 +122,13 @@ function SomethingWrong({ error }: { readonly error: Error }): ReactElement {
 
 /**
  * Turns a failed query into the right page: sign in, no access, not found, or a generic error.
- * Each but the sign-in page shows the request id when the API answered with one.
+ * Each but the sign-in page shows the request id when the API answered with one. `what` names the
+ * part of a page that failed: then a 403 or 404 says nothing about the page itself.
  */
-export function ErrorView({ error }: { readonly error: Error }): ReactElement {
+export function ErrorView(props: { readonly error: Error; readonly what?: string }): ReactElement {
+  const { error, what } = props;
   if (isSignedOut(error)) return <SignedOut />;
+  if (what !== undefined) return <SomethingWrong error={error} title={`Could not load ${what}`} />;
   const requestId = requestIdOf(error);
   if (error instanceof ApiRequestError) {
     if (error.status === 403) return <Forbidden message={error.message} requestId={requestId} />;

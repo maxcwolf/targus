@@ -29,7 +29,7 @@ the same change.
 | [0012](0012-personal-accounts-as-single-member-orgs.md) | Personal accounts as single-member orgs | accepted, amended by [0024](0024-personal-account-owner-by-github-account-id.md) |
 | [0013](0013-guarded-single-batch-build-writes.md) | Guarded single-batch writes for build results and reviews | accepted, amended by [0026](0026-review-approvals-and-check-runs-follow-the-review-version.md), [0031](0031-replayable-results-submission.md) and [0060](0060-what-a-build-costs-and-how-long-it-is-kept.md) |
 | [0014](0014-upload-record-grants-image-access.md) | An upload record, not a hash, grants a project access to an image | accepted, amended by PR #10 and PR #24 |
-| [0015](0015-same-origin-session-writes-and-hashed-session-ids.md) | Same-origin checks on session writes, and hashed session ids | accepted, amended by [0053](0053-access-follows-the-github-account.md) |
+| [0015](0015-same-origin-session-writes-and-hashed-session-ids.md) | Same-origin checks on session writes, and hashed session ids | accepted, amended by [0052](0052-published-storybooks-run-in-a-sandbox.md) and [0053](0053-access-follows-the-github-account.md) |
 | [0016](0016-cli-measures-server-classifies.md) | The CLI measures the diff, the server classifies the story | accepted, amended by [0028](0028-server-owns-the-diff-threshold.md), [0032](0032-results-name-the-baseline-they-were-diffed-against.md) and [0055](0055-a-few-pixels-not-a-share-of-the-image.md) |
 | [0017](0017-relative-imports-name-the-typescript-file.md) | Relative imports name the TypeScript file | accepted, amended by [0034](0034-published-declarations-name-the-js-file.md) |
 | [0018](0018-squash-merges-only.md) | Squash merges only, so every commit on main is a Conventional Commit | accepted |

@@ -115,3 +115,13 @@ export async function targusRun(
   if (buildId === undefined) throw new Error(`targus run printed no build id:\n${stdout}`);
   return { buildId, stdout, exitCode };
 }
+
+/** Run `targus publish <args>` in this repo, and answer with the page of the Storybook it names. */
+export async function targusPublish(token: string, args: readonly string[]): Promise<string> {
+  const env = cliEnv(token, repoRoot);
+  const command = [cliBin, 'publish', ...args];
+  const { stdout } = await execFileAsync(process.execPath, command, { cwd: repoRoot, env });
+  const page = /^storybook: (\S+)$/m.exec(stdout)?.[1];
+  if (page === undefined) throw new Error(`targus publish printed no address:\n${stdout}`);
+  return page;
+}

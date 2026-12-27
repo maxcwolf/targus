@@ -18,6 +18,14 @@ const worker = {
 };
 const webServerCommand = [...workerSetupCommands(worker), workerDevCommand(worker)].join(' && ');
 
+const chromium = { name: 'chromium', use: { ...devices['Desktop Chrome'] } };
+// What a sandbox lets through is decided by the browser, and they differ (ADR 0052).
+const testMatch = 'hostile-storybook.spec.ts';
+const otherBrowsers = [
+  { name: 'webkit', use: { ...devices['Desktop Safari'] }, testMatch },
+  { name: 'firefox', use: { ...devices['Desktop Firefox'] }, testMatch },
+];
+
 export default defineConfig({
   testDir: '.',
   testMatch: '**/*.spec.ts',
@@ -33,7 +41,7 @@ export default defineConfig({
     baseURL,
     trace: 'on-first-retry',
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: e2eConfig.otherBrowsers ? otherBrowsers : [chromium],
   webServer: {
     // Apply the migrations to a fresh local D1, build the review UI, then serve it and the API
     // from one local Worker, as in production, with known secrets (ADMIN_TOKEN, SESSION_SECRET,

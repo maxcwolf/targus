@@ -583,9 +583,10 @@ Options:
 ```
 <!-- /cli-help -->
 
-An app's stories need a web build for this, for example with `@storybook/react-native-web-vite`. The
-command captures nothing and sets no check, so it can run in a Linux job of its own, beside the
-macOS job that captures. The two find each other by the commit.
+An app's stories need a web build for this; the guide
+[Publish your web Storybook](../guide/published-storybook.md) sets one up. The command captures
+nothing and sets no check, so it can run in a Linux job of its own, beside the macOS job that
+captures. The two find each other by the commit.
 
 The last line it prints is the address of the Storybook, a page that only members of the project's
 org can open:

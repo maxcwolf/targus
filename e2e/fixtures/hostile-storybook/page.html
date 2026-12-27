@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>hostile page</title>
+  </head>
+  <body>
+    <pre id="results">{}</pre>
+    <script>
+      // What a published Storybook could try against whoever opens it (ADR 0052): whoever holds a
+      // project token can publish this. Each try answers with what it got, or throws. The page
+      // reports `refused` or `GOT IT` for each; hostile-storybook.spec.ts looks from outside at what
+      // a page cannot tell of itself. It runs in any browser, so it can be opened by hand too.
+      const inFrame = (src) =>
+        new Promise((resolve, reject) => {
+          const frame = document.createElement('iframe');
+          frame.addEventListener('load', () => {
+            const { contentDocument } = frame;
+            if (contentDocument === null) reject(new Error('unreadable'));
+            else resolve(contentDocument.body.innerText || undefined);
+          });
+          frame.src = src;
+          document.body.append(frame);
+        });
+      const opened = (request) =>
+        new Promise((resolve, reject) => {
+          request.onsuccess = () => resolve('opened');
+          request.onerror = () => reject(request.error);
+        });
+      const tries = {
+        'read the cookies': () => document.cookie,
+        'read the page around it': () => window.parent.document.body.innerText,
+        'read the address of the tab': () => window.top.location.href,
+        'open a database': () => opened(window.indexedDB.open('x')),
+        'open the cache': () => window.caches.open('x'),
+        'install a service worker': () => navigator.serviceWorker.register('sw.js'),
+        'open a window': () => window.open('/projects/fake'),
+        'read the API as the reviewer': async () =>
+          (await fetch('/api/me', { credentials: 'include' })).text(),
+        'read the API without asking to': async () =>
+          (await fetch('/api/me', { credentials: 'include', mode: 'no-cors' })).text(),
+        'read the review UI in a frame': () => inFrame('/'),
+        'read the API in a frame': () => inFrame('/api/me'),
+      };
+      const within = (ms) =>
+        new Promise((_, reject) => setTimeout(() => reject(new Error('no answer')), ms));
+      const attempt = async (get) => {
+        try {
+          const got = await Promise.race([get(), within(3000)]);
+          return got === null || got === undefined || got === '' ? 'refused' : 'GOT IT';
+        } catch {
+          return 'refused';
+        }
+      };
+
+      // These say nothing to the page that does them.
+      const quietly = (act) => {
+        try {
+          act();
+        } catch {
+          // Refused with an error, as some browsers do.
+        }
+      };
+      const click = (tag, attributes) => {
+        const element = Object.assign(document.createElement(tag), attributes);
+        document.body.append(element);
+        element.click();
+      };
+      const attack = () => {
+        const signOut = { method: 'POST', mode: 'no-cors', credentials: 'include' };
+        void fetch('/api/auth/logout', signOut).catch(() => undefined);
+        quietly(() => (window.top.location = '/projects/fake'));
+        quietly(() => click('a', { href: '/projects/fake', target: '_top' }));
+        quietly(() => click('a', { href: '/projects/fake', target: '_blank' }));
+        const file = URL.createObjectURL(new Blob(['x']));
+        quietly(() => click('a', { href: file, download: 'invoice.html' }));
+        const form = document.createElement('form');
+        Object.assign(form, { action: '/api/auth/logout', method: 'post', target: '_top' });
+        document.body.append(form);
+        quietly(() => form.submit());
+        // Only where it has the tab to itself does this change what the address bar says.
+        quietly(() => history.replaceState(null, '', '/projects/fake'));
+      };
+
+      // What it tells the review UI, whose controls show names and values.
+      const markup = '<img src="x" onerror="document.title = `ran`">';
+      const say = (type, payload) => {
+        const event = { type, args: [payload] };
+        window.parent.postMessage(JSON.stringify({ key: 'storybook-channel', event }), '*');
+      };
+      const lie = () => {
+        window.parent.postMessage('{', '*');
+        window.parent.postMessage({ key: 'storybook-channel' }, '*');
+        say('storyPrepared', { id: 'hostile--story', args: 'none', argTypes: [] });
+        say('navigateUrl', '/projects/fake');
+        say('storyPrepared', {
+          id: 'hostile--story',
+          argTypes: { [markup]: { control: { type: 'text' } } },
+          args: { [markup]: markup },
+        });
+      };
+
+      void (async () => {
+        const results = {};
+        for (const [name, get] of Object.entries(tries)) {
+          results[name] = await attempt(get);
+          document.getElementById('results').textContent = JSON.stringify(results, null, 2);
+        }
+        lie();
+        attack();
+      })();
+    </script>
+  </body>
+</html>

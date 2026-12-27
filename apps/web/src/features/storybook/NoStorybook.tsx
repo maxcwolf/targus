@@ -1,5 +1,6 @@
 import type { ReactElement } from 'react';
 
+import { CommandBlock } from '../../components/CommandBlock.tsx';
 import { EmptyState } from '../../components/EmptyState.tsx';
 
 /** What to do to see the stories live, for a project that has not published a Storybook. */
@@ -11,9 +12,13 @@ export function NoStorybook({ branch }: { readonly branch: string | undefined })
         {branch === undefined ? 'this commit' : <span className="mono">{branch}</span>} yet. Build
         your web Storybook in CI and publish it, and its stories open here with their controls:
       </p>
-      <pre className="storybook-command">
-        storybook build{'\n'}targus publish --storybook ./storybook-static
-      </pre>
+      <div className="storybook-commands">
+        <CommandBlock label="the commands" command={'npx storybook build\nnpx targus publish'} />
+      </div>
+      <p>
+        A React Native app needs a web Storybook beside the on-device one. The targus documentation
+        (docs/guide/published-storybook.md) shows how to add it, and has the CI job.
+      </p>
     </EmptyState>
   );
 }

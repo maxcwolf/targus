@@ -34,7 +34,7 @@ function Content(props: {
       return <FullStorybook key={published.storybook.id} {...published} entry={entry} />;
     }
     case 'error':
-      return <ErrorView error={published.error} />;
+      return <ErrorView error={published.error} what="the published Storybook" />;
     case 'none':
       return <NoStorybook branch={search.branch} />;
     default:

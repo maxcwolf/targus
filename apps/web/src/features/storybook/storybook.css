@@ -23,18 +23,10 @@
   position: absolute;
   inset: 0;
 }
-.storybook-command {
-  display: inline-block;
-  max-width: 100%;
-  margin: var(--space-3) 0 0;
-  padding: 10px var(--space-3);
-  border-radius: var(--radius);
-  background: var(--fill);
-  color: var(--text);
-  font-family: var(--mono);
-  font-size: var(--fs-sm);
+.storybook-commands {
+  max-width: 360px;
+  margin: var(--space-3) auto 0;
   text-align: left;
-  overflow-x: auto;
 }
 .controls {
   padding: var(--space-3) var(--space-4);

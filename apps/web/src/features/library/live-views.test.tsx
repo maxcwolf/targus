@@ -116,20 +116,36 @@ describe('the views of a story', () => {
     );
   });
 
-  it('tell how to publish when there is no Storybook', async () => {
-    apiState.storybook = null;
-    renderApp(`${library}?story=button--primary&view=interactive`);
-
-    expect(await screen.findByText(/targus publish --storybook/)).toBeInTheDocument();
-    expect(viewNames()).toEqual(['Captures', 'Interactive']);
-  });
-
   it('say when the Storybook lacks the story', async () => {
     renderApp(`${library}?story=card--default&view=interactive`);
 
     expect(
       await screen.findByText('This story is not in the published Storybook'),
     ).toBeInTheDocument();
+  });
+});
+
+describe('the live view without a Storybook to show', () => {
+  it('tells how to publish one', async () => {
+    apiState.storybook = null;
+    renderApp(`${library}?story=button--primary&view=interactive`);
+
+    expect(await screen.findByText(/npx targus publish/)).toBeInTheDocument();
+    // An app with an on-device Storybook alone has no web one to build yet.
+    expect(screen.getByText(/docs\/guide\/published-storybook\.md/)).toBeInTheDocument();
+    expect(viewNames()).toEqual(['Captures', 'Interactive']);
+  });
+
+  it('says what is wrong when it cannot be loaded, which is no lack of access', async () => {
+    const reason = 'a published Storybook opens only over https';
+    server.use(http.get('*/link-1/index.json', () => apiError(403, 'forbidden', reason)));
+    renderApp(`${library}?story=button--primary&view=interactive`);
+
+    const problem = await screen.findByRole('alert');
+    expect(problem).toHaveTextContent('Could not load the published Storybook');
+    expect(problem).toHaveTextContent(reason);
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    expect(screen.queryByText('No access')).not.toBeInTheDocument();
   });
 });
 

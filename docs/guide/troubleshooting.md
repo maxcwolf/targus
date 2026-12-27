@@ -487,6 +487,17 @@ Pass what `storybook build` wrote, of Storybook 7 or later, and keep large media
 its exit code. `storybook: not published by this run, since there is no <dir>` is no problem when
 another job of the workflow publishes it.
 
+## Could not load the published Storybook
+
+```text
+a published Storybook opens only over https, and in Safari 16.4 or another browser as new
+```
+
+The browser did not say what it loads the files of the Storybook for, so targus cannot tell a frame
+from a tab, where the Storybook could pass itself off as targus. Browsers say so since 2023 at the
+latest, and only over https or on `localhost`. Open targus at its https address, and update the browser.
+If both are right, something between them removes the `Sec-Fetch-Dest` header.
+
 ## The props of a story are missing
 
 ```

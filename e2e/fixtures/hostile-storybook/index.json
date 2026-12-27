@@ -1,0 +1,11 @@
+{
+  "v": 5,
+  "entries": {
+    "hostile--story": {
+      "id": "hostile--story",
+      "title": "Hostile",
+      "name": "Story",
+      "type": "story"
+    }
+  }
+}

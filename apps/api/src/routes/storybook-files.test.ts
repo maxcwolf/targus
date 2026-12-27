@@ -16,8 +16,13 @@ import {
 // Every row of the threat model of ADR 0052 that the server is responsible for has a test here
 // or in storybook-response.test.ts, storybook-link.test.ts and storybooks.test.ts.
 
+/** As the preview asks for a file of its own, unless told otherwise. */
 const get = (path: string, headers: Record<string, string> = {}) =>
-  call(path, { headers }, storybookApp);
+  call(
+    path,
+    { headers: { 'sec-fetch-dest': 'empty', 'sec-fetch-site': 'cross-site', ...headers } },
+    storybookApp,
+  );
 
 /** A project with `files` published, seen by a member of its org. */
 async function published(files: Readonly<Record<string, string>> = smallStorybook) {
@@ -142,6 +147,20 @@ describe('who asks for a Storybook file', () => {
   });
 });
 
+describe('a browser that does not say what a Storybook file is for', () => {
+  it('gets nothing, as it may be for a tab', async () => {
+    const { baseUrl } = await published();
+
+    for (const file of ['iframe.html', 'assets/iframe.js']) {
+      const response = await call(`${baseUrl}${file}`, {}, storybookApp);
+      expect(response.status).toBe(403);
+      expect(await response.json()).toMatchObject({
+        error: { message: expect.stringContaining('Safari 16.4') as string },
+      });
+    }
+  });
+});
+
 describe('the path of a Storybook file', () => {
   it('finds names that need encoding', async () => {
     const names = ['assets/a b.js', 'assets/[id]-Ω.js', 'assets/50%.js', 'assets/%2e%2e.js'];
@@ -238,7 +257,10 @@ describe('a Storybook link', () => {
 });
 
 describe('a request a published Storybook makes to the API', () => {
-  // A browser sends no cookie from the sandbox; these are what is left if one ever did.
+  // Chromium sends no cookie from the sandbox, and Safari does, so the server must not honour it.
+  const signedIn = async (cookie: string) =>
+    (await call('/api/me', { headers: { cookie } }, storybookApp)).status === 200;
+
   it.each([{ origin: 'null' }, { origin: 'null', 'sec-fetch-site': 'cross-site' }])(
     'cannot write with the session of the reviewer (%j)',
     async (headers) => {
@@ -251,16 +273,16 @@ describe('a request a published Storybook makes to the API', () => {
       );
 
       expect(response.status).toBe(403);
-      expect((await get('/api/me', { cookie })).status).toBe(200);
+      expect(await signedIn(cookie)).toBe(true);
     },
   );
 
-  it('cannot read an answer: only its own files allow another origin', async () => {
+  it.each(['empty', 'iframe', 'image'])('is no read of the reviewer either (%s)', async (dest) => {
     const { project, cookie } = await published();
 
     for (const path of ['/api/me', `/api/projects/${project.id}/storybook?branch=main`]) {
-      const response = await get(path, { cookie, origin: 'null' });
-      expect(response.status).toBe(200);
+      const response = await get(path, { cookie, origin: 'null', 'sec-fetch-dest': dest });
+      expect(response.status).toBe(403);
       expect(response.headers.get('access-control-allow-origin')).toBeNull();
     }
   });

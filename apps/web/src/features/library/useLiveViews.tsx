@@ -96,7 +96,8 @@ function LiveTools(props: {
 function waiting({ published, branch }: LiveViewsOptions): ReactElement {
   if (published.status === 'loading')
     return <Skeleton label="Loading Storybook…" variant="viewer" />;
-  if (published.status === 'error') return <ErrorView error={published.error} />;
+  if (published.status === 'error')
+    return <ErrorView error={published.error} what="the published Storybook" />;
   if (published.status !== 'ready') return <NoStorybook branch={branch} />;
   return (
     <EmptyState title="This story is not in the published Storybook">

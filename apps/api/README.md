@@ -231,8 +231,9 @@ set them.
 CSRF (ADR 0015): a POST, PUT, PATCH or DELETE authenticated by the session cookie must be
 same-origin. Its `Origin` header, when sent, must equal the origin of `PUBLIC_URL`, and its
 `Sec-Fetch-Site`, when sent, must be `same-origin`; a write with neither header, or failing
-either check, answers 403 `forbidden`. Reads are not checked, and neither is any request with an
-`Authorization` header (the CLI), since another site cannot make a browser send one. So
+either check, answers 403 `forbidden`. A read gets 403 when `Sec-Fetch-Site` says it is for another
+page, unless it is for a tab, as when somebody follows a link (ADR 0052). A request with an
+`Authorization` header (the CLI) is not checked, since another site cannot make a browser send one. So
 `PUBLIC_URL` must be the origin the browser is on: when the review UI runs from the Vite dev
 server (`yarn workspace @targus/web dev`, which proxies `/api` to `TARGUS_API_URL`, by default
 this Worker on `http://localhost:8787`), set `PUBLIC_URL=http://localhost:5173` in `.dev.vars`,
@@ -255,10 +256,11 @@ branch again answers with the same Storybook.
 
 The files run script that is not ours, on our own host. So every response of
 `/api/storybook-files/` puts the page in a sandbox with an origin of its own, and the type of a file
-comes from its extension, never from the upload (`src/routes/storybook-response.ts`). The sandbox
-sends no cookies, so the signed token in the path is the permission: it opens one Storybook for
-four to eight hours, is given only to members of the project's org, and must be kept out of logs
-and messages. Changing `SESSION_SECRET` ends every link.
+comes from its extension, never from the upload (`src/routes/storybook-response.ts`). It is served to a
+frame only: a tab is redirected to the review UI, and a browser that sends no `Sec-Fetch-Dest`, such as
+any over plain http but for `localhost`, gets 403. The session is not read here, so the signed token
+in the path is the permission: it opens one Storybook for four to eight hours, is given only to
+members of the project's org, and must be kept out of logs and messages. Changing `SESSION_SECRET` ends every link.
 
 A first visit to a story costs 28 to 42 requests to the Worker, each with a read of the Storybook's
 row, and later ones are mostly cached for four hours. A thousand first visits are about a third of

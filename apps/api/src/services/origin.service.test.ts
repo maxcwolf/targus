@@ -9,6 +9,7 @@ const write = (headers: Partial<RequestOrigin>): RequestOrigin => ({
   method: 'POST',
   origin: undefined,
   secFetchSite: undefined,
+  secFetchDest: undefined,
   ...headers,
 });
 
@@ -24,11 +25,14 @@ describe('assertSameOrigin', () => {
     }).not.toThrow();
   });
 
-  it.each(['GET', 'HEAD', 'OPTIONS'])('lets %s through from anywhere', (method) => {
-    const request = { method, origin: 'https://evil.test', secFetchSite: 'cross-site' };
+  it.each(['GET', 'HEAD', 'OPTIONS'])('lets %s through for a tab, from anywhere', (method) => {
+    const request = write({ method, secFetchSite: 'cross-site', secFetchDest: 'document' });
     expect(() => {
       assertSameOrigin(deps, request);
     }).not.toThrow();
+    expect(() => {
+      assertSameOrigin(deps, { ...request, secFetchDest: 'iframe' });
+    }).toThrow('is cross-site');
   });
 
   it.each([
