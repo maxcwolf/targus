@@ -53,7 +53,8 @@ Step 3, set the app up:
 3. Do what it lists under "You have to do this yourself". If it says that nothing opens Storybook when
    the app starts, show me the change to the entry file first, since it is the app's.
 4. Read the changed .rnstorybook/preview.tsx: withTargus has to be last in `decorators`, except that a
-   decorator that renders nothing until it has loaded something (fonts, translations) goes after it.
+   decorator that renders nothing until it has loaded something (fonts, translations) goes after it. One
+   that calls Appearance.setColorScheme goes before it. If one does both, propose to make two of it.
 5. If App.tsx or the entry file imports both the app and Storybook, tell me that `--only-changed` will
    capture everything until the app is kept out of the Storybook bundle. Do not change it now.
 

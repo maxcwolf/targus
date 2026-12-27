@@ -62,6 +62,16 @@ takes the next picture.
 - A story may restore the appearance in the clean-up of an effect. React runs that while it mounts the next
   story, so `withTargus` renders a component before the story and one after it, whose effects drop what the
   clean-up has set and keep what the new story has.
+- A decorator outside `withTargus` stays mounted when the story is mounted anew, so React does not run its
+  effects again. What it sets as it mounts, or as its effects run again, is kept for as long as the story is
+  on screen. React runs effects from the inside out, so an effect right around the story tells them
+  apart: what is set after it, before React is done, is of a decorator outside. So is what is set after the
+  `rendering` phase of a story until that is mounted, by a decorator that shows nothing until it has loaded
+  something. The CLI takes an own appearance for gone when a story starts anew, so the app then says again
+  that there is one.
+- Storybook says that a story is rendered before React is done with it, so the `loading` phase of the next one
+  can come before the effects of this one. From then on, those of the story and of the decorators around it
+  set nothing. Otherwise the next story would be dark in some runs and light in others.
 
 A story that sets the appearance keeps it in every variant, and `withTargus` says so (`ownAppearance`), so
 nothing waits for it to follow. The capture ends with a warning that names the snapshots which are not in the
@@ -112,6 +122,13 @@ the reason. "Does not exist", which `defaults` says of a key that was never set,
 - What the app sets with `Appearance.setColorScheme` after its first story is there counts as that story's.
   On Android `withTargus` does not see what the app sets before the CLI has told it of the capture, so
   there the first story that sets another one ends the app's own.
+- What a decorator outside `withTargus` sets once the story is there, as after loading a choice of the user,
+  counts as the story's, and is lost when the story is mounted anew. The guide has such a decorator stand
+  before `withTargus`.
+- One that sets dark in a dark theme, and does nothing in a light one, leaves the light mode after a dark one
+  dark, as Storybook does without targus. An effect that sets nothing looks the same as one that did not run.
+- What a story sets in an effect after a state change in a layout effect counts as set from outside, since React
+  runs both in one go, and lasts as long as the story.
 - A story in a full-screen Modal takes about two seconds more for the other appearance, five the first time.
 - A story that crashes costs two launches of the app, one that opens a dialog up to two.
 - A story that crashes the app only now and then passes when its second try works. The log has a line

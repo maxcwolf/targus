@@ -14,6 +14,17 @@ let current: unknown = unset;
 let beforeMount: unknown = unset;
 /** What the story that is being mounted has set so far. */
 let held: unknown = unset;
+/** What is there without the story: what a decorator outside `withTargus` has set for it, or `ofApp`. */
+let base: unknown = unset;
+/**
+ * Whose effects React runs now: those of the story, with the decorators inside `withTargus`; those of
+ * the decorators outside; or, of either, those of a story that has ended.
+ */
+let turn: 'story' | 'outside' | 'ended' = 'story';
+/** The story before, while Storybook goes on to the next. React may not be done with it. */
+let ended: string | null = null;
+/** The next story is to be rendered, but a decorator outside `withTargus` may still be loading. */
+let isAwaited = false;
 let isWatched = false;
 let hasStory = false;
 /** Calls the method of the native module itself. */
@@ -27,8 +38,10 @@ export function watchColorScheme(): void {
   isWatched = true;
   try {
     put = watchMethod(nativeModule('Appearance'), 'setColorScheme', (open, [scheme]) => {
+      if (turn === 'ended') return undefined;
       current = scheme ?? unset;
       if (!hasStory) ofApp = current;
+      if (!hasStory || isAwaited || turn === 'outside') base = beforeMount = held = current;
       tell(current !== ofApp);
       return open();
     });
@@ -51,9 +64,34 @@ function setScheme(scheme: unknown): void {
   tell(scheme !== ofApp);
 }
 
-/** Another story comes, or Storybook starts this one anew: what was set for this one goes with it. */
-export function putBackColorScheme(): void {
+/** Another story comes: all that was set for this one goes with it, and it can set nothing any more. */
+export function endColorScheme(storyId: string): void {
+  ended = storyId;
+  isAwaited = false;
+  base = ofApp;
   setScheme(ofApp);
+}
+
+/** Its `beforeEach` is done. Until it is mounted, only decorators outside `withTargus` set anything. */
+export function awaitStoryScheme(): void {
+  isAwaited = true;
+}
+
+/** The story and the decorators inside `withTargus` are being rendered. */
+export function arriveStoryScheme(storyId: string): void {
+  if (storyId !== ended) isAwaited = false;
+}
+
+/** The capture is done with the story on screen, but the decorators around it stay. */
+export function leaveColorScheme(): void {
+  setScheme(ofApp);
+}
+
+/** Storybook starts the story on screen anew, and calls its `beforeEach` again. */
+export function putBackColorScheme(): void {
+  setScheme(base);
+  // Again, also when nothing has changed: the CLI takes what was set for this story to be gone.
+  if (base !== ofApp) tell(true);
 }
 
 /** The story on screen is mounted anew, and Storybook does not know: only what it has set itself goes. */
@@ -73,6 +111,24 @@ export function holdStoryScheme(): void {
 }
 
 /** What was set since then is of the story before, which cleaned up after itself. */
-export function restoreStoryScheme(): void {
-  setScheme(held);
+export function restoreStoryScheme(storyId: string): void {
+  if (storyId !== ended) setScheme(held);
+  enterStoryScheme(storyId);
+  // Once React has run the effects of the whole app, and before anything that those of the story await.
+  void Promise.resolve().then(leaveStoryScheme);
+}
+
+/** What is set from now on is of the story, or of a decorator inside `withTargus`. */
+export function enterStoryScheme(storyId: string): void {
+  turn = storyId === ended ? 'ended' : 'story';
+}
+
+/** The story has had its turn: what is set from now on is of the decorators outside `withTargus`. */
+export function exitStoryScheme(storyId: string): void {
+  turn = storyId === ended ? 'ended' : 'outside';
+}
+
+/** React is done with the effects of the story, or with taking it down. */
+export function leaveStoryScheme(): void {
+  turn = 'story';
 }

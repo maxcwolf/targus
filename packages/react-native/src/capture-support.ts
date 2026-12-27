@@ -1,4 +1,11 @@
-import { followStoryScheme, putBackColorScheme, rewindColorScheme } from './color-scheme.ts';
+import {
+  awaitStoryScheme,
+  endColorScheme,
+  followStoryScheme,
+  leaveColorScheme,
+  putBackColorScheme,
+  rewindColorScheme,
+} from './color-scheme.ts';
 import { setOwnAppearance, takeDownStory } from './drawn-settings.ts';
 import { imagesLoaded } from './images-loaded.ts';
 import { isTargus } from './is-targus.ts';
@@ -111,8 +118,10 @@ export function resizeStory(
  * one now. It does nothing for a story that is on screen already, which keeps what it has set.
  */
 function onPhase(payload: unknown): void {
-  const isNext = read(payload, 'storyId') !== current;
-  if (isNext && read(payload, 'newPhase') === 'loading') putBackColorScheme();
+  if (read(payload, 'storyId') === current) return;
+  const phase = read(payload, 'newPhase');
+  if (phase === 'loading') endColorScheme(current);
+  if (phase === 'rendering') awaitStoryScheme();
 }
 
 function answer(channel: CaptureChannel, resolve: () => CaptureChannel | undefined): void {
@@ -125,7 +134,7 @@ function answer(channel: CaptureChannel, resolve: () => CaptureChannel | undefin
   });
   channel.on?.(globalsEvent, putBackColorScheme);
   channel.on?.(takeDownEvent, () => {
-    putBackColorScheme();
+    leaveColorScheme();
     takeDownStory();
   });
   channel.on?.(remountEvent, (payload) => {

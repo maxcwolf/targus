@@ -33,6 +33,33 @@ interface Indicator {
 export const isTallPhone = ({ width, height }: Size): boolean => height > 2 * width;
 
 /**
+ * How tall the status bar of an iPhone without a home button is, by the height of its screen, both in
+ * pixels: `safeAreaInsets.top` on simulators of iOS 26.2 and 27.2 for the phones since the iPhone 17,
+ * and as Apple gives it for older ones. The tallest one counts where two share a height.
+ */
+const statusBarHeights: ReadonlyMap<number, number> = new Map([
+  [1792, 96],
+  [2436, 150],
+  [2532, 141],
+  [2556, 177],
+  [2622, 186],
+  [2688, 132],
+  [2736, 204],
+  [2778, 141],
+  [2796, 177],
+  [2868, 186],
+]);
+
+/**
+ * How many rows at the top of a screenshot are the system's. A screen that is not listed gets a share
+ * of its height: 7% for a tall phone, and 3% for an iPad or an iPhone with a home button.
+ */
+export function statusBarHeight(screen: Size): number {
+  if (!isTallPhone(screen)) return Math.ceil(screen.height * 0.03);
+  return statusBarHeights.get(screen.height) ?? Math.ceil(screen.height * 0.07);
+}
+
+/**
  * The indicator of a screen, measured on simulators of iOS 18.3 (ADR 0055). That of a tall iPhone is
  * 5 points tall, 8 from the bottom, and 0.357 of the width.
  */

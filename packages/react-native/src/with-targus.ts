@@ -208,7 +208,7 @@ export const withTargus: TargusDecorator = (Story, context) => {
         mountKey: story.key,
         report: reportSettings,
         onRemount: onResize,
-        children: withStoryScheme(`${context.id} ${story.key ?? ''}`, story),
+        children: withStoryScheme(context.id, story.key ?? '', story),
       })
     : story;
 };

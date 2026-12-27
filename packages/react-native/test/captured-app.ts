@@ -66,8 +66,8 @@ export async function load(): Promise<void> {
   ({ withTargus } = await import('../src/with-targus.ts'));
 }
 
-export const decorated = (Story: ComponentType, id = 'a--b'): ReactElement =>
-  withTargus(Story, { id });
+export const decorated = (Story: ComponentType, id = 'a--b', globals?: unknown): ReactElement =>
+  withTargus(Story, { id, globals });
 
 export async function render(story: ReactElement): Promise<ReactTestRenderer> {
   let renderer: ReactTestRenderer | undefined;
@@ -115,6 +115,22 @@ afterEach(() => {
   }
 });
 
+export const rerender = (renderer: ReactTestRenderer, story: ReactElement) =>
+  act(() => {
+    renderer.update(story);
+    return Promise.resolve();
+  });
+
+/** What Storybook does before it renders another story, with its `beforeEach` in between. */
+export function enterStory(id: string, beforeEach: () => void = () => undefined): void {
+  app.channelListeners.get('setCurrentStory')?.({ storyId: id });
+  const enter = (newPhase: string) =>
+    app.channelListeners.get('storyRenderPhaseChanged')?.({ storyId: id, newPhase });
+  enter('loading');
+  beforeEach();
+  enter('rendering');
+}
+
 /** Storybook is told to render the story from the start, and then hands it its context again. */
 export async function forceRemount(
   renderer: ReactTestRenderer,
@@ -124,10 +140,7 @@ export async function forceRemount(
     app.channelListeners.get('forceRemount')?.({ storyId: 'a--b' });
     return Promise.resolve();
   });
-  await act(() => {
-    renderer.update(decorated(Story));
-    return Promise.resolve();
-  });
+  await rerender(renderer, decorated(Story));
 }
 
 /** Storybook is told to show another story; `beforeEach` is what it does before it renders that. */
@@ -135,15 +148,10 @@ export async function select(
   renderer: ReactTestRenderer,
   id: string,
   Story: ComponentType = () => null,
-  beforeEach: () => void = () => undefined,
+  beforeEach?: () => void,
 ): Promise<void> {
   await act(() => {
-    app.channelListeners.get('setCurrentStory')?.({ storyId: id });
-    const enter = (newPhase: string) =>
-      app.channelListeners.get('storyRenderPhaseChanged')?.({ storyId: id, newPhase });
-    enter('loading');
-    beforeEach();
-    enter('rendering');
+    enterStory(id, beforeEach);
     renderer.update(decorated(Story, id));
     return Promise.resolve();
   });

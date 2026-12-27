@@ -56,10 +56,10 @@ export function takeDownStory(): void {
   for (const { takeDown } of listeners) takeDown();
 }
 
-/** The story on screen has set the appearance itself, or no longer has. */
+/** The story on screen has set the appearance itself, which is told each time, or no longer has. */
 export function setOwnAppearance(isOwn: boolean): void {
   const { appearance, fontScale } = currentSettings();
-  if (isOwn === (current?.ownAppearance === true)) return;
+  if (!isOwn && current?.ownAppearance !== true) return;
   current = { appearance, fontScale, ...(isOwn ? { ownAppearance: true } : {}) };
   // Not at once: a decorator may set it while React renders the story.
   void Promise.resolve().then(() => {

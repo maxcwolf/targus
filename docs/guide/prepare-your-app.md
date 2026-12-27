@@ -126,7 +126,11 @@ The decorator does three things:
 Last means outermost in Storybook, so `withTargus` also catches an error thrown by one of your
 other decorators, such as a theme or a query client. If one of them renders nothing until it has
 loaded something (fonts, translations), put that one after `withTargus`: the capture then waits
-until the story itself is there.
+until the story itself is there. A decorator that calls `Appearance.setColorScheme` belongs before
+`withTargus`. If it also has to load something first, make two decorators of it. After `withTargus`, the call is
+known from one of the story only if an effect makes it before the story is there or together with it. Such a
+decorator also has to set the appearance for every theme: one that only ever sets `dark` leaves the light mode
+after a dark one dark.
 
 It reports through Storybook's own channel, which only targus listens to, so it is safe to leave
 on in the Storybook your team uses every day.

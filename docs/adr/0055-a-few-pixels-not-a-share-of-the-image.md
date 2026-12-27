@@ -69,10 +69,13 @@ We will count differing pixels, and leave out of the count what is not the story
   for review. When over half of the image moved, or the movement cannot be described in 20
   rectangles, nothing says what held still, and the story stays `unstable` unjudged.
 - **`blank` looks at the app, not at the system.** On iOS a capture is blank when it has one colour
-  between the status bar and the home indicator (bottom 4%), without 3% at each side, where the
-  corners of the screen are. The status bar is the top 7% of an iPhone without a home button and 3%
-  of any other screen: with 7% an iPad's small components were taken for a blank capture. A web
-  capture has no such margins and is judged whole.
+  between the status bar and the home indicator (bottom 4.2%), without 3% at each side, where the
+  corners of the screen are. The status bar of an iPhone without a home button comes from a table, by
+  the height of the screen, since it is between 44 and 68 points tall: 7% of the height, as we had it
+  first, ends 2 pixels too early on an iPhone 17, and 8% hides a line of text at the top of an iPhone
+  17e. A tall screen that is not in the table gets 7%. The status bar is the top 3% of any other screen:
+  with 7% an iPad's small components were taken for a blank capture. A web capture has no such margins
+  and is judged whole.
 
 ## Consequences
 
@@ -103,7 +106,8 @@ We will count differing pixels, and leave out of the count what is not the story
   has other bytes, so where the approval is what decides, on `main` after the merge, it is asked for
   again.
 - The place of the home indicator was measured on iOS 18.3 and has to be measured again when Apple
-  changes it, and the iPad table grows with new sizes.
+  changes it, and the iPad table grows with new sizes. So does that of the status bars: on a new iPhone
+  whose bar is taller than 7%, a story that renders nothing is not reported as blank until it is listed.
 
 ## Alternatives considered
 
