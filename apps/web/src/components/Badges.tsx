@@ -32,6 +32,11 @@ export function ReviewPill({ review }: { readonly review: ReviewState }): ReactE
   return <span className={`pill review-${review}`}>{reviewLabel(review)}</span>;
 }
 
+/** The picture stops before the story does. */
+export function CutBadge(): ReactElement {
+  return <span className="pill">Cut</span>;
+}
+
 /** The story's changes and errors do not hold the check back. */
 export function QuarantineBadge(): ReactElement {
   return <span className="pill">Quarantined</span>;

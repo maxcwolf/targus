@@ -5,37 +5,28 @@ import type {
   StoryIndexEntry,
   StorybookChannel,
   StorySelection,
+  Surface,
+  SurfaceRequest,
 } from '@targus/core';
 import type { WebSocket } from 'ws';
 
-import { AppHungError } from '../capture/app-hung-error.ts';
 import { AppConnection } from './app-connection.ts';
+import { noFirstStory, noIndex, notConnected, unanswered, undeclared } from './channel-errors.ts';
 import {
-  noFirstStory,
-  noIndex,
-  notConnected,
-  selectionTimeout,
-  undeclared,
-} from './channel-errors.ts';
-import type { ChannelTimeouts, WsStorybookChannelOptions } from './channel-options.ts';
+  defaultReportGraceMs,
+  type ChannelTimeouts,
+  type WsStorybookChannelOptions,
+} from './channel-options.ts';
 import { ChannelServer, type ChannelConnections } from './channel-server.ts';
 import { Departure } from './departure.ts';
 import { SettingsFollower } from './settings-follower.ts';
+import { surfaceAnswer } from './surface-answer.ts';
 import { countdown, Waits } from './waits.ts';
 
 const indexRetryMs = 1000;
 
-/** How long a selection waits after `storyRendered` for a decorator nobody has seen yet. */
-export const defaultReportGraceMs = 1000;
-
 /** How often a story is selected before giving up on an app that keeps switching away from it. */
 const maxSelections = 3;
-
-/**
- * Pings without an answer that, after a selection timed out, mean the app hangs (ADR 0057): two
- * that each had a whole interval to be answered, and the one just sent, which had no time yet.
- */
-const hungAfterPings = 3;
 
 /** How long Storybook gets to redraw, in other globals, a story that is on its way out. */
 const redrawTimeoutMs = 2000;
@@ -216,6 +207,10 @@ export class WsStorybookChannel implements StorybookChannel {
     return (await this.waits.until(() => app.animating, graceMs)) ?? false;
   }
 
+  surface(storyId: string, request: SurfaceRequest): Promise<Surface> {
+    return surfaceAnswer(this.app, this.waits, storyId, request);
+  }
+
   followSettings(
     change: () => Promise<void>,
     wanted: FollowedSettings,
@@ -386,10 +381,6 @@ export class WsStorybookChannel implements StorybookChannel {
 
   /** Why a selection ran out of time; an app that has gone silent ends the capture. */
   private unanswered(storyId: string, timeoutMs: number): Error {
-    const { app } = this;
-    if (app !== undefined && app.silentPings >= hungAfterPings) {
-      return new AppHungError(app.heardDuring ?? storyId);
-    }
-    return selectionTimeout(storyId, timeoutMs, app?.tracker.progressOf(storyId), this.isAwake());
+    return unanswered(this.app, storyId, timeoutMs, this.isAwake());
   }
 }

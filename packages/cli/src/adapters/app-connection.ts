@@ -6,7 +6,12 @@ import {
   DrawnSettingsPayload,
   nativeDialogEvent,
   settingsEvent,
+  storyParametersEvent,
+  surfaceEvent,
+  SurfacePayload,
+  surfaceQueryEvent,
   type StoryIndexEntry,
+  type SurfaceRequest,
 } from '@targus/core';
 import { WebSocket, type RawData } from 'ws';
 
@@ -42,6 +47,10 @@ export class AppConnection {
   drawn: DrawnSettingsPayload | undefined;
   /** Whether its `withTargus` does more for a capture than report stories; an older one does not. */
   supportsCapture = false;
+  /** Whether its `withTargus` can measure a story, and lay it out higher (ADR 0071). */
+  answersSurface = false;
+  private surface: SurfacePayload | undefined;
+  private surfaceRequests = 0;
   private selected: string | null = null;
   private pings = 0;
   private pongs = 0;
@@ -116,6 +125,14 @@ export class AppConnection {
     this.send(animatingQueryEvent, []);
   }
 
+  /** Ask the app to lay a story out; the returned function gives its answer once it has come. */
+  askSurface(storyId: string, request: SurfaceRequest): () => SurfacePayload['answer'] | undefined {
+    this.surfaceRequests += 1;
+    const requestId = this.surfaceRequests;
+    this.send(surfaceQueryEvent, [{ requestId, storyId, ...request }]);
+    return () => (this.surface?.requestId === requestId ? this.surface.answer : undefined);
+  }
+
   /**
    * Ping the app; the returned function says whether it has answered. Storybook answers from
    * JavaScript, so an answer means that whatever was running when the ping arrived has finished.
@@ -158,7 +175,14 @@ export class AppConnection {
     if (event.type === settingsEvent) {
       this.drawn = DrawnSettingsPayload.safeParse(event.args[0]).data ?? this.drawn;
     }
+    if (event.type === storyParametersEvent) this.answersSurface = saysSurface(event.args[0]);
+    if (event.type === surfaceEvent) this.surface = SurfacePayload.safeParse(event.args[0]).data;
   }
+}
+
+/** Whether a story's report says that the app answers `askSurface`; an older one does not. */
+function saysSurface(report: unknown): boolean {
+  return typeof report === 'object' && report !== null && Reflect.get(report, 'surface') === true;
 }
 
 function parseEvent(data: RawData): ChannelEvent | null {

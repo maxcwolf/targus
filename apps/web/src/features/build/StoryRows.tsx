@@ -2,7 +2,7 @@ import { Link } from '@tanstack/react-router';
 import type { Snapshot, SkipReason } from '@targus/core/browser';
 import { memo, type ReactElement } from 'react';
 
-import { QuarantineBadge, ReviewPill, StateBadge } from '../../components/Badges.tsx';
+import { CutBadge, QuarantineBadge, ReviewPill, StateBadge } from '../../components/Badges.tsx';
 import { formatPercent, quarantinedBy } from '../../components/format.ts';
 import { OpenIcon } from '../../components/icons.tsx';
 import { Initial } from '../../components/StatusCircle.tsx';
@@ -21,6 +21,13 @@ const skipReasons: Record<SkipReason, string> = {
   unaffected: 'Not captured: nothing it uses has changed',
 };
 
+/**
+ * Whether the picture is cut where the story should have been captured whole. A list with a fixed
+ * height is not marked: it scrolls on a real device too, and a tag on every build would teach
+ * people to ignore it. The snapshot's own page says that as well.
+ */
+const isCut = ({ clipped }: Snapshot): boolean => clipped !== null && clipped.reason !== 'inner';
+
 const fromEarlier = 'Left out of this run, so shown as an earlier build captured it';
 
 /** What there is to know about the capture beyond its state; null for most. */
@@ -31,7 +38,8 @@ function noteOf(snapshot: Snapshot): string | null {
   if (state === 'removed' && isReviewable(snapshot)) return 'Removed: this build does not have it';
   if (skipReason !== null && state !== 'skipped') return fromEarlier;
   if (skipReason !== null) return skipReasons[skipReason];
-  return blank ? 'The capture is blank' : null;
+  if (blank) return 'The capture is blank';
+  return isCut(snapshot) ? 'The picture does not show all of the story' : null;
 }
 
 function Notes(props: Pick<StoryRowProps, 'snapshot' | 'failure'>): ReactElement {
@@ -63,6 +71,7 @@ function Status({ snapshot }: { readonly snapshot: Snapshot }): ReactElement {
       {isReviewable(snapshot) && snapshot.review !== 'pending' && snapshot.reviewedBy ? (
         <Initial login={snapshot.reviewedBy} />
       ) : null}
+      {isCut(snapshot) ? <CutBadge /> : null}
       {snapshot.quarantine === undefined ? null : <QuarantineBadge />}
     </span>
   );

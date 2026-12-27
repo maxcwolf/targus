@@ -105,6 +105,35 @@ describe('createFakeStorybookChannel', () => {
   });
 });
 
+describe('createFakeStorybookChannel surfaces', () => {
+  it('has stories that fit, and lays the others out as scripted', async () => {
+    const channel = createFakeStorybookChannel();
+    const own = { height: null, offset: 0 };
+    const fits = await channel.surface?.('short', own);
+    channel.setSurface('tall', ({ height }) => ({
+      window: { width: 393, height: 852 },
+      container: { y: 0, width: 393, height: height ?? 852 },
+      lists: [],
+      below: 100,
+      above: 0,
+      modal: null,
+    }));
+    channel.setSurface('broken', () => new Error('no container'));
+
+    expect(fits).toMatchObject({ below: 0, lists: [] });
+    expect(await channel.surface?.('tall', { height: 900, offset: 0 })).toMatchObject({
+      container: { height: 900 },
+      below: 100,
+    });
+    await expect(channel.surface?.('broken', own)).rejects.toThrow('no container');
+    expect(channel.surfaceRequests.map(({ storyId }) => storyId)).toEqual([
+      'short',
+      'tall',
+      'broken',
+    ]);
+  });
+});
+
 describe('createFakeStorybookChannel leftovers', () => {
   it('says which story animates', async () => {
     const channel = createFakeStorybookChannel();

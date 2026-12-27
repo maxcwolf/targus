@@ -4,7 +4,7 @@ import { newBuild, newProject, snapshotRecord } from '../../test/support/fixture
 import { createRecordingGitHub } from '../../test/support/github-recorder.ts';
 import { signInReviewer } from '../../test/support/in-memory-auth.ts';
 import { createTestDeps, type TestDeps } from '../../test/support/in-memory.ts';
-import { pngFixture } from '../../test/support/png.ts';
+import { bytesOf, pngFixture } from '../../test/support/png.ts';
 import type { Project } from '../ports/project-repository.ts';
 import { canAccessProject } from './access.service.ts';
 import { getBuild, listBuilds, listSnapshots } from './build.service.ts';
@@ -210,7 +210,7 @@ describe('an image both orgs uploaded', () => {
     await uploadImage(deps, b, png.hash, png.bytes);
     const principal = { kind: 'reviewer', reviewer: octocat } as const;
 
-    expect(await getImage(deps, principal, png.hash)).toEqual(png.bytes);
+    expect(await bytesOf(getImage(deps, principal, png.hash))).toEqual(png.bytes);
   });
 });
 
@@ -228,7 +228,7 @@ describe('an image only the other org uploaded', () => {
     await expect(
       getImage(deps, { kind: 'reviewer', reviewer: octocat }, png.hash),
     ).rejects.toMatchObject({ code: 'not_found' });
-    expect(await getImage(deps, { kind: 'reviewer', reviewer: hubot }, png.hash)).toEqual(
+    expect(await bytesOf(getImage(deps, { kind: 'reviewer', reviewer: hubot }, png.hash))).toEqual(
       png.bytes,
     );
   });

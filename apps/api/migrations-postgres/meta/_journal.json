@@ -71,6 +71,13 @@
       "when": 1798331777603,
       "tag": "0009_image_thumbnails",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798335592952,
+      "tag": "0010_snapshot_clipped",
+      "breakpoints": true
     }
   ]
 }

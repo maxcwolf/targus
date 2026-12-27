@@ -1,7 +1,9 @@
 import { TargusError, type CaptureMode } from '@targus/core';
 
+import { AppHungError } from '../capture/app-hung-error.ts';
 import { unfinishedPlay } from '../capture/play-error.ts';
 import { formatDuration } from '../duration.ts';
+import type { AppConnection } from './app-connection.ts';
 import type { ChannelConnections } from './channel-server.ts';
 import type { StoryProgress } from './story-tracker.ts';
 
@@ -45,8 +47,27 @@ export function undeclared(
   );
 }
 
+/**
+ * Pings without an answer that, after a selection timed out, mean the app hangs (ADR 0057): two
+ * that each had a whole interval to be answered, and the one just sent, which had no time yet.
+ */
+const hungAfterPings = 3;
+
+/** Why a selection ran out of time; an app that has gone silent ends the capture. */
+export function unanswered(
+  app: AppConnection | undefined,
+  storyId: string,
+  timeoutMs: number,
+  isAwake: boolean,
+): Error {
+  if (app !== undefined && app.silentPings >= hungAfterPings) {
+    return new AppHungError(app.heardDuring ?? storyId);
+  }
+  return selectionTimeout(storyId, timeoutMs, app?.tracker.progressOf(storyId), isAwake);
+}
+
 /** Why a selection ran out of time in an app that still answers, by how far the story got. */
-export function selectionTimeout(
+function selectionTimeout(
   storyId: string,
   timeoutMs: number,
   progress: StoryProgress | undefined,

@@ -29,6 +29,8 @@ export const ChromaticParameters = z.object({
   ignoreSelectors: z.array(z.string().min(1)).optional(),
   diffThreshold: DiffThreshold.optional(),
   diffIncludeAntiAliasing: z.boolean().optional(),
+  /** Read on a device, where true captures the screen only, as `fullHeight: false` (ADR 0071). */
+  cropToViewport: z.boolean().optional(),
 });
 export type ChromaticParameters = z.infer<typeof ChromaticParameters>;
 
@@ -66,25 +68,31 @@ function isSkipped({ targus, chromatic }: RawCaptureParameters): boolean {
   return rawKey(chromatic, 'disable') === true || rawKey(chromatic, 'disableSnapshot') === true;
 }
 
+/** The `parameters.targus` key that takes the place of a Chromatic one with another name. */
+const targusNames: Readonly<Record<string, string>> = {
+  viewports: 'modes',
+  cropToViewport: 'fullHeight',
+};
+
 /**
  * `parameters.chromatic` without what `parameters.targus` sets itself: the story does not use that
- * value, so it cannot be wrong. `viewports` is what Chromatic called `modes` before.
+ * value, so it cannot be wrong.
  */
 function chromaticOnly({ targus, chromatic }: RawCaptureParameters): unknown {
   if (typeof chromatic !== 'object' || chromatic === null) return chromatic;
-  const replaced = (key: string): boolean =>
-    isSet(rawKey(targus, key === 'viewports' ? 'modes' : key));
+  const replaced = (key: string): boolean => isSet(rawKey(targus, targusNames[key] ?? key));
   return Object.fromEntries(Object.entries(chromatic).filter(([key]) => !replaced(key)));
 }
 
 function fromChromatic(chromatic: ChromaticParameters): StoryCaptureParameters {
-  const { delay, viewports, ignoreSelectors } = chromatic;
+  const { delay, viewports, ignoreSelectors, cropToViewport } = chromatic;
   const widths = viewports?.map((width) => [`${width}px`, { viewport: width }] as const);
   return {
     delay: delay === undefined ? null : Math.min(delay, maxChromaticDelayMs),
     skip: false,
     ...diffParameters(chromatic),
     ...modesParameter(chromatic.modes ?? (widths && Object.fromEntries(widths))),
+    ...(cropToViewport === undefined ? {} : { fullHeight: !cropToViewport }),
     ...(ignoreSelectors === undefined ? {} : { ignoreSelectors }),
   };
 }
@@ -120,11 +128,17 @@ const alreadyDone: Readonly<Record<string, unknown>> = {
   cropToViewport: false,
 };
 
+/** A key that is read on a device and does nothing on the web, where these keys are listed. */
+const deviceOnlyKey = 'cropToViewport';
+
 /** The keys of a raw `parameters.chromatic` that ask for something targus does not do. */
 export function unsupportedChromaticKeys(chromatic: unknown): string[] {
   if (typeof chromatic !== 'object' || chromatic === null) return [];
   return Object.entries(chromatic)
-    .filter(([key, value]) => isSet(value) && !(key in ChromaticParameters.shape))
+    .filter(
+      ([key, value]) =>
+        isSet(value) && (key === deviceOnlyKey || !(key in ChromaticParameters.shape)),
+    )
     .filter(([key, value]) => alreadyDone[key] !== value)
     .map(([key]) => key);
 }

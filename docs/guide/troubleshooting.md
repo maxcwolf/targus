@@ -160,6 +160,9 @@ and the `--filter` you passed. If every story is skipped, remove `skip` from at 
 | Every story changed, by a little                           | The capture environment moved: another Xcode, iOS runtime or device. Pin them; see [Review](review.md#when-everything-changed-at-once). Compare the device and appearance on the two builds: a baseline captured in the other light or dark mode changes every story whose theme follows the system. |
 | Every story changed, only at the screen's corners and the Dynamic Island | The baselines come from a CLI that did not draw them black. Approve that one build; it does not happen again. |
 | The dark snapshot looks like the light one, `warning: the app stays in light mode` | The app does not follow the system: see [Appearances](../reference/story-parameters.md#appearances). |
+| `content below the fold is not captured: ...`               | targus could not measure the app, so a story that is taller than the screen is cut. The line says why: update `@targus/react-native`, add `withTargus`, or capture on a device whose screen the app fills. Under the line of one story it is about that story alone: with `the story looks different at another place on the screen`, set `parameters.targus.fullHeight: false` on it. See [Long screens](prepare-your-app.md#long-screens). |
+| `3 stories have only the first screen in the picture` | targus could not lay them out any taller. The run said why with `content below the fold is not captured`, once for the whole app, or under the line of the story it is about. |
+| `2 stories have content that is not in their picture` | A list with a fixed height, a native `Modal`, or a story that is too tall. See [Long screens](prepare-your-app.md#long-screens). |
 | A native dialog over later stories                         | A dialog the app opens with `Alert`, `ActionSheetIOS` or `Share` is closed by starting the app again. That needs `withTargus`, and does not see one that another native module opens: leave such a story out with `parameters.targus.skip`. |
 | A story differs on every run                               | The story is not deterministic: the current date, random data, a remote image, an animation. See [Make stories deterministic](prepare-your-app.md#4-make-stories-deterministic). |
 
@@ -461,11 +464,11 @@ The CLI is older than the service: since `@targus/cli` sends the baseline each s
 against, the service refuses results without it. Upgrade `@targus/cli` to match the service.
 
 ```text
-error: PUT /api/images/<hash> failed with 413: image larger than 10 MB
+error: PUT /api/images/<hash> failed with 413: image larger than 25 MB
 ```
 
-A screenshot is over the 10 MB upload limit, which a normal phone screen never reaches. Check
-that the story is not rendering something unusually large.
+A screenshot of a page is over the 25 MB upload limit. On a device targus captures only the screen of
+a story that would get larger than that. On the web, make the story smaller, or lower `--pixel-ratio`.
 
 ## The Storybook is not published
 

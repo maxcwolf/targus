@@ -144,7 +144,8 @@ describe('runBuild against a baseline', () => {
   it('marks a diff above the limit changed and uploads the diff image', async () => {
     const api = createFakeTargusApi({ baselines: { a: whitePng }, maxDiffPixels: 0 });
 
-    const { output, byId } = await resultsFor(api, [captured('a', onePixelOff)]);
+    const clipped = { reason: 'limit', hidden: 900 } as const;
+    const { output, byId } = await resultsFor(api, [{ ...captured('a', onePixelOff), clipped }]);
 
     const { diffPng } = diffImages(whitePng, onePixelOff);
     const diffHash = sha256Hex(diffPng);
@@ -158,6 +159,7 @@ describe('runBuild against a baseline', () => {
       diffHash,
       imageHash: sha256Hex(onePixelOff),
       blank: false,
+      clipped,
     });
     expect(api.callsOf('getImage')).toEqual([{ method: 'getImage', hash: sha256Hex(whitePng) }]);
     expect(output.uploaded).toEqual([sha256Hex(onePixelOff), diffHash]);
@@ -209,6 +211,7 @@ describe('runBuild with an errored story', () => {
       sizeChanged: false,
       error: 'render threw',
       blank: false,
+      clipped: null,
       matchedApprovalHash: null,
     });
     expect(output.counts.error).toBe(1);

@@ -34,6 +34,7 @@ const measured = {
     { x: 0, y: 0, width: 1179, height: 162 },
     { x: 0, y: 2454, width: 1179, height: 102 },
   ],
+  clipped: { reason: 'inner', hidden: 920 },
 } as const;
 
 /** A `skipped` snapshot: its baseline, no image and why. */

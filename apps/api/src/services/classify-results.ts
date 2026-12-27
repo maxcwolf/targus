@@ -8,6 +8,7 @@ import {
   TargusError,
   type AcceptedStory,
   type Build,
+  type Clipped,
   type SkippedStory,
   type SnapshotOutcome,
   type StoryResult,
@@ -33,6 +34,8 @@ export interface Comparison {
   readonly unconfirmed: ReadonlySet<string>;
   /** The baseline's stories that a build with the same code may leave out, by id (ADR 0064). */
   readonly carriedStories: ReadonlySet<string>;
+  /** What the images of `baselines` do not show of their story, by `storyKey` (ADR 0071). */
+  readonly clipped: ReadonlyMap<string, Clipped>;
   readonly maxDiffPixels: number;
 }
 
@@ -61,6 +64,21 @@ function carriedStoriesOf(snapshots: readonly SnapshotRecord[]): ReadonlySet<str
   return carried;
 }
 
+/** What the accepted images leave out: only said on a row that is about that image. */
+function clippedOf(
+  snapshots: readonly SnapshotRecord[],
+  baselines: Comparison['baselines'],
+): Comparison['clipped'] {
+  return new Map(
+    snapshots.flatMap((snapshot) => {
+      const { clipped, imageHash, baselineHash } = snapshot;
+      const key = storyKey(snapshot);
+      const isOfBaseline = baselines.get(key)?.imageHash === (imageHash ?? baselineHash);
+      return clipped !== null && isOfBaseline ? [[key, clipped] as const] : [];
+    }),
+  );
+}
+
 export async function loadComparison(
   deps: Pick<ServiceDeps, 'approvals' | 'builds'>,
   build: Build,
@@ -75,7 +93,8 @@ export async function loadComparison(
   const unconfirmed = new Set(gone.filter((key) => baselines.has(key)));
   const carriedStories = carriedStoriesOf(snapshots);
   const approvals = await loadApprovals(deps, build.projectId, changesOf(request, baselines));
-  return { baselines, approvals, unconfirmed, carriedStories, maxDiffPixels };
+  const clipped = clippedOf(snapshots, baselines);
+  return { baselines, approvals, unconfirmed, carriedStories, clipped, maxDiffPixels };
 }
 
 /** What one result is compared with, and whether it was judged at all. */
@@ -154,6 +173,7 @@ function recordFor(
     diffThreshold: result.diffThreshold,
     diffIncludeAntiAliasing: result.diffIncludeAntiAliasing,
     ignoredRegions: result.ignoredRegions,
+    clipped: result.clipped,
     ...outcomeOf(result, compared, comparison),
     ...undecided,
     blank: result.blank,
@@ -164,7 +184,8 @@ function recordFor(
 }
 
 /** What became of a baseline story this build has no capture of. */
-type Absence = SnapshotOutcome & Pick<SnapshotRecord, 'skipReason' | 'confirmRemoval' | 'error'>;
+type Absence = SnapshotOutcome &
+  Pick<SnapshotRecord, 'skipReason' | 'confirmRemoval' | 'error' | 'clipped'>;
 
 /** A baseline story this build has no capture of. It is called what the baseline called it. */
 function absentRecord(
@@ -229,12 +250,13 @@ function absentRecords(
       const skipReason = reasons.get(story.storyId) ?? null;
       const error = skipReason === null ? (errors.get(story.storyId) ?? null) : null;
       const left = { state: 'skipped', review: 'approved', confirmRemoval: false } as const;
-      return absentRecord(id, buildId, story, { ...left, skipReason, error });
+      const clipped = comparison.clipped.get(storyKey(story)) ?? null;
+      return absentRecord(id, buildId, story, { ...left, skipReason, error, clipped });
     }
     const confirmRemoval = mass || isUnconfirmed(story);
     const approvals = comparison.approvals.get(storyKey(story)) ?? [];
     const outcome = removedOutcome(story.imageHash, confirmRemoval, approvals);
-    const gone = { skipReason: null, error: null, confirmRemoval };
+    const gone = { skipReason: null, error: null, clipped: null, confirmRemoval };
     return absentRecord(id, buildId, story, { ...outcome, ...gone });
   });
 }

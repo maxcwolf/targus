@@ -14,6 +14,11 @@ export interface TargusParameters {
   /** Leave this story out of capture entirely: no screenshot, not an error. Default false. */
   readonly skip?: boolean | undefined;
   /**
+   * Capture the whole story when it is taller than the screen. Default true; false captures the
+   * screen. A web capture has the whole story anyway.
+   */
+  readonly fullHeight?: boolean | undefined;
+  /**
    * How far apart two colours may be and still count as the same, from 0 (any difference counts)
    * to 1, as Chromatic's `diffThreshold`. Default 0.063. Lower it for a story whose colours change
    * subtly.

@@ -239,4 +239,17 @@ describe('what a row shows', () => {
     renderApp('/builds/build-12?filter=new');
     expect(await screen.findByText('The capture is blank')).toBeInTheDocument();
   });
+
+  it('marks a picture that is cut, but not for a list with a fixed height', async () => {
+    const story = fixture('snap-new');
+    apiState.snapshots = [
+      { ...story, id: 'a', variant: 'tall', clipped: { reason: 'limit', hidden: 900 } },
+      { ...story, id: 'b', variant: 'modal', clipped: { reason: 'modal', hidden: 48 } },
+      { ...story, id: 'c', variant: 'list', clipped: { reason: 'inner', hidden: 920 } },
+    ];
+    renderApp('/builds/build-12?filter=new');
+
+    expect(await screen.findAllByText('Cut')).toHaveLength(2);
+    expect(screen.getAllByText('The picture does not show all of the story')).toHaveLength(2);
+  });
 });

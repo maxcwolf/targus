@@ -1,7 +1,12 @@
 import type { NewBuild, SnapshotTally } from '@targus/core';
 
 import type { BuildRecord, SnapshotRecord, StoryHistoryRecord } from '../ports/build-repository.ts';
-import { decodeIgnoredRegions, encodeIgnoredRegions } from '../ports/ignored-regions.ts';
+import {
+  decodeClipped,
+  decodeIgnoredRegions,
+  encodeClipped,
+  encodeIgnoredRegions,
+} from '../ports/snapshot-json.ts';
 import type { builds, snapshots } from './schema.ts';
 
 // Row mappings of `builds` and `snapshots`. They mirror the D1 adapter's; the build contract
@@ -127,6 +132,7 @@ export function toSnapshotRecord(row: StoredSnapshot): SnapshotRecord {
     blank: row.blank,
     error: row.error,
     ignoredRegions: decodeIgnoredRegions(row.ignoredRegions),
+    clipped: decodeClipped(row.clipped),
     reviewedAt: row.reviewedAt === null ? null : row.reviewedAt.toISOString(),
   };
 }
@@ -145,5 +151,13 @@ export function toSnapshotRow(
 ): StoredSnapshot {
   const reviewedAt = record.reviewedAt === null ? null : new Date(record.reviewedAt);
   const ignoredRegions = encodeIgnoredRegions(record.ignoredRegions);
-  return { ...record, buildId: build.id, projectId: build.projectId, ignoredRegions, reviewedAt };
+  const clipped = encodeClipped(record.clipped);
+  return {
+    ...record,
+    buildId: build.id,
+    projectId: build.projectId,
+    ignoredRegions,
+    clipped,
+    reviewedAt,
+  };
 }

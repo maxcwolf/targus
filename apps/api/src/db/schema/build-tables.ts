@@ -174,6 +174,8 @@ export const snapshots = sqliteTable(
     diffIncludeAntiAliasing: integer('diff_include_anti_aliasing', { mode: 'boolean' }),
     /** JSON `IgnoredRegion[]` of core: what the diff left out. Null for none. */
     ignoredRegions: text('ignored_regions'),
+    /** JSON `Clipped` of core: what the image does not show of the story. Null when it shows all. */
+    clipped: text('clipped'),
     state: text('state', { enum: snapshotStates }).notNull(),
     review: text('review', { enum: reviewStates }).notNull(),
     reviewedBy: text('reviewed_by'),

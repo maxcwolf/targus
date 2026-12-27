@@ -1,12 +1,10 @@
+import { maxImageBytes } from '@targus/core';
 import { Hono } from 'hono';
 
 import type { AppEnv } from '../app-env.ts';
 import { projectAuth, readerAuth } from '../middleware/auth.ts';
 import { limitBody } from '../middleware/limit-body.ts';
 import { pngHeaders, readPngBody } from './png-body.ts';
-
-/** Largest PNG the API accepts; a 3x full-screen capture is a few hundred KB. */
-export const maxImageBytes = 10 * 1024 * 1024;
 
 /** The largest thumbnail takes less than this without any compression. */
 const maxThumbnailBytes = 1024 * 1024;
@@ -26,6 +24,6 @@ export const imagesRoute = new Hono<AppEnv>()
     return c.json(await c.var.services.uploadThumbnail(c.var.project, c.req.param('hash'), bytes));
   })
   .get('/:hash', readerAuth, async (c) => {
-    const bytes = await c.var.services.getImage(c.var.principal, c.req.param('hash'));
-    return c.body(new Uint8Array(bytes), 200, pngHeaders);
+    const image = await c.var.services.getImage(c.var.principal, c.req.param('hash'));
+    return c.body(image, 200, pngHeaders);
   });

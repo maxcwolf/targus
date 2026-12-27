@@ -126,6 +126,7 @@ describe('S3ImageStore failures', () => {
 
     await store.put(imageHash('a'), new Uint8Array([1, 2, 3]));
 
-    expect(await store.get(imageHash('a'))).toEqual(new Uint8Array([1, 2, 3]));
+    const stored = await new Response(await store.get(imageHash('a'))).arrayBuffer();
+    expect(new Uint8Array(stored)).toEqual(new Uint8Array([1, 2, 3]));
   });
 });

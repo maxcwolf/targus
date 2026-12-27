@@ -1,9 +1,11 @@
 import {
+  clippedBy,
   describeStory,
   parseCaptureParameters,
   TargusError,
   unsupportedChromaticKeys,
   type CaptureMode,
+  type Clipped,
   type IgnoredRegion,
   type ReportedStory,
   type StoryIndexEntry,
@@ -29,6 +31,7 @@ import {
   locate,
   measureIgnored,
   measureStory,
+  scrolledIn,
   type PageBox,
   type StoryDrawing,
 } from '../capture/web-story-drawing.ts';
@@ -85,6 +88,7 @@ export class WebStorybook implements StorybookChannel {
   private story: OpenStory | null = null;
   private selectors: readonly string[] = ignoredSelectors;
   private regions: readonly IgnoredRegion[] = [];
+  private scrolled = 0;
   private broken = false;
 
   constructor(
@@ -162,13 +166,14 @@ export class WebStorybook implements StorybookChannel {
     await story.evaluate(inPage(stopAnimations), 'did not stop its animations');
     const selector = this.options.rootSelector ?? storybookRootSelector;
     const drawing = await story.evaluate<StoryDrawing>(
-      inPage(measureStory, isHidden, locate, drawsSomething, selector),
+      inPage(measureStory, isHidden, locate, drawsSomething, scrolledIn, selector),
       'could not be measured',
     );
     const ignored = await story.evaluate<PageBox[]>(
       inPage(measureIgnored, this.selectors),
       'could not be measured',
     );
+    this.scrolled = drawing.scrolled;
     const { clip, isViewport } = storyArea(drawing);
     this.regions = ignoredRegions(ignored, clip, this.options.pixelRatio);
     const base = { animations: 'disabled', caret: 'hide', timeout: screenshotTimeoutMs } as const;
@@ -180,6 +185,12 @@ export class WebStorybook implements StorybookChannel {
   /** The areas of the last screenshot that are not compared, in its pixels. */
   ignoredRegions(): Promise<readonly IgnoredRegion[]> {
     return Promise.resolve(this.regions);
+  }
+
+  /** Whether the last screenshot shows only a part of something that scrolls. */
+  clipped(): Promise<Clipped | null> {
+    // Sizes are rounded, so an element that shows all it has can still be a pixel off.
+    return Promise.resolve(this.scrolled > 1 ? clippedBy('inner', this.scrolled) : null);
   }
 
   async describeStory(): Promise<ReportedStory | null> {

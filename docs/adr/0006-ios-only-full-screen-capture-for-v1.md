@@ -2,7 +2,8 @@
 
 ## Status
 
-accepted, amended 2026-11-06 and by [0036](0036-builds-belong-to-a-platform.md)
+accepted, amended 2026-11-06 and by [0036](0036-builds-belong-to-a-platform.md) and
+[0071](0071-a-tall-story-is-laid-out-on-a-taller-surface.md)
 
 ## Amended by
 
@@ -18,6 +19,9 @@ differently or overtaken:
   (`targus/<platform>`) and the library are per platform, and builds without one are `ios`. The
   data model no longer assumes iOS, and the review UI shows captures at actual size by the
   build's pixel ratio rather than at 3x. See [ADR 0036](0036-builds-belong-to-a-platform.md).
+
+- **One screen for each story.** A story that is taller than the screen is captured whole. See
+  [ADR 0071](0071-a-tall-story-is-laid-out-on-a-taller-surface.md).
 
 ## Date
 

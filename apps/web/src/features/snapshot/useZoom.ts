@@ -11,10 +11,11 @@ import {
   type Point,
   regionAnchor,
   scaleFor,
+  startsBelow,
   syncFrames,
 } from './viewport.ts';
 
-/** `fit` shows the whole capture; a number is a scale, 1 being the size it had on the device. */
+/** `fit` shows the whole capture, or the width of a long page (`isTall`); a number is a scale, 1 being the size it had on the device. */
 export type ZoomLevel = 'fit' | number;
 
 export interface Zoom {
@@ -31,6 +32,8 @@ export interface Zoom {
   readonly around: (scale: number, anchor: Anchor) => void;
   /** Bring a region of the canvas to the middle, as large as is useful. */
   readonly show: (region: Region) => void;
+  /** Scroll to a region that a snapshot opens without, unless the reviewer has moved already. */
+  readonly openAt: (region: Region) => boolean;
   /** A frame was scrolled: the other one follows. */
   readonly onScroll: (frame: HTMLElement) => void;
 }
@@ -51,20 +54,11 @@ interface Kept {
   readonly spot: Point;
 }
 
-/**
- * The zoom of the viewer and what it does to the frames' scroll. Every snapshot opens at `fit`, so
- * a decision is never about the corner the last one was zoomed in on. `mode` is what else redraws
- * the frames: switching from 2 up to 1 up keeps looking at the same spot.
- */
-export function useZoom(
-  snapshotId: string,
-  canvas: (Size & { readonly pixelRatio: number }) | null,
-  mode: string,
-): Zoom {
-  const pane = useRef<HTMLDivElement>(null);
+/** The level, and the way to another one: React draws it, and then the frames are scrolled. */
+function useLevel(snapshotId: string, pane: Zoom['pane'], mode: string) {
   const [level, setLevel] = usePerSnapshot<ZoomLevel>(snapshotId, 'fit');
   /** A change of zoom that React has not drawn yet. */
-  const pending = useRef<{ readonly scale: number; readonly anchor: Anchor } | null>(null);
+  const pending = useRef<{ readonly level: ZoomLevel; readonly anchor: Anchor } | null>(null);
   /** The spot in the middle of the frames, as last scrolled to. */
   const kept = useRef<Kept | null>(null);
 
@@ -73,19 +67,42 @@ export function useZoom(
     const anchor = pending.current?.anchor ?? (spot && { spot, frame: null, at: null });
     pending.current = null;
     if (anchor) place(pane.current, anchor);
-  }, [snapshotId, level, mode]);
+  }, [snapshotId, pane, level, mode]);
 
-  const scale = (): number =>
-    pending.current?.scale ??
-    drawnScale(pane.current, canvas ? canvas.width / canvas.pixelRatio : 0);
-  const around = (wanted: number, anchor: Anchor): void => {
-    const next = Math.min(maxScale, Math.max(minScale, wanted));
+  const go = (next: ZoomLevel, anchor: Anchor): void => {
     if (next === level) {
       place(pane.current, anchor);
       return;
     }
-    pending.current = { scale: next, anchor };
+    pending.current = { level: next, anchor };
     setLevel(next);
+  };
+  const keep = (spot: Point): void => {
+    kept.current = { snapshotId, spot };
+  };
+  return { level, setLevel, pending, go, keep };
+}
+
+/**
+ * The zoom of the viewer and what it does to the frames' scroll. Every snapshot opens at `fit`, so
+ * a decision is never about the corner the last one was zoomed in on: a long page at its first
+ * change (`openAt`), anything else whole. `mode` is what else redraws the frames: switching from
+ * 2 up to 1 up keeps looking at the same spot.
+ */
+export function useZoom(
+  snapshotId: string,
+  canvas: (Size & { readonly pixelRatio: number }) | null,
+  mode: string,
+): Zoom {
+  const pane = useRef<HTMLDivElement>(null);
+  const { level, setLevel, pending, go, keep } = useLevel(snapshotId, pane, mode);
+  const scale = (): number => {
+    const next = pending.current?.level;
+    if (typeof next === 'number') return next;
+    return drawnScale(pane.current, canvas ? canvas.width / canvas.pixelRatio : 0);
+  };
+  const around = (wanted: number, anchor: Anchor): void => {
+    go(Math.min(maxScale, Math.max(minScale, wanted)), anchor);
   };
   return {
     level,
@@ -100,11 +117,16 @@ export function useZoom(
       around(stepFrom(scale(), direction), middleAnchor(pane.current));
     },
     show: (region) => {
-      if (canvas) around(scaleFor(pane.current, region, canvas), regionAnchor(region, canvas));
+      if (canvas) go(scaleFor(pane.current, region, canvas), regionAnchor(region, canvas));
+    },
+    openAt: (region) => {
+      if (!canvas || level !== 'fit' || !startsBelow(pane.current, region, canvas)) return false;
+      place(pane.current, { ...regionAnchor(region, canvas), reveal: false });
+      return true;
     },
     onScroll: (frame) => {
       syncFrames(pane.current, frame);
-      kept.current = { snapshotId, spot: middleAnchor(pane.current).spot };
+      keep(middleAnchor(pane.current).spot);
     },
   };
 }

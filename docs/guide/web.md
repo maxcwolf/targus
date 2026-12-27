@@ -53,7 +53,8 @@ few PNGs to check the crop. Compare two captures offline with
   it. Other requests are waited for up to 5 seconds, since some never end.
 - **Cropped to what the story drew.** The screenshot is the bounding box of `#storybook-root`,
   however tall, together with anything the story put elsewhere on the page, such as a menu or a
-  tooltip in a portal. Of a list that scrolls, it shows what is on screen. When something has a fixed position, such as a dialog, the capture shows the
+  tooltip in a portal. Of a list that scrolls, it shows what is on screen, and the end of the run and the
+  snapshot's page say that there is more: give the list more height in the story to capture it all. When something has a fixed position, such as a dialog, the capture shows the
   whole viewport too. A story that renders nothing is captured as the whole viewport. A positioned
   element inside the root that sticks out of it is cut off: give the story a decorator with room for
   it.

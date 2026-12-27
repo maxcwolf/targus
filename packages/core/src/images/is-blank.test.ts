@@ -30,30 +30,30 @@ describe('isBlankPng', () => {
   });
 });
 
+const phone = [100, 210] as const;
+const pad = [140, 200] as const;
+const black: Rgba = [0, 0, 0, 255];
+
+/** A white screen as iOS draws it: a clock, the home indicator and rounded corners. */
+function screen(
+  [width, height]: readonly [number, number],
+  ...dots: readonly (readonly [number, number])[]
+): Uint8Array {
+  const png = new PNG({ width, height });
+  png.data.fill(255);
+  const chrome = [
+    [20, 5],
+    [50, height - 3],
+    [0, 0],
+    [width - 1, 0],
+    [1, 190],
+    [width - 2, 190],
+  ] as const;
+  for (const [x, y] of [...chrome, ...dots]) png.data.set(black, (y * width + x) * 4);
+  return new Uint8Array(PNG.sync.write(png));
+}
+
 describe('isBlankScreen', () => {
-  const phone = [100, 210] as const;
-  const pad = [140, 200] as const;
-  const black: Rgba = [0, 0, 0, 255];
-
-  /** A white screen as iOS draws it: a clock, the home indicator and rounded corners. */
-  function screen(
-    [width, height]: readonly [number, number],
-    ...dots: readonly (readonly [number, number])[]
-  ): Uint8Array {
-    const png = new PNG({ width, height });
-    png.data.fill(255);
-    const chrome = [
-      [20, 5],
-      [50, height - 3],
-      [0, 0],
-      [width - 1, 0],
-      [1, 190],
-      [width - 2, 190],
-    ] as const;
-    for (const [x, y] of [...chrome, ...dots]) png.data.set(black, (y * width + x) * 4);
-    return new Uint8Array(PNG.sync.write(png));
-  }
-
   it('sees past what the system draws', () => {
     for (const size of [phone, pad]) {
       expect(isBlankPng(screen(size))).toBe(false);
@@ -74,5 +74,18 @@ describe('isBlankScreen', () => {
     ] as const) {
       expect(isBlankScreen(screen(phone, dot))).toBe(false);
     }
+  });
+
+  it('goes by the size of the screen in the image of a taller story', () => {
+    const tall = [100, 1000] as const;
+    const size = { width: 100, height: 210 };
+    for (const dot of [
+      [20, 40],
+      [20, 980],
+    ] as const) {
+      expect(isBlankScreen(screen(tall, dot))).toBe(true);
+      expect(isBlankScreen(screen(tall, dot), size)).toBe(false);
+    }
+    expect(isBlankScreen(screen(tall), size)).toBe(true);
   });
 });

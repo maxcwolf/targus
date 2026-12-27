@@ -27,6 +27,7 @@ function snapshot(fields: Partial<Snapshot> & Pick<Snapshot, 'storyId' | 'state'
     reviewedBy: null,
     reviewedAt: null,
     blank: false,
+    clipped: null,
     error: null,
     skipReason: null,
     confirmRemoval: false,

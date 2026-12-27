@@ -23,6 +23,11 @@ export const StoryParameters = z.object({
   diffThreshold: DiffThreshold.optional(),
   /** Count pixels that differ only by anti-aliasing (ADR 0055). */
   diffIncludeAntiAliasing: z.boolean().optional(),
+  /**
+   * Device only: capture the whole story when it is taller than the screen (ADR 0071). False
+   * captures the screen. A web capture has the whole story anyway.
+   */
+  fullHeight: z.boolean().optional(),
   modes: Modes.optional(),
   /**
    * Device only: light and dark mode to capture the story in, beside the run's own (ADR 0062). A
@@ -88,13 +93,14 @@ export function parseStoryParameters(targus: unknown): ParsedStoryParameters {
     );
     return { ok: false, message: `invalid parameters.targus: ${issues.join('; ')}` };
   }
-  const { delay, skip, modes, appearances, contentSizes } = parsed.data;
+  const { delay, skip, fullHeight, modes, appearances, contentSizes } = parsed.data;
   return {
     ok: true,
     parameters: {
       delay: delay ?? null,
       skip: skip ?? false,
       ...diffParameters(parsed.data),
+      ...(fullHeight === undefined ? {} : { fullHeight }),
       ...modesParameter(modes),
       ...(appearances === undefined ? {} : { appearances }),
       ...(contentSizes === undefined ? {} : { contentSizes: extraContentSizes(contentSizes) }),

@@ -18,6 +18,7 @@ function story(id: string, overrides: Partial<StoryRecord> = {}): StoryRecord {
     attempts: 1,
     stable: true,
     blank: false,
+    clipped: null,
     error: null,
     ...overrides,
   };

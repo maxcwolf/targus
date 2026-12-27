@@ -8,6 +8,7 @@ import {
 } from '@targus/core';
 
 import { AppHungError } from './app-hung-error.ts';
+import { emptyResult, type CaptureResult } from './capture-result.ts';
 import type { CompareImages } from './compare-images.ts';
 import type { DeviceApp } from './device-app.ts';
 import {
@@ -18,10 +19,10 @@ import {
   type DeviceRunSettings,
   type DeviceSettings,
 } from './device-variants.ts';
-import { readPngSize } from './png.ts';
+import { FullHeight, type FullHeightDeps } from './full-height.ts';
+import { readPngSize, type PngSize } from './png.ts';
 import type { StorySelection } from './select-stories.ts';
 import { settle, type SettleInput } from './settle.ts';
-import type { StoryDiff } from './story-diff.ts';
 import { errorMessage, storyErrorMessage } from './story-error.ts';
 import { defaultVariant } from './variant.ts';
 
@@ -32,31 +33,6 @@ export interface CaptureOptions extends StorySelection {
   readonly stabilityGapMs: number;
   readonly renderTimeoutMs: number;
   readonly maxAttempts: number;
-}
-
-export interface CaptureResult {
-  readonly id: string;
-  /** `default`, or the mode and device settings the story was captured in (`variantName`). */
-  readonly variant: string;
-  readonly title: string;
-  readonly name: string;
-  /** The first screenshot of the last attempt, or `null` when the story errored. */
-  readonly png: Uint8Array | null;
-  readonly hash: string | null;
-  readonly width: number;
-  readonly height: number;
-  /** `setCurrentStory` until `storyRendered` (or the error). */
-  readonly renderMs: number;
-  /** `setCurrentStory` until the capture was done, settle and retries included. */
-  readonly captureMs: number;
-  readonly attempts: number;
-  /** The screenshots of the last attempt were the same, and nothing animates; else `unstable`. */
-  readonly stable: boolean;
-  /** Single-colour capture; `null` when no `isBlank` check was supplied. */
-  readonly blank: boolean | null;
-  readonly error: string | null;
-  /** How to diff the capture (ADR 0055); absent for an error, and in an older capture. */
-  readonly diff?: StoryDiff | undefined;
 }
 
 /** A device, whose own settings a story can be captured in. */
@@ -75,12 +51,15 @@ export interface CaptureStoryInput extends Pick<
   readonly driver: Pick<DeviceDriver, 'screenshot'>;
   /** Set for a device (ADR 0042, ADR 0062); a web page has no such settings (ADR 0037). */
   readonly device?: CaptureDevice;
+  /** Captures stories whole that are taller than the screen, on a device that can. */
+  readonly fullHeights?: FullHeightDeps | undefined;
   readonly options: CaptureOptions;
   readonly clock: Clock;
   readonly sleep: (ms: number) => Promise<void>;
   readonly hash: (bytes: Uint8Array) => string;
   readonly compareImages: CompareImages;
-  readonly isBlank?: (png: Uint8Array) => boolean;
+  /** `screen` is the size of the screen, when the image is taller. */
+  readonly isBlank?: (png: Uint8Array, screen?: PngSize) => boolean;
 }
 
 /** How often a story is photographed before giving up on an app that keeps replacing it. */
@@ -264,21 +243,30 @@ const select = ({ channel, options }: CaptureStoryInput, id: string, mode: Captu
     ? channel.selectStory(id, options.renderTimeoutMs)
     : channel.selectStory(id, options.renderTimeoutMs, mode);
 
-/** Settle the selected story and screenshot it. */
+/** Settle the selected story and screenshot it, whole unless its author wants the screen. */
 async function shoot(
   input: CaptureStoryInput,
   at: Selecting,
   parameters: StoryCaptureParameters | undefined,
   renderMs: number,
 ): Promise<CaptureResult> {
-  const settled = await settle({ ...input, isDevice: input.device !== undefined }, parameters);
+  const { fullHeights } = input;
+  const whole =
+    parameters?.fullHeight === false || fullHeights === undefined
+      ? undefined
+      : new FullHeight(fullHeights, at.story.id);
+  const prepare = whole === undefined ? undefined : () => whole.prepare();
+  const isDevice = input.device !== undefined;
+  const { screen, ...settled } = await settle({ ...input, isDevice, prepare }, parameters).finally(
+    () => whole?.restore(),
+  );
   return {
     ...emptyResult(at.story),
     variant: at.variant,
     ...settled,
     ...readPngSize(settled.png),
     hash: input.hash(settled.png),
-    blank: input.isBlank ? input.isBlank(settled.png) : null,
+    blank: input.isBlank ? input.isBlank(settled.png, screen) : null,
     renderMs,
     captureMs: elapsedMs(input.clock, at.started),
   };
@@ -345,25 +333,6 @@ async function selectAndShoot(
     const ms = renderMs ?? elapsedMs(input.clock, at.started);
     return { result: failedCapture(input, at, error, ms) };
   }
-}
-
-export function emptyResult(story: StoryIndexEntry): CaptureResult {
-  return {
-    id: story.id,
-    variant: defaultVariant,
-    title: story.title,
-    name: story.name,
-    png: null,
-    hash: null,
-    width: 0,
-    height: 0,
-    renderMs: 0,
-    captureMs: 0,
-    attempts: 0,
-    stable: false,
-    blank: null,
-    error: null,
-  };
 }
 
 export function elapsedMs(clock: Clock, since: Date): number {

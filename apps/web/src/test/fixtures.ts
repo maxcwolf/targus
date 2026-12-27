@@ -93,6 +93,7 @@ function snapshot(
     diffThreshold: null,
     diffIncludeAntiAliasing: null,
     ignoredRegions: [],
+    clipped: null,
     review: 'pending',
     reviewedBy: null,
     reviewedAt: null,

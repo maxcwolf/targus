@@ -2,7 +2,7 @@ import type { CSSProperties, HTMLAttributes, ReactElement, ReactNode } from 'rea
 
 import { releaseFocusOnPointerUp } from '../../components/releaseFocus.ts';
 import { type ImageLook, SnapshotImage } from '../../components/SnapshotImage.tsx';
-import { layerBox, type Size } from './stage-sizes.ts';
+import { isTall, layerBox, type Size } from './stage-sizes.ts';
 
 export interface StageLayer {
   readonly src: string;
@@ -47,11 +47,6 @@ export function DiffFilter(): ReactElement {
     </svg>
   );
 }
-
-/** A capture this many times taller than wide is a scrolled page: no phone's screen is. */
-const tallRatio = 3;
-
-const isTall = (canvas: Size): boolean => canvas.height > tallRatio * canvas.width;
 
 function stageClass(canvas: Size | null): string {
   if (!canvas) return 'stage stage-unsized';

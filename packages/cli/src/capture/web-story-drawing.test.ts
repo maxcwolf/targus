@@ -9,6 +9,7 @@ import {
   locate,
   measureIgnored,
   measureStory,
+  scrolledIn,
   type LayoutWindow,
   type PageElement,
   type PageStyle,
@@ -18,6 +19,10 @@ interface ElementOptions {
   readonly id?: string;
   readonly tag?: string;
   readonly className?: string;
+  /** How high its content is; as high as the element itself if left out. */
+  readonly scrollHeight?: number;
+  /** It is in a closed `<details>`. */
+  readonly folded?: boolean;
   readonly text?: string;
   readonly style?: Partial<PageStyle>;
   /** The `content` of its `::after`. */
@@ -36,6 +41,7 @@ const plainStyle: PageStyle = {
   visibility: 'visible',
   opacity: '1',
   overflow: 'visible',
+  overflowY: 'visible',
   position: 'static',
   backgroundColor: 'rgba(0, 0, 0, 0)',
   backgroundImage: 'none',
@@ -53,11 +59,14 @@ function element(
   const self: FakeElement = {
     id: options.id ?? '',
     tagName: options.tag ?? 'DIV',
+    scrollHeight: options.scrollHeight ?? height,
+    clientHeight: height,
     classList: { contains: (name) => name === options.className },
     children,
     shadowRoot: options.shadow === undefined ? null : { children: options.shadow },
     childNodes: options.text === undefined ? [] : [{ nodeType: 3, textContent: options.text }],
     contains: (other) => other === self || children.some((child) => child.contains(other)),
+    checkVisibility: () => options.folded !== true,
     getBoundingClientRect: () => ({
       left,
       top,
@@ -110,7 +119,7 @@ const root = (children: readonly FakeElement[] = []): FakeElement =>
   element([16, 16, 1168, 58], { id: 'root', children });
 
 const measure = (win: LayoutWindow): unknown =>
-  storyArea(measureStory(win, isHidden, locate, drawsSomething, '#root'));
+  storyArea(measureStory(win, isHidden, locate, drawsSomething, scrolledIn, '#root'));
 
 const rootArea = { clip: { x: 16, y: 16, width: 1168, height: 58 }, isViewport: false };
 const viewportArea = { clip: { x: 0, y: 0, width: 1200, height: 900 }, isViewport: true };
@@ -125,9 +134,9 @@ describe('measureStory and storyArea', () => {
 
   it('runs as page text', () => {
     const win = page([root()]);
-    expect(evaluate(inPage(measureStory, isHidden, locate, drawsSomething, '#root'), win)).toEqual(
-      measureStory(win, isHidden, locate, drawsSomething, '#root'),
-    );
+    expect(
+      evaluate(inPage(measureStory, isHidden, locate, drawsSomething, scrolledIn, '#root'), win),
+    ).toEqual(measureStory(win, isHidden, locate, drawsSomething, scrolledIn, '#root'));
   });
 
   it('cuts the box at the edges of the page, to whole pixels', () => {
@@ -187,7 +196,7 @@ describe('measureStory, in a scroll box', () => {
       children: items,
     });
     const { clip } = storyArea(
-      measureStory(page([root(), list]), isHidden, locate, drawsSomething, '#root'),
+      measureStory(page([root(), list]), isHidden, locate, drawsSomething, scrolledIn, '#root'),
     );
     return clip.y + clip.height;
   };
@@ -211,6 +220,35 @@ describe('measureStory, in a scroll box', () => {
       children: [row(500)],
     });
     expect(measure(page([root(), closed]))).toEqual(rootArea);
+  });
+});
+
+describe('measureStory, what a story scrolls', () => {
+  const list = (
+    scrollHeight: number,
+    { tag = 'DIV', top = 80, ...style }: Partial<PageStyle> & { tag?: string; top?: number } = {},
+  ): FakeElement =>
+    element([40, top, 200, 120], { tag, scrollHeight, style: { overflowY: 'auto', ...style } });
+  const scrolled = (...children: readonly FakeElement[]): number =>
+    measureStory(page([root(children)]), isHidden, locate, drawsSomething, scrolledIn, '#root')
+      .scrolled;
+
+  it('is the most that is out of sight in one element', () => {
+    expect(scrolled(list(120), list(420), list(200, { overflowY: 'scroll' }))).toBe(300);
+    expect(scrolled(element([0, 0, 9, 9], { shadow: [list(420)] }))).toBe(300);
+  });
+
+  it.each([
+    ['cut off on purpose', list(420, { overflowY: 'hidden' })],
+    ['in a hidden part', list(420, { display: 'none' })],
+    ['off the page', list(420, { top: -500 })],
+    [
+      'folded away',
+      element([0, 0, 9, 9], { folded: true, scrollHeight: 99, style: { overflowY: 'auto' } }),
+    ],
+    ['typed into a field', list(420, { tag: 'TEXTAREA' })],
+  ])('is not what is %s', (_name, item) => {
+    expect(scrolled(item)).toBe(0);
   });
 });
 

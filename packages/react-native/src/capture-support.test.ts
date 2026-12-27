@@ -347,7 +347,7 @@ describe('withTargus in the globals of a mode', () => {
     await render(decorate(spinner, { id: 'a--b', globals: { theme: 'dark' } }));
 
     expect(decorate(spinner, { id: 'a--b', globals: { theme: 'dark' } }).key).toBeNull();
-    expect(listeners.size).toBe(0);
+    expect([...listeners.keys()]).toEqual(['targus/surface']);
     modules.AlertManager.alertWithArgs();
     expect(events()).toEqual(['targus/storyParameters']);
   });
@@ -357,7 +357,7 @@ describe('withTargus in the globals of a mode', () => {
     Reflect.set(globalThis, addonsStoreKey, { getChannel: () => ({ emit }) });
     const decorate = await withTargus();
     await render(decorate(() => null, { id: 'a--b' }));
-    expect(emit).toHaveBeenCalledWith('targus/storyParameters', { storyId: 'a--b' });
+    expect(emit).toHaveBeenCalledWith('targus/storyParameters', { storyId: 'a--b', surface: true });
 
     Reflect.deleteProperty(globalThis, addonsStoreKey);
     expect(() => {

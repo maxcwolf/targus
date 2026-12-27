@@ -1,6 +1,8 @@
 import type { ImageStore } from '@targus/core';
 import { describe, expect, it } from 'vitest';
 
+import { bytesOf } from '../png.ts';
+
 /** An `ImageStore`, R2's or the double's, and how to record a hash in its metadata table. */
 export interface ImageStoreHarness {
   readonly store: ImageStore;
@@ -12,30 +14,35 @@ type Harness = () => ImageStoreHarness;
 /** A distinct 64-character hash per tag. */
 const tagged = (tag: string): string => tag.padEnd(64, '0');
 
+async function read(store: ImageStore, hash: string): Promise<Uint8Array | null> {
+  const image = await store.get(hash);
+  return image === null ? null : bytesOf(image);
+}
+
 async function roundTrips({ store }: ImageStoreHarness): Promise<void> {
   const bytes = new Uint8Array([1, 2, 3]);
 
   await store.put(tagged('isc-a'), bytes);
 
-  expect(await store.get(tagged('isc-a'))).toEqual(new Uint8Array([1, 2, 3]));
-  expect(await store.get(tagged('isc-none'))).toBeNull();
+  expect(await read(store, tagged('isc-a'))).toEqual(new Uint8Array([1, 2, 3]));
+  expect(await read(store, tagged('isc-none'))).toBeNull();
 }
 
 async function keepsFirstBytes({ store }: ImageStoreHarness): Promise<void> {
   await store.put(tagged('isc-b'), new Uint8Array([1]));
   await store.put(tagged('isc-b'), new Uint8Array([2]));
 
-  expect(await store.get(tagged('isc-b'))).toEqual(new Uint8Array([1]));
+  expect(await read(store, tagged('isc-b'))).toEqual(new Uint8Array([1]));
 }
 
 async function holdsItsOwnCopy({ store }: ImageStoreHarness): Promise<void> {
   const bytes = new Uint8Array([1, 2]);
   await store.put(tagged('isc-c'), bytes);
   bytes.fill(9);
-  const read = await store.get(tagged('isc-c'));
-  read?.fill(8);
+  const bytesRead = await read(store, tagged('isc-c'));
+  bytesRead?.fill(8);
 
-  expect(await store.get(tagged('isc-c'))).toEqual(new Uint8Array([1, 2]));
+  expect(await read(store, tagged('isc-c'))).toEqual(new Uint8Array([1, 2]));
 }
 
 async function missingFromMetadata({ store, record }: ImageStoreHarness): Promise<void> {
@@ -56,8 +63,8 @@ async function deletes({ store }: ImageStoreHarness): Promise<void> {
   await store.delete(hashes);
   await store.delete([]);
 
-  expect([await store.get(first), await store.get(last)]).toEqual([null, null]);
-  expect(await store.get(kept)).toEqual(new Uint8Array([1]));
+  expect([await read(store, first), await read(store, last)]).toEqual([null, null]);
+  expect(await read(store, kept)).toEqual(new Uint8Array([1]));
 }
 
 /** The contract of the `ImageStore` port, for the R2 adapter and the in-memory double. */

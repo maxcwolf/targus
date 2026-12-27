@@ -1,4 +1,9 @@
-import { CreateBuildResponse, ListSnapshotsResponse, UploadImageResponse } from '@targus/core';
+import {
+  CreateBuildResponse,
+  ListSnapshotsResponse,
+  maxImageBytes,
+  UploadImageResponse,
+} from '@targus/core';
 import { describe, expect, it } from 'vitest';
 
 import { bearer, call, createTestProject, postJson, putImage } from '../../test/support/api.ts';
@@ -12,7 +17,7 @@ import {
 import { pngFixture } from '../../test/support/png.ts';
 import { getAsReviewer, projectWithBuild } from '../../test/support/review.ts';
 import { signIn } from '../../test/support/session.ts';
-import { maxImageBytes } from './images.ts';
+import { sha256Hex } from '../lib/sha256.ts';
 
 describe('PUT and GET /api/images/:hash', () => {
   it('uploads a PNG once and serves it back', async () => {
@@ -38,6 +43,21 @@ describe('PUT and GET /api/images/:hash', () => {
   });
 });
 
+describe('PUT and GET /api/images/:hash of a tall story', () => {
+  it('takes an image of 25 MB', async () => {
+    const { token } = await createTestProject();
+    const { bytes } = await pngFixture(2, 2, 97);
+    // Only the header is read, so what fills it up need not be pixels.
+    const tall = new Uint8Array(maxImageBytes);
+    tall.set(bytes);
+    const hash = await sha256Hex(tall);
+
+    expect((await putImage(token, hash, tall)).status).toBe(200);
+    const read = await call(`/api/images/${hash}`, { headers: bearer(token) });
+    expect(await sha256Hex(new Uint8Array(await read.arrayBuffer()))).toBe(hash);
+  });
+});
+
 describe('PUT /api/images/:hash refusals', () => {
   it('rejects a wrong content type, a hash mismatch and an oversized body', async () => {
     const { token } = await createTestProject();
@@ -57,7 +77,7 @@ describe('PUT /api/images/:hash refusals', () => {
     expect(await huge.json()).toEqual({
       error: {
         code: 'bad_request',
-        message: 'image larger than 10 MB',
+        message: 'image larger than 25 MB',
         requestId: huge.headers.get('x-request-id'),
       },
     });

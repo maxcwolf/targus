@@ -7,6 +7,12 @@ export const ImageHash = z
 export type ImageHash = z.infer<typeof ImageHash>;
 
 /**
+ * The largest PNG the server stores. A screenshot of an interface is far below it. One of a story
+ * that is several screens tall and all photographs may not be (ADR 0071).
+ */
+export const maxImageBytes = 25 * 1024 * 1024;
+
+/**
  * Result of comparing a story's capture with its baseline (plan.md section 6, rule 2).
  * `error` means the story's render errored, so there is no image (ADR 0004, rule 6). `skipped`
  * means the build left the story out on purpose: it has no image, needs no review and keeps its
@@ -65,6 +71,26 @@ export const diffMeasurement = {
   ignoredRegions: z.array(IgnoredRegion).max(maxIgnoredRegions).default([]),
 };
 
+/** More hidden points than this say no more: an endless list has as many as it likes. */
+const maxHidden = 1_000_000;
+
+/**
+ * What a capture could not show of its story, and how much of it, in points (CSS pixels on the web):
+ * `inner` is in a part with a fixed height that scrolls or overflows, `modal` is cut off by a native
+ * Modal, which is one screen tall, `limit` is past the tallest image targus takes, and `screen` is
+ * below the screen of an app that could not lay the story out any taller (ADR 0071).
+ */
+export const Clipped = z.object({
+  reason: z.enum(['inner', 'modal', 'limit', 'screen']),
+  hidden: z.number().int().min(1).max(maxHidden),
+});
+export type Clipped = z.infer<typeof Clipped>;
+
+/** `Clipped` from a measured height, which may be a fraction or beyond every bound. */
+export function clippedBy(reason: Clipped['reason'], hidden: number): Clipped {
+  return { reason, hidden: Math.min(maxHidden, Math.max(1, Math.round(hidden))) };
+}
+
 /**
  * Who quarantined a story, when and why. A quarantined story is captured, compared and shown as any
  * other, but its changes and errors do not hold the check back (ADR 0061).
@@ -101,6 +127,8 @@ export const Snapshot = z.object({
   reviewedAt: z.iso.datetime().nullable(),
   /** Every pixel is the same colour, usually a capture taken before the story rendered. */
   blank: z.boolean().default(false),
+  /** What the capture could not show of the story; null when it shows all of it. */
+  clipped: Clipped.nullable().default(null),
   /**
    * The render error of an `error` snapshot, or of the variant whose failure left this `skipped` one
    * without a capture; else null.

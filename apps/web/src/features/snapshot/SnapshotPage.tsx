@@ -150,7 +150,7 @@ function SnapshotContent(props: {
               next={nextToReview(item)}
             />
           ) : null}
-          <StateNotice snapshot={snapshot} />
+          <StateNotice build={build} snapshot={snapshot} />
           <SnapshotViewer
             snapshot={snapshot}
             viewer={props.viewer}

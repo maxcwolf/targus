@@ -3,7 +3,7 @@ import { useState } from 'react';
 
 import { imageUrl } from '../../api-client/index.ts';
 import { isPhone } from '../../components/breakpoints.ts';
-import { type StageSizes, stageSizes } from './stage-sizes.ts';
+import { isTall, type StageSizes, stageSizes } from './stage-sizes.ts';
 import { type Changes, useChanges } from './useChanges.ts';
 import { useHotkeys } from '../../components/useHotkeys.ts';
 import { useImages, type ViewerImages } from './useImages.ts';
@@ -133,7 +133,7 @@ function useViewerKeys(
 /**
  * The viewer's state. The mode and the Diff overlay stay as the reviewer moves on. The zoom, the
  * side 1 up shows and the change zoomed to start over with each snapshot, so that it opens on its
- * whole new capture: a decision is never made on a baseline or a corner of the last one.
+ * whole new capture, or a long page at its first change: a decision is never made on a baseline or a corner of the last one.
  */
 export function useViewer(
   snapshot: Snapshot,
@@ -149,7 +149,9 @@ export function useViewer(
   const images = useImages();
   const stage = stageSizes(snapshot, images.loaded);
   const zoom = useZoom(snapshot.id, stage.canvas && { ...stage.canvas, pixelRatio }, mode);
-  const changes = useChanges(snapshot, zoom, notify);
+  const shown = imagesState(snapshot, { mode, side, diff: diff.diff }, images);
+  const isLongPage = shown === 'loaded' && stage.canvas !== null && isTall(stage.canvas);
+  const changes = useChanges(snapshot, zoom, isLongPage, notify);
   const flip = (): void => {
     if (mode === 'one-up') setSide(side === 'current' ? 'baseline' : 'current');
   };
@@ -164,7 +166,7 @@ export function useViewer(
     toggleDiff,
     mode,
     side,
-    images: imagesState(snapshot, { mode, side, diff: diff.diff }, images),
+    images: shown,
     stage,
     zoom,
     changes,

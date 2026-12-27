@@ -31,6 +31,12 @@ export function canvasOf(sizes: readonly (Size | undefined)[]): Size | null {
   };
 }
 
+/** A capture this many times taller than wide is a scrolled page: no phone's screen is. */
+const tallRatio = 3;
+
+/** Whether a canvas is fitted to the width of its frame, and scrolls (`.stage-tall`). */
+export const isTall = (canvas: Size): boolean => canvas.height > tallRatio * canvas.width;
+
 function recordedSize(snapshot: Snapshot): Size | undefined {
   const { width, height } = snapshot;
   return width !== null && height !== null ? { width, height } : undefined;

@@ -155,6 +155,9 @@ export {
   DrawnSettingsPayload,
   nativeDialogEvent,
   settingsEvent,
+  surfaceEvent,
+  SurfacePayload,
+  surfaceQueryEvent,
 } from './capture-events.ts';
 export { Modes, toCaptureModes } from './capture-modes.ts';
 export { ContentSize, defaultContentSize, extraContentSizes } from './content-size.ts';
@@ -165,10 +168,13 @@ export {
   type RawCaptureParameters,
 } from './capture-parameters.ts';
 export {
+  Clipped,
+  clippedBy,
   Quarantine,
   IgnoredRegion,
   ImageHash,
   maxIgnoredRegions,
+  maxImageBytes,
   ReviewState,
   SkipReason,
   Snapshot,

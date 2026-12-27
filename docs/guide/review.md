@@ -41,7 +41,8 @@ by itself. When a build lost most of its snapshots, a notice says how many are m
 stopped early, run it again instead of approving that.
 
 Each row has a small picture of the story. The variants of one story, such as **Dark** or **Text
-size AX5**, are listed under its name. Opening a story and coming back, with `Esc` or the arrow,
+size AX5**, are listed under its name. **Cut** on a row means that the picture stops before the story
+does; the story's page says why. Opening a story and coming back, with `Esc` or the arrow,
 returns to its row.
 
 **Approve all** approves every change still pending in the build, whatever the filter shows. It asks
@@ -81,6 +82,12 @@ one, and **Variants** links the story's other captures in the build (dark, large
   story opens that way.
 - **100%** is the size the images had on the device: each is divided by the pixel ratio it was
   captured at, so a 3x iOS capture is shown at a third of its pixel width and height.
+
+A story taller than the screen has one tall image ([Long screens](prepare-your-app.md#long-screens)).
+It opens fitted to the width, at its first change if that is further down, with a ring around it;
+scroll through it, or go from change to change. A note above
+the images says when a part of the story is not in them, and what to do about it. It never affects
+the review or the check.
 
 Baseline and new are always shown at one scale, aligned top left. When their sizes differ, the
 viewer says so above the images, and the area the smaller one does not cover is hatched with wide
@@ -270,7 +277,7 @@ a second one picks the target when a platform is captured more than once, on an 
 
 A story's page shows all of its captures side by side: each variant (dark mode, a larger text size,
 a mode of your own), then the same story on your other platforms. They are all drawn at one scale,
-so a tablet is larger than a phone. Pick a variant to see its history and to get a link to it.
+so a tablet is larger than a phone, and a story taller than its screen runs on below it. Pick a variant to see its history and to get a link to it.
 
 - **Fit** and **100%** work as in the snapshot viewer. A web capture is only fitted to the width.
 - **Frame** draws a device around the screens of a phone or tablet. It is only a drawing: nothing
@@ -357,6 +364,9 @@ counted. A story can set both, with
 [`diffThreshold` and `diffIncludeAntiAliasing`](../reference/story-parameters.md#how-a-story-is-compared).
 On iOS the home indicator, the bar at the bottom that the system draws over every app, is not
 compared.
+
+A story that an older CLI had cut off at the edge of the screen is `changed` once, when it is first
+captured whole. Approve it, and it has its full height from then on.
 
 ## Squash and rebase merges
 

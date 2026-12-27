@@ -6,6 +6,7 @@ import {
   BuildRuntime,
   BuildStories,
   BuildTarget,
+  Clipped,
   Platform,
   SkippedStory,
   TargusError,
@@ -46,6 +47,12 @@ const StoryRecord = z.object({
   error: z.string().nullable(),
   /** How to diff the capture (ADR 0055); absent for an error, and in older manifests. */
   diff: StoryDiff.optional(),
+  /** What the image could not show of the story (ADR 0071). */
+  clipped: Clipped.nullable().default(null),
+  /** For an image taller than the screen: its height in points, and its screenshots. */
+  tall: z.object({ points: z.number().int(), shots: z.number().int() }).optional(),
+  /** Why it is not known whether there is more of the story, or why that is not in the image. */
+  notMeasured: z.string().optional(),
 });
 export type StoryRecord = z.infer<typeof StoryRecord>;
 
@@ -222,8 +229,9 @@ function duplicateGroups(stories: readonly CaptureResult[]): string[][] {
 }
 
 function toRecord(result: CaptureResult): StoryRecord {
-  const { png, ...rest } = result;
-  return { ...rest, file: png === null ? null : pngFileName(result.id, result.variant) };
+  const { png, clipped = null, ...rest } = result;
+  const file = png === null ? null : pngFileName(result.id, result.variant);
+  return { ...rest, clipped, file };
 }
 
 /** Build the manifest for a capture report. Pure; `writeCaptureOutput` does the I/O. */

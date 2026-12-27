@@ -19,7 +19,12 @@ import type {
   StoryHistoryRecord,
   StoryRef,
 } from '../ports/build-repository.ts';
-import { decodeIgnoredRegions, encodeIgnoredRegions } from '../ports/ignored-regions.ts';
+import {
+  decodeClipped,
+  decodeIgnoredRegions,
+  encodeClipped,
+  encodeIgnoredRegions,
+} from '../ports/snapshot-json.ts';
 import { columnNames, jsonRows, jsonValues, type RowColumns } from './json-rows.ts';
 
 // Row mappings of `builds` and `snapshots`, and the guarded statements their writes share.
@@ -146,6 +151,7 @@ export function toSnapshotRecord(row: StoredSnapshot): SnapshotRecord {
     blank: row.blank,
     error: row.error,
     ignoredRegions: decodeIgnoredRegions(row.ignoredRegions),
+    clipped: decodeClipped(row.clipped),
     reviewedAt: row.reviewedAt === null ? null : row.reviewedAt.toISOString(),
   };
 }
@@ -161,7 +167,8 @@ export function toHistoryRecord(row: {
 export function toSnapshotRow(buildId: string, record: SnapshotRecord): SnapshotRow {
   const reviewedAt = record.reviewedAt === null ? null : new Date(record.reviewedAt);
   const ignoredRegions = encodeIgnoredRegions(record.ignoredRegions);
-  return { ...record, buildId, ignoredRegions, reviewedAt };
+  const clipped = encodeClipped(record.clipped);
+  return { ...record, buildId, ignoredRegions, clipped, reviewedAt };
 }
 
 /** Of a build that has no results: it waits for them, or was given up on, and still takes them. */

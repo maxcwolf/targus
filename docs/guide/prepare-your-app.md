@@ -219,7 +219,8 @@ targus already takes care of the rest. During a capture:
 - Reduce Motion is on, and the caret of a focused input does not blink;
 - a story that opens a native alert, action sheet or share sheet is captured with it, and the app is
   started again before the next one;
-- each story is photographed three times to make sure it holds still, with a longer wait before a new
+- a story that is taller than the screen is captured whole ([Long screens](#long-screens));
+- each story is photographed three times to make sure it holds still, a tall one twice, with a longer wait before a new
   attempt, before it is called `unstable`. A story that shows a spinner always is.
 
 Afterwards the simulator is put back as it was, also when the capture fails or you press Ctrl-C.
@@ -233,6 +234,43 @@ set to. To review both, set `appearances: ['light', 'dark']` in the
 [`parameters.targus.appearances`](../reference/story-parameters.md#appearances): each story then has
 a light and a dark snapshot in the same build. `--appearance dark` captures everything in dark mode
 instead, as a build with its own baselines and its own check, `targus/ios (dark)`.
+
+### Long screens
+
+When a story does not fit the screen, targus gives Storybook's story container more height until all
+of the story shows, photographs it screen by screen and joins the pictures into one tall image. A
+sticky header or a tab bar is therefore in it once, where it belongs, and a list renders all of its
+rows. You do not have to do anything for it. To keep a story to one screen, set
+[`fullHeight: false`](../reference/story-parameters.md#long-stories).
+
+What targus cannot show is never left out in silence. The end of the run names each story with
+content that is not in its picture, and so does its page in the review UI:
+
+| What                                                        | What you get                                                                                       |
+| ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| A list or a part with a fixed height (`maxHeight`, `height`) | It keeps its height, as on a real phone, and the page around it is captured whole. Give it more room in the story to see the rest. |
+| A native `Modal`                                            | One screen: iOS makes it as large as the window. Render what is in it without the `Modal` to capture that whole. |
+| A story without an end, such as a feed that loads more      | It stops after 16,384 pixels, or sooner on a wide screen: 5.5 screens of an iPhone 16, 5 of an iPad mini. |
+| An iPhone app on an iPad, or an app in split view           | One screen. Capture on a device whose screen the app fills.                                         |
+| A story that draws itself differently wherever it is on the screen | One screen, since its parts would not fit together. |
+
+A few things to know:
+
+- **Stories see the height of the real screen.** `useWindowDimensions()` answers as before, so a part
+  that is as high as the window stays that high.
+- **What is placed on the screen is placed on the whole page.** A button at the bottom, an open sheet
+  or a dialog in the middle is at the bottom or in the middle of the tall image, and a part whose
+  height is a share of the screen, such as a map above a list, grows with it. Set `fullHeight: false`
+  on a story that is about such a part.
+- **A sheet or a toast that is closed**, and waits above or below the screen, is left out.
+- **Content that loads late** is captured when it is there before the pictures are taken. Set a
+  [`delay`](../reference/story-parameters.md) when it takes longer.
+- **A focused text input loses its focus** in a tall story, so that neither the keyboard nor the caret
+  is in the picture, and its `onBlur` runs. In a story that fits it keeps the focus.
+- **A web view, a map, a multi-line input and a horizontal list** show what they show on the screen.
+  targus cannot tell whether there is more in them, so nothing says so.
+- It needs React Native's new architecture, `withTargus`, and Storybook's own container: with
+  `storyViewWrapper: false` a story keeps to the screen, and the run says why once.
 
 ## 5. Build the simulator app
 

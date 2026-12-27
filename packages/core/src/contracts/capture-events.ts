@@ -24,3 +24,31 @@ export const DrawnSettingsPayload = z.object({
   fontScale: z.number().nullable(),
 });
 export type DrawnSettingsPayload = z.infer<typeof DrawnSettingsPayload>;
+
+/**
+ * The CLI asks the app to give the story on screen another height, to move it up, and to say how
+ * much of it is hidden; the app answers once it has drawn it so (ADR 0071).
+ */
+export const surfaceQueryEvent = 'targus/surface';
+export const surfaceEvent = 'targus/surfaceMeasured';
+
+const points = z.number();
+const size = points.nonnegative();
+
+/** The payload of `surfaceEvent`: what the app measured (see `Surface`), or why it could not. */
+export const SurfacePayload = z.object({
+  requestId: z.number(),
+  answer: z.union([
+    /** `ofStory`: it says something about this story, and not about the app. */
+    z.object({ error: z.string(), ofStory: z.boolean().default(false) }),
+    z.object({
+      window: z.object({ width: points.positive(), height: points.positive() }),
+      container: z.object({ y: points, width: points, height: points }),
+      lists: z.array(z.object({ content: size, shown: size, modal: z.boolean() })),
+      below: size,
+      above: size,
+      modal: size.nullable(),
+    }),
+  ]),
+});
+export type SurfacePayload = z.infer<typeof SurfacePayload>;

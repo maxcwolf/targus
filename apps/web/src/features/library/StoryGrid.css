@@ -8,6 +8,7 @@
   overflow-wrap: break-word;
 }
 .story-grid {
+  --thumb-h: 220px;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   gap: var(--space-3);
@@ -16,6 +17,7 @@
   padding: 0;
 }
 .story-grid.wide {
+  --thumb-h: 140px;
   grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
 }
 .story-card {
@@ -40,17 +42,20 @@
   align-items: center;
   justify-content: center;
   width: 100%;
-  height: 220px;
+  height: var(--thumb-h);
   border-radius: var(--radius);
   background: var(--fill);
   overflow: hidden;
 }
-.wide .story-thumb {
-  height: 140px;
-}
 .story-thumb .snapshot-image {
   max-width: 100%;
   max-height: 100%;
+}
+/* Of a story that is taller than its screen, the first screen: whole, it would be a sliver. */
+.story-grid:not(.wide) .snapshot-image.is-loaded {
+  min-width: calc(var(--thumb-h) / 2.2);
+  object-fit: cover;
+  object-position: top;
 }
 .story-card-name {
   font-size: var(--fs-md);
@@ -65,12 +70,10 @@
 @media (width < 640px) {
   .story-grid,
   .story-grid.wide {
+    --thumb-h: 180px;
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .story-thumb {
-    height: 180px;
-  }
-  .wide .story-thumb {
-    height: 100px;
+  .story-grid.wide {
+    --thumb-h: 100px;
   }
 }

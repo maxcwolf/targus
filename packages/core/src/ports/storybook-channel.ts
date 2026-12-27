@@ -1,6 +1,6 @@
 import type { Appearance } from '../contracts/build.ts';
 import type { ContentSize } from '../contracts/content-size.ts';
-import type { IgnoredRegion } from '../contracts/snapshot.ts';
+import type { Clipped, IgnoredRegion } from '../contracts/snapshot.ts';
 import type { StoryDescription } from '../stories/describe-story.ts';
 
 /** One entry of the story index the app reports over `RN_GET_INDEX`. */
@@ -44,7 +44,8 @@ export interface CaptureMode {
  * list (every mode disabled) captures nothing. `appearances` and `contentSizes`, on a device, add
  * captures in light or dark mode and at other text sizes (ADR 0042, ADR 0062); the default size is
  * never in the list, and an empty one turns the project's own off. `ignoreSelectors`, on
- * the web, names elements whose area is not compared. `diffThreshold` and
+ * the web, names elements whose area is not compared. `fullHeight: false`, on a device, captures the
+ * screen even when the story is taller (ADR 0071). `diffThreshold` and
  * `diffIncludeAntiAliasing` say how the story is diffed (ADR 0055).
  */
 export interface StoryCaptureParameters {
@@ -53,6 +54,7 @@ export interface StoryCaptureParameters {
   readonly modes?: readonly CaptureMode[];
   readonly appearances?: readonly Appearance[];
   readonly contentSizes?: readonly ContentSize[];
+  readonly fullHeight?: boolean;
   readonly diffThreshold?: number;
   readonly diffIncludeAntiAliasing?: boolean;
   readonly ignoreSelectors?: readonly string[];
@@ -75,6 +77,38 @@ export type ShownStory =
   | { readonly kind: 'shown' }
   | { readonly kind: 'replaced'; readonly by: string }
   | { readonly kind: 'error'; readonly message: string };
+
+/** How a story is put on screen to photograph a part of it, in points. */
+export interface SurfaceRequest {
+  /** The least height of Storybook's story container; null for its own, and at its own place. */
+  readonly height: number | null;
+  /** How far the container is moved up. */
+  readonly offset: number;
+  /** Answer only once the remote images that are in the story at this height have loaded. */
+  readonly awaitImages?: boolean;
+}
+
+/** What the app measured of the story on screen, in points (ADR 0071). Nothing here is negative. */
+export interface Surface {
+  /** The app's window: the topmost native view. */
+  readonly window: { readonly width: number; readonly height: number };
+  /** Storybook's story container, where it is when it is not moved. */
+  readonly container: { readonly y: number; readonly width: number; readonly height: number };
+  /** The parts that scroll up and down, in the order of React's tree. */
+  readonly lists: readonly {
+    /** How tall its content is, as far as it has rendered: a virtual list goes on with that. */
+    readonly content: number;
+    /** How tall the part is that shows it. */
+    readonly shown: number;
+    /** It is in a native Modal. */
+    readonly modal: boolean;
+  }[];
+  /** How far content that does not scroll goes past the container's lower and upper edge. */
+  readonly below: number;
+  readonly above: number;
+  /** How far it goes past the edge of a native Modal; null when none is open. */
+  readonly modal: number | null;
+}
 
 /** What Storybook said of a story, for the review UI to show beside its captures. */
 export interface ReportedStory extends StoryDescription {
@@ -132,6 +166,18 @@ export interface StorybookChannel {
    * without it cannot tell.
    */
   isAnimating?(): Promise<boolean>;
+  /**
+   * Give `storyId`, on screen, the height and the place `request` asks for, wait until the app has
+   * drawn it, and answer what is still hidden (ADR 0071). Rejects with the reason, for people to
+   * read, when the app cannot. A channel without it has the whole story in a screenshot, or cannot
+   * tell.
+   */
+  surface?(storyId: string, request: SurfaceRequest): Promise<Surface>;
+  /**
+   * What the last screenshot could not show of the story, for a channel without `surface` that can
+   * tell. Asked for with `ignoredRegions`.
+   */
+  clipped?(): Promise<Clipped | null>;
   /**
    * What Storybook said of `storyId`, the story selected last, or null when it said nothing. Asked
    * for once the story is captured. A channel without it knows of no story more than the index has.

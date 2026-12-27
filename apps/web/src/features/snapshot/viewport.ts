@@ -1,4 +1,5 @@
 import type { Region } from './changed-regions.ts';
+import { isTall, type Size } from './stage-sizes.ts';
 
 // The geometry of the viewer's frames. A frame (`.frame`) is a scrolling box around one stage
 // (`.stage`); in 2 up there are two, of the same size, which always scroll together.
@@ -15,6 +16,8 @@ export interface Anchor {
   /** The frame it was pointed at in, and where in the window it goes; the frame's middle if null. */
   readonly frame: HTMLElement | null;
   readonly at: Point | null;
+  /** The height of what is around the spot, as a share of the canvas's. */
+  readonly height?: number;
   /** Scroll the page too, if the frame is not all in the window. */
   readonly reveal?: boolean;
 }
@@ -23,6 +26,8 @@ export interface Anchor {
 const changeShare = 0.5;
 /** A tiny change is not blown up further than this. */
 const maxChangeScale = 4;
+/** The CSS pixels above a change that is taller than the frame. */
+const roomAbove = 16;
 
 function framesIn(pane: HTMLElement | null): HTMLElement[] {
   return pane ? [...pane.querySelectorAll<HTMLElement>('.frame')] : [];
@@ -53,16 +58,14 @@ export function middleAnchor(pane: HTMLElement | null): Anchor {
   return { spot, frame: null, at: null };
 }
 
-/** Bring the middle of a region of the canvas to the middle of the frames. */
-export function regionAnchor(
-  region: Region,
-  canvas: { readonly width: number; readonly height: number },
-): Anchor {
+/** Bring the middle of a region of the canvas to the middle of the frames, or its top to theirs. */
+export function regionAnchor(region: Region, canvas: Size): Anchor {
   const spot = {
     x: (region.x + region.width / 2) / canvas.width,
     y: (region.y + region.height / 2) / canvas.height,
   };
-  return { spot, frame: null, at: null, reveal: true };
+  const height = region.height / canvas.height;
+  return { spot, frame: null, at: null, height, reveal: true };
 }
 
 /** Where a frame was last put to follow the other one. */
@@ -85,17 +88,37 @@ export function syncFrames(pane: HTMLElement | null, source: HTMLElement): void 
   }
 }
 
+/**
+ * Where in the window an anchor's spot goes. A region taller than the frame starts at its top:
+ * with its middle in the middle, neither end of it would be in sight.
+ */
+function targetOf(frame: HTMLElement, { at, height = 0 }: Anchor, stage: DOMRect): Point {
+  if (at !== null) return at;
+  const middle = middleOf(frame);
+  const over = (height * stage.height - frame.clientHeight) / 2;
+  return over > 0 ? { x: middle.x, y: middle.y + over + roomAbove } : middle;
+}
+
 /** Scroll the pane's frames until the anchor's spot is where it should be. */
 export function place(pane: HTMLElement | null, anchor: Anchor): void {
   const [first] = framesIn(pane);
   const frame = anchor.frame?.isConnected ? anchor.frame : first;
   if (!frame) return;
-  const at = anchor.at ?? middleOf(frame);
   const box = stageBox(frame);
+  const at = targetOf(frame, anchor, box);
   frame.scrollLeft += box.left + anchor.spot.x * box.width - at.x;
   frame.scrollTop += box.top + anchor.spot.y * box.height - at.y;
   syncFrames(pane, frame);
   if (anchor.reveal) frame.scrollIntoView({ block: 'nearest' });
+}
+
+/** Whether nobody has scrolled the frames yet, and a region of the canvas starts below them. */
+export function startsBelow(pane: HTMLElement | null, region: Region, canvas: Size): boolean {
+  const [frame] = framesIn(pane);
+  if (!frame || frame.scrollTop > 0) return false;
+  const stage = stageBox(frame);
+  const top = stage.top + (region.y / canvas.height) * stage.height;
+  return top >= frame.getBoundingClientRect().bottom;
 }
 
 /** How large the capture is drawn now, 1 being its actual size, `cssWidth` wide. */
@@ -111,14 +134,14 @@ export function scrollsSideways(frame: HTMLElement): boolean {
 }
 
 /**
- * The scale that shows a region with some of what is around it, in frames as large as the pane
- * lets them be. Never smaller than the whole capture would be, nor so large that it blurs.
+ * The zoom that shows a region with some of what is around it, in frames as large as the pane lets
+ * them be: never smaller than Fit, which for a long page is its width, nor so large that it blurs.
  */
 export function scaleFor(
   pane: HTMLElement | null,
   region: Region,
-  canvas: { readonly width: number; readonly height: number; readonly pixelRatio: number },
-): number {
+  canvas: Size & { readonly pixelRatio: number },
+): number | 'fit' {
   const frames = framesIn(pane);
   const [frame] = frames;
   if (!pane || !frame) return 1;
@@ -126,7 +149,8 @@ export function scaleFor(
   const height = Number.parseFloat(getComputedStyle(frame).maxHeight) || frame.clientHeight;
   const fitting = (w: number, h: number): number =>
     Math.min((width * canvas.pixelRatio) / w, (height * canvas.pixelRatio) / h);
-  const whole = Math.min(1, fitting(canvas.width, canvas.height));
+  const whole = fitting(canvas.width, canvas.height);
+  const fit = Math.min(1, isTall(canvas) ? (width * canvas.pixelRatio) / canvas.width : whole);
   const close = changeShare * fitting(region.width, region.height);
-  return Math.max(whole, Math.min(maxChangeScale, close));
+  return close <= fit ? 'fit' : Math.min(maxChangeScale, close);
 }

@@ -32,6 +32,7 @@ const targus: TargusParameters = { delay: 500 };
 | `delay`   | milliseconds, 0 to 10000     | `--settle` (300)   | Replaces the settle wait for this story. A stability retry doubles it, as it doubles `--settle`.                               |
 | `diffThreshold` | number, 0 to 1         | `0.063`            | How far apart two colours may be and still be the same. See [How a story is compared](#how-a-story-is-compared). |
 | `diffIncludeAntiAliasing` | boolean      | `false`            | Count pixels that differ only by anti-aliasing.                                                                               |
+| `fullHeight` | boolean                   | `true`             | Device only: a story that is taller than the screen is captured whole. `false` captures the screen. See [Long stories](#long-stories). |
 | `modes`   | object of named modes        | none               | The story is captured once per mode, each its own snapshot. See [Modes](#modes). |
 | `appearances` | list of `light`, `dark`  | [the project's](config-file.md#platformsios) | Device only: the story is captured in the other appearance too, as its own snapshot. See [Appearances](#appearances). |
 | `contentSizes` | list of sizes           | [the project's](config-file.md#platformsios) | Device only: the story is captured again at each system text size, each its own snapshot. See [Content sizes](#content-sizes). |
@@ -66,6 +67,22 @@ export const Divider: Story = {
 Neither changes the limit of 20 pixels. That is a
 [setting of the project](../guide/project-settings.md#general).
 
+## Long stories
+
+A story that is taller than the screen, or that is a list with more rows than fit, is captured whole:
+one tall image, with everything below the fold in it. How that works, and what it cannot show, is in
+[Long screens](../guide/prepare-your-app.md#long-screens). To capture only what the screen shows:
+
+```tsx
+export const Feed: Story = {
+  parameters: { targus: { fullHeight: false } },
+};
+```
+
+targus then does not look for hidden content either, so nothing says that some is missing. Set it in
+`.rnstorybook/preview.tsx` for a whole project. A web capture takes a story whole in any case, and
+does not look at `fullHeight`.
+
 ## Stories written for Chromatic
 
 What a story does not set in `parameters.targus` is read from `parameters.chromatic`, on a device and
@@ -79,6 +96,7 @@ on the web, so stories written for Chromatic work unchanged:
 | `viewports`                  | A list of widths: one mode for each, named `320px`. `modes` wins when both are set. |
 | `ignoreSelectors`            | The areas of the elements these CSS selectors match are not compared.             |
 | `diffThreshold`, `diffIncludeAntiAliasing` | As the [parameters of the same name](#how-a-story-is-compared). |
+| `cropToViewport`             | `true` is `fullHeight: false`, on a device only.                                  |
 
 A key that `parameters.targus` sets too is not looked at, so set it there to use another value for
 targus only, or `modes: {}` for none.

@@ -80,7 +80,7 @@ describe('parseCaptureParameters of parameters.chromatic', () => {
   });
 
   it('ignores Chromatic keys targus does not use', () => {
-    expect(parseCaptureParameters({ chromatic: { cropToViewport: true } })).toEqual(defaults);
+    expect(parseCaptureParameters({ chromatic: { pauseAnimationAtEnd: false } })).toEqual(defaults);
   });
 
   it('rejects a known Chromatic key with a bad value, naming it', () => {
@@ -197,5 +197,25 @@ describe('unsupportedChromaticKeys', () => {
     ).toEqual([]);
     expect(unsupportedChromaticKeys(undefined)).toEqual([]);
     expect(unsupportedChromaticKeys('yes')).toEqual([]);
+  });
+});
+
+describe('fullHeight', () => {
+  it('is read from targus, else from what Chromatic calls cropToViewport', () => {
+    const crop = { cropToViewport: true };
+    expect(parseCaptureParameters({ chromatic: crop })).toMatchObject({
+      parameters: { fullHeight: false },
+    });
+    expect(parseCaptureParameters({ targus: { fullHeight: true }, chromatic: crop })).toMatchObject(
+      { parameters: { fullHeight: true } },
+    );
+    expect(parseCaptureParameters({ targus: { fullHeight: false } })).toMatchObject({
+      parameters: { fullHeight: false },
+    });
+  });
+
+  it('is an error when it is no boolean', () => {
+    const parsed = parseCaptureParameters({ targus: { fullHeight: 'no' } });
+    expect(parsed.ok ? '' : parsed.message).toMatch(/fullHeight/);
   });
 });

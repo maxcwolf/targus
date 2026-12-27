@@ -1,18 +1,15 @@
 import type { BuildStories, SkippedStory, StoryIndexEntry } from '@targus/core';
 
-import {
-  captureStory,
-  elapsedMs,
-  emptyResult,
-  type CaptureResult,
-  type CaptureStoryInput,
-} from './capture-story.ts';
+import { emptyResult, type CaptureResult } from './capture-result.ts';
+import { captureStory, elapsedMs, type CaptureStoryInput } from './capture-story.ts';
 import { StoryEndedAppError } from './device-app.ts';
 import { defaultSettings, DeviceSwitch } from './device-variants.ts';
+import type { FullHeightDeps } from './full-height.ts';
 import { selectStories } from './select-stories.ts';
 import { describeCaptured, mergeDetails } from './story-details.ts';
 
-export type { CaptureDevice, CaptureOptions, CaptureResult } from './capture-story.ts';
+export type { CaptureResult } from './capture-result.ts';
+export type { CaptureDevice, CaptureOptions } from './capture-story.ts';
 
 export interface CaptureReport {
   readonly stories: readonly CaptureResult[];
@@ -32,15 +29,25 @@ export interface CaptureProgress {
   readonly skipped: boolean;
 }
 
-export interface CaptureStoriesInput extends CaptureStoryInput {
+export interface CaptureStoriesInput extends Omit<CaptureStoryInput, 'fullHeights'> {
   /** Stories to capture; defaults to the index the app reports. */
   readonly stories?: readonly StoryIndexEntry[];
   readonly onProgress?: (progress: CaptureProgress) => void;
+  /** Told, with every story, why no story of the app can be captured below the fold. */
+  readonly onNotMeasured?: (reason: string) => void;
+}
+
+/** Only a device needs it, and only a channel that can ask the app has it. */
+function fullHeightsOf(input: CaptureStoriesInput): FullHeightDeps | undefined {
+  const { channel, device, driver, sleep, onNotMeasured = () => undefined } = input;
+  const surface = channel.surface?.bind(channel);
+  if (device === undefined || surface === undefined) return undefined;
+  return { surface, driver, sleep, onNotMeasured };
 }
 
 /** `captureStory`; on a device, a story that ends the app is an error like any other (ADR 0065). */
 async function captureOne(
-  input: CaptureStoriesInput,
+  input: CaptureStoryInput,
   story: StoryIndexEntry,
 ): Promise<CaptureResult[] | 'skipped'> {
   const { device, signal: stop } = input;
@@ -59,10 +66,22 @@ async function captureOne(
 }
 
 /** Have the app say, before the first story, when it does not follow the run's appearance. */
-async function checkAppearance({ device, channel, options }: CaptureStoriesInput): Promise<void> {
-  if (device === undefined) return;
+async function checkAppearance(
+  { device, channel, options }: CaptureStoriesInput,
+  stories: readonly StoryIndexEntry[],
+): Promise<void> {
+  if (device === undefined || stories.length === 0) return;
   const base = defaultSettings(device);
   await new DeviceSwitch(device.driver, base, channel, options.renderTimeoutMs).to(base);
+}
+
+/** What `onProgress` is told of one story: each of its captures, or that it was skipped. */
+function progressOf(
+  story: StoryIndexEntry,
+  outcome: CaptureResult[] | 'skipped',
+): Pick<CaptureProgress, 'result' | 'skipped'>[] {
+  if (outcome === 'skipped') return [{ result: emptyResult(story), skipped: true }];
+  return outcome.map((result) => ({ result, skipped: false }));
 }
 
 /**
@@ -80,24 +99,17 @@ export async function captureStories(input: CaptureStoriesInput): Promise<Captur
   const results: CaptureResult[] = [];
   const skipped = [...notSelected];
   const details: (BuildStories | null)[] = [];
-  if (stories.length > 0) await checkAppearance(input);
+  const fullHeights = fullHeightsOf(input);
+  await checkAppearance(input, stories);
   for (const [position, story] of stories.entries()) {
-    const outcome = await captureOne(input, story);
+    const outcome = await captureOne({ ...input, fullHeights }, story);
     input.signal?.throwIfAborted();
-    details.push(await describeCaptured(channel, story, outcome === 'skipped' ? [] : outcome));
-    if (outcome === 'skipped') {
-      skipped.push({ storyId: story.id, reason: 'parameter' });
-      input.onProgress?.({
-        index: position,
-        total: stories.length,
-        result: emptyResult(story),
-        skipped: true,
-      });
-      continue;
-    }
-    results.push(...outcome);
-    for (const result of outcome) {
-      input.onProgress?.({ index: position, total: stories.length, result, skipped: false });
+    const captured = outcome === 'skipped' ? [] : outcome;
+    details.push(await describeCaptured(channel, story, captured));
+    results.push(...captured);
+    if (outcome === 'skipped') skipped.push({ storyId: story.id, reason: 'parameter' });
+    for (const told of progressOf(story, outcome)) {
+      input.onProgress?.({ index: position, total: stories.length, ...told });
     }
   }
   return {

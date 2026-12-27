@@ -24,6 +24,8 @@ interface PageRect {
 export interface PageElement {
   readonly id: string;
   readonly tagName: string;
+  readonly scrollHeight: number;
+  readonly clientHeight: number;
   readonly classList: { contains(name: string): boolean };
   readonly children: ArrayLike<PageElement>;
   readonly shadowRoot: { readonly children: ArrayLike<PageElement> } | null;
@@ -32,6 +34,8 @@ export interface PageElement {
     readonly textContent: string | null;
   }>;
   contains(other: PageElement | null): boolean;
+  /** False in a closed `<details>`, whose content has a size all the same. */
+  checkVisibility(): boolean;
   getBoundingClientRect(): PageRect;
 }
 
@@ -42,6 +46,7 @@ export type PageStyle = Readonly<
     | 'visibility'
     | 'opacity'
     | 'overflow'
+    | 'overflowY'
     | 'backgroundColor'
     | 'backgroundImage'
     | 'boxShadow'
@@ -103,6 +108,15 @@ export function isHidden(element: PageElement, style: PageStyle): boolean {
   return style.display === 'none' || style.opacity === '0' || isClipped;
 }
 
+/**
+ * How much of its content an element scrolls, in CSS pixels. A text field does so with what was
+ * typed into it, which says nothing about the layout of the story.
+ */
+export function scrolledIn(element: PageElement, { overflowY }: PageStyle): number {
+  const scrolls = ['auto', 'scroll'].includes(overflowY) && element.tagName !== 'TEXTAREA';
+  return scrolls && element.checkVisibility() ? element.scrollHeight - element.clientHeight : 0;
+}
+
 /** The edges of a part of the page, measured from the top left corner of the viewport. */
 type PageEdges = Pick<PageRect, 'left' | 'top' | 'right' | 'bottom'>;
 
@@ -158,6 +172,8 @@ export interface StoryDrawing {
   /** The part of the page the viewport shows. */
   readonly viewport: PageBox;
   readonly page: { readonly width: number; readonly height: number };
+  /** The most that an element on show scrolls, so that a picture shows only some of it. */
+  readonly scrolled: number;
 }
 
 /**
@@ -170,13 +186,14 @@ export function measureStory(
   hides: typeof isHidden,
   place: typeof locate,
   draws: typeof drawsSomething,
+  scrolls: typeof scrolledIn,
   rootSelector: string,
 ): StoryDrawing {
   const { scrollX, scrollY, innerWidth, innerHeight } = win;
   const { body, documentElement } = win.document;
   const root = win.document.querySelector(rootSelector);
   const outside: PageBox[] = [];
-  let hasFixed = false;
+  const seen = { hasFixed: false, scrolled: 0 };
   const toBox = ({ left, top, right, bottom }: PageEdges): PageBox | null => {
     const box = { x: left + scrollX, y: top + scrollY, width: right - left, height: bottom - top };
     return box.width >= 1 && box.height >= 1 ? box : null;
@@ -186,8 +203,9 @@ export function measureStory(
     if (hides(element, style)) return;
     const { part, inside } = place(element, style, around);
     const box = toBox(part);
+    if (box !== null) seen.scrolled = Math.max(seen.scrolled, scrolls(element, style));
     if (box !== null && draws(win, element, style)) {
-      hasFixed ||= inside.isFixed;
+      seen.hasFixed ||= inside.isFixed;
       if (!inRoot) outside.push(box);
     }
     const inShadow = Array.from(element.shadowRoot?.children ?? []);
@@ -208,7 +226,7 @@ export function measureStory(
   return {
     root: root === null ? null : toBox(root.getBoundingClientRect()),
     outside,
-    hasFixed,
+    ...seen,
     viewport: { x: scrollX, y: scrollY, width: innerWidth, height: innerHeight },
     page: { width: documentElement.scrollWidth, height: documentElement.scrollHeight },
   };

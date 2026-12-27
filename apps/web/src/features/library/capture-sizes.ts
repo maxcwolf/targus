@@ -27,11 +27,20 @@ export function pointSize(
   return { width: pixels.width / ratio, height: pixels.height / ratio };
 }
 
-/** The widest width and the tallest height of the sizes: what has to fit for all of them to. */
+/** No device's screen is this many times taller than wide. */
+const tallestScreen = 2.2;
+
+/**
+ * The widest width and the tallest height of the sizes: what has to fit for all of them to. Of a
+ * story that was captured taller than its screen (ADR 0071) only the first screen has to, or it
+ * would be a sliver, and so would every capture beside it.
+ */
 export function bounds(sizes: readonly Size[]): Size {
   return {
     width: Math.max(...sizes.map(({ width }) => width)),
-    height: Math.max(...sizes.map(({ height }) => height)),
+    height: Math.max(
+      ...sizes.map(({ width, height }) => Math.min(height, Math.ceil(tallestScreen * width))),
+    ),
   };
 }
 

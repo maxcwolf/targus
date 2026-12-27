@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { Clipped, clippedBy } from './snapshot.ts';
 import { StoryResult } from './submit-results.ts';
 
 const result = {
@@ -83,5 +84,26 @@ describe('StoryResult state', () => {
     const none = { imageHash: null, width: null, height: null, diffHash: null, diffRatio: null };
 
     expect(issues({ ...result, ...none, state: 'skipped' })).toEqual(['state']);
+  });
+});
+
+describe('StoryResult clipped', () => {
+  it('says what the capture could not show, and nothing when the CLI does not', () => {
+    const clipped = { reason: 'inner', hidden: 920 };
+
+    expect(StoryResult.parse({ ...result, clipped })).toMatchObject({ clipped });
+    expect(StoryResult.parse(result)).toMatchObject({ clipped: null });
+    expect(issues({ ...result, clipped: { reason: 'inner', hidden: 0 } })).toEqual([
+      'clipped.hidden',
+    ]);
+    expect(issues({ ...result, clipped: { reason: 'other', hidden: 1 } })).toEqual([
+      'clipped.reason',
+    ]);
+  });
+
+  it('keeps a measured height within its bounds, in whole points', () => {
+    expect(clippedBy('modal', 41.6)).toEqual({ reason: 'modal', hidden: 42 });
+    expect(clippedBy('inner', 0.2)).toEqual({ reason: 'inner', hidden: 1 });
+    expect(Clipped.safeParse(clippedBy('limit', 1e9)).success).toBe(true);
   });
 });

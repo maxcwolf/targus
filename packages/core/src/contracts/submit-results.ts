@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { MaxDiffPixels } from './create-build.ts';
-import { diffMeasurement, ImageHash, SkipReason, SnapshotState } from './snapshot.ts';
+import { Clipped, diffMeasurement, ImageHash, SkipReason, SnapshotState } from './snapshot.ts';
 import { maxStoryErrorLength, perStory, readableText, StoryId, VariantName } from './text.ts';
 
 /** Longer than any title or name a person would read. */
@@ -29,6 +29,8 @@ const StoryResultFields = z.object({
   error: readableText(maxStoryErrorLength).nullable(),
   /** Every pixel is the same colour, usually a capture taken before the story rendered. */
   blank: z.boolean(),
+  /** What the capture could not show of the story; null when it shows all of it. */
+  clipped: Clipped.nullable().default(null),
   /**
    * The one of `approvedImages` for this story that the capture is the same picture as, within the
    * limit on differing pixels (ADR 0056). The server uses it only if the approval still stands. An

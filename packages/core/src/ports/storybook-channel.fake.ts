@@ -5,6 +5,8 @@ import type {
   StoryIndexEntry,
   StorybookChannel,
   StorySelection,
+  Surface,
+  SurfaceRequest,
 } from './storybook-channel.ts';
 
 /**
@@ -33,6 +35,13 @@ export interface FakeStorybookChannel extends StorybookChannel {
   setAnimating(storyId: string): void;
   /** Make selecting `storyId` open a native dialog: `dialogOpened` until the next `relaunch`. */
   setOpensDialog(storyId: string): void;
+  /**
+   * Script how `storyId` is laid out at a height: `surface` answers it, or rejects with an `Error`
+   * that is returned. A story without a script fits the screen.
+   */
+  setSurface(storyId: string, layout: (request: SurfaceRequest) => Surface | Error): void;
+  /** What `surface` was asked for each story, oldest first. */
+  readonly surfaceRequests: readonly (SurfaceRequest & { readonly storyId: string })[];
   /** Script what Storybook says of `storyId`; by default it says nothing. */
   setDescription(storyId: string, description: ReportedStory): void;
   /** Drop the app's connection: `whenDisconnected()` resolves. */
@@ -44,6 +53,33 @@ export interface FakeStorybookChannelOptions {
   readonly supportsModes?: boolean;
   /** Whether the app reports through `withTargus`. Default true. */
   readonly decorated?: boolean;
+}
+
+/** A phone with a story that fits. */
+const fits: Surface = {
+  window: { width: 393, height: 852 },
+  container: { y: 0, width: 393, height: 852 },
+  lists: [],
+  below: 0,
+  above: 0,
+  modal: null,
+};
+
+/** Scripted answers to `surface`, by story. */
+function createSurfaces() {
+  const layouts = new Map<string, (request: SurfaceRequest) => Surface | Error>();
+  const surfaceRequests: (SurfaceRequest & { readonly storyId: string })[] = [];
+  return {
+    surfaceRequests,
+    setSurface: (storyId: string, layout: (request: SurfaceRequest) => Surface | Error) => {
+      layouts.set(storyId, layout);
+    },
+    surface: (storyId: string, request: SurfaceRequest) => {
+      surfaceRequests.push({ storyId, ...request });
+      const answer = layouts.get(storyId)?.(request) ?? fits;
+      return answer instanceof Error ? Promise.reject(answer) : Promise.resolve(answer);
+    },
+  };
 }
 
 /** Scripted answers to `shownStory`, by story. */
@@ -130,6 +166,13 @@ function answerTo(
   return Promise.resolve(outcome);
 }
 
+/** Everything else that is scripted story by story. */
+const createScripts = () => ({
+  ...createDescriptions(),
+  ...createShownQueue(),
+  ...createSurfaces(),
+});
+
 export function createFakeStorybookChannel(
   index: readonly StoryIndexEntry[] = [],
   options: FakeStorybookChannelOptions = {},
@@ -152,8 +195,7 @@ export function createFakeStorybookChannel(
     setOutcome: (storyId, outcome) => {
       outcomes.set(storyId, outcome);
     },
-    ...createDescriptions(),
-    ...createShownQueue(),
+    ...createScripts(),
     ...leftovers,
     get dialogOpened() {
       return leftovers.dialogOpened;

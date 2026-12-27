@@ -31,6 +31,11 @@ describe('bounds', () => {
     ];
     expect(bounds(sizes)).toEqual({ width: 820, height: 852 });
   });
+
+  it('counts one screen of a story that was captured taller than that', () => {
+    const phone = { width: 393, height: 852 };
+    expect(bounds([phone, { width: 393, height: 4380 }])).toEqual({ width: 393, height: 865 });
+  });
 });
 
 describe('isTall', () => {

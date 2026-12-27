@@ -20,7 +20,7 @@ the same change.
 | [0003](0003-diff-on-ci-runner-not-server.md) | Pixel diffing on the CI runner, not the server | accepted, amended by [0014](0014-upload-record-grants-image-access.md), [0016](0016-cli-measures-server-classifies.md) and [0055](0055-a-few-pixels-not-a-share-of-the-image.md) |
 | [0004](0004-baseline-and-approval-rules.md) | Baseline and approval rules | accepted, amended by [0030](0030-an-unstable-capture-never-becomes-the-baseline.md), [0055](0055-a-few-pixels-not-a-share-of-the-image.md) and [0056](0056-baselines-are-decided-story-by-story.md) |
 | [0005](0005-cached-native-build-with-js-rebundle.md) | Cached native build with a per-run JS rebundle | accepted, amended 2026-11-06 |
-| [0006](0006-ios-only-full-screen-capture-for-v1.md) | iOS only, full-screen capture for v1 | accepted, amended 2026-11-06 and by [0036](0036-builds-belong-to-a-platform.md) |
+| [0006](0006-ios-only-full-screen-capture-for-v1.md) | iOS only, full-screen capture for v1 | accepted, amended 2026-11-06 and by [0036](0036-builds-belong-to-a-platform.md) and [0071](0071-a-tall-story-is-laid-out-on-a-taller-surface.md) |
 | [0007](0007-org-scoped-tenancy.md) | Org-scoped tenancy from day one | accepted, amended by [0011](0011-github-login-sessions-and-org-authorization.md), [0012](0012-personal-accounts-as-single-member-orgs.md), [0014](0014-upload-record-grants-image-access.md) and [0053](0053-access-follows-the-github-account.md) |
 | [0008](0008-storybook-websocket-channel-for-story-selection.md) | Storybook websocket channel for story selection | accepted, amended by [0022](0022-story-parameters-reported-by-the-decorator.md) and [0057](0057-an-image-is-saved-only-under-the-story-on-screen.md) |
 | [0009](0009-every-standard-has-a-guard.md) | Every standard has a guard | accepted, amended 2026-11-06 |
@@ -36,7 +36,7 @@ the same change.
 | [0019](0019-web-features-meet-through-their-index.md) | Web features meet only through their index.ts | accepted |
 | [0020](0020-one-structured-log-line-per-request.md) | One structured log line per request, with a request id and no secrets | accepted |
 | [0021](0021-stop-the-capture-when-the-app-dies.md) | Stop the capture as soon as the app dies | accepted, amended by [0062](0062-a-device-capture-holds-the-simulator-still.md), [0065](0065-a-capture-proves-what-it-shows.md) and [0069](0069-several-devices-share-one-run-and-one-port.md) |
-| [0022](0022-story-parameters-reported-by-the-decorator.md) | The decorator reports `parameters.targus` over the channel | accepted, amended 2026-11-06, 2026-11-07 and by [0056](0056-baselines-are-decided-story-by-story.md) and [0057](0057-an-image-is-saved-only-under-the-story-on-screen.md) |
+| [0022](0022-story-parameters-reported-by-the-decorator.md) | The decorator reports `parameters.targus` over the channel | accepted, amended 2026-11-06, 2026-11-07 and by [0056](0056-baselines-are-decided-story-by-story.md), [0057](0057-an-image-is-saved-only-under-the-story-on-screen.md) and [0071](0071-a-tall-story-is-laid-out-on-a-taller-surface.md) |
 | [0023](0023-api-built-from-plain-dependencies.md) | The API is built from plain dependencies behind a thin Worker entry | accepted |
 | [0024](0024-personal-account-owner-by-github-account-id.md) | The owner of a personal account is recognised by GitHub account id | accepted, amended by [0050](0050-one-data-model-for-the-first-release.md) and [0053](0053-access-follows-the-github-account.md) |
 | [0025](0025-browser-entry-for-core.md) | A browser entry for core, so the web dev server loads no Node-only code | accepted |
@@ -76,7 +76,7 @@ the same change.
 | [0059](0059-a-review-reaches-later-builds-and-its-check-is-owed.md) | A review reaches later builds, can be undone, and its check is owed until sent | accepted, amended by [0060](0060-what-a-build-costs-and-how-long-it-is-kept.md) |
 | [0060](0060-what-a-build-costs-and-how-long-it-is-kept.md) | What a build costs, and how long it is kept | accepted, amended by [0063](0063-what-each-channel-was-last-told.md) and [0068](0068-lists-show-thumbnails-the-cli-made.md) |
 | [0061](0061-a-quarantined-story-does-not-hold-the-check-back.md) | A quarantined story does not hold the check back | accepted |
-| [0062](0062-a-device-capture-holds-the-simulator-still.md) | A device capture holds the simulator still, varies it, and puts it back | accepted, amended by [0065](0065-a-capture-proves-what-it-shows.md) |
+| [0062](0062-a-device-capture-holds-the-simulator-still.md) | A device capture holds the simulator still, varies it, and puts it back | accepted, amended by [0065](0065-a-capture-proves-what-it-shows.md) and [0071](0071-a-tall-story-is-laid-out-on-a-taller-surface.md) |
 | [0063](0063-what-each-channel-was-last-told.md) | Notifications remember what each channel was last told | accepted |
 | [0064](0064-the-bundler-says-what-changed.md) | The bundler says what changed, and only that is captured | accepted |
 | [0065](0065-a-capture-proves-what-it-shows.md) | A device capture proves what it shows, and one story does not end it | accepted |
@@ -85,3 +85,4 @@ the same change.
 | [0068](0068-lists-show-thumbnails-the-cli-made.md) | Lists show thumbnails that the CLI made | accepted |
 | [0069](0069-several-devices-share-one-run-and-one-port.md) | Several devices share one run and one port | accepted |
 | [0070](0070-init-sets-an-app-up-and-doctor-checks-it.md) | `targus init` sets an app up, and `targus doctor` checks it | accepted |
+| [0071](0071-a-tall-story-is-laid-out-on-a-taller-surface.md) | A tall story is laid out on a taller surface | accepted |

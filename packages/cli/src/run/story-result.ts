@@ -87,6 +87,7 @@ export function errorResult(
       maxStoryErrorLength,
     ),
     blank: false,
+    clipped: null,
   };
 }
 
@@ -227,6 +228,7 @@ export async function judgeStory(
       matchedApprovalHash,
       error: null,
       blank: story.blank ?? judge.isBlank(story.png),
+      clipped: story.clipped ?? null,
     },
     diff,
   };

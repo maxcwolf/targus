@@ -107,6 +107,9 @@ async function uploaderOrgsOf(
   return [...found.values()];
 }
 
+const streamOf = (bytes: Uint8Array<ArrayBuffer> | undefined): ReadableStream<Uint8Array> | null =>
+  bytes === undefined ? null : new Blob([bytes]).stream();
+
 /** The thumbnail column of the uploads double. */
 function thumbnailUse({
   records,
@@ -159,12 +162,12 @@ export function createInMemoryImages(sources: UploaderSources, users?: ImageUser
       return Promise.resolve();
     },
     // Copies in and out, as R2 holds its own bytes: a caller's later write to its buffer, or to
-    // what `get` returned, changes nothing stored.
+    // what `get` streamed, changes nothing stored.
     put(hash, value) {
       if (!bytes.has(hash)) bytes.set(hash, value.slice());
       return Promise.resolve();
     },
-    get: (hash) => Promise.resolve(bytes.get(hash)?.slice() ?? null),
+    get: (hash) => Promise.resolve(streamOf(bytes.get(hash)?.slice())),
     delete(hashes) {
       for (const hash of hashes) bytes.delete(hash);
       return Promise.resolve();

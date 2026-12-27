@@ -1,4 +1,5 @@
 import type { Snapshot } from '@targus/core/browser';
+import { useEffect, useEffectEvent } from 'react';
 
 import { imageUrl } from '../../api-client/index.ts';
 import { changedRegions, type Region } from './changed-regions.ts';
@@ -22,10 +23,39 @@ export interface Changes {
   readonly next: () => void;
 }
 
-/** Finds the changed areas in the diff image and brings them to the middle, one by one (`c`). */
+/**
+ * A long page opens on its first change when that is further down: the top of it looks the same in
+ * both captures, as if nothing had changed (ADR 0071).
+ */
+function useFirstChange(
+  diffHash: string | null,
+  openAt: (regions: readonly Region[]) => void,
+): void {
+  const found = useEffectEvent(openAt);
+  useEffect(() => {
+    if (diffHash === null) return undefined;
+    let isGone = false;
+    readPixels(imageUrl(diffHash)).then(
+      (pixels) => {
+        if (!isGone) found(changedRegions(pixels));
+      },
+      // "Go to change" says so, to somebody who asks for it.
+      () => undefined,
+    );
+    return () => {
+      isGone = true;
+    };
+  }, [diffHash]);
+}
+
+/**
+ * Finds the changed areas in the diff image and brings them to the middle, one by one (`c`).
+ * `isLongPage` once the images of one are on screen.
+ */
 export function useChanges(
   snapshot: Snapshot,
   zoom: Zoom,
+  isLongPage: boolean,
   notify: (message: string) => void,
 ): Changes {
   const [shown, setShown] = usePerSnapshot<ShownChange | null>(snapshot.id, null);
@@ -55,6 +85,11 @@ export function useChanges(
       },
     );
   };
+  useFirstChange(isLongPage ? diffHash : null, (regions) => {
+    const [first] = regions;
+    if (shown || !first || !zoom.openAt(first)) return;
+    setShown({ regions, index: 0, visits: 1 });
+  });
   useHotkeys({ c: next });
   return { shown, next };
 }

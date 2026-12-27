@@ -190,6 +190,10 @@ again with the settle time doubled, up to `--attempts` times; a story that never
 it moved in, which the diff leaves out. A story can set its own wait or be left out with
 [story parameters](story-parameters.md).
 
+A story that is taller than the screen is captured whole, as one tall image, which its line shows as
+`4381 pt tall (7 shots)`. The summary names the stories whose picture does not show all of them. See
+[Long screens](../guide/prepare-your-app.md#long-screens).
+
 After the screenshots the CLI checks that the app still shows that story. If the app has switched
 to another one the image is thrown away and the story selected again, and a story that threw in
 the meantime is recorded as an error. A story that ends the app, or stops its JavaScript, is captured once

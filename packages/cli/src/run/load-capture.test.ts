@@ -28,6 +28,7 @@ const base: CaptureResult = {
   stable: true,
   blank: true,
   error: null,
+  clipped: { reason: 'inner', hidden: 90 },
 };
 const run = {
   platform: 'ios' as const,

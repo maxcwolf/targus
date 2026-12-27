@@ -55,10 +55,9 @@ export class S3ImageStore implements ImageStore {
     }
   }
 
-  async get(hash: string): Promise<Uint8Array | null> {
+  async get(hash: string): Promise<ReadableStream<Uint8Array> | null> {
     const response = await this.bucket.request('GET', keyFor(hash));
-    if (response === null) return null;
-    return new Uint8Array(await response.arrayBuffer());
+    return response?.body ?? null;
   }
 
   delete(hashes: readonly string[]): Promise<void> {

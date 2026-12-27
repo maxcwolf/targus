@@ -78,6 +78,7 @@ const notMeasured = {
   diffThreshold: null,
   diffIncludeAntiAliasing: null,
   ignoredRegions: [],
+  clipped: null,
 };
 
 export function snapshotRecord(

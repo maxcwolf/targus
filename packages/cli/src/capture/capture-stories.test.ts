@@ -91,6 +91,7 @@ describe('captureStories', () => {
         attempts: 1,
         stable: true,
         blank: null,
+        clipped: null,
         error: null,
         diff: defaultStoryDiff,
       },

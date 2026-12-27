@@ -12,6 +12,8 @@ export interface ScriptedStory {
   readonly root?: { left: number; top: number; width: number; height: number } | null;
   /** The boxes `querySelectorAll` finds for the selectors of ignored elements. */
   readonly ignored?: readonly { left: number; top: number; width: number; height: number }[];
+  /** How high the content of a list in the story is; there is no list if left out. */
+  readonly listHeight?: number;
   /** The phases of the render, reported before the event. */
   readonly phases?: readonly string[];
   /** An error the preview reports right after the event. */
@@ -150,7 +152,13 @@ export class FakePage implements BrowserPage {
       innerHeight: this.viewport.height,
       setTimeout,
       requestAnimationFrame: (callback: () => void) => setTimeout(callback, 0),
-      getComputedStyle: () => ({ display: 'block', opacity: '1', visibility: 'visible' }),
+      getComputedStyle: () => ({
+        display: 'block',
+        opacity: '1',
+        visibility: 'visible',
+        position: 'static',
+        overflowY: 'auto',
+      }),
       document: {
         fonts: Object.assign([], { ready: Promise.resolve() }),
         getAnimations: () => {
@@ -159,7 +167,7 @@ export class FakePage implements BrowserPage {
         },
         images: story.stuckImage === undefined ? [] : [image],
         documentElement: { scrollWidth: this.viewport.width, scrollHeight: 10_000 },
-        body: { children: [] },
+        body: { children: story.listHeight === undefined ? [] : [listOf(story.listHeight)] },
         querySelector: () => (story.root === null ? null : root),
         querySelectorAll: () => (story.ignored ?? []).map((rect) => this.elementAt(rect)),
       },
@@ -172,6 +180,23 @@ export class FakePage implements BrowserPage {
     const bottom = rect.top + rect.height;
     return { getBoundingClientRect: () => ({ ...rect, right, bottom }) };
   }
+}
+
+/** A list 100 high, in the story, with content of a height. */
+function listOf(scrollHeight: number): object {
+  const box = { left: 0, top: 0, width: 300, height: 100, right: 300, bottom: 100 };
+  return {
+    id: 'list',
+    tagName: 'UL',
+    classList: { contains: () => false },
+    scrollHeight,
+    clientHeight: box.height,
+    children: [],
+    childNodes: [],
+    contains: () => true,
+    checkVisibility: () => true,
+    getBoundingClientRect: () => box,
+  };
 }
 
 /** A browser whose pages show the scripted `stories`. */

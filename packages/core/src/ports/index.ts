@@ -32,6 +32,8 @@ export type {
   StoryIndexEntry,
   StorybookChannel,
   StorySelection,
+  Surface,
+  SurfaceRequest,
 } from './storybook-channel.ts';
 export {
   createFakeStorybookChannel,

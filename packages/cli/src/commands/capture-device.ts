@@ -37,7 +37,12 @@ import { modulesInfo } from '../only-changed/capture-modules.ts';
 import { findAppModules } from '../only-changed/find-app-modules.ts';
 import { plural } from '../run/run-exit.ts';
 import type { CaptureCommandDeps, CaptureCommandOptions } from './capture-deps.ts';
-import { decoratorWarning, formatCaptureSummary, progressLine } from './capture-output.ts';
+import {
+  decoratorWarning,
+  formatCaptureSummary,
+  notCaptured,
+  progressLine,
+} from './capture-output.ts';
 import type { SimulatorPool, Station } from './simulator-pool.ts';
 
 /** How many stories make another simulator worth its start. */
@@ -89,6 +94,8 @@ export class DeviceCapture {
   private facts: SimulatorFacts | null = null;
   private bundled: Pick<CaptureRunInfo, 'modules' | 'baselineBuildId'> = {};
   private selection: Selection = { index: [], stories: [], skipped: [] };
+  /** Why no story can be captured below the fold, as far as that was said. */
+  private readonly notMeasured = new Set<string>();
 
   constructor(
     private readonly options: DeviceOptions,
@@ -304,6 +311,10 @@ export class DeviceCapture {
       signal,
       onProgress: (event) => {
         deps.log(progressLine({ ...event, index: progress.place(event), total: progress.total }));
+      },
+      onNotMeasured: (reason) => {
+        if (!this.notMeasured.has(reason)) deps.log(notCaptured(reason));
+        this.notMeasured.add(reason);
       },
     });
   }

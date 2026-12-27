@@ -61,7 +61,7 @@ src/cloudflare/    the Worker edge: bindings, env -> deps (D1, R2 or S3), and th
 | `GET /api/projects/:id/images/:hash/thumbnail`       | session                  | The thumbnail of an image the project uploaded, or the image itself when it has none                                     |
 | `GET /api/projects/current`                          | project token            | The token's project; the CLI checks its token with it                                                                    |
 | `POST /api/builds`                                   | project token            | Open a build: baseline and approved hashes, missing images and thumbnails                                                |
-| `PUT /api/images/:hash`                              | project token            | Upload a PNG (`Content-Type: image/png`, at most 10 MB)                                                                  |
+| `PUT /api/images/:hash`                              | project token            | Upload a PNG (`Content-Type: image/png`, at most 25 MB)                                                                  |
 | `PUT /api/images/:hash/thumbnail`                    | project token            | Upload a small version of it: a PNG of at most 480x520 pixels (ADR 0068)                                                 |
 | `GET /api/images/:hash`                              | session or project token | Read a PNG                                                                                                               |
 | `POST /api/builds/:id/results`                       | project token            | Submit story results; stores snapshots, creates check run                                                                |

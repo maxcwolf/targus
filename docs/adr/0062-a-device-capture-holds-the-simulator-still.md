@@ -2,7 +2,9 @@
 
 ## Status
 
-accepted, amended by [0065](0065-a-capture-proves-what-it-shows.md)
+accepted, amended by [0065](0065-a-capture-proves-what-it-shows.md) and
+[0071](0071-a-tall-story-is-laid-out-on-a-taller-surface.md): a story that is
+taller than the screen is stable when two joined images of it agree, not three.
 
 ## Amended by
 

@@ -1,3 +1,6 @@
+/** How long a selection waits after `storyRendered` for a decorator nobody has seen yet. */
+export const defaultReportGraceMs = 1000;
+
 /** How long a channel waits for its app. */
 export interface ChannelTimeouts {
   /** How long `getIndex` waits for the app to connect, to answer and to open its first story. */

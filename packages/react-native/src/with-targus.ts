@@ -11,6 +11,7 @@ import { SettingsReporter, settingsEvent, type DrawnSettings } from './drawn-set
 import { TargusErrorBoundary, type StoryErrorReport } from './error-boundary.ts';
 import { isTargus } from './is-targus.ts';
 import { StoryTree } from './story-tree.ts';
+import { answerSurface } from './surface.ts';
 
 /** Channel event the CLI listens for to record a story as an error (ADR 0008). */
 export const storyErrorEvent = 'targus/storyError';
@@ -34,6 +35,8 @@ interface RawParameters {
 /** The `targus/storyParameters` payload. */
 export interface StoryParametersReport extends RawParameters {
   readonly storyId: string;
+  /** The app answers when the CLI asks how much of the story is hidden (ADR 0071). */
+  readonly surface?: true;
 }
 
 /** Sends one event to the CLI over the Storybook channel. */
@@ -55,6 +58,7 @@ interface ParametersReporterProps {
   readonly storyId: string;
   readonly parameters: unknown;
   readonly emit: TargusEmit;
+  readonly answersSurface: boolean;
   readonly children: ReactNode;
 }
 
@@ -65,13 +69,18 @@ interface ParametersReporterProps {
  * app sends only `targus/storyError` for that story. During a capture the report waits for the
  * story's remote images.
  */
-function ParametersReporter({ storyId, parameters, emit, children }: ParametersReporterProps) {
+function ParametersReporter(props: ParametersReporterProps) {
+  const { storyId, parameters, emit, answersSurface, children } = props;
   const { targus, chromatic } = rawParameters(parameters);
   useEffect(() => {
     let isMounted = true;
     const report = (): void => {
-      if (isMounted)
-        emit(storyParametersEvent, { storyId, ...rawParameters({ targus, chromatic }) });
+      if (!isMounted) return;
+      emit(storyParametersEvent, {
+        storyId,
+        ...rawParameters({ targus, chromatic }),
+        ...(answersSurface ? { surface: true } : {}),
+      });
     };
     const wait = beforeReport(storyId);
     if (wait === null) report();
@@ -79,7 +88,7 @@ function ParametersReporter({ storyId, parameters, emit, children }: ParametersR
     return () => {
       isMounted = false;
     };
-  }, [emit, storyId, targus, chromatic]);
+  }, [emit, storyId, targus, chromatic, answersSurface]);
   return children;
 }
 
@@ -98,6 +107,8 @@ export type TargusDecorator = (Story: ComponentType, context: TargusStoryContext
 
 export interface WithTargusOptions {
   readonly emit: TargusEmit;
+  /** Whether the app also answers `answerSurface`'s question. Default false. */
+  readonly answersSurface?: boolean;
 }
 
 /**
@@ -107,7 +118,10 @@ export interface WithTargusOptions {
  * too, so a story that cannot render can still be skipped. The story sits in a
  * `StoryTree`, where a play function's `onDevice` actions find it (ADR 0047).
  */
-export function createWithTargus({ emit }: WithTargusOptions): TargusDecorator {
+export function createWithTargus({
+  emit,
+  answersSurface = false,
+}: WithTargusOptions): TargusDecorator {
   return (Story, context) =>
     createElement(TargusErrorBoundary, {
       key: globalsKey(context.globals),
@@ -119,6 +133,7 @@ export function createWithTargus({ emit }: WithTargusOptions): TargusDecorator {
         storyId: context.id,
         parameters: context.parameters,
         emit,
+        answersSurface,
         children: createElement(StoryTree, {
           storyId: context.id,
           children: createElement(Story),
@@ -159,7 +174,7 @@ export function createChannelEmit(resolve: ChannelResolver = resolveStorybookCha
   };
 }
 
-const decorate = createWithTargus({ emit: createChannelEmit() });
+const decorate = createWithTargus({ emit: createChannelEmit(), answersSurface: true });
 
 const reportSettings = (settings: DrawnSettings): void => {
   resolveStorybookChannel()?.emit(settingsEvent, settings);
@@ -168,6 +183,7 @@ const reportSettings = (settings: DrawnSettings): void => {
 /** The decorator projects register. It reports through Storybook's own channel. */
 export const withTargus: TargusDecorator = (Story, context) => {
   supportCapture(context.id, resolveStorybookChannel);
+  answerSurface(resolveStorybookChannel);
   const story = decorate(Story, context);
   return isTargus()
     ? createElement(SettingsReporter, { report: reportSettings, children: story })

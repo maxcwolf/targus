@@ -87,7 +87,7 @@ async function projectMayRead(
 }
 
 /**
- * `GET /api/images/:hash`: the PNG bytes, or `not_found`. The CLI reads with its project token
+ * `GET /api/images/:hash`: the PNG as a stream, or `not_found`. The CLI reads with its project token
  * (baselines) and gets only images that project uploaded; a reviewer only images a project of
  * one of their orgs uploaded. An image the caller may not read answers `not_found` exactly like a missing one,
  * so neither a token nor a session learns that a hash exists in another tenant.
@@ -96,13 +96,13 @@ export async function getImage(
   deps: ReadImageDeps,
   principal: Principal,
   hash: string,
-): Promise<Uint8Array> {
+): Promise<ReadableStream<Uint8Array>> {
   const expected = parseHash(hash);
   const allowed =
     principal.kind === 'project'
       ? await projectMayRead(deps, principal.project, expected)
       : await reviewerMayRead(deps, principal.reviewer, expected);
-  const bytes = allowed ? await deps.imageStore.get(expected) : null;
-  if (bytes === null) throw new TargusError('not_found', `no image ${hash}`);
-  return bytes;
+  const image = allowed ? await deps.imageStore.get(expected) : null;
+  if (image === null) throw new TargusError('not_found', `no image ${hash}`);
+  return image;
 }

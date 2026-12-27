@@ -129,7 +129,7 @@ export interface Services
   ): Promise<ReviewSnapshotsResponse>;
   approveAll(reviewer: Reviewer, buildId: string): Promise<ApproveAllResponse>;
   uploadImage(project: Project, hash: string, bytes: Uint8Array): Promise<UploadImageResponse>;
-  getImage(principal: Principal, hash: string): Promise<Uint8Array>;
+  getImage(principal: Principal, hash: string): Promise<ReadableStream<Uint8Array>>;
   /** `hash` is of the image it is the thumbnail of. */
   uploadThumbnail(project: Project, hash: string, bytes: Uint8Array): Promise<UploadImageResponse>;
   getThumbnail(reviewer: Reviewer, projectId: string, hash: string): Promise<ShownImage>;

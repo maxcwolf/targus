@@ -31,6 +31,10 @@ Amended 2026-12-26 by [0056](0056-baselines-are-decided-story-by-story.md): the 
 sends the skipped stories with the results. The server stores them as `skipped`, and they keep their
 baseline, so a story that is no longer skipped is compared with the image it had.
 
+Amended 2026-12-26 by [0071](0071-a-tall-story-is-laid-out-on-a-taller-surface.md): the report also
+says `surface: true` when the decorator can lay a story out at another height, and
+`parameters.targus` has `fullHeight`.
+
 ## Date
 
 2026-11-06

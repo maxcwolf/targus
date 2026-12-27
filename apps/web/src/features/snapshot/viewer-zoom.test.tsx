@@ -3,36 +3,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { apiState } from '../../test/msw.ts';
 import { loadImages, renderApp } from '../../test/render.tsx';
+import { frame, layOutViewer, level, scrolls, stubDiff } from '../../test/viewer-layout.ts';
 
-// jsdom has no layout, so these tests lay the viewer out themselves: frames of 400 by 400, 420
-// apart, around a stage of the capture's size at the zoom, moved by the frame's scroll. The
-// capture is 1170 by 2340 pixels at a pixel ratio of 3, so 390 by 780 at 100%. Fit is half that.
-const frameSize = 400;
+// The capture is 390 by 780 at 100%; Fit is half that.
+const captureHeight = 2340;
 const fitScale = 0.5;
-
-const frames = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('.frame')];
-const frame = (index = 0): HTMLElement => {
-  const found = frames()[index];
-  if (!found) throw new Error('expected a frame');
-  return found;
-};
-const level = (): string | undefined =>
-  document.querySelector<HTMLElement>('.viewer-pane')?.dataset.zoom;
-const scrolls = (): number[][] =>
-  frames().map(({ scrollLeft, scrollTop }) => [scrollLeft, scrollTop].map(Math.round));
-
-function boxOf(this: Element): DOMRect {
-  const own = this.closest<HTMLElement>('.frame');
-  if (!own) return new DOMRect();
-  const left = frames().indexOf(own) * 420;
-  if (this === own) return new DOMRect(left, 0, frameSize, frameSize);
-  const scale = level() === 'fit' ? fitScale : Number(level());
-  return new DOMRect(left - own.scrollLeft, -own.scrollTop, 390 * scale, 780 * scale);
-}
 
 async function openChanged(): Promise<void> {
   apiState.snapshots = apiState.snapshots.map((snapshot) =>
-    snapshot.id === 'snap-changed' ? { ...snapshot, width: 1170, height: 2340 } : snapshot,
+    snapshot.id === 'snap-changed' ? { ...snapshot, width: 1170, height: captureHeight } : snapshot,
   );
   renderApp('/builds/build-12/snapshots/snap-changed?filter=all');
   await screen.findByRole('group', { name: 'Viewer mode' });
@@ -43,10 +22,7 @@ const press = (key: string): void => {
 };
 
 beforeEach(() => {
-  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(boxOf);
-  vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(840);
-  vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(frameSize);
-  HTMLElement.prototype.setPointerCapture = (): void => undefined;
+  layOutViewer(captureHeight, fitScale);
 });
 
 afterEach(() => {
@@ -211,34 +187,9 @@ describe('panning', () => {
   });
 });
 
-/** What the browser would read from the diff image: one changed pixel at each place. */
-function stubPixels(...changes: readonly (readonly [x: number, y: number])[]): void {
-  const data = new Uint8ClampedArray(1170 * 2340 * 4);
-  for (const [x, y] of changes) data.set([255, 0, 0, 255], (y * 1170 + x) * 4);
-  vi.stubGlobal(
-    'Image',
-    class {
-      src = '';
-      naturalWidth = 1170;
-      naturalHeight = 2340;
-      decode = (): Promise<void> => Promise.resolve();
-    },
-  );
-  let top = 0;
-  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
-    clearRect: () => undefined,
-    drawImage: (_image: unknown, _x: number, y: number) => {
-      top = -y;
-    },
-    getImageData: (_x: number, _y: number, width: number, rows: number) => ({
-      data: data.subarray(top * width * 4, (top + rows) * width * 4),
-    }),
-  } as unknown as null);
-}
-
 describe('go to change', () => {
   it('brings each change to the middle in turn, with a ring around it', async () => {
-    stubPixels([300, 600], [900, 1800]);
+    stubDiff(captureHeight, [300, 600], [900, 1800]);
     const reveal = vi.spyOn(Element.prototype, 'scrollIntoView');
     await openChanged();
     const button = screen.getByRole('button', { name: 'Go to change' });
@@ -285,7 +236,7 @@ describe('go to change', () => {
 
 describe('the ring around a change', () => {
   it('draws the ring anew each time, also when there is only one change', async () => {
-    stubPixels([300, 600]);
+    stubDiff(captureHeight, [300, 600]);
     await openChanged();
     press('c');
     await screen.findByText('1 of 1');

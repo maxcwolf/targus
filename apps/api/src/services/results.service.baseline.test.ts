@@ -164,6 +164,7 @@ describe('the diff measurement of a result', () => {
     diffThreshold: 0.2,
     diffIncludeAntiAliasing: true,
     ignoredRegions: [{ x: 0, y: 2454, width: 1179, height: 102 }],
+    clipped: { reason: 'limit', hidden: 3000 } as const,
   };
 
   it('is stored with the snapshot', async () => {
@@ -181,5 +182,43 @@ describe('the diff measurement of a result', () => {
     await submit(deps, project, buildId, { ...cli(other, approved, 0.02, diff), ...measurement });
 
     expect(stored()?.[0]).toMatchObject({ ...measurement, diffPixels: null, diffRatio: null });
+  });
+});
+
+describe('what the image of a story leaves out', () => {
+  const clipped = { reason: 'limit', hidden: 3000 } as const;
+
+  /** A build on sha `on`, on top of the one on sha `base`, that leaves story `s` out. */
+  async function leaveOut(deps: TestDeps, project: Project, on: string, base: string) {
+    const request = createBuildRequest(sha(on), { mergeBaseSha: sha(base) });
+    const { build } = await createBuild(deps, project, request);
+    const maxDiffPixels = deps.config.maxDiffPixels;
+    const skipped = [{ storyId: 's', reason: 'filter' as const }];
+    await submitResults(deps, project, build.id, {
+      durationMs: 1,
+      skipped,
+      maxDiffPixels,
+      results: [],
+    });
+    return deps.builds.snapshots.get(build.id);
+  }
+
+  it('is still said by builds that leave the story out, and show the image it has', async () => {
+    const { deps, project, buildId } = await setup();
+    await submit(deps, project, buildId, { ...cli(approved, approved, 0), clipped });
+
+    const left = [{ state: 'skipped', baselineHash: approved, clipped }];
+    expect(await leaveOut(deps, project, 'd', 'c')).toMatchObject(left);
+    expect(await leaveOut(deps, project, 'e', 'd')).toMatchObject(left);
+  });
+
+  it('is not said of the baseline when it was said of an unstable image', async () => {
+    const { deps, project, buildId } = await setup();
+    const unstable = { ...cli(other, approved, 0.02, diff), state: 'unstable' as const };
+    await submit(deps, project, buildId, { ...unstable, clipped });
+
+    expect(await leaveOut(deps, project, 'd', 'c')).toMatchObject([
+      { state: 'skipped', baselineHash: approved, clipped: null },
+    ]);
   });
 });
