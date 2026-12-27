@@ -11,6 +11,7 @@ import { describe, expect, it } from 'vitest';
 import { AppHungError } from './app-hung-error.ts';
 import { fakeCaptureDevice } from './capture-device.fake.ts';
 import { captureStories } from './capture-stories.ts';
+import { NeverInFrontError } from './never-in-front-error.ts';
 import { encodeSolidPng } from './solid-png.fake.ts';
 
 // A story that ends the app, or leaves something behind for a later one (ADR 0065).
@@ -113,6 +114,13 @@ describe('captureStories when a story hangs the app, or ends it in another setti
       ['x--d', false],
     ]);
     expect(stories[2]?.error).toContain('the app stopped responding while it showed x--c');
+  });
+
+  it('ends the run when the app is not in front, since no picture would show a story', async () => {
+    const { channel, input } = setup();
+    channel.selectStory = () => Promise.reject(new NeverInFrontError(8000));
+
+    await expect(captureStories(input)).rejects.toThrow('did not come to the front within 8s');
   });
 
   it('puts the device back before the next story when it ends in another setting', async () => {

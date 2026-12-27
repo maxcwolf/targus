@@ -15,6 +15,7 @@ import type { DeviceApp } from './device-app.ts';
 import type { DeviceSession } from './device-session.ts';
 import { otherAppearance, variantName, type DeviceRunSettings } from './device-variants.ts';
 import { FullHeight, type FullHeightDeps } from './full-height.ts';
+import { NeverInFrontError } from './never-in-front-error.ts';
 import { readPngSize, type PngSize } from './png.ts';
 import type { StorySelection } from './select-stories.ts';
 import { settle, type SettleInput } from './settle.ts';
@@ -87,14 +88,14 @@ export function selecting(
   return { ...at, variant, appearance: otherAppearance(settings, device) };
 }
 
-/** The result of a capture that failed; an app that hangs fails the whole run instead. */
+/** The result of a capture that failed. What is wrong with the app, and not the story, is thrown on. */
 export function failedCapture(
   input: CaptureStoryInput,
   at: Selecting,
   error: unknown,
   renderMs: number,
 ): CaptureResult {
-  if (error instanceof AppHungError) throw error;
+  if (error instanceof AppHungError || error instanceof NeverInFrontError) throw error;
   return {
     ...emptyResult(at.story),
     variant: at.variant,

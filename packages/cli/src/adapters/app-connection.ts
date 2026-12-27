@@ -3,8 +3,10 @@ import {
   animatingEvent,
   animatingQueryEvent,
   captureReadyEvent,
+  CaptureReadyPayload,
   captureStartEvent,
   DrawnSettingsPayload,
+  inFrontEvent,
   nativeDialogEvent,
   settingsEvent,
   storyParametersEvent,
@@ -55,6 +57,9 @@ export class AppConnection {
   answersSurface = false;
   /** The app shows nothing in place of the story it was last told to show. */
   isTakenDown = false;
+  /** Whether its `withTargus` says when the app is in front, as an older one does not. */
+  private tellsFront = false;
+  private isInFront = false;
   private surface: SurfacePayload | undefined;
   private surfaceRequests = 0;
   private selected: string | null = null;
@@ -85,6 +90,11 @@ export class AppConnection {
   /** The appearance that the story on screen has set for the app; null when it has set none. */
   get ownAppearance(): string | null {
     return this.drawn?.ownAppearance === true ? this.drawn.appearance : null;
+  }
+
+  /** Whether the app has yet to come to the front: until then the screen shows something else. */
+  get isBehind(): boolean {
+    return this.tellsFront && !this.isInFront;
   }
 
   /** Whether the app is known to run `withTargus`. */
@@ -212,7 +222,7 @@ export class AppConnection {
   /** What the app says of itself, and not of a story. */
   private observe(event: ChannelEvent): void {
     if (event.type === 'pong') this.pongs += 1;
-    if (event.type === captureReadyEvent) this.supportsCapture = true;
+    this.observeStart(event);
     if (event.type === nativeDialogEvent) this.dialogOpened = true;
     if (event.type === animatingEvent) {
       this.animating = AnimatingPayload.safeParse(event.args[0]).data?.animating;
@@ -222,6 +232,14 @@ export class AppConnection {
     }
     if (event.type === storyParametersEvent) this.answersSurface = saysSurface(event.args[0]);
     if (event.type === surfaceEvent) this.surface = SurfacePayload.safeParse(event.args[0]).data;
+  }
+
+  /** What it says once, when it starts to be captured. */
+  private observeStart({ type, args }: ChannelEvent): void {
+    if (type === inFrontEvent) this.isInFront = true;
+    if (type !== captureReadyEvent) return;
+    this.supportsCapture = true;
+    this.tellsFront = CaptureReadyPayload.safeParse(args[0]).data?.tellsFront === true;
   }
 
   private observeDrawn(drawn: DrawnSettingsPayload | undefined): void {

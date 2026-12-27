@@ -21,8 +21,9 @@ let base: unknown = unset;
  * the decorators outside; or, of either, those of a story that has ended.
  */
 let turn: 'story' | 'outside' | 'ended' = 'story';
-/** The story before, while Storybook goes on to the next. React may not be done with it. */
-let ended: string | null = null;
+/** The story before, while Storybook goes on to the next, and what was set. React may not be done with it. */
+let ended: { readonly storyId: string; readonly scheme: unknown; readonly base: unknown } | null =
+  null;
 /** The next story is to be rendered, but a decorator outside `withTargus` may still be loading. */
 let isAwaited = false;
 let isWatched = false;
@@ -66,10 +67,23 @@ function setScheme(scheme: unknown): void {
 
 /** Another story comes: all that was set for this one goes with it, and it can set nothing any more. */
 export function endColorScheme(storyId: string): void {
-  ended = storyId;
+  // Storybook may go on once more before React has rendered anything: this story is gone already then.
+  if (ended?.storyId !== storyId) ended = { storyId, scheme: current, base };
   isAwaited = false;
   base = ofApp;
   setScheme(ofApp);
+}
+
+/**
+ * Storybook comes back to the story, as when the next one was never rendered. It can set one again, and
+ * gets back what was set: React may have kept it mounted, and then does not run its effects again.
+ */
+export function resumeColorScheme(storyId: string): void {
+  if (ended?.storyId !== storyId) return;
+  const { scheme } = ended;
+  base = ended.base;
+  ended = null;
+  setScheme(scheme);
 }
 
 /** Its `beforeEach` is done. Until it is mounted, only decorators outside `withTargus` set anything. */
@@ -79,7 +93,7 @@ export function awaitStoryScheme(): void {
 
 /** The story and the decorators inside `withTargus` are being rendered. */
 export function arriveStoryScheme(storyId: string): void {
-  if (storyId !== ended) isAwaited = false;
+  if (storyId !== ended?.storyId) isAwaited = false;
 }
 
 /** The capture is done with the story on screen, but the decorators around it stay. */
@@ -112,7 +126,7 @@ export function holdStoryScheme(): void {
 
 /** What was set since then is of the story before, which cleaned up after itself. */
 export function restoreStoryScheme(storyId: string): void {
-  if (storyId !== ended) setScheme(held);
+  if (storyId !== ended?.storyId) setScheme(held);
   enterStoryScheme(storyId);
   // Once React has run the effects of the whole app, and before anything that those of the story await.
   void Promise.resolve().then(leaveStoryScheme);
@@ -120,12 +134,12 @@ export function restoreStoryScheme(storyId: string): void {
 
 /** What is set from now on is of the story, or of a decorator inside `withTargus`. */
 export function enterStoryScheme(storyId: string): void {
-  turn = storyId === ended ? 'ended' : 'story';
+  turn = storyId === ended?.storyId ? 'ended' : 'story';
 }
 
 /** The story has had its turn: what is set from now on is of the decorators outside `withTargus`. */
 export function exitStoryScheme(storyId: string): void {
-  turn = storyId === ended ? 'ended' : 'outside';
+  turn = storyId === ended?.storyId ? 'ended' : 'outside';
 }
 
 /** React is done with the effects of the story, or with taking it down. */

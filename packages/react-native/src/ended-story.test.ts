@@ -162,6 +162,50 @@ describe.each(Object.entries(outer))('a story in a decorator with %s that ends e
   });
 });
 
+describe('a story whose next one never renders', () => {
+  const Dark = (): null => {
+    useEffect(() => {
+      setScheme('dark');
+    }, []);
+    return null;
+  };
+  const tree = (key: string) => createElement('view', { key }, decorated(Dark));
+
+  it('sets its appearance again when it is mounted anew', async () => {
+    await load();
+    const renderer = await render(tree('first'));
+    enterStory('a--c');
+    expect(inForce()).toBe('unspecified');
+
+    enterStory('a--b');
+    await rerender(renderer, tree('second'));
+
+    expect(inForce()).toBe('dark');
+  });
+
+  it('gets back what it has set when it was mounted all along', async () => {
+    await load();
+    const renderer = await render(tree('first'));
+    enterStory('a--c');
+    enterStory('a--d');
+
+    enterStory('a--b');
+    await rerender(renderer, tree('first'));
+
+    expect(inForce()).toBe('dark');
+  });
+
+  it('still sets nothing before Storybook comes back to it', async () => {
+    await load();
+    const renderer = await render(tree('first'));
+    enterStory('a--c');
+
+    await rerender(renderer, tree('second'));
+
+    expect(inForce()).toBe('unspecified');
+  });
+});
+
 /** As a theme provider that shows nothing until its fonts are there. */
 const Loads: Outer = ({ theme, story }) => {
   const [isReady, setIsReady] = useState(false);

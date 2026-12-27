@@ -24,6 +24,7 @@ import { SettingsFollower } from './settings-follower.ts';
 import { StoryRedraw } from './story-redraw.ts';
 import { surfaceAnswer } from './surface-answer.ts';
 import { tellOfCapture } from './tell-of-capture.ts';
+import { untilInFront } from './until-in-front.ts';
 import { countdown, Waits } from './waits.ts';
 
 const indexRetryMs = 1000;
@@ -178,6 +179,8 @@ export class WsStorybookChannel implements StorybookChannel {
       this.begin(storyId);
       const outcome = await this.outcome(storyId, left);
       if (outcome === undefined) throw await this.unanswered(storyId, timeoutMs);
+      // The app may have said only now that it can tell: a decorator that loads something is late.
+      await untilInFront(() => this.app, this.waits, this.connectTimeoutMs);
       if (outcome.kind !== 'replaced') return outcome;
       if (selections === maxSelections) {
         throw new Error(`the app keeps switching to ${outcome.by} by itself`);
@@ -279,8 +282,7 @@ export class WsStorybookChannel implements StorybookChannel {
       },
       onClose: () => {
         this.apps.delete(app);
-        const isLast = this.apps.size === 0 && !this.relaunching;
-        if (isLast) this.departure.leave(this.closing);
+        if (this.apps.size === 0 && !this.relaunching) this.departure.leave(this.closing);
         this.waits.check();
       },
     });
@@ -298,24 +300,24 @@ export class WsStorybookChannel implements StorybookChannel {
   /**
    * Wait until the app has opened a story by itself. It answers `RN_GET_INDEX` before that, and
    * the story it then opens would replace one selected in between. It has to load every story
-   * first, which takes a large library a while.
+   * first, which takes a large library a while. On a busy machine it may be done before the device
+   * has brought it to the front, and a picture would show the home screen.
    */
   private async waitForFirstStory(): Promise<void> {
+    const { waits, connectTimeoutMs } = this;
     const tracker = () => this.app?.tracker;
-    const opened = await this.waits.until(
-      () => tracker()?.opened ?? undefined,
-      this.connectTimeoutMs,
-    );
-    if (opened === undefined) throw noFirstStory(this.connectTimeoutMs);
+    const opened = await waits.until(() => tracker()?.opened ?? undefined, connectTimeoutMs);
+    if (opened === undefined) throw noFirstStory(connectTimeoutMs);
     const decorated = () => this.app?.decorated === true || undefined;
     const isDone = () =>
       tracker()?.hasSignal(opened) === true || tracker()?.answer(opened) !== undefined;
-    await this.waits.until(() => decorated() ?? (isDone() || undefined), this.connectTimeoutMs);
+    await waits.until(() => decorated() ?? (isDone() || undefined), connectTimeoutMs);
     // An app that was started again is known to run it, and has to be heard before it is told more.
     const graces = this.decorated ? decoratorGraces : 1;
-    await this.waits.until(decorated, graces * this.reportGraceMs);
-    const told = await tellOfCapture(this.app, this.waits, this.connectTimeoutMs);
-    if (told !== null) await this.redraw.drawn(told, opened, countdown(this.connectTimeoutMs));
+    await waits.until(decorated, graces * this.reportGraceMs);
+    const told = await tellOfCapture(this.app, waits, connectTimeoutMs);
+    await untilInFront(() => this.app, waits, connectTimeoutMs);
+    if (told !== null) await this.redraw.drawn(told, opened, countdown(connectTimeoutMs));
   }
 
   /**

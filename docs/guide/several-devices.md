@@ -109,7 +109,9 @@ It works offline, so it cannot ask which iOS version the baseline has, and takes
 
 They are called `targus <type> (<iOS version>)`, with ` #2` and so on for more of the same, and
 ` port <n>` for a run with another `--port`. targus shuts down those it started, also after Ctrl-C,
-and never touches your own. Each takes 1 to 2 GB of disk. To delete them:
+and never touches your own. Each takes 1 to 2 GB of disk. The captured app stays installed on them, and
+they keep the settings of the capture, such as Reduce Motion and a caret that does not blink: the next
+run sets them again anyway. Only a simulator of your own gets its settings back. To delete them:
 
 ```sh
 xcrun simctl list devices | grep 'targus '

@@ -289,7 +289,7 @@ A few things to know:
 - **A web view, a map, a multi-line input and a horizontal list** show what they show on the screen.
   targus cannot tell whether there is more in them, so nothing says so.
 - It needs React Native's new architecture, `withTargus`, and Storybook's own container: with
-  `storyViewWrapper: false` a story keeps to the screen, and the run says why once.
+  `hasStoryWrapper: false` a story keeps to the screen, and the run says why once.
 
 ## 5. Build the simulator app
 

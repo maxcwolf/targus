@@ -41,6 +41,8 @@ function createApp() {
   return {
     /** What the CLI is told: the settings as they are, and anything else by a word. */
     log: [] as unknown[],
+    /** Every event it sends to the CLI, with its payload. */
+    sent: [] as [event: string, payload: unknown][],
     channelListeners: new Map<string, Listener>(),
     emitter: createEmitter(),
     appearance,
@@ -97,6 +99,7 @@ beforeEach(() => {
   const { channelListeners, emitter, modules } = app;
   const channel = {
     emit: (event: string, payload: unknown) => {
+      app.sent.push([event, payload]);
       if (event === 'targus/settings') app.log.push(payload);
       if (event === 'targus/storyError') app.log.push('error');
       if (event === 'targus/remounting') app.log.push('remounting');

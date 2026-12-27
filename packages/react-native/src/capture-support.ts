@@ -4,10 +4,12 @@ import {
   followStoryScheme,
   leaveColorScheme,
   putBackColorScheme,
+  resumeColorScheme,
   rewindColorScheme,
 } from './color-scheme.ts';
 import { setOwnAppearance, takeDownStory } from './drawn-settings.ts';
 import { imagesLoaded } from './images-loaded.ts';
+import { whenInFront } from './in-front.ts';
 import { isTargus } from './is-targus.ts';
 import { watchNativeDialogs } from './native-dialogs.ts';
 import { read } from './native-module.ts';
@@ -15,6 +17,9 @@ import { forgetStory, mountedTops, viewsBelow } from './story-tree.ts';
 
 /** Says that the decorator is there, and answers the CLI, before it has reported any story. */
 export const captureReadyEvent = 'targus/ready';
+
+/** The app is in front of everything else. With `tellsFront`, `targus/ready` says that this will come. */
+export const inFrontEvent = 'targus/inFront';
 
 /** The CLI says that this is a capture, to an app that has not said it is ready (ADR 0072). */
 export const captureStartEvent = 'targus/capture';
@@ -118,8 +123,11 @@ export function resizeStory(
  * one now. It does nothing for a story that is on screen already, which keeps what it has set.
  */
 function onPhase(payload: unknown): void {
-  if (read(payload, 'storyId') === current) return;
   const phase = read(payload, 'newPhase');
+  if (read(payload, 'storyId') === current) {
+    if (phase === 'loading') resumeColorScheme(current);
+    return;
+  }
   if (phase === 'loading') endColorScheme(current);
   if (phase === 'rendering') awaitStoryScheme();
 }
@@ -144,7 +152,10 @@ function answer(channel: CaptureChannel, resolve: () => CaptureChannel | undefin
     putBackColorScheme();
     announceRemount(current, resolve);
   });
-  channel.emit(captureReadyEvent, {});
+  const tellsFront = whenInFront(() => {
+    channel.emit(inFrontEvent, {});
+  });
+  channel.emit(captureReadyEvent, tellsFront ? { tellsFront } : {});
 }
 
 /**

@@ -10,6 +10,11 @@ import { z } from 'zod';
  */
 export const captureReadyEvent = 'targus/ready';
 /**
+ * The app is in front of everything else on the screen, which it may not be yet when it has drawn its
+ * first story (ADR 0065). It is sent once, by an app whose `captureReadyEvent` says so.
+ */
+export const inFrontEvent = 'targus/inFront';
+/**
  * The CLI tells an app that did not say it is ready with its first story that this is a capture. On
  * Android no app knows that by itself (ADR 0072). It then says that it is ready.
  */
@@ -28,6 +33,10 @@ export const remountingEvent = 'targus/remounting';
  * shows it again when it is remounted, or drawn in other globals.
  */
 export const takeDownEvent = 'targus/takeDown';
+
+/** The payload of `captureReadyEvent`; an older app does not say when it is in front. */
+export const CaptureReadyPayload = z.object({ tellsFront: z.boolean().default(false) });
+export type CaptureReadyPayload = z.infer<typeof CaptureReadyPayload>;
 
 /** The payload of `animatingEvent`. */
 export const AnimatingPayload = z.object({ animating: z.boolean() });

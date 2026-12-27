@@ -19,3 +19,12 @@ export function nativeModule(name: string): unknown {
     call(read(globalThis, '__turboModuleProxy'), name)
   );
 }
+
+/** Call `module[method]`, or answer null when there is no such thing. */
+export function ask(module: unknown, method: string, ...args: unknown[]): unknown {
+  const called = read(module, method);
+  return typeof called === 'function' ? (Reflect.apply(called, module, args) as unknown) : null;
+}
+
+/** The object behind React Native's `DeviceEventEmitter`, which its native code looks up here too. */
+export const deviceEvents = (): unknown => read(globalThis, '__rctDeviceEventEmitter');

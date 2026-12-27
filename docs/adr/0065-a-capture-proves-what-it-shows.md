@@ -71,7 +71,9 @@ takes the next picture.
   that there is one.
 - Storybook says that a story is rendered before React is done with it, so the `loading` phase of the next one
   can come before the effects of this one. From then on, those of the story and of the decorators around it
-  set nothing. Otherwise the next story would be dark in some runs and light in others.
+  set nothing. Otherwise the next story would be dark in some runs and light in others. When Storybook comes
+  back to the story before it has rendered the next one, that ends, and what was set is put back: React may
+  have kept the story mounted, and does not run its effects again then.
 
 A story that sets the appearance keeps it in every variant, and `withTargus` says so (`ownAppearance`), so
 nothing waits for it to follow. The capture ends with a warning that names the snapshots which are not in the
@@ -103,6 +105,16 @@ then it is not the stories. So does an app that does not start, before the first
 **A dialog belongs to a story only in a new app.** When a native dialog appears during a story that was
 not the first since the app started, an earlier story may have opened it. The app is started again and the
 story captured again; what appears then is its own.
+
+**The app is in front before the first picture.** An app can draw its first story while the simulator still
+shows the home screen: on a busy machine, iOS starts the app's JavaScript before it has brought the app to
+the front. That gave stable pictures of the home screen under the names of the first stories. With
+`targus/ready`, `withTargus` says that it will tell when the app is in front, and sends `targus/inFront` once React
+Native's `AppState` is `active`. The CLI waits for that after every start of the app, also in the middle of a
+run, for up to `--connect-timeout`; then the run ends with an error that says so. It asks again before a
+story counts as shown, since `targus/ready` comes late when a decorator outside `withTargus` has to load
+something first. An app that is in front already, as nearly always, says it within milliseconds. An older
+`withTargus` promises nothing, and is not waited for.
 
 **A setting that cannot be read is not changed.** `simctl` is asked twice, then the capture stops with
 the reason. "Does not exist", which `defaults` says of a key that was never set, is an answer.
@@ -137,9 +149,17 @@ the reason. "Does not exist", which `defaults` says of a key that was never set,
   missing, the app counts as one that cannot tell.
 - A story that the app opens by itself when it starts is on screen before the first selection. What that
   one leaves behind late can still be blamed on the first story after a start.
+- iOS calls an app active a moment before the launch screen is gone. The wait before the first picture, and
+  the three that have to agree, cover that; a simulator whose SpringBoard hangs for more than a second just
+  then would still give a picture of the launch screen.
+- An app without `withTargus`, or with an older one, can still be captured before it is in front.
+- The app says once that it is in front, and does not take it back. A system prompt that opens after that, as
+  for a permission asked for in an effect, lies over the stories and is not noticed.
 
 ## Alternatives considered
 
+- **Compare the first picture with one of the home screen.** Widgets, the clock and the launch animation
+  change it, and it says nothing of a system prompt.
 - **Wait longer after each change.** No wait is long enough for every story, and every story pays.
 - **Compare with the image before the change.** A story that has no text looks the same at every size.
 - **Start the app again for each setting, as on Android.** Always right, and it costs seconds for each

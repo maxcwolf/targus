@@ -175,7 +175,8 @@ simulator in light or dark mode (`--appearance`, default `light`), turns on Redu
 that does not blink, and sets the status bar to 9:41 with full battery and signal. The app is launched
 in `en-US` and UTC. When the capture ends, fails or is stopped, the CLI stops the app and puts the
 simulator back as it was, off if it was off, except that the notices stay off and the status bar is cleared
-of any override. Ctrl-C ends with exit code 130 once that is done; a second Ctrl-C does not wait for it.
+of any override. The app stays installed, and a simulator that targus created keeps its settings for the
+next run ([The simulators targus creates](../guide/several-devices.md#the-simulators-targus-creates)). Ctrl-C ends with exit code 130 once that is done; a second Ctrl-C does not wait for it.
 
 A simulator that has never booted is booted twice, about 15 to 30 seconds extra once, because its first boot queues that notice before the CLI can stop it. Leave
 the simulator shut down before targus runs, so it can tell a first boot.
@@ -655,7 +656,10 @@ instead of running into the CI runner's own limit:
 was stopped`.
 - Every API request is aborted after 60 seconds, body included.
 - `--connect-timeout` bounds the wait for the app to connect to the channel, then for its story
-  index, then for it to open its first story.
+  index, then for it to open its first story, then for the app to be in front. Until then the screen
+  shows something else, such as the home screen, so an app that stays behind ends the run. A system
+  prompt that opens later, such as one for a permission, is not noticed: grant the permission before
+  the capture, or do not ask for it in Storybook.
 - When a story times out, the app is asked whether its JavaScript still runs. When it does not answer
   within 10 seconds, as in an endless loop, it is started again, and only the story that did it is an error.
 - The app is watched for the whole capture. A crash at launch stops the run within about a

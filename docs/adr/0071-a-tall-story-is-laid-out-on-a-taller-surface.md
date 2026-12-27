@@ -61,7 +61,7 @@ of its start.
 
 **The window has to be the screen**, and the container has to reach its edges. Otherwise the story
 keeps to the screen, and the run says why once, or beside the story when it is about that one. So it
-does with an older `withTargus`, on the old architecture, or with `storyViewWrapper: false`. When it is about
+does with an older `withTargus`, on the old architecture, or with `hasStoryWrapper: false`. When it is about
 the whole app, nobody knows which stories are cut, so no story can be marked. The reason is then
 `notMeasured` on the manifest and the build: `targus capture` and `targus run` repeat it at their end,
 and the build page shows it as one notice. A line above each picture of such a build, in the review and in

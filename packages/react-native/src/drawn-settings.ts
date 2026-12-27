@@ -1,6 +1,6 @@
 import { createElement, Fragment, useEffect, useState, type ReactNode } from 'react';
 
-import { nativeModule, read } from './native-module.ts';
+import { ask, deviceEvents, nativeModule, read } from './native-module.ts';
 
 /**
  * Tells the CLI what the story on screen is drawn in, each time React has drawn it: the CLI changes
@@ -26,12 +26,6 @@ const appearanceIn = (value: unknown): string | null => (typeof value === 'strin
 function fontScaleIn(dimensions: unknown): number | null {
   const fontScale = read(read(dimensions, 'window'), 'fontScale');
   return typeof fontScale === 'number' ? fontScale : null;
-}
-
-/** Call `module[method]`, or answer null when there is no such thing. */
-function ask(module: unknown, method: string, ...args: unknown[]): unknown {
-  const called = read(module, method);
-  return typeof called === 'function' ? (Reflect.apply(called, module, args) as unknown) : null;
 }
 
 let current: DrawnSettings | null = null;
@@ -81,8 +75,7 @@ function currentSettings(): DrawnSettings {
     fontScale: fontScaleIn(read(device, 'Dimensions')),
   };
   current = settings;
-  // The object behind React Native's `DeviceEventEmitter`, which its native code looks up here too.
-  const emitter = read(globalThis, '__rctDeviceEventEmitter');
+  const emitter = deviceEvents();
   ask(emitter, 'addListener', appearanceChanged, (event: unknown) => {
     change({ appearance: appearanceIn(read(event, 'colorScheme')) });
   });

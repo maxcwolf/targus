@@ -61,6 +61,9 @@ export const Divider: Story = {
 
 - `diffThreshold` is the colour tolerance of one pixel: `0` is an exact match, `1` accepts anything.
   At the default, `0.063`, white and iOS's grouped background `#F2F2F7` are the same colour.
+  So are a cream page `#FFFCF7` and a pale blue bubble `#EBF3FA` on it: when only the corners of that bubble
+  get rounder, the story is `unchanged`, although its dark variant is `changed`. With pale colours like
+  these, set `0.03` for the story, or in `.rnstorybook/preview.tsx` for the whole project.
 - `diffIncludeAntiAliasing: true` also counts the smoothed edges of text and shapes, which are left
   out by default because they move with sub-pixel positions.
 
