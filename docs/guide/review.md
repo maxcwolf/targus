@@ -73,8 +73,9 @@ one, and **Variants** links the story's other captures in the build (dark, large
   Each story opens on its new image.
 - **2 up**: baseline and new side by side. They zoom and scroll as one.
 - **Slider**: drag across the image to wipe from one to the other.
-- **Diff**: marks the changed pixels on top of the new image, in every mode. In 1 up, turning it on
-  shows the new image. Once it is on, choose how: **Highlight** tints them, **Focus** dims
+- **Diff**: marks the changed pixels on top of the new image, in every mode. It is on when a review
+  opens; `3` turns it off, and on again, for the stories that follow too. In 1 up, turning it on
+  shows the new image. While it is on, choose how: **Highlight** tints them, **Focus** dims
   everything else and leaves them as captured, **Strobe** blinks the tint so a small change is easy
   to find. The opacity slider sets how strong the mark is.
 - **Go to change** (the target icon): zooms to the first area that changed, and to the next one each
@@ -108,7 +109,7 @@ differ. For a story that failed to render, the viewer shows what it threw, with 
 | `m`       | open the comments and write one          |
 | `1`       | 1 up; again, the other image             |
 | `2`       | 2 up                                     |
-| `3`       | toggle the diff                          |
+| `3`       | turn the diff off, or on again           |
 | `s`       | in 1 up, switch between new and baseline |
 | `c`       | zoom to the change, then to the next one |
 | `+` / `-` | zoom in and out                          |
@@ -120,13 +121,14 @@ In the **Unreviewed** filter, a decision moves straight on to the next snapshot 
 pending, so `a`, `a`, `d`, `a` walks through a build. The list of stories stays as it was when you
 started: a decided story keeps its place, so `k` goes back to it to change the decision, and stories
 you skipped come round again at the end. After the last decision the page says how many changes were
-approved and denied, with a link to the build.
+approved and denied, and how many stories failed to render when that still keeps the check red, with a
+link to the build.
 
 **Undo** takes a decision back, so that the story is unreviewed again. It undoes the decision on the
 story on screen. When that one has none, because the review has just moved on to it, it undoes your last
 decision and goes back to that story.
 
-A decision waits until the images on screen have loaded. If one fails, **Retry** asks for it again.
+A decision waits until the images on screen have loaded. If one fails, **Try again** asks for it again.
 
 On a phone the viewer opens in **1 up**, with **Undo**, **Deny** and **Approve** at the bottom of
 the screen, and the whole capture above them. Pinch to zoom; **Fit** shows all of it again. How the
@@ -279,7 +281,9 @@ a second one picks the target when a platform is captured more than once, on an 
 
 A story's page shows all of its captures side by side: each variant (dark mode, a larger text size,
 a mode of your own), then the same story on your other platforms. They are all drawn at one scale,
-so a tablet is larger than a phone, and a story taller than its screen runs on below it. Pick a variant to see its history and to get a link to it.
+so a tablet is larger than a phone. A story taller than its screen shows one screen of itself, which
+scrolls, and its name says so; **100%** shows all of it at once. Pick a variant to see its history and
+to get a link to it.
 
 - **Fit** and **100%** work as in the snapshot viewer. A web capture is only fitted to the width.
 - **Frame** draws a device around the screens of a phone or tablet. It is only a drawing: nothing

@@ -3,8 +3,8 @@ import { type ReactElement, type ReactNode, useEffect, useRef } from 'react';
 
 import { Avatar } from '../../components/Avatar.tsx';
 import { formatDateTime } from '../../components/format.ts';
+import { LinkedText } from '../../components/LinkedText.tsx';
 import { draftKeys, isSending } from './changes.ts';
-import { CommentText } from './CommentText.tsx';
 import { OnDemand } from './OnDemand.tsx';
 
 export interface CommentItemProps {
@@ -65,7 +65,9 @@ export function CommentItem(props: CommentItemProps): ReactElement {
       <Byline comment={comment} undone={undone}>
         {button}
       </Byline>
-      <CommentText text={comment.body} />
+      <p className="comment-text">
+        <LinkedText text={comment.body} />
+      </p>
     </>
   );
   return (

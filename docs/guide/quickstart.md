@@ -62,7 +62,7 @@ file is newer than the app.
 
 ## 3. Send the first build
 
-Point the CLI at your server, with the two lines that the page of your project shows:
+Point the CLI at your server, with the two lines in the settings of your project there, under **Tokens**:
 
 ```sh
 export TARGUS_API_URL=https://<targus host>

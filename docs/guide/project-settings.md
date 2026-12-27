@@ -34,6 +34,9 @@ the others.
 - **Revoke** stops a token at once and for good. CI jobs that use it fail with
   [exit code 3](troubleshooting.md#the-token-is-rejected-exit-3).
 
+Under the list are the two lines that point the CLI at the server from
+[your own machine](quickstart.md#3-send-the-first-build).
+
 To replace a token without a gap, create the new one, put it in the secret, wait for a build to use
 it, then revoke the old one.
 

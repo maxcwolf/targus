@@ -99,10 +99,15 @@ describe('WsStorybookChannel.surface', () => {
       expect(error).not.toBeInstanceOf(SurfaceError);
     }
   });
+});
 
-  it('says that an app without withTargus needs it', async () => {
+describe('WsStorybookChannel.surface of an app without withTargus', () => {
+  it('says that it is needed, and links the guide', async () => {
     channel = await WsStorybookChannel.listen({ port: 0, connectTimeoutMs: 100 });
 
-    await expect(channel.surface(storyId, request)).rejects.toThrow('add withTargus');
+    await expect(channel.surface(storyId, request)).rejects.toThrow(
+      // Not a path in our repository, which a customer cannot open.
+      'add withTargus (https://github.com/maxcwolf/targus/blob/main/docs/guide/prepare-your-app.md#2-add-the-withtargus-decorator)',
+    );
   });
 });

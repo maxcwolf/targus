@@ -184,12 +184,19 @@ describe('StoryDocs on a snapshot', () => {
   });
 
   it('says so when it cannot be loaded', async () => {
-    server.use(http.get('*/api/builds/:buildId/stories', () => apiError(500, 'internal', 'boom')));
+    const fails = http.get('*/api/builds/:buildId/stories', () =>
+      apiError(500, 'internal', 'boom'),
+    );
+    server.use(fails);
     renderApp(snapshotPage);
     expect(
       await screen.findByText('Could not load the props of this story.', undefined, {
         timeout: 4000,
       }),
     ).toBeVisible();
+
+    serve();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await about()).toBeVisible();
   });
 });

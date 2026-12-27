@@ -40,7 +40,10 @@ const isDecided = (s: Snapshot): boolean => isReviewable(s) && s.review !== 'pen
 
 export interface ReviewQueueInput {
   readonly buildId: string;
-  /** The page's `?filter=`; without one the visit opens on what the build page would show. */
+  /**
+   * The page's `?filter=`. Without one, as in the link to a comment, the visit is of the changes when
+   * it opens on one that waits, else of what the build page would show.
+   */
   readonly filter: SnapshotFilter | undefined;
   readonly snapshots: readonly Snapshot[];
   readonly currentId: string;
@@ -48,7 +51,8 @@ export interface ReviewQueueInput {
 
 function startVisit(input: ReviewQueueInput, query: string, decidedId: string | null): Visit {
   const { buildId, filter, snapshots, currentId } = input;
-  const active = effectiveFilter(filter, snapshots);
+  const opensOnChange = snapshots.some((s) => s.id === currentId && isUnreviewed(s));
+  const active = filter ?? (opensOnChange ? 'unreviewed' : effectiveFilter(undefined, snapshots));
   const ids = new Set(navigationList(snapshots, active, currentId, query).map(({ id }) => id));
   return { buildId, filter: active, query, ids, decidedId };
 }

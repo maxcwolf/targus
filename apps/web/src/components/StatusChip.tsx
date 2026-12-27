@@ -4,7 +4,7 @@ import './Badges.css';
 
 const labels: Record<BuildStatus, string> = {
   pending: 'Pending review',
-  accepted: 'Accepted',
+  accepted: 'Approved',
   denied: 'Denied',
   passed: 'Passed',
   failed: 'Failed',

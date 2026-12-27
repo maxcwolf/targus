@@ -7,6 +7,7 @@ import { getStoryHistory, queryKeys, thumbnailUrl, type StoryRef } from '../../a
 import { ReviewPill, StateBadge } from '../../components/Badges.tsx';
 import { Button } from '../../components/Button.tsx';
 import { formatDateTime, plural, shortSha } from '../../components/format.ts';
+import { LoadFailed } from '../../components/LoadFailed.tsx';
 import { SnapshotImage } from '../../components/SnapshotImage.tsx';
 import './history.css';
 
@@ -103,16 +104,16 @@ export function StoryHistory({
   return (
     <section className="story-history" aria-label="History">
       <p className="section-label">History</p>
+      {history.isPending ? <p className="muted">Loading the history…</p> : null}
+      {history.isLoadingError ? (
+        <LoadFailed what="the history of this story" onRetry={() => void history.refetch()} />
+      ) : null}
       {history.data ? (
         <Entries
           entries={history.data.pages.flatMap((page) => page.entries)}
           currentSnapshotId={currentSnapshotId}
         />
-      ) : (
-        <p className="muted">
-          {history.isError ? 'Could not load the history of this story.' : 'Loading the history…'}
-        </p>
-      )}
+      ) : null}
       {history.hasNextPage ? (
         <Button
           size="small"

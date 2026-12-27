@@ -1,0 +1,43 @@
+/* One line, on which the story's name is whole while there is room for that. */
+.story-title {
+  display: flex;
+  min-width: 0;
+  font-size: var(--fs-lg);
+  font-weight: 800;
+  /* Not `nowrap`, which would drop the spaces of the " : " between the two. */
+  white-space: pre;
+}
+.story-title > span {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* What is too long is taken from the component, until nothing is left of it. */
+.story-title > .story-component {
+  flex-shrink: 100000;
+  color: var(--muted);
+  font-weight: 600;
+}
+@media (width >= 640px) {
+  /* It breaks a line even where nothing else may. */
+  .story-title wbr {
+    display: none;
+  }
+}
+@media (width < 640px) {
+  /* The component over the story. The " : " between them is read out, but has no size. */
+  .story-title {
+    display: block;
+    font-size: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .story-title > span {
+    display: block;
+    font-size: var(--fs-lg);
+  }
+  .story-title > .story-component {
+    font-size: var(--fs-sm);
+  }
+}

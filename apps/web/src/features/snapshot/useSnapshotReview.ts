@@ -32,7 +32,7 @@ export interface SnapshotReviewInput {
 /** Why the snapshot cannot be decided right now, in words for the reviewer; null when it can. */
 function whyBlocked(snapshot: Snapshot, images: ImagesState): string | null {
   if (!isReviewable(snapshot)) return 'This story has nothing to review';
-  if (images === 'failed') return 'An image did not load: retry it first';
+  if (images === 'failed') return 'An image did not load: try it again first';
   if (images === 'loading') return 'Waiting for the images to load';
   return null;
 }

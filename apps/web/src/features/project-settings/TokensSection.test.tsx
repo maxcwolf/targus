@@ -56,6 +56,17 @@ describe('the list of tokens', () => {
     expect(section.queryByRole('button', { name: 'Revoke Laptop' })).not.toBeInTheDocument();
   });
 
+  it('has the two lines that set the address and a token, whatever was built', async () => {
+    const { section } = await openTokens();
+
+    expect(section.getByText(/^export TARGUS_API_URL=/)).toHaveTextContent(
+      `export TARGUS_API_URL=${globalThis.location.origin} read -rs TARGUS_TOKEN && export TARGUS_TOKEN`,
+    );
+    expect(
+      section.getByRole('button', { name: 'Copy the address and the token' }),
+    ).toBeInTheDocument();
+  });
+
   it('says what it means to have none', async () => {
     const { section } = await openTokens({ tokens: [] });
 

@@ -1,13 +1,23 @@
 import { useRouterState } from '@tanstack/react-router';
 import { type RefObject, useEffect, useRef } from 'react';
 
+/** Focuses something that is no stop for Tab, so that Tab goes on from there. */
+function focusOn(element: HTMLElement, options?: FocusOptions): void {
+  element.tabIndex = -1;
+  element.focus(options);
+}
+
+/** Past the bars and, on a page that has one, the list of stories: to the page's heading. */
+export function skipToContent(page: HTMLElement): void {
+  focusOn(page.querySelector('h1') ?? page);
+}
+
 /** Focuses the page's heading, unless something on the page already has focus. */
 function focusHeading(page: HTMLElement): boolean {
   if (document.activeElement !== document.body) return true;
   const heading = page.querySelector('h1');
   if (!heading) return false;
-  heading.tabIndex = -1;
-  heading.focus({ preventScroll: true });
+  focusOn(heading, { preventScroll: true });
   return true;
 }
 

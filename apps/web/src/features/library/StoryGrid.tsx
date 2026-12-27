@@ -1,5 +1,5 @@
 import { useRouterState } from '@tanstack/react-router';
-import type { LibraryBasis } from '@targus/core/browser';
+import type { LibraryBasis, LibraryStory } from '@targus/core/browser';
 import type { ReactElement } from 'react';
 
 import { thumbnailUrl } from '../../api-client/index.ts';
@@ -8,6 +8,7 @@ import { EmptyState } from '../../components/EmptyState.tsx';
 import { plural, stateLabel } from '../../components/format.ts';
 import { PathText } from '../../components/PathText.tsx';
 import { useReturnTo } from '../../components/useReturnTo.ts';
+import { isTall } from './capture-sizes.ts';
 import { LibraryLink, type LibraryPlace } from './LibraryLink.tsx';
 import { entryTitle, type StoryEntry } from './stories.ts';
 import { badgeOf } from './story-state.ts';
@@ -20,16 +21,21 @@ export interface StoryGridProps {
   readonly place: LibraryPlace;
   /** The components with a story that matches the search, in the sidebar's order. */
   readonly components: readonly TreeNode<StoryEntry>[];
-  /** The pictures are of web pages, which are wide where a device's screen is tall. */
-  readonly wide: boolean;
+  /** The pictures are of a device's screen, which is tall where a web page is wide. */
+  readonly device: boolean;
 }
+
+/** Whether the picture is of a modern phone held upright, whose corners are not seen. */
+const isPhone = ({ width, height }: LibraryStory): boolean =>
+  width !== null && height !== null && height > width && isTall({ width, height });
 
 function StoryCard(props: {
   readonly basis: LibraryBasis;
   readonly place: LibraryPlace;
   readonly entry: StoryEntry;
+  readonly device: boolean;
 }): ReactElement {
-  const { basis, place, entry } = props;
+  const { basis, place, entry, device } = props;
   const others = entry.variants.length - 1;
   const more = others > 0 ? `+${plural(others, 'variant')}` : null;
   const state = badgeOf(basis, entry);
@@ -37,7 +43,7 @@ function StoryCard(props: {
   return (
     <li id={entry.storyId}>
       <LibraryLink place={place} story={entry.storyId} className="story-card" aria-label={said}>
-        <span className="story-thumb">
+        <span className={device && isPhone(entry.main) ? 'story-thumb phone' : 'story-thumb'}>
           <StoryImage
             story={entry.main}
             alt=""
@@ -61,7 +67,7 @@ function StoryCard(props: {
  * the address ends in `#<its id>`, and it opens at that card.
  */
 export function StoryGrid(props: StoryGridProps): ReactElement {
-  const { basis, place, components, wide } = props;
+  const { basis, place, components, device } = props;
   useReturnTo(useRouterState({ select: (state) => state.location.hash }));
   if (components.length === 0) return <EmptyState title="No stories match your search" />;
   return (
@@ -72,9 +78,9 @@ export function StoryGrid(props: StoryGridProps): ReactElement {
             <PathText text={path} />
             <span className="lighter"> · {stories.length}</span>
           </h2>
-          <ul className={wide ? 'story-grid wide' : 'story-grid'}>
+          <ul className={device ? 'story-grid' : 'story-grid wide'}>
             {stories.map((entry) => (
-              <StoryCard key={entry.storyId} basis={basis} place={place} entry={entry} />
+              <StoryCard key={entry.storyId} {...{ basis, place, entry, device }} />
             ))}
           </ul>
         </section>

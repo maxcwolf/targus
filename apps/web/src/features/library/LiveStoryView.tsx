@@ -14,7 +14,7 @@ import {
   StorybookFrame,
   useLiveStory,
 } from '../storybook/index.ts';
-import { isDevice, isTall, type SafeArea, safeArea } from './capture-sizes.ts';
+import { isDevice, isTall, type SafeArea, safeArea, type Size } from './capture-sizes.ts';
 import { CaptureFigure } from './Captures.tsx';
 import type { LibraryPlace } from './LibraryLink.tsx';
 import { liveLabel } from './live-label.ts';
@@ -32,8 +32,10 @@ export interface LiveStoryViewProps {
   readonly settings: CanvasSettings;
   /** The screen the story gets to see; null takes all the room there is. */
   readonly size: ScreenSize | null;
-  /** The capture to compare it with. */
+  /** The capture to compare it with, */
   readonly beside?: Capture;
+  /** and the size of that, which can be taller than the screen. */
+  readonly points?: Size;
 }
 
 type Running = LiveStoryViewProps & { readonly live: LiveStory };
@@ -100,16 +102,17 @@ function LiveScreen({ live, entry, size, build }: Running): ReactElement {
 
 /** The strip of Captures.tsx, with the live story as the last, or the only, picture in it. */
 function LiveStrip(props: Running): ReactElement {
-  const { settings, size, beside } = props;
+  const { settings, size, beside, points = size } = props;
   const classes = ['captures', settings.zoom, size ? 'screens' : 'fill', beside ? 'several' : ''];
   return (
     <div className="captures-pane">
       <ul className={classes.join(' ').trim()} style={screenStyle(size, 'max-')}>
-        {beside && size ? (
+        {beside && points ? (
           <CaptureFigure
             key="capture"
             capture={beside}
-            points={size}
+            points={points}
+            folds={settings.zoom === 'fit'}
             framed={settings.framed}
             current={false}
             onSize={() => undefined}

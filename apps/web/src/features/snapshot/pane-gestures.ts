@@ -34,7 +34,7 @@ const maxWheelStep = 25;
 const frameOf = (event: Event): HTMLElement | null =>
   event.target instanceof Element ? event.target.closest<HTMLElement>('.frame') : null;
 
-/** A press on a control inside the frame (the slider, Retry) is that control's. */
+/** A press on a control inside the frame (the slider, Try again) is that control's. */
 const onControl = (event: Event): boolean =>
   event.target instanceof Element && event.target.closest('button, input') !== null;
 

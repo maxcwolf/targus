@@ -14,6 +14,7 @@ export {
   type FilterSearch,
   isReviewable,
   isUnreviewed,
+  matchesFilter,
   navigationList,
   reviewedFilter,
   type SnapshotFilter,

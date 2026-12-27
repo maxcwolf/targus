@@ -16,6 +16,7 @@ import { useLogin } from '../auth/index.ts';
 import { fullStoryName } from '../build/index.ts';
 import { ActionError } from '../errors/index.ts';
 import { ChangeReasonDialog, QuarantineDialog } from './QuarantineDialog.tsx';
+import { Reason } from './Reason.tsx';
 import { flakySigns, steadiness } from './steadiness.ts';
 import { useFlakiness, useSetQuarantine } from './useQuarantine.ts';
 import { otherVariants, quarantinedTogether, releaseLabel, variantNames } from './variants.ts';
@@ -88,7 +89,7 @@ function Quarantined(props: {
           </div>
         }
       >
-        <p className="quarantine-reason">{quarantine.reason}</p>
+        <Reason reason={quarantine.reason} />
         <p>
           {quarantinedBy(quarantine)}
           {variants.length > 1 ? `, in ${variantNames(variants)}` : ''}. The story is still

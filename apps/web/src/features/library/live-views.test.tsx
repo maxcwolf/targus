@@ -29,6 +29,19 @@ const viewNames = (): (string | null)[] =>
     .getAllByRole('button')
     .map((view) => view.textContent);
 
+/** jsdom loads no images, so these say at once how large they are. */
+function imagesOf(width: number, height: number): void {
+  class LoadedImage {
+    readonly naturalWidth = width;
+    readonly naturalHeight = height;
+    onload: (() => void) | null = null;
+    set src(_: string) {
+      queueMicrotask(() => this.onload?.());
+    }
+  }
+  vi.stubGlobal('Image', LoadedImage);
+}
+
 /** The size the story gets to see. */
 const screenOf = ({ style }: HTMLElement): string => `${style.width} ${style.height}`;
 
@@ -125,6 +138,32 @@ describe('the views of a story', () => {
   });
 });
 
+describe('a story that was captured taller than its screen', () => {
+  it('runs in one screen of the device, and scrolls in it', async () => {
+    imagesOf(1179, 10_596);
+    renderApp(`${library}?story=button--primary&view=interactive`);
+
+    const frame = await liveFrame();
+    await waitFor(() => {
+      expect(screen.getByLabelText('Viewport')).toHaveDisplayValue('Device (393 × 865)');
+    });
+    expect(screenOf(frame)).toBe('393px 865px');
+  });
+
+  it('is compared one screen at a time, or both would be slivers', async () => {
+    imagesOf(1179, 10_596);
+    renderApp(`${library}?story=button--primary&view=compare`);
+
+    const frame = await liveFrame();
+    await waitFor(() => {
+      expect(screenOf(frame)).toBe('393px 865px');
+    });
+    expect(screen.getByRole('group', { name: 'Button : Primary, scrollable' })).toBeVisible();
+    const strip = document.querySelector<HTMLElement>('.captures');
+    expect(strip?.style.getPropertyValue('--max-h')).toBe('865');
+  });
+});
+
 describe('the live view without a Storybook to show', () => {
   it('tells how to publish one', async () => {
     apiState.storybook = null;
@@ -132,7 +171,10 @@ describe('the live view without a Storybook to show', () => {
 
     expect(await screen.findByText(/npx targus publish/)).toBeInTheDocument();
     // An app with an on-device Storybook alone has no web one to build yet.
-    expect(screen.getByText(/docs\/guide\/published-storybook\.md/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'guide to published Storybooks' })).toHaveAttribute(
+      'href',
+      expect.stringMatching(/^https:.*\/docs\/guide\/published-storybook\.md$/),
+    );
     expect(viewNames()).toEqual(['Captures', 'Interactive']);
   });
 
@@ -152,7 +194,7 @@ describe('the live view without a Storybook to show', () => {
 describe('stories that only the Storybook has', () => {
   it('are listed apart, are found by the search, and are stepped to after the others', async () => {
     renderApp(`${library}?story=legacy--old~dark`);
-    const webOnly = await screen.findByRole('region', { name: 'Web only' });
+    const webOnly = await screen.findByRole('region', { name: 'Not captured here' });
     expect(within(webOnly).getByRole('button', { name: 'Button' })).toBeInTheDocument();
 
     fireEvent.keyDown(window, { key: 'j' });
@@ -194,16 +236,8 @@ describe('the screen of the live story', () => {
   });
 
   it('has the size of the capture, once that is known', async () => {
-    // jsdom loads no images, so this one says at once how large it is: an iPhone SE.
-    class LoadedImage {
-      readonly naturalWidth = 750;
-      readonly naturalHeight = 1334;
-      onload: (() => void) | null = null;
-      set src(_: string) {
-        queueMicrotask(() => this.onload?.());
-      }
-    }
-    vi.stubGlobal('Image', LoadedImage);
+    // An iPhone SE.
+    imagesOf(750, 1334);
     const { build, ...rest } = initialLibrary();
     apiState.library = { ...rest, build: build && { ...build, pixelRatio: 2 } };
     renderApp(page);

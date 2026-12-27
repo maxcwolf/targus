@@ -5,6 +5,7 @@ import { type ReactElement, useEffect, useRef, useState } from 'react';
 import { Button } from '../../components/Button.tsx';
 import { Skeleton } from '../../components/Skeleton.tsx';
 import { ActionError, RefetchNotice } from '../errors/index.ts';
+import { PublishFromHere } from '../onboarding/index.ts';
 import { NewToken } from './NewToken.tsx';
 import { RevokeDialog } from './RevokeDialog.tsx';
 import { SettingsSection } from './SettingsSection.tsx';
@@ -71,6 +72,15 @@ export function TokensSection({ projectId, readOnly }: TokensSectionProps): Reac
           heading.current?.focus();
         }}
       />
+      <div className="settings-group">
+        <h3>Publish from your own machine</h3>
+        <p className="muted">
+          Run these two lines first; the second waits for you to paste a token. CI needs the same
+          two values: <code>TARGUS_API_URL</code> as a variable and <code>TARGUS_TOKEN</code> as a
+          secret.
+        </p>
+        <PublishFromHere />
+      </div>
       {revoking === null ? null : (
         <RevokeDialog
           projectId={projectId}

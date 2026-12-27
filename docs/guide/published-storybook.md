@@ -113,8 +113,9 @@ Open **Library** and a story. Beside **Captures** there are now:
 - **Compare**: the capture and the live story side by side.
 
 **Open full Storybook** shows all of it, with its own sidebar and addons. A line under the story says
-which commit the Storybook is of, and which the captures are of when that is another one. A story that was
-never captured is listed under **Web only**.
+which commit the Storybook is of, and which the captures are of when that is another one. A story without
+a capture on the platform and target you are looking at is listed under **Not captured here**. It opens
+live, with a line that says so and links to the platforms that did capture it.
 
 ## What does not work in it
 

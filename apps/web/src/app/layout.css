@@ -16,6 +16,36 @@
 .page-wide > .panel {
   width: calc(100% - 2 * var(--space-4));
 }
+/* Until it is known who is there. Seen only when that takes long, or it would flicker each time. */
+.page-waiting {
+  animation: appear 0s 300ms both;
+}
+.page-wide > .page-waiting {
+  padding-inline: var(--space-4);
+}
+@keyframes appear {
+  from {
+    visibility: hidden;
+  }
+}
+/* On the page only while it has focus: the first press of Tab shows it. */
+.skip-link {
+  position: fixed;
+  top: var(--space-2);
+  left: var(--space-2);
+  z-index: 40;
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-raised);
+  color: var(--text);
+  font-weight: 700;
+}
+.skip-link:not(:focus) {
+  clip-path: inset(50%);
+  pointer-events: none;
+}
 @media (width < 640px) {
   .shell {
     padding-bottom: var(--rail-h);

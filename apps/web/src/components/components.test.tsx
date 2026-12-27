@@ -144,10 +144,10 @@ describe('SnapshotImage', () => {
     fireEvent.error(picture(container));
     expect(onError).toHaveBeenCalledExactlyOnceWith('/a.png');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(picture(container)).toHaveClass('is-loading');
     fireEvent.error(picture(container));
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     fireEvent.load(picture(container));
 
     expect(picture(container)).toHaveClass('is-loaded');

@@ -2,6 +2,7 @@ import type { Build, ComponentDoc, StoryDetails } from '@targus/core/browser';
 import type { ReactElement } from 'react';
 
 import { fileUrl } from '../../components/format.ts';
+import { LoadFailed } from '../../components/LoadFailed.tsx';
 import { PathText } from '../../components/PathText.tsx';
 import { DocText } from './DocText.tsx';
 import { propRows } from './prop-rows.ts';
@@ -59,7 +60,12 @@ function About(props: {
 export function StoryDocs({ build, repo, storyId }: StoryDocsProps): ReactElement | null {
   const stories = useBuildStories(build.id);
   if (stories.isLoadingError) {
-    return <p className="story-docs muted">Could not load the props of this story.</p>;
+    return (
+      <div className="story-docs">
+        <p className="section-label">Props</p>
+        <LoadFailed what="the props of this story" onRetry={() => void stories.refetch()} />
+      </div>
+    );
   }
   const story = stories.data?.stories[storyId];
   if (story === undefined) return null;

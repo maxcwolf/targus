@@ -102,7 +102,6 @@ describe('keyboard shortcuts', () => {
     expect(screen.getByRole('img', { name: 'Baseline' })).toBeInTheDocument();
     expect(screen.queryByRole('img', { name: 'New' })).not.toBeInTheDocument();
     press('s');
-    press('3');
     expect(screen.getByRole('button', { name: 'Diff' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('img', { name: 'Diff' })).toBeInTheDocument();
     press('2');
@@ -116,7 +115,6 @@ describe('keyboard shortcuts', () => {
 describe('shortcuts with the Diff opacity slider focused', () => {
   it('leaves a focused slider its arrow keys and ignores modified or unknown keys', async () => {
     await openSnapshot('/builds/build-12/snapshots/snap-changed?filter=all');
-    fireEvent.click(screen.getByRole('button', { name: 'Diff' }));
     const slider = screen.getByRole('slider', { name: 'Diff opacity' });
     slider.focus();
 
@@ -133,7 +131,6 @@ describe('shortcuts with the Diff opacity slider focused', () => {
 
   it('still takes j/k and a/d while a slider has keyboard focus', async () => {
     await openSnapshot('/builds/build-12/snapshots/snap-changed?filter=all');
-    fireEvent.click(screen.getByRole('button', { name: 'Diff' }));
     loadImages();
     const slider = screen.getByRole('slider', { name: 'Diff opacity' });
     slider.focus();

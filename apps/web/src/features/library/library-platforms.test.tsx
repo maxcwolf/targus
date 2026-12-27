@@ -67,6 +67,29 @@ describe('LibraryPage platforms', () => {
   });
 });
 
+describe('the pictures of the overview', () => {
+  it('have the round corners of a phone only when they are of one', async () => {
+    twoPlatforms();
+    const { stories } = apiState.library;
+    apiState.library = {
+      ...apiState.library,
+      // The second is of an iPad.
+      stories: stories.map((story, index) => (index === 1 ? { ...story, height: 1600 } : story)),
+    };
+    renderApp(library);
+
+    const isRound = (name: string): boolean | undefined =>
+      screen.getByRole('link', { name }).querySelector('.story-thumb')?.classList.contains('phone');
+    await screen.findByRole('link', { name: 'Button : Primary' });
+    expect(isRound('Button : Primary')).toBe(true);
+    expect(isRound('Button : Secondary')).toBe(false);
+
+    await switchTo('Web');
+    await screen.findByRole('link', { name: 'Build 20' });
+    expect(isRound('Button : Primary')).toBe(false);
+  });
+});
+
 describe('LibraryPage on another platform', () => {
   it('keeps the open story when switching, and Escape keeps the platform', async () => {
     twoPlatforms();

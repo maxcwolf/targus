@@ -13,7 +13,7 @@ import {
   type StorybookEntry,
   type StorybookLookup,
 } from '../storybook/index.ts';
-import { isDevice, pointSize, type Size } from './capture-sizes.ts';
+import { firstScreen, isDevice, pointSize, type Size } from './capture-sizes.ts';
 import { CaptureTools } from './CaptureTools.tsx';
 import type { LibraryPlace } from './LibraryLink.tsx';
 import { LiveStoryView } from './LiveStoryView.tsx';
@@ -117,7 +117,8 @@ function interactiveView(options: LiveViewsOptions, running: RunningStory): Stor
   const { place, settings, fullScreen } = options;
   const { build } = options.library;
   const { storybook, live, pixels } = running;
-  const device = build && isDevice(build) ? pointSize(pixels, build) : null;
+  // Of a capture taller than its screen the live story gets a screen, and scrolls as on the device.
+  const device = build && isDevice(build) ? firstScreen(pointSize(pixels, build)) : null;
   const viewports = viewportsFor(device);
   const viewport = currentViewport(viewports, settings.viewport, build);
   return {
@@ -141,7 +142,8 @@ function compareView(options: LiveViewsOptions, beside: Capture, running: Runnin
   const { place, entry, settings, fullScreen } = options;
   const { storybook, live, pixels } = running;
   const { build, story: variant } = beside;
-  const size = pointSize(pixels, build);
+  const points = pointSize(pixels, build);
+  const size = isDevice(build) ? firstScreen(points) : points;
   return {
     id: 'compare',
     label: 'Compare',
@@ -154,7 +156,9 @@ function compareView(options: LiveViewsOptions, beside: Capture, running: Runnin
       </>
     ),
     content: (
-      <LiveStoryView {...{ place, storybook, entry: live, build, settings, size, beside }} />
+      <LiveStoryView
+        {...{ place, storybook, entry: live, build, settings, size, beside, points }}
+      />
     ),
   };
 }

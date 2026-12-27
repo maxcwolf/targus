@@ -6,6 +6,7 @@ import { ReviewPill, StateBadge } from '../../components/Badges.tsx';
 import { StoryHistory } from '../history/index.ts';
 import { StoryDocs } from '../story-docs/index.ts';
 import { LibraryBuild } from './LibraryHeader.tsx';
+import { scopeLabel } from './scope-label.ts';
 import type { StoryListing } from './stories.ts';
 import { variantLabel } from '../../components/variant-label.ts';
 
@@ -43,12 +44,14 @@ function InBuild(props: {
   );
 }
 
-/** A story that only the published Storybook has. */
+/** A story that this library has no capture of. */
 function Uncaptured({ project, library, entry }: StoryDetailsProps): ReactElement {
+  const { basis, build } = library;
+  const where = build === null ? '' : ` on ${scopeLabel(build.platform, build.target)}`;
   const why =
-    library.basis === 'accepted'
-      ? 'No accepted capture of this story yet, so it has no history.'
-      : 'This story was not captured here, so it has no history.';
+    basis === 'accepted'
+      ? `No accepted capture of this story${where} yet, so it has no history here.`
+      : `This story was not captured${where}, so it has no history here.`;
   return (
     <div className="story-details">
       <p className="mono library-story-id">{entry.storyId}</p>

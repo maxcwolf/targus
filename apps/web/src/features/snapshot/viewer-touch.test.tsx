@@ -93,7 +93,7 @@ describe('a touch that is not for switching', () => {
     for (let attempt = 0; attempt < 2; attempt += 1) {
       fireEvent.error(screen.getByRole('img', { name: 'New' }));
     }
-    touch(0, 0, screen.getByRole('button', { name: 'Retry' }));
+    touch(0, 0, screen.getByRole('button', { name: 'Try again' }));
     expect(shown()).toBe('New');
   });
 

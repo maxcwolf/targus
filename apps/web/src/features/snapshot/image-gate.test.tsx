@@ -58,7 +58,9 @@ describe('snapshot images', () => {
     fireEvent.error(image('New'));
     fireEvent.load(image('Baseline'));
 
-    expect(image('Could not load the new image')).toHaveTextContent('Could not load the new image');
+    expect(image('Could not load this image: New')).toHaveTextContent(
+      /^Could not load this image$/,
+    );
     expect(screen.queryByRole('img', { name: 'New' })).not.toBeInTheDocument();
     expect(blocked(approve())).toBe(true);
     expect(blocked(deny())).toBe(true);
@@ -69,19 +71,34 @@ describe('a diff that fails to load', () => {
   it('says so in plain sight, not tinted, dimmed or see-through like a diff', async () => {
     await openSnapshot('/builds/build-12/snapshots/snap-changed');
     loadImages();
-    fireEvent.click(screen.getByRole('button', { name: 'Diff' }));
     fireEvent.error(image('Diff'));
     fireEvent.error(image('Diff'));
 
-    const message = image('Could not load the diff image').parentElement;
+    const message = image('Could not load this image: Diff').parentElement;
     expect(message).toHaveClass('image-error', 'layer');
     expect(message).not.toHaveClass('diff-layer');
     expect(message?.style.opacity).toBe('');
     expect(blocked(approve())).toBe(true);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     fireEvent.load(image('Diff'));
     expect(image('Diff')).toHaveClass('diff-layer');
+    expect(blocked(approve())).toBe(false);
+  });
+});
+
+describe('a new capture and its diff that both fail to load', () => {
+  it('ask to try again once, and one press brings both back', async () => {
+    await openSnapshot('/builds/build-12/snapshots/snap-changed');
+    fireEvent.load(image('Baseline'));
+    for (const name of ['Diff', 'Diff', 'New', 'New']) fireEvent.error(image(name));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    fireEvent.load(image('New'));
+    expect(blocked(approve())).toBe(true);
+    fireEvent.load(image('Diff'));
+
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
     expect(blocked(approve())).toBe(false);
   });
 });
@@ -89,6 +106,7 @@ describe('a diff that fails to load', () => {
 describe('review waits for the images on screen', () => {
   it('keeps Approve, Deny and a/d unavailable until both captures have loaded', async () => {
     await openSnapshot('/builds/build-12/snapshots/snap-changed');
+    fireEvent.click(screen.getByRole('button', { name: 'Diff' }));
 
     expect(blocked(approve())).toBe(true);
     expect(blocked(deny())).toBe(true);
@@ -104,11 +122,14 @@ describe('review waits for the images on screen', () => {
     expect(blocked(deny())).toBe(false);
   });
 
-  it('waits for the diff once it is laid over the new capture', async () => {
+  it('waits for the diff while it is laid over the new capture', async () => {
     await openSnapshot('/builds/build-12/snapshots/snap-changed');
-    loadImages();
-    expect(blocked(approve())).toBe(false);
+    fireEvent.load(image('Baseline'));
+    fireEvent.load(image('New'));
+    expect(blocked(approve())).toBe(true);
 
+    fireEvent.click(screen.getByRole('button', { name: 'Diff' }));
+    expect(blocked(approve())).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Diff' }));
     expect(blocked(approve())).toBe(true);
     fireEvent.load(image('Diff'));
@@ -117,6 +138,7 @@ describe('review waits for the images on screen', () => {
 
   it('waits only for the new capture in 1 up, and for both in the slider', async () => {
     await openSnapshot('/builds/build-12/snapshots/snap-changed');
+    fireEvent.click(screen.getByRole('button', { name: 'Diff' }));
     fireEvent.click(screen.getByRole('button', { name: '1 up' }));
     fireEvent.load(image('New'));
     expect(blocked(approve())).toBe(false);
@@ -162,7 +184,7 @@ describe('review after moving to the next snapshot', () => {
 });
 
 describe('the slider with an image that did not load', () => {
-  it('shows the two side by side, where Retry can be reached', async () => {
+  it('shows the two side by side, where the button can be reached', async () => {
     await openSnapshot('/builds/build-12/snapshots/snap-changed');
     fireEvent.click(screen.getByRole('button', { name: 'Slider' }));
     fireEvent.error(image('New'));
@@ -172,7 +194,7 @@ describe('the slider with an image that did not load', () => {
     // Drawn anew, it is asked for anew; that fails too.
     fireEvent.error(image('New'));
     fireEvent.error(image('New'));
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     loadImages();
     expect(screen.getByRole('slider', { name: 'Reveal baseline' })).toBeInTheDocument();
   });

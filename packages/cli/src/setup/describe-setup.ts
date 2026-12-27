@@ -1,6 +1,7 @@
 import { androidBuildScript, androidGuide } from '../capture/apk.ts';
 import { changedLines } from './changed-lines.ts';
 import type { DefaultBranch, DetectedApp } from './detect-app.ts';
+import { guides } from './guides.ts';
 import { buildScriptPath, bundleScriptPath } from './ios-scripts.ts';
 import type { StorybookOpening } from './opening.ts';
 import type { FileChange, SetupPlan } from './plan-builder.ts';
@@ -73,7 +74,7 @@ function ciSteps(app: DetectedApp, version: string): string[] {
     ...(version === unpublishedVersion
       ? [
           'Until the packages are on npm the workflow also needs a checkout of targus: see "Until the',
-          'packages are on npm" in docs/guide/ci-github-actions.md.',
+          `packages are on npm" in ${guides}/ci-github-actions.md`,
         ]
       : []),
   ];
@@ -96,7 +97,8 @@ export function nextSteps(app: DetectedApp, plan: SetupPlan, version: string): s
     `     builds what targus captures${isFirstNative ? '; the first native build takes some minutes' : ''}`,
     `  2. ${app.targus} run`,
     '     captures every story and publishes the first build. It needs TARGUS_API_URL and',
-    '     TARGUS_TOKEN, which the page of your project on the targus server shows how to set.',
+    '     TARGUS_TOKEN: the two lines that set them are in the settings of your project on the',
+    '     targus server, under Tokens.',
     `     On ${app.defaultBranch.name} that build is what pull requests are compared with.`,
     '',
     ...(plan.isForIos

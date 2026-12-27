@@ -5,13 +5,13 @@ import { Announcer } from '../components/Announcer.tsx';
 import { isSessionExpired, useMe } from '../features/auth/index.ts';
 import { AppRail, TopBar, useProjectContext } from '../features/shell/index.ts';
 import { AuthGate } from './AuthGate.tsx';
-import { useRouteFocus } from './useRouteFocus.ts';
+import { skipToContent, useRouteFocus } from './useRouteFocus.ts';
 import './layout.css';
 
 const snapshotRoute = '/builds/$buildId/snapshots/$snapshotId';
 const wideRoutes = [snapshotRoute, '/projects/$projectId/library'];
 
-/** Top bar, icon rail and the auth gate around every page. */
+/** The way past them, top bar, icon rail and the auth gate around every page. */
 export function RootLayout(): ReactElement {
   const me = useMe();
   const expired = isSessionExpired(me);
@@ -29,6 +29,15 @@ export function RootLayout(): ReactElement {
   useRouteFocus(main);
   return (
     <Announcer>
+      <button
+        type="button"
+        className="skip-link"
+        onClick={() => {
+          if (main.current) skipToContent(main.current);
+        }}
+      >
+        Skip to content
+      </button>
       <TopBar project={project} user={expired ? undefined : me.data?.user} />
       <div className={focused ? 'shell focused' : 'shell'}>
         {me.data ? <AppRail project={project} /> : null}

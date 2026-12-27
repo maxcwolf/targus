@@ -101,13 +101,9 @@ describe('SnapshotPage viewer modes', () => {
     expect(baseline.style.clipPath).toBe('inset(0 70% 0 0)');
   });
 
-  it('overlays the diff on the new image in 2 up and 1 up', async () => {
+  it('opens with the diff over the new image, in 2 up and 1 up', async () => {
     await openSnapshot('/builds/build-12/snapshots/snap-changed');
     const diff = screen.getByRole('button', { name: 'Diff' });
-    expect(diff).toHaveAttribute('aria-pressed', 'false');
-    expect(screen.queryByRole('slider', { name: 'Diff opacity' })).not.toBeInTheDocument();
-
-    fireEvent.click(diff);
     expect(diff).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('img', { name: 'Diff' })).toHaveAttribute('src', img('4'));
     expect(screen.getByRole('img', { name: 'Diff' })).toHaveStyle({ opacity: '0.6' });
@@ -119,7 +115,9 @@ describe('SnapshotPage viewer modes', () => {
     selectMode('1 up');
     expect(screen.getByRole('img', { name: 'Diff' })).toBeInTheDocument();
     fireEvent.click(diff);
+    expect(diff).toHaveAttribute('aria-pressed', 'false');
     expect(screen.queryByRole('img', { name: 'Diff' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('slider', { name: 'Diff opacity' })).not.toBeInTheDocument();
   });
 
   it('toggles zoom between fit and 100%', async () => {
@@ -131,6 +129,23 @@ describe('SnapshotPage viewer modes', () => {
     expect(screen.getByRole('button', { name: '100%' })).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(screen.getByRole('button', { name: 'Fit' }));
     expect(container.querySelector('.viewer-pane')).toHaveAttribute('data-zoom', 'fit');
+  });
+});
+
+describe('SnapshotPage title', () => {
+  it('has the name apart from the component, which is what is cut when there is no room', async () => {
+    apiState.snapshots = apiState.snapshots.map((snapshot) =>
+      snapshot.id === 'snap-changed'
+        ? { ...snapshot, title: 'Screens/Settings/Button', variant: 'ax5' }
+        : snapshot,
+    );
+    await openSnapshot('/builds/build-12/snapshots/snap-changed?filter=all');
+
+    const heading = screen.getByRole('heading', {
+      name: 'Screens/Settings/Button : Primary (Text size AX5)',
+    });
+    expect(heading.querySelector('.story-component')).toHaveTextContent(/^Screens.*Button$/);
+    expect(heading.querySelector('.story-name')).toHaveTextContent(/^Primary \(Text size AX5\)$/);
   });
 });
 

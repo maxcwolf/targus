@@ -247,7 +247,7 @@
     opacity: 0;
   }
 }
-/* However small the capture, there is room for the message and its Retry button. */
+/* However small the capture, there is room for the message and its button. */
 .stage:has(.image-error) {
   min-width: min(200px, var(--col-w) - var(--frame-edge));
   min-height: 90px;

@@ -28,7 +28,7 @@ export interface SnapshotImageProps {
   ) => void;
   /** Called with `src` when the image could not be loaded, the second attempt included. */
   readonly onError?: (src: string) => void;
-  /** For the picture a page is about: loaded at once, and with a Retry button when it fails. */
+  /** For the picture a page is about: loaded at once, and with a button to try again when it fails. */
   readonly main?: boolean;
 }
 
@@ -39,24 +39,21 @@ function classes(state: LoadState, className: string | undefined): string {
   return className ? `${base} ${className}` : base;
 }
 
-function errorText(alt: string): string {
-  return alt ? `Could not load the ${alt.toLowerCase()} image` : 'Could not load this image';
-}
+const failed = 'Could not load this image';
 
 function ImageError(
   props: Pick<SnapshotImageProps, 'alt' | 'className' | 'style'> & {
     readonly onRetry: (() => void) | undefined;
   },
 ): ReactElement {
-  const text = errorText(props.alt);
   return (
     <span className={classes('error', props.className)} style={props.style}>
-      <span role="img" aria-label={text}>
-        {text}
+      <span role="img" aria-label={props.alt === '' ? failed : `${failed}: ${props.alt}`}>
+        {failed}
       </span>
       {props.onRetry ? (
         <Button size="small" onClick={props.onRetry}>
-          Retry
+          Try again
         </Button>
       ) : null}
     </span>

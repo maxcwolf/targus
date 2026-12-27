@@ -3,4 +3,5 @@
 export { FirstBuildSteps } from './FirstBuildSteps.tsx';
 export { NewProjectPage } from './NewProjectPage.tsx';
 export { OneTimeToken } from './OneTimeToken.tsx';
+export { PublishFromHere } from './PublishFromHere.tsx';
 export { validateNewProjectSearch, validateSetupSearch } from './search.ts';

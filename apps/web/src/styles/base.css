@@ -149,25 +149,11 @@ code {
 .bar-title-text {
   min-width: 0;
 }
-.snapshot-title {
-  min-width: 0;
-  font-size: var(--fs-lg);
-  font-weight: 800;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 .page-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-}
-@media (width < 640px) {
-  .snapshot-title {
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
 }
 /* Windows' high contrast replaces every colour, and with it whatever only a colour tells: which button
    is on, which page this is, how a story did. */

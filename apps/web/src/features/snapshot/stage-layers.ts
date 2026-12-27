@@ -19,10 +19,13 @@ export function captureLayers(
 
 /**
  * The diff of a snapshot as a layer over its new capture, drawn in the viewer's diff style at its
- * opacity; none while Diff is off or the snapshot has no diff.
+ * opacity; none while Diff is off or the snapshot has no diff. None either over a capture that
+ * failed to load: its own message would cover that one, and take the first press of "Try again".
  */
 export function diffLayers(snapshot: Snapshot, viewer: ViewerState): readonly StageLayer[] {
   if (!viewer.diff || snapshot.diffHash === null) return [];
+  const under = captureLayers('current', snapshot, viewer);
+  if (under.some(({ src }) => viewer.failed.has(src))) return [];
   return [
     {
       src: imageUrl(snapshot.diffHash),

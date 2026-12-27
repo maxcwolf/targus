@@ -4,7 +4,7 @@ import { type CSSProperties, type ReactElement, useEffect, useRef, useState } fr
 
 import { StateBadge } from '../../components/Badges.tsx';
 import { platformLabel } from '../../components/format.ts';
-import { bounds, isDevice, isTall, pointSize, type Size } from './capture-sizes.ts';
+import { bounds, firstScreen, isDevice, isTall, pointSize, type Size } from './capture-sizes.ts';
 import { LibraryLink, type LibraryPlace } from './LibraryLink.tsx';
 import { storyKey, storyTitle } from './stories.ts';
 import { badgeOf } from './story-state.ts';
@@ -55,15 +55,34 @@ export interface CaptureFigureProps {
   readonly points: Size;
   readonly framed: boolean;
   readonly current: boolean;
+  /** Shows one screen of a story that was captured taller than that, to scroll through. */
+  readonly folds?: boolean;
   readonly onSize: (hash: string, size: Size) => void;
   /** Set for a capture of another platform, whose label links there. */
   readonly elsewhere?: LibraryPlace;
 }
 
+/** The picture itself, which scrolls when it is taller than the screen that is drawn. */
+function CaptureScreen(props: CaptureFigureProps & { readonly scrolls: boolean }): ReactElement {
+  const { story, build } = props.capture;
+  const title = storyTitle(story);
+  const alt = props.elsewhere ? `${title} on ${platformLabel(build.platform)}` : title;
+  // For the keyboard, which can only scroll what has focus.
+  const scroller = { tabIndex: 0, role: 'group', 'aria-label': `${alt}, scrollable` };
+  return (
+    <div className="capture-screen" {...(props.scrolls ? scroller : {})}>
+      <StoryImage main story={story} alt={alt} onSize={props.onSize} />
+    </div>
+  );
+}
+
 /** One capture, in its device, at the scale of the strip it is in. */
 export function CaptureFigure(props: CaptureFigureProps): ReactElement {
-  const { points, current, elsewhere } = props;
+  const { points, current } = props;
   const { story, build, basis } = props.capture;
+  const { height: screenHeight } = firstScreen(points);
+  const isFolded = props.folds === true && isDevice(build) && screenHeight < points.height;
+  const classes = ['capture', ...(current ? ['current'] : []), ...(isFolded ? ['folded'] : [])];
   const row = useRef<HTMLLIElement>(null);
   useEffect(() => {
     // On a phone the captures are a strip to swipe. Only the strip may move here, not the page.
@@ -76,24 +95,21 @@ export function CaptureFigure(props: CaptureFigureProps): ReactElement {
   return (
     <li
       ref={row}
-      className={current ? 'capture current' : 'capture'}
-      style={{ '--w': String(points.width), '--h': String(points.height) } as CSSProperties}
+      className={classes.join(' ')}
+      style={
+        {
+          '--w': String(points.width),
+          '--h': String(points.height),
+          '--screen-h': String(screenHeight),
+        } as CSSProperties
+      }
     >
       <div className={props.framed && isDevice(build) ? device : 'no-device'}>
-        <div className="capture-screen">
-          <StoryImage
-            story={story}
-            alt={
-              elsewhere
-                ? `${storyTitle(story)} on ${platformLabel(build.platform)}`
-                : storyTitle(story)
-            }
-            onSize={props.onSize}
-          />
-        </div>
+        <CaptureScreen {...props} scrolls={isFolded} />
       </div>
       <p className="capture-label">
         <CaptureLabel {...props} />
+        {isFolded ? ' · scroll for the rest' : null}
         {badge ? <StateBadge state={badge} /> : null}
       </p>
     </li>
@@ -108,8 +124,9 @@ function knownSize({ width, height }: LibraryStory): Size | undefined {
 /**
  * Every capture of a story, side by side at one scale, so that a tablet is larger than a phone and
  * larger text looks larger. To fit means that the captures of the platform shown do; those of the
- * others follow at the same scale. A page can be longer than any window, so a web capture is only
- * fitted to the width.
+ * others follow at the same scale. One that is taller than its screen then shows a screen of it, or
+ * it would push everything under it far down. A page can be longer than any window, so a web capture
+ * is only fitted to the width.
  */
 export function Captures(props: CapturesProps): ReactElement {
   const { place, captures, elsewhere, currentKey, settings } = props;
@@ -118,6 +135,7 @@ export function Captures(props: CapturesProps): ReactElement {
     pointSize(loaded.get(story.imageHash) ?? knownSize(story), build);
   const shared = {
     framed: settings.framed,
+    folds: settings.zoom === 'fit',
     onSize: (hash: string, size: Size): void => {
       setLoaded((before) => new Map([...before, [hash, size]]));
     },

@@ -8,6 +8,8 @@ import type { Size } from './capture-sizes.ts';
 export interface StoryImageProps {
   readonly story: LibraryStory;
   readonly alt: string;
+  /** For a picture the page is about: loaded at once, and offered again when it fails. */
+  readonly main?: boolean;
   /** Where the picture is; the whole of it, in its own size, unless said otherwise. */
   readonly urlOf?: (hash: string) => string;
   /** Called with the image's hash and its size in pixels once it has loaded. */
@@ -18,6 +20,7 @@ export interface StoryImageProps {
 export function StoryImage({
   story,
   alt,
+  main = false,
   urlOf = imageUrl,
   onSize,
 }: StoryImageProps): ReactElement {
@@ -27,6 +30,7 @@ export function StoryImage({
     <SnapshotImage
       src={urlOf(imageHash)}
       alt={alt}
+      main={main}
       onLoad={(_, pixels) => {
         onSize?.(imageHash, pixels);
       }}

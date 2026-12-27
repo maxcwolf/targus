@@ -107,6 +107,10 @@ describe('BuildsPage edge cases', () => {
     expect(steps).toHaveTextContent('npx @targus/cli init');
     expect(steps).toHaveTextContent('npx targus run');
     expect(within(steps).getAllByRole('button', { name: /^Copy the/ })).toHaveLength(3);
+    expect(within(steps).getByRole('link', { name: 'quickstart' })).toHaveAttribute(
+      'href',
+      'https://github.com/maxcwolf/targus/blob/main/docs/guide/quickstart.md',
+    );
     expect(screen.getByRole('link', { name: "project's settings" })).toHaveAttribute(
       'href',
       `/projects/${project.id}/settings`,

@@ -179,6 +179,8 @@ describe('without write access', () => {
     const page = within(screen.getByRole('main'));
     expect(page.getAllByRole('button').map((button) => button.textContent)).toEqual([
       'Check again',
+      // The two lines for the terminal, which change nothing here.
+      'Copy',
     ]);
   });
 

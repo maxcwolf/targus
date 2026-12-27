@@ -1,5 +1,6 @@
 /* The captures of one story, all at one scale (Captures.tsx). `--w` and `--h` are a capture's size
-   in points, `--max-w` and `--max-h` the largest among those that have to fit. */
+   in points, `--screen-h` the height of a screen of it, and `--max-w` and `--max-h` the largest among
+   those that have to fit. */
 .captures-pane {
   /* On a short window (a phone on its side) the page scrolls instead of the captures vanishing. */
   --fit-h: max(320px, 100vh - 315px);
@@ -26,6 +27,8 @@
   list-style: none;
 }
 .capture {
+  /* All of it, unless its style says otherwise. */
+  --screen-h: var(--h);
   --screen-w: calc(var(--w) * 1px);
   /* The shorter side, which a bezel and its corners are in proportion to, either way up. */
   --short: calc(var(--screen-w) * min(var(--w), var(--h)) / var(--w));
@@ -50,6 +53,15 @@
   height: 100%;
   min-width: 0;
   min-height: 0;
+}
+/* A story taller than its screen: one screen of it, which scrolls. */
+.folded .capture-screen {
+  aspect-ratio: var(--w) / var(--screen-h);
+  overflow: hidden auto;
+}
+.folded .snapshot-image:not(.image-error) {
+  height: auto;
+  aspect-ratio: var(--w) / var(--h);
 }
 .no-device .capture-screen {
   border-radius: var(--radius);
@@ -85,8 +97,8 @@
 .capture-label .pill {
   margin-left: var(--space-2);
 }
-/* A story's only capture needs no name. */
-.captures:not(.several) .capture-label {
+/* A story's only capture needs no name, unless there is more of it to see. */
+.captures:not(.several) .capture:not(.folded) .capture-label {
   display: none;
 }
 .several .capture.current .capture-label {

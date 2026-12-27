@@ -81,7 +81,7 @@ test('a first build is the baseline, and a reviewer denies, undoes and approves 
 
   await signInOn(page, `/builds/${mainBuildId}`);
   await expect(page.getByRole('banner')).toContainText('octocat');
-  await expect(page.getByRole('status', { name: 'Build status' })).toHaveText('Accepted');
+  await expect(page.getByRole('status', { name: 'Build status' })).toHaveText('Approved');
 
   await expectLibraryOfThreeStories(page);
 
@@ -304,7 +304,7 @@ test('approve all accepts a pull request of a project without a baseline', async
   await page.getByRole('button', { name: /^Approve all/ }).click();
   await page.getByRole('button', { name: /^Confirm/ }).click();
 
-  await expect(page.getByRole('status', { name: 'Build status' })).toHaveText('Accepted');
+  await expect(page.getByRole('status', { name: 'Build status' })).toHaveText('Approved');
   expect((await checkRunsFor(request, project.repo)).at(-1)).toMatchObject({
     body: { state: 'success', description: 'All visual changes approved' },
   });

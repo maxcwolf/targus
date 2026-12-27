@@ -1,11 +1,11 @@
-/** A stretch of a comment: text, or a link with the text it was written as. */
+/** A stretch of what somebody wrote: text, or a link with the text it was written as. */
 export interface TextPart {
   readonly text: string;
   readonly href: string | null;
 }
 
 /**
- * A web address in a comment: up to a space, a quote or an angle bracket, or a character that is not
+ * A web address in a text: up to a space, a quote or an angle bracket, or a character that is not
  * seen or turns the direction of the text, with which an address could be made to look like another.
  */
 const address = /https?:\/\/[^\s<>"\p{Cc}\p{Cf}]+/giu;
@@ -30,7 +30,7 @@ function hrefOf(text: string): string | null {
   return url.username === '' && url.password === '' ? url.href : null;
 }
 
-/** The text of a comment, with its web addresses apart. */
+/** A text, with its web addresses apart. */
 export function splitLinks(text: string): TextPart[] {
   const parts: TextPart[] = [];
   let end = 0;

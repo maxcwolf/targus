@@ -28,7 +28,15 @@ export function pointSize(
 }
 
 /** No device's screen is this many times taller than wide. */
-const tallestScreen = 2.2;
+const tallestScreen = 2.4;
+/** How many times taller than wide a phone's screen is, about: 2.17 for an iPhone, 2.22 for a Pixel. */
+const phoneScreen = 2.2;
+
+/** What of a capture is in sight at once: all of it, or of one taller than any screen, a screen. */
+export function firstScreen({ width, height }: Size): Size {
+  const isLonger = height > tallestScreen * width;
+  return { width, height: isLonger ? Math.ceil(phoneScreen * width) : height };
+}
 
 /**
  * The widest width and the tallest height of the sizes: what has to fit for all of them to. Of a
@@ -38,9 +46,7 @@ const tallestScreen = 2.2;
 export function bounds(sizes: readonly Size[]): Size {
   return {
     width: Math.max(...sizes.map(({ width }) => width)),
-    height: Math.max(
-      ...sizes.map(({ width, height }) => Math.min(height, Math.ceil(tallestScreen * width))),
-    ),
+    height: Math.max(...sizes.map((size) => firstScreen(size).height)),
   };
 }
 

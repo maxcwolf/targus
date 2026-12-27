@@ -24,6 +24,9 @@ function toFinding(error: unknown, fallback: string): Finding {
   return problem(headline, inline ?? (advice === '' ? fallback : advice));
 }
 
+/** Where the web app always has the two lines that set both, also after the first build. */
+const tokenSettings = 'the settings of your project on the targus server, under Tokens';
+
 /** The token is set, the server answers, and it knows the token. */
 export const checkServer =
   ({ loadConfig, createApi, onProject }: ServerCheckInput): Check =>
@@ -32,13 +35,13 @@ export const checkServer =
     try {
       config = loadConfig();
     } catch (error) {
-      return toFinding(error, 'copy both lines from the page of your project on the server again');
+      return toFinding(error, `copy both lines again: they are in ${tokenSettings}`);
     }
     const { apiUrl, token } = config;
     if (token === undefined) {
       const fix =
-        'run the two lines that the page of your project on the targus server shows, which set ' +
-        'TARGUS_API_URL and TARGUS_TOKEN (`targus capture` works without them)';
+        `run the two lines in ${tokenSettings}, which set TARGUS_API_URL and TARGUS_TOKEN ` +
+        '(`targus capture` works without them)';
       return problem('TARGUS_TOKEN is not set, so no build can be published', fix);
     }
     try {

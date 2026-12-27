@@ -36,6 +36,7 @@ describe('1 up', () => {
 
   it('shows the new capture when Diff is turned on, which marks the changes on that', async () => {
     await openChanged();
+    press('3');
     press('1');
     press('s');
     expect(screen.queryByRole('img', { name: 'Diff' })).not.toBeInTheDocument();
@@ -92,9 +93,7 @@ describe('on a phone', () => {
     await openChanged();
     expect(screen.queryByRole('button', { name: 'Zoom in' })).not.toBeInTheDocument();
     expect(button('Fit')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Diff options' })).not.toBeInTheDocument();
 
-    fireEvent.click(button('Diff'));
     expect(screen.queryByRole('slider', { name: 'Diff opacity' })).not.toBeInTheDocument();
     fireEvent.click(button('Diff options'));
     const menu = within(screen.getByRole('menu', { name: 'Diff options' }));
@@ -104,6 +103,9 @@ describe('on a phone', () => {
     const diff = screen.getByRole('img', { name: 'Diff' });
     expect(diff).toHaveClass('diff-strobe');
     expect(diff).toHaveStyle({ opacity: '1' });
+
+    fireEvent.click(button('Diff'));
+    expect(screen.queryByRole('button', { name: 'Diff options' })).not.toBeInTheDocument();
   });
 
   it('says who decided under the capture, not over it', async () => {

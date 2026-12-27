@@ -30,7 +30,7 @@ export interface LibraryStories {
   readonly count: number;
   /** The captured stories that match the search. */
   readonly tree: readonly TreeNode<StoryEntry>[];
-  /** Those that only the published Storybook has. */
+  /** Those of the published Storybook that this library has no capture of. */
   readonly webOnly: readonly TreeNode[];
   readonly selected: SelectedStory | undefined;
   /** The stories to step through: those of the search, or all when the one on screen is not. */

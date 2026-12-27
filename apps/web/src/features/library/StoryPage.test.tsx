@@ -93,6 +93,74 @@ describe('StoryPage captures', () => {
   });
 });
 
+describe('a picture that does not load', () => {
+  it('is offered again', async () => {
+    renderApp(cardPage);
+    const picture = (): HTMLElement => screen.getByRole('img', { name: 'Forms/Card : Default' });
+    await screen.findByRole('heading', { level: 1 });
+    // The first failure is tried again at once, without a word.
+    fireEvent.error(picture());
+    fireEvent.error(picture());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    fireEvent.load(picture());
+    expect(picture()).toHaveClass('is-loaded');
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+  });
+});
+
+describe('a story that was captured taller than its screen', () => {
+  /** The default of the Card story fits its screen, and that with large text is four of them tall. */
+  function captureTallCard(): void {
+    captureCardVariants();
+    apiState.library = {
+      ...apiState.library,
+      stories: apiState.library.stories.map((story) =>
+        story.variant === 'ax5' ? { ...story, height: 10_596 } : story,
+      ),
+    };
+  }
+  const labels = (): (string | null)[] =>
+    [...document.querySelectorAll('.capture-label')].map((label) => label.textContent);
+
+  it('is one screen high beside its variants, scrolls, and says so', async () => {
+    captureTallCard();
+    renderApp(cardPage);
+
+    const name = 'Forms/Card : Default (Text size AX5), scrollable';
+    const tall = await screen.findByRole('group', { name });
+    // For the arrow keys and Page Down.
+    expect(tall).toHaveAttribute('tabindex', '0');
+    expect(tall.closest('.capture')).toHaveClass('folded');
+    expect(labels()).toEqual(['Default', 'Dark', 'Text size AX5 · scroll for the rest']);
+    expect(document.querySelectorAll('.folded')).toHaveLength(1);
+  });
+
+  it('is whole at its actual size', async () => {
+    captureTallCard();
+    renderApp(cardPage);
+    fireEvent.click(await screen.findByRole('button', { name: '100%' }));
+
+    expect(document.querySelector('.folded')).not.toBeInTheDocument();
+    expect(labels()).toEqual(['Default', 'Dark', 'Text size AX5']);
+    expect(screen.queryByRole('group', { name: /scrollable/ })).not.toBeInTheDocument();
+  });
+
+  it('is only fitted to the width when it is of a web page', async () => {
+    captureTallCard();
+    const { build } = apiState.library;
+    apiState.library = {
+      ...apiState.library,
+      platform: 'web',
+      build: build && { ...build, platform: 'web' },
+    };
+    renderApp(cardPage);
+
+    await screen.findByRole('heading', { level: 1 });
+    expect(document.querySelector('.folded')).not.toBeInTheDocument();
+  });
+});
+
 describe('StoryPage tools', () => {
   it('offers no variants to pick from when there is one', async () => {
     renderApp(cardPage);

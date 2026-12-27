@@ -87,6 +87,9 @@
   padding: var(--space-4) 0;
   border-top: 1px solid var(--border);
 }
+.new-token + .settings-group {
+  margin-top: var(--space-4);
+}
 .settings-group:last-child {
   padding-bottom: 0;
 }

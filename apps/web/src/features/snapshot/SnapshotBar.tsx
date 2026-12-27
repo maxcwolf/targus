@@ -6,8 +6,8 @@ import { ReviewBadge, StateBadge } from '../../components/Badges.tsx';
 import { useIsPhone } from '../../components/breakpoints.ts';
 import { deviceLabel, formatDateTime } from '../../components/format.ts';
 import { ChevronLeftIcon } from '../../components/icons.tsx';
-import { PathText } from '../../components/PathText.tsx';
 import { StepNav } from '../../components/StepNav.tsx';
+import { StoryTitle } from '../../components/StoryTitle.tsx';
 import { StatusCircle } from '../../components/StatusCircle.tsx';
 import { Tabs } from '../../components/Tabs.tsx';
 import { Tooltip } from '../../components/Tooltip.tsx';
@@ -43,26 +43,6 @@ export interface SnapshotBarProps {
   readonly variants: ReactNode;
   /** Opens the list of stories on a small screen, where the sidebar is a drawer. */
   readonly storiesButton: ReactNode;
-}
-
-/**
- * "Buttons/Icon Button : Primary". On a phone only what follows the last "/" is seen, so that the
- * title is one line and the story's own name is on it.
- */
-function Title({ snapshot }: { readonly snapshot: Snapshot }): ReactElement {
-  const component = componentTitle(snapshot);
-  const folders = component.slice(0, component.lastIndexOf('/') + 1);
-  const name = `${component.slice(folders.length)} : ${storyNameWithVariant(snapshot)}`;
-  return (
-    <h1 className="snapshot-title" title={`${folders}${name}`}>
-      {folders === '' ? null : (
-        <span className="title-folders">
-          <PathText text={folders} />
-        </span>
-      )}
-      {name}
-    </h1>
-  );
 }
 
 /** "by octocat on 2 Nov 2026, 11:00"; nothing until somebody has decided. */
@@ -101,7 +81,7 @@ function TitleBlock(props: SnapshotBarProps): ReactElement {
         )}
       </Tooltip>
       <div className="bar-title-text">
-        <Title snapshot={snapshot} />
+        <StoryTitle component={componentTitle(snapshot)} name={storyNameWithVariant(snapshot)} />
         <p className="subline" title={`Build ${build.number} on ${build.branch}`}>
           <StatusCircle status={summary.status} size={8} />
           Build {build.number} on <span className="mono">{build.branch}</span> ·{' '}

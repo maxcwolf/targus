@@ -9,7 +9,7 @@ export interface StageLayer {
   readonly alt: string;
   /** The image's own size, once known; until then it fills the stage. */
   readonly size: Size | undefined;
-  /** Drawn but not seen, its message and Retry button included if it fails. */
+  /** Drawn but not seen, its message and button included if it fails. */
   readonly hidden?: boolean;
   readonly look?: ImageLook;
 }

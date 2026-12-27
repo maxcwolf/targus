@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { bounds, isTall, pointSize, safeArea } from './capture-sizes.ts';
+import { bounds, firstScreen, isTall, pointSize, safeArea } from './capture-sizes.ts';
 
 const ios = { platform: 'ios', pixelRatio: 3 } as const;
 const web = { platform: 'web', pixelRatio: 2 } as const;
@@ -35,6 +35,23 @@ describe('bounds', () => {
   it('counts one screen of a story that was captured taller than that', () => {
     const phone = { width: 393, height: 852 };
     expect(bounds([phone, { width: 393, height: 4380 }])).toEqual({ width: 393, height: 865 });
+  });
+});
+
+describe('firstScreen', () => {
+  it('is what a phone shows of a story that is taller than it', () => {
+    expect(firstScreen({ width: 393, height: 3532 })).toEqual({ width: 393, height: 865 });
+  });
+
+  it('is all of the screen of any device, however slim', () => {
+    for (const size of [
+      { width: 393, height: 852 },
+      { width: 412, height: 915 },
+      { width: 384, height: 896 },
+      { width: 1180, height: 820 },
+    ]) {
+      expect(firstScreen(size)).toEqual(size);
+    }
   });
 });
 

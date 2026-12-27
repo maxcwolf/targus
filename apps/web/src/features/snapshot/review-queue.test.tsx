@@ -72,6 +72,7 @@ describe('the review queue', () => {
     expect(screen.getByText('All changes reviewed:').parentElement).toHaveTextContent(
       'All changes reviewed: 2 approved, 1 denied.',
     );
+    expect(document.querySelector('.banner-success')).toHaveTextContent('All changes reviewed');
     expect(screen.getByRole('link', { name: 'Go to build 12' })).toHaveAttribute(
       'href',
       '/builds/build-12?filter=changes',
@@ -160,10 +161,12 @@ describe('a decision that cannot be made yet', () => {
       fireEvent.error(screen.getByRole('img', { name: 'New' }));
     }
     fireEvent.click(approve);
-    expect(screen.getByText('An image did not load: retry it first')).toBeInTheDocument();
+    expect(screen.getByText('An image did not load: try it again first')).toBeInTheDocument();
     expect(apiState.calls).toEqual([]);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    loadImages();
+    // The diff is drawn over the new capture once that is there.
     loadImages();
     press('a');
     expect(await screen.findByText('Approved Button / Primary')).toBeInTheDocument();

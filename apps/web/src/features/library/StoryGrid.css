@@ -57,6 +57,11 @@
   object-fit: cover;
   object-position: top;
 }
+/* A simulator paints what is outside a phone's round corners black: cut away, a little further
+   than in Captures.css, where a frame is around them. The two are the same length. */
+.story-thumb.phone .snapshot-image.is-loaded {
+  border-radius: 15% / 6.9%;
+}
 .story-card-name {
   font-size: var(--fs-md);
   font-weight: 700;

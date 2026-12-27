@@ -50,7 +50,6 @@ describe('captures of different sizes', () => {
     const container = await openChanged();
     load('New', 840, 290);
     load('Baseline', 600, 400);
-    fireEvent.click(screen.getByRole('button', { name: 'Diff' }));
     load('Diff', 840, 400);
 
     expect(image('Diff')).toHaveClass('layer', 'diff-layer');
@@ -111,11 +110,8 @@ describe('a capture with no known size', () => {
 describe('diff styles', () => {
   const style = (name: string): HTMLElement => screen.getByRole('button', { name });
 
-  it('offers highlight, focus and strobe once Diff is on, and keeps the choice', async () => {
+  it('offers highlight, focus and strobe while Diff is on, and keeps the choice', async () => {
     await openChanged();
-    expect(screen.queryByRole('group', { name: 'Diff style' })).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Diff' }));
     expect(style('Highlight')).toHaveAttribute('aria-pressed', 'true');
     expect(image('Diff')).toHaveClass('diff-layer', 'diff-highlight');
 
@@ -128,6 +124,7 @@ describe('diff styles', () => {
     expect(image('Diff')).toHaveClass('diff-strobe');
 
     fireEvent.click(screen.getByRole('button', { name: 'Diff' }));
+    expect(screen.queryByRole('group', { name: 'Diff style' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Diff' }));
     expect(style('Strobe')).toHaveAttribute('aria-pressed', 'true');
   });
@@ -150,9 +147,6 @@ describe('diff styles', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Slider' }));
     load('New', 840, 290);
     load('Baseline', 840, 290);
-    expect(screen.getByRole('button', { name: 'Approve' })).not.toHaveAttribute('aria-disabled');
-
-    fireEvent.click(screen.getByRole('button', { name: 'Diff' }));
     expect(image('Diff')).toHaveStyle({ width: '100%', opacity: '0.6' });
     expect(image('Diff').style.clipPath).toBe('');
     expect(screen.getByRole('button', { name: 'Approve' })).toHaveAttribute(

@@ -12,7 +12,7 @@ export interface LibrarySidebarProps {
   readonly place: LibraryPlace;
   /** The stories matching the search, as a tree. */
   readonly tree: readonly TreeNode[];
-  /** Those that only the published Storybook has, as a tree of their own. */
+  /** Those that this library has no capture of, as a tree of their own. */
   readonly webOnly: readonly TreeNode[];
   /** The story on screen; undefined on the overview. */
   readonly currentId: string | undefined;
@@ -143,7 +143,7 @@ export function LibrarySidebar(props: LibrarySidebarProps): ReactElement {
       {webOnly.length > 0 ? (
         <section aria-labelledby={webOnlyId}>
           <h2 id={webOnlyId} className="tree-heading">
-            Web only
+            Not captured here
           </h2>
           <ul className="tree">
             {webOnly.map((node) => (

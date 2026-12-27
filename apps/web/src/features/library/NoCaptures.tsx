@@ -1,11 +1,11 @@
 import { Link } from '@tanstack/react-router';
-import type { Build, GetLibraryResponse, Platform, ProjectSummary } from '@targus/core/browser';
+import type { Build, GetLibraryResponse, ProjectSummary } from '@targus/core/browser';
 import type { ReactElement } from 'react';
 
 import { EmptyState } from '../../components/EmptyState.tsx';
-import { platformLabel } from '../../components/format.ts';
 import { PageTitle } from '../../components/PageTitle.tsx';
 import { LibraryLink, type LibraryPlace } from './LibraryLink.tsx';
+import { scopeLabel } from './scope-label.ts';
 
 export interface NoCapturesProps {
   readonly place: LibraryPlace;
@@ -31,10 +31,6 @@ function AcceptedLink({ project }: { readonly project: ProjectSummary }): ReactE
     </LibraryLink>
   );
 }
-
-/** "iOS", or "iOS (ipad)". */
-const scopeLabel = (platform: Platform, target: string): string =>
-  `${platformLabel(platform)}${target === '' ? '' : ` (${target})`}`;
 
 /** "iOS build", "iOS (ipad) build", or just "build" of a project that has none at all. */
 function kindOfBuild({ platform, target }: GetLibraryResponse): string {

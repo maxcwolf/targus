@@ -2,18 +2,20 @@ import { useNavigate } from '@tanstack/react-router';
 import type { GetLibraryResponse, LibraryStory, ProjectSummary } from '@targus/core/browser';
 import { type ReactElement, useRef } from 'react';
 
-import { PathText } from '../../components/PathText.tsx';
+import { StoryTitle } from '../../components/StoryTitle.tsx';
 import { useInertBehind } from '../../components/useInertBehind.ts';
 import type { StorybookLookup } from '../storybook/index.ts';
 import type { LibraryPlace } from './LibraryLink.tsx';
+import { NotCaptured } from './NotCaptured.tsx';
 import { keyOnScreen, librarySearch, type StoryListing } from './stories.ts';
 import { StoryDetails } from './StoryDetails.tsx';
 import { StorySteps } from './StorySteps.tsx';
 import { StoryViews } from './StoryViews.tsx';
 import type { CanvasSettings } from './useCanvasSettings.ts';
-import { useCapturesView } from './useCapturesView.tsx';
+import { capturesView } from './captures-view.tsx';
 import { useFullScreen } from './useFullScreen.ts';
 import { useLiveViews } from './useLiveViews.tsx';
+import { type Capture, useOtherPlatforms } from './useOtherPlatforms.ts';
 import './StoryPage.css';
 
 export interface StoryPageProps {
@@ -44,16 +46,21 @@ function StoryBar(props: StoryBarProps): ReactElement {
   return (
     <header className="story-bar">
       {props.storiesButton}
-      <h1 className="snapshot-title">
-        <span className="story-component">
-          <PathText text={entry.title} />
-        </span>
-        {' : '}
-        <span className="story-name">{entry.name}</span>
-      </h1>
+      <StoryTitle component={entry.title} name={entry.name} />
       <StorySteps place={place} entry={entry} entries={entries} onEscape={props.onEscape} />
     </header>
   );
+}
+
+/** Said of a story that this library has no capture of. A page of docs never has one. */
+function noticeOf(props: StoryPageProps, elsewhere: readonly Capture[]): ReactElement | null {
+  const { place, library, entry, variant, published } = props;
+  const { build, basis } = library;
+  const { storyId } = entry;
+  const live = published.status === 'ready' ? published.entries : [];
+  const isDocs = live.some(({ id, type }) => id === storyId && type === 'docs');
+  if (build === null || variant !== undefined || isDocs) return null;
+  return <NotCaptured {...{ place, build, basis, storyId, elsewhere }} />;
 }
 
 /** One story on its own: how it looks, how it behaves, and where it changed. */
@@ -63,7 +70,9 @@ export function StoryPage(props: StoryPageProps): ReactElement {
   const page = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
   const fullScreen = useFullScreen(place, keyOnScreen(props));
-  const captures = useCapturesView(props);
+  const { project, library, entry } = props;
+  const elsewhere = useOtherPlatforms(place, project.defaultBranch, library, entry.storyId);
+  const captures = capturesView({ ...props, elsewhere });
   const live = useLiveViews({ ...props, fullScreen });
   const views = captures ? [captures, ...live] : live;
   const view = views.find(({ id }) => id === place.view) ?? views[0];
@@ -80,6 +89,7 @@ export function StoryPage(props: StoryPageProps): ReactElement {
           <StoryViews
             views={views}
             view={view}
+            notice={isFull ? null : noticeOf(props, elsewhere)}
             onSelect={(id) => {
               const search = librarySearch({ ...place, story: keyOnScreen(props), view: id });
               void navigate({ to: '/projects/$projectId/library', params: { projectId }, search });

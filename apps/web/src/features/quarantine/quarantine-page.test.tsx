@@ -56,6 +56,25 @@ describe('QuarantinePage', () => {
   });
 });
 
+describe('the issue in the reason of a quarantine', () => {
+  const issue = 'https://github.com/acme/mobile/issues/7';
+
+  it.each([
+    ['the list of quarantined stories', page],
+    ['the build', '/builds/build-12?filter=quarantined'],
+    ['the snapshot', '/builds/build-12/snapshots/snap-changed?filter=all'],
+  ])('is a link in %s', async (_where, path) => {
+    setQuarantined('snap-changed', `Its clock runs, see ${issue}.`);
+    stubQuarantineApi();
+    renderApp(path);
+
+    const link = await screen.findByRole('link', { name: issue });
+    expect(link).toHaveAttribute('href', issue);
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer nofollow');
+  });
+});
+
 describe('releasing on the QuarantinePage', () => {
   it('releases a story, which leaves the list, and gives its heading focus', async () => {
     setQuarantined('snap-changed', 'Its clock runs');

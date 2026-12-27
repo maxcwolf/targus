@@ -5,6 +5,7 @@ import { memo, type ReactElement } from 'react';
 import { CutBadge, QuarantineBadge, ReviewPill, StateBadge } from '../../components/Badges.tsx';
 import { formatPercent, quarantinedBy } from '../../components/format.ts';
 import { OpenIcon } from '../../components/icons.tsx';
+import { LinkedText } from '../../components/LinkedText.tsx';
 import { Initial } from '../../components/StatusCircle.tsx';
 import { Tooltip } from '../../components/Tooltip.tsx';
 import { variantLabel } from '../../components/variant-label.ts';
@@ -50,7 +51,7 @@ function Notes(props: Pick<StoryRowProps, 'snapshot' | 'failure'>): ReactElement
       {note === null ? null : <span className="story-note">{note}</span>}
       {quarantine === undefined ? null : (
         <span className="story-note whole">
-          {quarantinedBy(quarantine)}: {quarantine.reason}
+          {quarantinedBy(quarantine)}: <LinkedText text={quarantine.reason} />
         </span>
       )}
       {props.failure === null ? null : (

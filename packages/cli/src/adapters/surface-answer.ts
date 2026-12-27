@@ -1,6 +1,7 @@
 import type { Surface, SurfaceRequest } from '@targus/core';
 
 import { SurfaceError } from '../capture/surface-error.ts';
+import { guides } from '../setup/guides.ts';
 import type { AppConnection } from './app-connection.ts';
 import type { Waits } from './waits.ts';
 
@@ -9,6 +10,8 @@ import type { Waits } from './waits.ts';
  * a slow machine, and giving up on it would capture the story differently from one run to another.
  */
 const timeoutMs = 10_000;
+
+const decoratorGuide = `${guides}/prepare-your-app.md#2-add-the-withtargus-decorator`;
 
 /**
  * Have `app` lay the story out as `request` says, and answer what it measures (ADR 0071). Rejects
@@ -22,8 +25,7 @@ export async function surfaceAnswer(
 ): Promise<Surface> {
   // Rejects when the app is gone, which has nothing to do with its decorator.
   await waits.until(() => true, 0);
-  if (app?.decorated !== true)
-    throw new SurfaceError('add withTargus (docs/guide/prepare-your-app.md)');
+  if (app?.decorated !== true) throw new SurfaceError(`add withTargus (${decoratorGuide})`);
   if (!app.answersSurface) throw new SurfaceError('update @targus/react-native');
   const answer = await waits.until(app.askSurface(storyId, request), timeoutMs);
   if (answer === undefined) {

@@ -65,11 +65,11 @@ describe('the other builds of a commit', () => {
 
     const links = within(await row()).getAllByRole('link');
     expect(links.map((link) => link.textContent)).toEqual([
-      'iPhone SE · accepted',
+      'iPhone SE · approved',
       'iPad mini (A17 Pro) · 3 to review',
       'Web · failed, 2 to review',
     ]);
-    expect(links[1]).toHaveAttribute('href', '/builds/build-13');
+    expect(links[0]).toHaveAttribute('href', '/builds/build-10');
   });
 
   it('have their target too when the device is the same', async () => {
@@ -107,6 +107,16 @@ describe('the other builds of a commit', () => {
   });
 });
 
+describe('the link to another build', () => {
+  it('leads to the changes that wait, also where stories that failed would come first', async () => {
+    withSiblings([sibling({ status: 'failed' })]);
+    renderApp('/builds/build-12');
+
+    const link = within(await row()).getByRole('link', { name: /failed, 3 to review/ });
+    expect(link).toHaveAttribute('href', '/builds/build-13?filter=unreviewed');
+  });
+});
+
 describe('the end of a review', () => {
   it('leads to the next device that waits for one', async () => {
     apiState.snapshots = apiState.snapshots.map((snapshot) =>
@@ -128,6 +138,6 @@ describe('the end of a review', () => {
     const next = await screen.findByRole('link', {
       name: 'iPad mini (A17 Pro), 3 to review',
     });
-    expect(next).toHaveAttribute('href', '/builds/build-13');
+    expect(next).toHaveAttribute('href', '/builds/build-13?filter=unreviewed');
   });
 });

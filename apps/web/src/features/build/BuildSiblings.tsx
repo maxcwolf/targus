@@ -17,6 +17,8 @@ export function BuildSiblings(props: { readonly item: GetBuildResponse }): React
           key={sibling.id}
           to="/builds/$buildId"
           params={{ buildId: sibling.id }}
+          // What the link counts, also where the page would open on the stories that failed.
+          search={sibling.pendingCount > 0 ? { filter: 'unreviewed' } : {}}
           className="sibling"
           data-status={sibling.status}
         >

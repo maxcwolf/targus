@@ -20,13 +20,15 @@ export interface StoryViewsProps {
   /** The one of them to show. */
   readonly view: StoryView;
   readonly onSelect: (view: StoryViewId) => void;
+  /** What to know about the story, whichever view is on. */
+  readonly notice?: ReactNode;
 }
 
 /**
  * Storybook's canvas: a toolbar, and one view of the story under it. The tabs that switch between
  * the views are only there when there is a choice.
  */
-export function StoryViews({ views, view, onSelect }: StoryViewsProps): ReactElement {
+export function StoryViews({ views, view, onSelect, notice }: StoryViewsProps): ReactElement {
   return (
     <div className="story-canvas">
       <div className="canvas-toolbar" role="toolbar" aria-label="Canvas">
@@ -35,6 +37,7 @@ export function StoryViews({ views, view, onSelect }: StoryViewsProps): ReactEle
         ) : null}
         <div className="canvas-tools">{view.tools}</div>
       </div>
+      {notice}
       {view.content}
     </div>
   );

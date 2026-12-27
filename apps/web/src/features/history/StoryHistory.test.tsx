@@ -60,13 +60,16 @@ describe('StoryHistory on a snapshot', () => {
     expect(row.querySelector('img')).not.toBeInTheDocument();
   });
 
-  it('says so when no build changed the story, and when the history cannot be read', async () => {
-    const first = renderApp('/builds/build-12/snapshots/snap-unchanged?filter=all');
+  it('says so when no build changed the story', async () => {
+    renderApp('/builds/build-12/snapshots/snap-unchanged?filter=all');
     expect(
       await within(await history()).findByText('No build has changed this story yet.'),
     ).toBeInTheDocument();
-    first.unmount();
+  });
+});
 
+describe('StoryHistory that cannot be read', () => {
+  it('says so, and offers to try again', async () => {
     server.use(
       http.get('*/api/projects/:projectId/history', () => apiError(500, 'internal', 'boom')),
     );
@@ -79,6 +82,10 @@ describe('StoryHistory on a snapshot', () => {
         { timeout: 4000 },
       ),
     ).toBeInTheDocument();
+
+    server.resetHandlers();
+    fireEvent.click(within(await history()).getByRole('button', { name: 'Try again' }));
+    expect(await within(await history()).findAllByRole('listitem')).not.toHaveLength(0);
   });
 });
 

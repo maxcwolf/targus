@@ -70,7 +70,7 @@ describe('a story in the address', () => {
     );
     renderApp(library);
 
-    expect(await screen.findByRole('region', { name: 'Web only' })).toBeInTheDocument();
+    expect(await screen.findByRole('region', { name: 'Not captured here' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Button : Primary' })).toBeInTheDocument();
   });
 });

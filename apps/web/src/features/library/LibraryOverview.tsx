@@ -118,7 +118,7 @@ export function LibraryOverview(props: LibraryOverviewProps): ReactElement {
       <PrunedNotice {...library} />
       {build && missing !== undefined ? <MissingStory {...props} /> : null}
       {build && count > 0 ? (
-        <StoryGrid {...{ basis, place }} components={componentsOf(tree)} wide={!isDevice(build)} />
+        <StoryGrid {...{ basis, place }} components={componentsOf(tree)} device={isDevice(build)} />
       ) : (
         <NoCaptures {...{ place, project, library }} story={missing} />
       )}

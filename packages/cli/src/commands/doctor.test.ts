@@ -24,6 +24,7 @@ describe('targus doctor', () => {
     expect(output).toContain('.rnstorybook/preview.tsx does not use the withTargus decorator');
     expect(output).toContain("does not show the story alone, over Storybook's websocket channel");
     expect(output).toContain('TARGUS_TOKEN is not set');
+    expect(output).toContain('in the settings of your project on the targus server, under Tokens');
     expect(output).toContain('4 problems, listed in the order to fix');
     expect(exitCode).toBe(1);
   });

@@ -11,6 +11,7 @@ import { Skeleton } from '../../components/Skeleton.tsx';
 import { fullStoryName } from '../build/index.ts';
 import { ActionError, ErrorView, RefetchNotice } from '../errors/index.ts';
 import { useProjects, useQuarantineList } from '../projects/index.ts';
+import { Reason } from './Reason.tsx';
 import { useSetQuarantine } from './useQuarantine.ts';
 import { releaseLabel, variantNames } from './variants.ts';
 import './quarantine.css';
@@ -60,7 +61,7 @@ function StoryRow(props: {
           </Link>{' '}
           <span className="pill">{platformLabel(platform)}</span>
         </p>
-        <p className="quarantine-reason">{quarantine.reason}</p>
+        <Reason reason={quarantine.reason} />
         <p className="quarantine-dates">{quarantinedBy(quarantine)}</p>
         {variants.length === 1 ? null : (
           <p className="quarantine-dates">Variants: {variantNames(variants)}</p>

@@ -21,7 +21,7 @@ export type DiffStyle = 'highlight' | 'focus' | 'strobe';
 /** Whether the images a decision is about have been on screen. */
 export type ImagesState = 'loading' | 'failed' | 'loaded';
 
-export interface ViewerState extends Pick<ViewerImages, 'onImageLoad' | 'onImageError'> {
+export interface ViewerState extends Pick<ViewerImages, 'failed' | 'onImageLoad' | 'onImageError'> {
   readonly mode: ViewerMode;
   /** The capture 1 up shows. */
   readonly side: ImageKind;
@@ -43,7 +43,7 @@ export interface ViewerState extends Pick<ViewerImages, 'onImageLoad' | 'onImage
   readonly setDiffStyle: (style: DiffStyle) => void;
 }
 
-/** Opacity of the highlight when Diff is first turned on: the capture under it stays readable. */
+/** Opacity of the highlight at first: the capture under it stays readable. */
 const defaultDiffOpacity = 60;
 
 /** Side by side, but one at a time on a phone, where two captures would be two slivers. */
@@ -79,9 +79,12 @@ function imagesState(snapshot: Snapshot, shown: Shown, images: ViewerImages): Im
   return urls.every((url) => images.loaded.has(url)) ? 'loaded' : 'loading';
 }
 
-/** The Diff overlay: whether it is on, how it marks the changes and how strongly. */
+/**
+ * The Diff overlay: whether it is on, how it marks the changes and how strongly. It starts on, or a
+ * reviewer would have to look for a small change in two captures that are nearly the same.
+ */
 function useDiff(snapshot: Snapshot) {
-  const [on, setOn] = useState(false);
+  const [on, setOn] = useState(true);
   const [opacity, setOpacity] = useState(defaultDiffOpacity);
   const [diffStyle, setDiffStyle] = useState<DiffStyle>('highlight');
   const diffAvailable = hasDiff(snapshot);
@@ -170,6 +173,7 @@ export function useViewer(
     stage,
     zoom,
     changes,
+    failed: images.failed,
     onImageLoad: images.onImageLoad,
     onImageError: images.onImageError,
     setMode,

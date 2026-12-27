@@ -8,7 +8,7 @@ import {
 
 const outcomes: Record<BuildStatus, string> = {
   pending: '',
-  accepted: 'accepted',
+  accepted: 'approved',
   denied: 'denied',
   passed: 'passed',
   failed: 'failed',

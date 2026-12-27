@@ -70,6 +70,7 @@ describe('targus init', () => {
 
     expect(output).toContain('Next:\n  1. bash scripts/build-ios-sim.sh\n');
     expect(output).toContain('2. npx targus run\n');
+    expect(output).toMatch(/in the settings of your project on the\s+targus server, under Tokens/);
     expect(output).toContain('`npx targus doctor`');
     expect(output).toContain('the secret TARGUS_TOKEN and the variable TARGUS_API_URL');
     expect(output).not.toContain('Until the packages are on npm');
@@ -133,7 +134,9 @@ describe('targus init for an app that needs more', () => {
       'You have to do this yourself:\n  - .rnstorybook/preview.tsx: add withTargus last',
     );
     expect(output).toContain('Next, after what is listed above');
-    expect(output).toContain('Until the packages are on npm');
+    expect(output).toMatch(
+      /Until the packages are on npm.* in https:\/\/\S+\/docs\/guide\/ci-github-actions\.md/s,
+    );
   });
 });
 

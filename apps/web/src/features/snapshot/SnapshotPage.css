@@ -126,7 +126,7 @@
   .bar-title {
     align-items: center;
   }
-  /* The title on one line, and under it the build and the badges on another. */
+  /* The component and the story on a line each, and under them the build and the badges on another. */
   .bar-title-text {
     display: flex;
     flex: 1;
@@ -134,15 +134,18 @@
     align-items: center;
     gap: 0 var(--space-2);
   }
-  .bar-title-text > :is(.snapshot-title, .variant-links) {
+  .bar-title-text > :is(.story-title, .variant-links) {
     flex: 1 0 100%;
   }
-  .snapshot-bar .snapshot-title {
-    overflow: hidden;
+  .snapshot-bar .story-title {
     white-space: nowrap;
   }
+  .snapshot-bar .story-title > .story-component {
+    font-size: var(--fs-xs);
+    line-height: 1.2;
+  }
   /* Read out, but not shown. */
-  .title-folders {
+  .snapshot-bar .title-folders {
     position: absolute;
     width: 1px;
     height: 1px;

@@ -160,7 +160,7 @@ describe('BuildPage actions', () => {
 
     expect(await screen.findByText(/^All changes approved/)).toBeInTheDocument();
     expect(apiState.calls).toEqual(['POST /api/builds/build-12/approve-all']);
-    expect(screen.getByRole('status', { name: 'Build status' })).toHaveTextContent('Accepted');
+    expect(screen.getByRole('status', { name: 'Build status' })).toHaveTextContent('Approved');
     expect(await screen.findByRole('button', { name: '3 Approved' })).toBeInTheDocument();
     expect(screen.getByRole('img', { name: '3 of 3 reviewed' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Approve all' })).toHaveAttribute(
