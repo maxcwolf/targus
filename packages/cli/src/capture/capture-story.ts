@@ -8,9 +8,10 @@ import {
 } from '@targus/core';
 
 import { AppHungError } from './app-hung-error.ts';
-import { emptyResult, type CaptureResult } from './capture-result.ts';
+import { emptyResult, failRepeated, type CaptureResult } from './capture-result.ts';
 import type { CompareImages } from './compare-images.ts';
 import type { DeviceApp } from './device-app.ts';
+import type { DeviceSession, LaterSession } from './device-session.ts';
 import {
   defaultSettings,
   DeviceSwitch,
@@ -40,6 +41,8 @@ export interface CaptureDevice extends DeviceRunSettings {
   readonly driver: Pick<DeviceDriver, 'setAppearance' | 'setContentSize'>;
   /** The app, which is started again when a story has ended it or left a dialog open. */
   readonly app: DeviceApp;
+  /** Set when the app does not live through a change of the settings, as on Android (ADR 0072). */
+  readonly session?: DeviceSession;
 }
 
 /** What capturing one story needs. */
@@ -136,20 +139,17 @@ async function withSettings(
   at: Pick<Selecting, 'story' | 'mode'>,
   { result, parameters }: Captured,
 ): Promise<CaptureResult[]> {
-  if (input.device === undefined || result.error !== null) return [result];
-  return [result, ...(await captureSettings(input, input.device, at, parameters))];
-}
-
-/** Two variants with one name would be saved as one snapshot: that name fails instead. */
-function failRepeated(results: readonly CaptureResult[]): CaptureResult[] {
-  const names = results.map((result) => result.variant);
-  return results
-    .filter((result, at) => names.indexOf(result.variant) === at)
-    .map((result) => {
-      if (names.lastIndexOf(result.variant) === names.indexOf(result.variant)) return result;
-      const error = `two variants of this story are named ${result.variant}: rename a mode`;
-      return { ...emptyResult(result), variant: result.variant, error };
-    });
+  const { device } = input;
+  if (device === undefined || result.error !== null) return [result];
+  if (device.session === undefined) {
+    return [result, ...(await captureSettings(input, device, at, parameters))];
+  }
+  if (device.session.kind === 'first') {
+    for (const settings of extraSettings(parameters, device)) {
+      device.session.defer({ ...at, settings });
+    }
+  }
+  return [result];
 }
 
 /**
@@ -163,6 +163,9 @@ export async function captureStory(
   input: CaptureStoryInput,
   story: StoryIndexEntry,
 ): Promise<CaptureResult[] | 'skipped'> {
+  if (input.device?.session?.kind === 'later') {
+    return captureLater(input, story, input.device.session);
+  }
   const first = await captureSelection(input, story, null);
   if (first === 'skipped') return 'skipped';
   const { modes } = first;
@@ -174,6 +177,24 @@ export async function captureStory(
     if (captured !== 'skipped') results.push(...captured.results);
   }
   return failRepeated(results);
+}
+
+/** The variants of `story` that wait for this session. Each has a result, whatever happens. */
+async function captureLater(
+  input: CaptureStoryInput,
+  story: StoryIndexEntry,
+  session: LaterSession,
+): Promise<CaptureResult[]> {
+  const results: CaptureResult[] = [];
+  for (const mode of session.modesOf(story.id)) {
+    const captured = await captureSelection(input, story, mode);
+    if (captured !== 'skipped' && captured.results.length > 0) results.push(...captured.results);
+    else {
+      const error = new Error('the story has other parameters than in the default settings');
+      results.push(failedCapture(input, selecting(input, story, mode), error, 0));
+    }
+  }
+  return results;
 }
 
 /** What one selection came to. */
@@ -301,7 +322,12 @@ function selecting(
   story: StoryIndexEntry,
   mode: CaptureMode | null,
 ): Selecting {
-  return { story, mode, variant: mode?.name ?? defaultVariant, started: input.clock.now() };
+  const { device } = input;
+  const variant =
+    device?.session?.kind === 'later'
+      ? variantName(mode?.name ?? null, device.session.settings, device)
+      : (mode?.name ?? defaultVariant);
+  return { story, mode, variant, started: input.clock.now() };
 }
 
 async function closeDialog({ channel, device }: CaptureStoryInput): Promise<void> {

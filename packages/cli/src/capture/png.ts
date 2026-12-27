@@ -20,6 +20,19 @@ export function readPngSize(png: Uint8Array): PngSize {
   return { width: view.getUint32(widthOffset), height: view.getUint32(heightOffset) };
 }
 
+/** The last chunk of every PNG: `IEND`, empty, with its checksum. */
+const pngTrailer = [0, 0, 0, 0, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82];
+
+/** Whether `bytes` are one PNG from its first byte to its last. */
+export function isWholePng(bytes: Uint8Array): boolean {
+  const end = bytes.length - pngTrailer.length;
+  return (
+    end >= pngSignature.length &&
+    pngSignature.every((byte, index) => bytes[index] === byte) &&
+    pngTrailer.every((byte, index) => bytes[end + index] === byte)
+  );
+}
+
 /** SHA-256 hex of the bytes: the content address every PNG is stored under (plan.md 5.1). */
 export function sha256Hex(bytes: Uint8Array): string {
   return createHash('sha256').update(bytes).digest('hex');

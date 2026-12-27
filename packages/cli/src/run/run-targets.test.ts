@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { ProjectConfig } from '../project-config.ts';
-import { iosCaptureSettings } from './ios-targets.ts';
+import { nativeCaptureSettings } from './ios-targets.ts';
 import {
   resolveCaptureTargets,
   resolveChecks,
@@ -84,7 +84,7 @@ describe('resolveTargets variants of every story', () => {
     );
 
     if ('kind' in targets) throw new Error('expected iOS targets');
-    expect(iosCaptureSettings(targets[0])).toEqual({
+    expect(nativeCaptureSettings(targets[0])).toEqual({
       ...{ app: 'A.app', appearance: 'light' },
       ...variants,
     });
@@ -192,7 +192,7 @@ describe('resolveCaptureTargets', () => {
 
   it('needs --platform when the config names two platforms', () => {
     expect(() => resolveCaptureTargets({}, both)).toThrow(
-      '`targus capture` captures one platform: pass --platform ios or --platform web',
+      '`targus capture` captures one platform: pass --platform ios, android or web',
     );
   });
 });

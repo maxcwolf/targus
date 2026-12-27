@@ -129,14 +129,48 @@ export interface ChannelOptions {
   readonly host: string | null;
   /** The switch of the app's own in `enableWebsockets`: a variable of the build, or its source. */
   readonly ownSwitch: { readonly variable: string | null; readonly source: string } | null;
+  /** Whether nothing but `isTargus()` turns the channel on, which is never true on Android. */
+  readonly isIosOnly: boolean;
 }
 
-/** The variable of the build that decides `value`, itself or through a constant of the file. */
-function variableIn(text: string, value: string): string | null {
-  const read = /\bprocess\.env\.(\w+)/;
+const goesOn = /(?:\|\||&&|[?:(])\s*$/;
+const isGoneOnWith = /^\s*(?:\|\||&&|[?:.)])/;
+
+/** The expression at the start of `text`: up to a semicolon, or the end of a line that ends it. */
+function expressionIn(text: string): string {
+  const lines = (text.split(';')[0] ?? '').split('\n');
+  const last = lines.findIndex(
+    (line, at) =>
+      line.trim() !== '' && !goesOn.test(line) && !isGoneOnWith.test(lines[at + 1] ?? ''),
+  );
+  return lines
+    .slice(0, last + 1)
+    .join('\n')
+    .trim();
+}
+
+/** What decides `value`: itself, or what a constant of the file that it names is set to. */
+function decidedBy(text: string, value: string): string {
   const constant = /^!?\s*(\w+)$/.exec(value)?.[1];
-  const declared = new RegExp(String.raw`\b(?:const|let|var)\s+${constant ?? '-'}\b[^=]*=([^;]*)`);
-  return (read.exec(value) ?? read.exec(declared.exec(text)?.[1] ?? ''))?.[1] ?? null;
+  const declared = new RegExp(String.raw`\b(?:const|let|var)\s+${constant ?? '-'}\b[^=]*=([^]*)`);
+  const set = declared.exec(text)?.[1];
+  return set === undefined ? value.trim() : expressionIn(set);
+}
+
+const variableIn = (source: string): string | null =>
+  /\bprocess\.env\.(\w+)/.exec(source)?.[1] ?? null;
+
+/** What turns the channel on, from the value of `enableWebsockets`. */
+function readSwitch(text: string, source: string): Pick<ChannelOptions, 'ownSwitch' | 'isIosOnly'> {
+  const decided = decidedBy(maskComments(text), source);
+  // With `isTargus() ||` before it, a variable is for Android alone.
+  const isKnown =
+    /^(?:!?__DEV__|true|false)$/.test(source) ||
+    /^(?:!!|\()*isTargus\(\)\)*\s*(?:\|\||$)/.test(decided);
+  return {
+    ownSwitch: isKnown ? null : { variable: variableIn(decided), source },
+    isIosOnly: /^(?:!!|\()*isTargus\(\)\)*$/.test(decided),
+  };
 }
 
 /** What the entry file says of the channel; null when it cannot be read. */
@@ -151,10 +185,9 @@ export function channelOptions(text: string): ChannelOptions | null {
   const port = /^\d+$/.exec(read('port') ?? '')?.[0];
   const host = read('host');
   const source = read('enableWebsockets');
-  const isOwn = source !== null && !/^(?:!?__DEV__|true|false|isTargus\(\))$/.test(source);
   return {
     port: port === undefined ? null : Number(port),
     host: host === null || /^['"`](?:localhost|127\.0\.0\.1)['"`]$/.test(host) ? null : host,
-    ownSwitch: isOwn ? { variable: variableIn(maskComments(text), source), source } : null,
+    ...(source === null ? { ownSwitch: null, isIosOnly: false } : readSwitch(text, source)),
   };
 }

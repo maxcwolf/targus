@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router';
 import type { Build, LibraryBasis, ProjectSummary } from '@targus/core/browser';
 import type { ReactElement } from 'react';
 
+import { BetaBadge } from '../../components/Badges.tsx';
 import { commitUrl, deviceLabel, formatDateTime, shortSha } from '../../components/format.ts';
 
 /** Whether these are the pictures somebody accepted, or simply what the build captured. */
@@ -35,6 +36,7 @@ export function LibraryBuild(props: {
       <span>{formatDateTime(build.createdAt)}</span>
       <span className="dot-sep">·</span>
       <span>{deviceLabel(build)}</span>
+      <BetaBadge platform={build.platform} />
     </>
   );
 }

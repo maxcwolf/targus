@@ -1,8 +1,9 @@
 import { elapsedMs } from '../capture/capture-story.ts';
 import { interruptible } from '../capture/interrupt.ts';
 import { clearCapture } from '../capture/manifest.ts';
-import { defaultCaptureDeps, type CaptureCommandDeps } from './capture-deps.ts';
+import { captureDepsFor, type CaptureCommandDeps } from './capture-deps.ts';
 import { DeviceCapture, type DeviceOptions } from './capture-device.ts';
+import { iosPlatform } from './native-platform.ts';
 import { SimulatorPool, type Station } from './simulator-pool.ts';
 
 /** A device to capture, and who wants to know when it is. */
@@ -144,18 +145,19 @@ async function finishDevice({ request, capture, failure }: Started, stop: AbortS
 }
 
 /**
- * Capture devices on one channel port (ADR 0069): one after the other, or with `--simulators` as
+ * Capture devices of one platform on one channel port (ADR 0069): one after the other, or with `--simulators` as
  * many at once as it says. A device that fails does not stop the others. Rejects only when nothing
  * can be captured: the port is taken, or somebody stopped the run. Every simulator is given back
  * however it ends.
  */
 export async function captureDevices(
   requests: readonly DeviceRequest[],
-  deps: CaptureCommandDeps = defaultCaptureDeps,
+  deps: CaptureCommandDeps = captureDepsFor(requests[0]?.options),
 ): Promise<void> {
   const [first] = requests;
   if (first === undefined) return;
   const { port, host, connectTimeout, simulators = 1 } = first.options;
+  const { device } = deps.platform ?? iosPlatform;
   for (const { options } of requests) await clearCapture(options.out);
   // Before a simulator is touched, so that the app finds the server on its first attempt, and a
   // second run on the same port stops here.
@@ -167,7 +169,7 @@ export async function captureDevices(
   await interruptible({
     ...(deps.signals === undefined ? {} : { signals: deps.signals }),
     onStop: () => {
-      deps.log('stopping: putting the simulator back as it was (press Ctrl-C again to stop now)');
+      deps.log(`stopping: putting the ${device} back as it was (press Ctrl-C again to stop now)`);
     },
     cleanUp: () => {
       ended.abort(new Error('the run has ended'));

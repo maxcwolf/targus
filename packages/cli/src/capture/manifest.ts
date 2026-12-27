@@ -78,7 +78,7 @@ const Summary = z.object({
   /** What keeps the build apart from the platform's others; null when the run did not say. */
   target: BuildTarget.nullable().default(null),
   /**
-   * `udid` is the simulator's (null for web); `appearance` the light or dark mode it was pinned
+   * `udid` is the simulator's, or the serial of an Android emulator (null for web); `appearance` the light or dark mode it was pinned
    * to (null in older manifests); `name` the simulator's, or the browser and version of a web
    * capture; `runtime` the system it ran on. The last two are null when the CLI did not record them.
    */
@@ -130,9 +130,9 @@ export const manifestFileName = 'manifest.json';
 /** Beside the manifest: the gzipped module list of the app or the Storybook (ADR 0064). */
 export const modulesFileName = 'modules.json.gz';
 
-/** A simulator capture: the device and app. */
+/** A capture on an iOS simulator or an Android emulator: the device and app. */
 export interface NativeRunInfo {
-  readonly platform: 'ios';
+  readonly platform: 'ios' | 'android';
   /** Null when every story was left out, so that no simulator was started. */
   readonly udid: string | null;
   /** The simulator's name and system; null when simctl did not say. */

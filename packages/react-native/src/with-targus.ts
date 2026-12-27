@@ -6,10 +6,9 @@ import {
   type ReactNode,
 } from 'react';
 
-import { beforeReport, globalsKey, supportCapture } from './capture-support.ts';
+import { beforeReport, globalsKey, isCapturing, supportCapture } from './capture-support.ts';
 import { SettingsReporter, settingsEvent, type DrawnSettings } from './drawn-settings.ts';
 import { TargusErrorBoundary, type StoryErrorReport } from './error-boundary.ts';
-import { isTargus } from './is-targus.ts';
 import { StoryTree } from './story-tree.ts';
 import { answerSurface } from './surface.ts';
 
@@ -185,7 +184,7 @@ export const withTargus: TargusDecorator = (Story, context) => {
   supportCapture(context.id, resolveStorybookChannel);
   answerSurface(resolveStorybookChannel);
   const story = decorate(Story, context);
-  return isTargus()
+  return isCapturing()
     ? createElement(SettingsReporter, { report: reportSettings, children: story })
     : story;
 };

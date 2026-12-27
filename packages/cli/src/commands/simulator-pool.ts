@@ -1,6 +1,7 @@
-import type { DeviceDriver, StorybookChannel } from '@targus/core';
+import type { StorybookChannel } from '@targus/core';
 
 import { ownSimulator } from '../adapters/simulators.adapter.ts';
+import type { NativeDriver } from '../capture/app-watch.ts';
 import type { CaptureCommandDeps, CaptureCommandOptions, ChannelPort } from './capture-deps.ts';
 
 /** A simulator that a capture has taken, with the channel of the app on it. */
@@ -8,7 +9,7 @@ export interface Station {
   readonly udid: string;
   /** How the log names it. */
   readonly name: string;
-  readonly driver: DeviceDriver;
+  readonly driver: NativeDriver;
   readonly channel: StorybookChannel;
   /** It was just created, and will be busy for minutes after its first start. */
   readonly isNew: boolean;
@@ -43,7 +44,7 @@ export class SimulatorPool {
         : await ownSimulator({ chosen: simulator, port, count }, exec, log);
     this.stop.throwIfAborted();
     const { udid, name, isBooted, isNew } = found;
-    const driver = createDriver(udid, exec);
+    const driver = createDriver(udid, exec, this.port.port);
     const channel = this.port.channelOf(udid);
     let closed: Promise<void> | undefined;
     const station: Station = {

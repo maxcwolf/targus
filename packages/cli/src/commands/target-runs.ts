@@ -5,10 +5,18 @@ import { clearCapture } from '../capture/manifest.ts';
 import type { ChooseStories, OnlyChanged } from '../only-changed/choose-stories.ts';
 import type { DeviceChoice } from '../run/choose-simulators.ts';
 import { captureName } from '../run/capture-dirs.ts';
-import { iosCaptureSettings } from '../run/ios-targets.ts';
-import { isDevice, type PreparedOther, type PreparedTarget } from '../run/prepare-target.ts';
+import { nativeCaptureSettings } from '../run/ios-targets.ts';
+import {
+  isAndroid,
+  isDevice,
+  type PreparedAndroid,
+  type PreparedDevice,
+  type PreparedOther,
+  type PreparedTarget,
+} from '../run/prepare-target.ts';
 import type { PublishContext, PublishDeps } from '../run/publish-capture.ts';
 import { webCaptureSettings } from '../run/run-targets.ts';
+import { optional } from '../run/target-flags.ts';
 import type { DeviceOptions } from './capture-device.ts';
 import type { DeviceRequest } from './capture-devices.ts';
 import type { WebCaptureOptions } from './capture-web.ts';
@@ -63,15 +71,22 @@ function chosenBy({ chooser: { choose } }: TargetRun): { readonly choose?: Choos
   return choose === undefined ? {} : { choose };
 }
 
-function deviceOptions({ prepared, simulator }: DeviceChoice, run: TargetRun, flags: CaptureFlags) {
+/** A device of either native platform, with the simulator or the emulator it is captured on. */
+interface NativeChoice extends Pick<DeviceChoice, 'simulator'> {
+  readonly prepared: PreparedDevice | PreparedAndroid;
+}
+
+function deviceOptions({ prepared, simulator }: NativeChoice, run: TargetRun, flags: CaptureFlags) {
   return {
     ...chosenBy(run),
     ...tuningFlags(flags),
-    ...iosCaptureSettings(prepared.target),
+    ...nativeCaptureSettings(prepared.target),
     ...{ simulator, out: run.dir, bundleId: prepared.bundleId, port: flags.port },
     ...(flags.host === undefined ? {} : { host: flags.host }),
-    ...(flags.simulators === undefined ? {} : { simulators: flags.simulators }),
     connectTimeout: flags.connectTimeout,
+    ...(isAndroid(prepared)
+      ? ({ platform: 'android', notes: prepared.notes } as const)
+      : optional('simulators', flags.simulators)),
   };
 }
 
@@ -89,8 +104,10 @@ class TargetRuns {
     const { prepared, choices } = this.input;
     await this.forgetEarlier();
     for (const target of prepared) {
-      if (!isDevice(target)) await this.runOther(target);
-      else if (target === choices[0]?.prepared) await this.runDevices();
+      if (isAndroid(target)) {
+        await this.runDevices([{ prepared: target, simulator: { udid: target.serial } }]);
+      } else if (!isDevice(target)) await this.runOther(target);
+      else if (target === choices[0]?.prepared) await this.runDevices(choices);
     }
   }
 
@@ -135,8 +152,9 @@ class TargetRuns {
     return Promise.resolve(prepared.length > 1 ? path.join(flags.out, name) : flags.out);
   }
 
-  private async runDevices(): Promise<void> {
-    const { choices, flags, deps } = this.input;
+  /** The devices of one platform. */
+  private async runDevices(choices: readonly NativeChoice[]): Promise<void> {
+    const { flags, deps } = this.input;
     const started: TargetRun[] = [];
     const requests: DeviceRequest[] = [];
     for (const choice of choices) {
@@ -144,7 +162,7 @@ class TargetRuns {
       started.push(run);
       requests.push({
         options: deviceOptions(choice, run, flags),
-        ...(this.hasSeveralDevices ? { label: run.label } : {}),
+        ...(choices.length > 1 ? { label: run.label } : {}),
         ended: (error) => run.captured(error),
       });
     }

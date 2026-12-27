@@ -9,29 +9,39 @@ export const defaultAppPollMs = 1000;
 /** How the app went away: its process ended, or it dropped the channel while still running. */
 export type AppGone = 'exited' | 'disconnected';
 
+const iosCrashHint = `look for its crash report in ${crashReportDir}`;
+
 /** The app under test went away during a capture (ADR 0021). */
 export class AppExitedError extends TargusError {
   override readonly name = 'AppExitedError';
 
-  /** `when` completes the sentence "the app exited …". */
+  /** `when` completes the sentence "the app exited …"; `hint` says where to look for the reason. */
   constructor(
     readonly bundleId: string,
     readonly how: AppGone,
     when: string,
+    hint: string = iosCrashHint,
   ) {
     super(
       'internal',
       how === 'disconnected'
         ? `the app ${bundleId} closed its Storybook channel connection ${when}`
-        : `the app ${bundleId} exited ${when}, probably a crash: look for its crash report in ` +
-            crashReportDir,
+        : `the app ${bundleId} exited ${when}, probably a crash: ${hint}`,
     );
   }
 }
 
+/** A driver that may know more of its device than the port asks of every one. */
+export interface NativeDriver extends DeviceDriver {
+  /** Why the app is gone, in the device's own words, or where to look for them. */
+  explainExit?(bundleId: string): Promise<string>;
+  /** What did not work on the device, and may show in the captures. */
+  readonly warnings?: readonly string[];
+}
+
 /** The app under test, and how to tell that it is gone. */
 export interface AppWatchInput {
-  readonly driver: DeviceDriver;
+  readonly driver: NativeDriver;
   readonly channel: StorybookChannel;
   readonly bundleId: string;
   readonly pollMs: number;
@@ -54,8 +64,18 @@ export async function whileAppRuns<T>(
   let stopPolling = (): void => undefined;
   const dropped = input.channel.whenDisconnected();
   const gone = new Promise<never>((_resolve, reject) => {
+    const { bundleId, driver } = input;
     const fail = (how: AppGone): void => {
-      reject(new AppExitedError(input.bundleId, how, when));
+      const reason = how === 'exited' ? driver.explainExit?.(bundleId) : undefined;
+      if (reason === undefined) {
+        reject(new AppExitedError(bundleId, how, when));
+        return;
+      }
+      void reason
+        .catch(() => undefined)
+        .then((hint) => {
+          reject(new AppExitedError(bundleId, how, when, hint));
+        });
     };
     stopPolling = pollProcess(input, () => {
       fail('exited');

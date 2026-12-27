@@ -14,7 +14,7 @@ export {
 } from './full-height/fit-height.ts';
 export { planTiles, type Tile, type TilePlan } from './full-height/plan-tiles.ts';
 export { decodePng } from './images/decode-png.ts';
-export { homeIndicatorRegions } from './images/device-screen.ts';
+export { gestureHandleRegions, homeIndicatorRegions } from './images/device-screen.ts';
 export {
   defaultDiffThreshold,
   diffImages,

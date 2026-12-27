@@ -51,6 +51,28 @@ describe('whileAppRuns', () => {
   });
 });
 
+describe('whileAppRuns with a driver that can explain an exit', () => {
+  const explaining = (explainExit: () => Promise<string>) => Object.assign(driver, { explainExit });
+
+  it('ends the error with what the device says', async () => {
+    const run = watch(
+      () => never,
+      explaining(() => Promise.resolve('FATAL EXCEPTION: main')),
+    );
+    driver.exitApp();
+    await expect(run).rejects.toThrow(/probably a crash: FATAL EXCEPTION: main$/);
+  });
+
+  it('fails all the same when the device says nothing', async () => {
+    const run = watch(
+      () => never,
+      explaining(() => Promise.reject(new Error('gone'))),
+    );
+    driver.exitApp();
+    await expect(run).rejects.toBeInstanceOf(AppExitedError);
+  });
+});
+
 describe('whileAppRuns when the channel drops', () => {
   it('reports a disconnect when the process is still running', async () => {
     const run = watch(() => {

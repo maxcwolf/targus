@@ -5,7 +5,9 @@ import { TargusApiClient } from '../adapters/api-client.adapter.ts';
 import { execFileBuffer, type Exec } from '../adapters/exec.adapter.ts';
 import { GitCli } from '../adapters/git.adapter.ts';
 import { defaultPort } from '../adapters/simulators.adapter.ts';
+import { androidBuildScript } from '../capture/apk.ts';
 import type { CliConfig } from '../config.ts';
+import { checkAndroidApp, checkAndroidBeta, checkAndroidSwitch } from '../doctor/android-checks.ts';
 import {
   checkBuiltApp,
   checkDecorator,
@@ -25,6 +27,7 @@ import {
 import { checkPort, checkSimulators, checkXcode } from '../doctor/ios-checks.ts';
 import {
   appPort,
+  checkAndroidAddress,
   checkCaptureMode,
   checkChannelAddress,
   checkOpening,
@@ -62,6 +65,7 @@ export interface DoctorCommandDeps {
   readonly platform: NodeJS.Platform;
   readonly port: number;
   readonly readAppPlatforms: PrepareDeps['readAppPlatforms'];
+  readonly checkAndroid: PrepareDeps['checkAndroid'];
   readonly log: (line: string) => void;
   readonly createApi: (baseUrl: string, token: string) => TargusApi;
   readonly launchBrowser: typeof launchChromium;
@@ -73,6 +77,7 @@ const defaultDoctorDeps = (): DoctorCommandDeps => ({
   platform: process.platform,
   port: defaultPort,
   readAppPlatforms: defaultPrepareDeps.readAppPlatforms,
+  checkAndroid: defaultPrepareDeps.checkAndroid,
   log: (line) => {
     process.stdout.write(`${line}\n`);
   },
@@ -139,6 +144,20 @@ async function iosChecks(input: AppCheckInput, deps: DoctorCommandDeps): Promise
     checkXcode(exec, platform),
     ...(onMac ? [...checkSimulators(deps, config), checkBuiltApp(input)] : []),
     ...(onMac ? [checkPort(exec, (await appPort(app)) ?? port)] : []),
+  ];
+}
+
+async function androidChecks(input: AppCheckInput, deps: DoctorCommandDeps): Promise<Check[]> {
+  const { checkAndroid, exec, port } = deps;
+  return [
+    checkPackages(input),
+    checkDecorator(input),
+    checkOpening(input, [androidBuildScript]),
+    checkAndroidSwitch(input),
+    checkAndroidAddress(input),
+    checkAndroidApp(input, checkAndroid),
+    checkPort(exec, (await appPort(input.app)) ?? port),
+    checkAndroidBeta,
   ];
 }
 
@@ -244,6 +263,9 @@ export async function runDoctor(
   const input = { app, config, exec: deps.exec };
   report('Setup', [finding]);
   if (platforms.includes('ios')) report('iOS capture', await runAll(await iosChecks(input, deps)));
+  if (platforms.includes('android')) {
+    report('Android capture (beta)', await runAll(await androidChecks(input, deps)));
+  }
   if (platforms.includes('web')) report('Web capture', await runAll(webChecks(input, deps)));
   report('Publishing', await publishingChecks(app, options, deps));
   log('');

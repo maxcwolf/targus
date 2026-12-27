@@ -8,6 +8,9 @@ import { mountedTops, viewsBelow } from './story-tree.ts';
 /** Says that the decorator is there, and answers the CLI, before it has reported any story. */
 export const captureReadyEvent = 'targus/ready';
 
+/** The CLI says that this is a capture, to an app that has not said it is ready (ADR 0072). */
+export const captureStartEvent = 'targus/capture';
+
 /** The CLI asks whether the story on screen animates; the app answers with the second (ADR 0062). */
 export const animatingQueryEvent = 'targus/isAnimating';
 export const animatingEvent = 'targus/animating';
@@ -41,7 +44,11 @@ const selectEvent = 'setCurrentStory';
 /** Storybook's event to render the story on screen from the start. */
 const remountEvent = 'forceRemount';
 
+/** The channels on which the CLI can say that this is a capture. */
+const listening = new WeakSet<CaptureChannel>();
 const answering = new WeakSet<CaptureChannel>();
+/** Whether the CLI has said so. */
+let isTold = false;
 let watching = false;
 /** The story rendered last. */
 let current = '';
@@ -63,13 +70,27 @@ function openEarlyDialog(storyId: unknown): void {
 }
 
 /**
+ * Whether the app's stories are being captured. iOS says so at launch; on Android the CLI has to, once
+ * the first story is there, so it can become true while the app runs.
+ */
+export const isCapturing = (): boolean => isTold || isTargus();
+
+/**
  * Tell the CLI, over `resolve`'s channel, what it cannot see from outside. Called for every story,
- * since the channel may be replaced; does its work once. Nothing at all without a capture.
+ * since the channel may be replaced; does its work once. Without a capture it only listens for one.
  */
 export function supportCapture(storyId: string, resolve: () => CaptureChannel | undefined): void {
-  if (!isTargus()) return;
   current = storyId;
   const channel = resolve();
+  if (!isCapturing()) {
+    if (channel?.on === undefined || listening.has(channel)) return;
+    listening.add(channel);
+    channel.on(captureStartEvent, () => {
+      isTold = true;
+      supportCapture(current, resolve);
+    });
+    return;
+  }
   if (channel?.on !== undefined && !answering.has(channel)) {
     answering.add(channel);
     isUnselected = !watching;
@@ -97,7 +118,7 @@ export function supportCapture(storyId: string, resolve: () => CaptureChannel | 
 
 /** The wait before a story counts as shown, or `null` when it can be reported at once. */
 export function beforeReport(storyId: string): Promise<void> | null {
-  return isTargus() ? imagesLoaded(storyId) : null;
+  return isCapturing() ? imagesLoaded(storyId) : null;
 }
 
 /**
@@ -105,5 +126,5 @@ export function beforeReport(storyId: string): Promise<void> | null {
  * component that reads a global once follows, and one that threw in another mode gets its chance.
  */
 export function globalsKey(globals: unknown): string | undefined {
-  return isTargus() && globals !== undefined ? JSON.stringify(globals) : undefined;
+  return isCapturing() && globals !== undefined ? JSON.stringify(globals) : undefined;
 }

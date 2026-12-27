@@ -17,6 +17,10 @@ as `EXPO_PUBLIC_STORYBOOK_ENABLED=true`. An app that is only a Storybook needs n
 > the scripts and the CLI from there. The stories themselves can live anywhere Storybook's
 > `stories` glob finds them.
 
+> [!NOTE]
+> For Android, which is in beta, do steps 1, 2 and 4 here, then follow
+> [Capture on Android](android.md): `isTargus()` is always false there.
+
 ## 1. Install the packages
 
 ```sh
@@ -199,7 +203,7 @@ a change nobody made. The usual causes, and their fixes:
 
 `isTargus()` from `@targus/react-native` says whether targus launched the app to capture it. Use it
 anywhere in the app, at the top of a file or in a component: it answers at once, and is false in
-every other run, in a browser and on a real device. Freezing the clock, in
+every other run, in a browser, on a real device and on [Android](android.md#1-open-the-channel). Freezing the clock, in
 `.rnstorybook/preview.tsx`:
 
 ```tsx

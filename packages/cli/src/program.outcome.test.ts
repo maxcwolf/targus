@@ -83,7 +83,9 @@ describe('targus flags that are wrong', () => {
 
     expect(port.output).toContain('expected a port from 0 to 65535');
     expect(platform.error?.code).toBe('commander.invalidArgument');
-    expect(platform.output).toContain('--platform takes ios, web or a comma-separated list');
+    expect(platform.output).toContain(
+      '--platform takes ios, android, web or a comma-separated list',
+    );
     expect([...port.runs, ...platform.runs]).toEqual([]);
   });
 });

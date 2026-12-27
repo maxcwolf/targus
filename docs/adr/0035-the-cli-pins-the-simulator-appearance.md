@@ -2,10 +2,14 @@
 
 ## Status
 
-accepted, amended by [0056](0056-baselines-are-decided-story-by-story.md) and
-[0062](0062-a-device-capture-holds-the-simulator-still.md)
+accepted, amended by [0056](0056-baselines-are-decided-story-by-story.md),
+[0062](0062-a-device-capture-holds-the-simulator-still.md) and
+[0072](0072-android-over-adb-one-session-per-setting.md)
 
 ## Amended by
+
+On Android the appearance is `cmd uimode night`, and a story's other appearance is captured in an app
+session of its own ([ADR 0072](0072-android-over-adb-one-session-per-setting.md)).
 
 Baselines can be kept apart by `target` ([ADR 0056](0056-baselines-are-decided-story-by-story.md)), so the two appearances no longer
 need a project each: the CLI gives a dark capture the target `dark`.

@@ -31,6 +31,13 @@ cp -R build/derived/Build/Products/Release-iphonesimulator/MyApp.app ios/build/M
 echo "built ios/build/MyApp.app"`,
       },
     ],
+    [
+      'a config beside the APK of Android',
+      {
+        'targus.config.ts': `export default { platforms: {
+          android: { app: 'build/app-release.apk' }, ios: { app: 'ios/build/MyApp.app' } } };`,
+      },
+    ],
   ])('is what %s names', async (_, files) => {
     expect(await paths(files)).toMatchObject({ path: 'ios/build/MyApp.app', unreadIn: null });
   });

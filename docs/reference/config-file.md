@@ -62,22 +62,25 @@ file: they belong in the environment and in flags.
 
 ## Which platforms a run captures
 
-1. `--platform`, when given: `ios`, `web`, or both as `ios,web`.
-2. Otherwise every platform the config names, iOS first.
-3. Otherwise the platforms the flags are for: `--storybook` is for the web, `--udid` for iOS.
+1. `--platform`, when given: `ios`, `android` (beta), `web`, or several as `ios,web`.
+2. Otherwise every platform the config names: iOS, then Android, then the web.
+3. Otherwise the platforms the flags are for: `--storybook` is for the web, `--udid` for iOS, and `--app`
+   for Android when it ends in `.apk`, else for iOS.
 4. Otherwise iOS.
 
 A flag for a platform that is then not captured, such as `--udid` with a config that names only `web`, is
 an error.
 
 `targus run` publishes each platform, and each of its [devices](#devices), as its own build with its
-own check: `targus/ios`, `targus/ios (ipad)`, `targus/web`. When one fails, it still publishes the
-others, then exits with the first error. `targus capture` captures every device too, but not iOS and
-the web in one go: with a config that names both it needs `--platform`.
+own check: `targus/ios`, `targus/ios (ipad)`, `targus/android`, `targus/web`. When one fails, it still publishes the
+others, then exits with the first error. `targus capture` captures every device too, but one platform at
+a time: with a config that names several it needs `--platform`.
 
 A flag always wins over the config: `--app`, `--udid`, `--storybook` and the rest override the
-value in the file for that run. `--device-name` names one device, so a run of both platforms
-refuses it: set `deviceName` for each platform in the file instead.
+value in the file for that run. `--device-name` names one device, so a run of several platforms
+refuses it: set `deviceName` for each platform in the file instead. With both iOS and Android in the
+config, `--device` captures the platform whose device it names there, and needs `--platform` for any other
+device, as `--bundle-id` always does. An `--app` takes the place of the one of its own platform.
 
 ## `onlyChanged`
 
@@ -116,6 +119,21 @@ devices: ['iPhone 16', { name: 'iPad mini (A17 Pro)', target: 'ipad' }],
   `devices`; so are `--target` and `--device-name` when the list has several.
 
 targus finds or creates the simulators: [Several devices](../guide/several-devices.md).
+
+## `platforms.android`
+
+In beta: [Capture on Android](../guide/android.md) has the setup, and what is not verified.
+
+| Key            | Flag            | Meaning                                                           |
+| -------------- | --------------- | ----------------------------------------------------------------- |
+| `app`          | `--app`         | The release `.apk` to install and launch.                         |
+| `device`       | `--device`      | A running emulator, by its AVD name or `adb` serial; default: `ANDROID_SERIAL`, else the only one that runs. |
+| `deviceName`   | `--device-name` | The device recorded on the build; default: the AVD name.          |
+| `appearance`   | `--appearance`  | As for iOS.                                                       |
+| `appearances`  | none            | As for iOS. Each other appearance launches the app once more.     |
+| `contentSizes` | none            | As for iOS. Each size launches the app once more.                 |
+| `bundleId`     | `--bundle-id`   | The application id; default: read from the APK, with the SDK's Build-Tools. |
+| `target`       | `--target`      | As for iOS.                                                       |
 
 ## `platforms.web`
 

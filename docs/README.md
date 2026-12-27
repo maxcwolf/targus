@@ -1,7 +1,7 @@
 # targus documentation
 
 targus is visual review for a React Native app's on-device Storybook, and for web Storybooks: CI
-screenshots every story in an iOS simulator or in headless Chromium, compares it with the
+screenshots every story in an iOS simulator, in an Android emulator (beta) or in headless Chromium, compares it with the
 accepted one, and holds a GitHub check until each change is approved.
 
 ## Get started
@@ -17,6 +17,7 @@ accepted one, and holds a GitHub check until each change is approved.
 - [Run targus in GitHub Actions](guide/ci-github-actions.md), or [in CircleCI](guide/ci-circleci.md).
 - [Capture a web Storybook](guide/web.md): Chromium captures, Chromatic parameters, modes, and
   running native, web or both.
+- [Capture on Android](guide/android.md) (beta): the app, the emulator, and what is not verified.
 - [Publish your web Storybook](guide/published-storybook.md): open each story live beside its
   captures, with its controls.
 - [Capture only what changed](guide/only-changed.md): leave out the stories a pull request cannot

@@ -1,7 +1,7 @@
 import { rm, utimes } from 'node:fs/promises';
 import path from 'node:path';
 
-import type { CurrentProjectResponse } from '@targus/core';
+import { TargusError, type CurrentProjectResponse } from '@targus/core';
 
 import type { BrowserSession } from '../adapters/chromium.adapter.ts';
 import { loadConfig } from '../config.ts';
@@ -79,6 +79,8 @@ export async function doctor(broken: Broken = {}) {
       platform: 'darwin',
       port: 0,
       readAppPlatforms: defaultPrepareDeps.readAppPlatforms,
+      checkAndroid: () =>
+        Promise.reject(new TargusError('bad_request', 'no Android emulator is running')),
       log: (line) => lines.push(line),
       createApi: () => ({ ...api, currentProject }),
       launchBrowser: () => Promise.resolve(browser),

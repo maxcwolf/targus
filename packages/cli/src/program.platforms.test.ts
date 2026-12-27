@@ -125,7 +125,7 @@ describe('targus capture flag errors', () => {
       ['--viewport', 'wide', 'expected WIDTHxHEIGHT'],
       ['--pixel-ratio', '9', 'expected a number above 0, at most 4'],
       ['--concurrency', '0', 'expected a positive integer'],
-      ['--platform', 'android', 'not android'],
+      ['--platform', 'tv', 'not tv'],
     ] as const) {
       const { error, output } = await parse(['capture', flag, value, '--out', 'out']);
       expect(error?.exitCode).toBe(1);
@@ -185,6 +185,28 @@ describe('targus capture --device', () => {
     expect((await parse([...capture, 'iPhone'])).output).toContain('no simulator type is called');
     const many = await parse([...capture, 'iPhone 16', '--simulators', '9']);
     expect(many.output).toContain('expected a number from 1 to 8');
+  });
+});
+
+describe('targus capture of an Android app', () => {
+  const capture = ['capture', '--out', 'out', '--app'];
+
+  it('needs nothing but the APK, whose name says the platform', async () => {
+    const { native, output } = await parse([...capture, 'app-release.apk']);
+
+    expect(output).toBe('');
+    expect(native).toEqual([
+      {
+        ...{ ...tuning, out: 'out', port: 7007, connectTimeout: 60000 },
+        ...{ platform: 'android', app: 'app-release.apk', appearance: 'light' },
+        ...{ simulator: { udid: 'emulator-5554' }, bundleId: 'co.example', notes: ['beta'] },
+      },
+    ]);
+  });
+
+  it('says in --help that it is beta', async () => {
+    const { output } = await parse(['capture', '--help']);
+    expect(output).toContain('android (beta)');
   });
 });
 

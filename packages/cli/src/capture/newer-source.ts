@@ -10,7 +10,11 @@ const isSource = (file: string): boolean =>
   !/(?:^|\/)(?:__tests__|e2e|scripts)\//.test(file);
 
 /** The folder of the other Storybook, which is not in what this platform captures. */
-const otherStorybook = { ios: '.storybook/', web: '.rnstorybook/' } as const;
+const otherStorybook = {
+  ios: '.storybook/',
+  android: '.storybook/',
+  web: '.rnstorybook/',
+} as const;
 
 const modifiedAt = (file: string): Promise<number | null> =>
   stat(file).then(

@@ -2,12 +2,15 @@
 
 ## Status
 
-accepted, amended 2026-11-06 and by [0036](0036-builds-belong-to-a-platform.md) and
-[0071](0071-a-tall-story-is-laid-out-on-a-taller-surface.md)
+accepted, amended 2026-11-06, by [0036](0036-builds-belong-to-a-platform.md), by
+[0071](0071-a-tall-story-is-laid-out-on-a-taller-surface.md) and by
+[0072](0072-android-over-adb-one-session-per-setting.md)
 
 ## Amended by
 
-The decision still holds: v1 captures iOS only. Two statements in the text below were built
+Android is captured too, in beta: see [ADR 0072](0072-android-over-adb-one-session-per-setting.md).
+
+The rest of the decision holds. Three statements in the text below were built
 differently or overtaken:
 
 - **Pinning the device and runtime.** There is no project config file. Each build stores one

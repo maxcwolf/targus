@@ -1,6 +1,5 @@
-import { TargusError } from '@targus/core';
-
 import { ExecError } from './exec.adapter.ts';
+import { SettingsJournal } from './settings-journal.ts';
 
 /** Runs one `simctl` subcommand and answers what it printed. */
 export type RunSimctl = (args: readonly string[]) => Promise<string>;
@@ -38,14 +37,14 @@ const noAnswer = new Set(['', 'unknown', 'unsupported']);
  * is read before its first change; `restore` puts them all back.
  */
 export class SimctlSettings {
-  private readonly before = new Map<string, Undo>();
-  private readonly inFlight = new Set<Promise<unknown>>();
-  private restored = false;
+  private readonly journal: SettingsJournal<readonly string[]>;
 
   constructor(
     private readonly udid: string,
     private readonly run: RunSimctl,
-  ) {}
+  ) {
+    this.journal = new SettingsJournal({ kind: 'simulator', id: udid });
+  }
 
   /** `simctl ui <option> <value>`. */
   setUi(option: 'appearance' | 'content_size', value: string): Promise<void> {
@@ -73,14 +72,9 @@ export class SimctlSettings {
    * ones that failed. Waits for a change that is still being made, and refuses any later one.
    */
   async restore(): Promise<readonly string[]> {
-    this.restored = true;
-    await Promise.allSettled([...this.inFlight]);
+    const undos = await this.journal.close();
     const failed: string[] = [];
-    const putBack = async ([name, undo]: [string, Undo]): Promise<void> => {
-      if (undo === null) return;
-      await this.run(undo).catch(() => failed.push(name));
-    };
-    await Promise.all([...this.before].map(putBack));
+    await Promise.all(undos.map(([name, undo]) => this.run(undo).catch(() => failed.push(name))));
     return failed;
   }
 
@@ -100,56 +94,11 @@ export class SimctlSettings {
     });
   }
 
-  private async change(
+  private change(
     name: string,
     args: readonly string[],
     readUndo: () => Promise<Undo>,
   ): Promise<void> {
-    this.refuseWhenRestored();
-    const done = this.changeOnce(name, args, readUndo);
-    this.inFlight.add(done);
-    try {
-      await done;
-    } finally {
-      this.inFlight.delete(done);
-    }
-  }
-
-  /**
-   * Ctrl-C ends the `simctl` that is running too, so a read that failed says nothing about the
-   * setting, and nothing is changed that could not be put back.
-   */
-  private async changeOnce(
-    name: string,
-    args: readonly string[],
-    readUndo: () => Promise<Undo>,
-  ): Promise<void> {
-    if (!this.before.has(name)) {
-      const undo = await this.readTwice(name, readUndo);
-      this.refuseWhenRestored();
-      this.before.set(name, undo);
-    }
-    await this.run(args);
-  }
-
-  /** A busy Mac may take too long to answer once. */
-  private async readTwice(name: string, readUndo: () => Promise<Undo>): Promise<Undo> {
-    try {
-      return await readUndo();
-    } catch {
-      this.refuseWhenRestored();
-    }
-    return readUndo().catch((error: unknown) => {
-      const why = error instanceof Error ? error.message : String(error);
-      throw new TargusError(
-        'internal',
-        `cannot read what simulator ${this.udid} has for ${name}, so it is not changed: ${why}`,
-        { cause: error },
-      );
-    });
-  }
-
-  private refuseWhenRestored(): void {
-    if (this.restored) throw new Error('the capture has ended: its simulator is left alone');
+    return this.journal.change({ name, readUndo, make: () => this.run(args) });
   }
 }

@@ -1,13 +1,15 @@
 import path from 'node:path';
 
-import { TargusError, type Platform } from '@targus/core';
+import { isTargusError, TargusError, type Platform } from '@targus/core';
 
 import type { Exec } from '../adapters/exec.adapter.ts';
 import type { ChosenSimulator, DeviceType, Simulators } from '../adapters/simulators.adapter.ts';
 import { readCaptureManifest } from '../capture/manifest.ts';
 import { capturedTarget, expandCaptures } from './capture-dirs.ts';
+import type { AndroidTarget } from './android-targets.ts';
 import { checkDeviceFamily, findDeviceType, launchWarning, planDevice } from './device-plan.ts';
 import type { IosTarget } from './ios-targets.ts';
+import type { CheckedAndroid } from './prepare-android.ts';
 import {
   withConfiguredNames,
   type DirTarget,
@@ -35,6 +37,11 @@ export interface PrepareDeps {
   /** Checks `--app` before the simulator boots and answers its bundle id (`checkAppBundle`). */
   readonly checkApp: (app: string, bundleId: string | undefined, exec: Exec) => Promise<string>;
   readonly readAppPlatforms: (app: string, exec: Exec) => Promise<AppPlatforms>;
+  /** Finds the emulator and checks the APK (`checkAndroid`). */
+  readonly checkAndroid: (
+    target: Pick<AndroidTarget, 'app' | 'bundleId' | 'device'>,
+    exec: Exec,
+  ) => Promise<CheckedAndroid>;
   /** Checks that a `--storybook` directory holds a Storybook (`checkStorybook`). */
   readonly checkStorybook: (storybook: string) => Promise<void>;
 }
@@ -62,6 +69,13 @@ interface UsersSimulator {
   readonly warning?: string;
 }
 
+/** An Android target with what was checked before any capture. */
+export interface PreparedAndroid extends Omit<CheckedAndroid, 'name'> {
+  readonly target: AndroidTarget;
+  readonly scope: Scope;
+  readonly device: string;
+}
+
 /** A simulator of targus's own whose iOS version is still to be chosen. */
 interface UnplannedSimulator {
   readonly all: Simulators;
@@ -78,10 +92,13 @@ export interface PreparedOther {
   readonly device: string | null;
 }
 
-export type PreparedTarget = PreparedDevice | PreparedOther;
+export type PreparedTarget = PreparedDevice | PreparedAndroid | PreparedOther;
 
 export const isDevice = (prepared: PreparedTarget): prepared is PreparedDevice =>
   prepared.target.kind === 'ios';
+
+export const isAndroid = (prepared: PreparedTarget): prepared is PreparedAndroid =>
+  prepared.target.kind === 'android';
 
 export const noDeviceName = 'cannot tell the device name: pass --device-name';
 
@@ -134,17 +151,37 @@ async function usersSimulator(
   return { udid };
 }
 
+/** A dark capture that nobody named is kept apart from the light one. */
+const deviceScope = ({ kind, appearance, buildTarget }: IosTarget | AndroidTarget): Scope => ({
+  platform: kind,
+  target: buildTarget ?? (appearance === 'dark' ? 'dark' : ''),
+});
+
+/**
+ * An Android target. Not everyone of a team has an emulator, so what is wrong with it comes with the
+ * `others`, the platforms of the run that go without.
+ */
+async function prepareAndroid(
+  target: AndroidTarget,
+  { checkAndroid, exec }: PrepareDeps,
+  others: readonly string[],
+): Promise<PreparedAndroid> {
+  const { name, ...checked } = await checkAndroid(target, exec).catch((error: unknown) => {
+    if (!isTargusError(error) || others.length === 0) throw error;
+    const instead = `To run without Android, pass --platform ${others.join(',')}`;
+    throw new TargusError(error.code, `${error.message}\n  ${instead}`, { cause: error });
+  });
+  return { target, scope: deviceScope(target), device: target.deviceName ?? name, ...checked };
+}
+
 /** An iOS target; `simulators` answers what this Mac has. */
 async function prepareDevice(
   target: IosTarget,
   deps: PrepareDeps,
   simulators: () => Promise<Simulators>,
 ): Promise<PreparedDevice> {
-  const { simulator, app, appearance, buildTarget } = target;
-  const scope = {
-    platform: 'ios',
-    target: buildTarget ?? (appearance === 'dark' ? 'dark' : ''),
-  } as const;
+  const { simulator, app } = target;
+  const scope = deviceScope(target);
   if ('udid' in simulator) {
     // Also when a flag names the device: a simulator that is not there is best heard of now.
     const { udid, name } = await simulatorOfUser(simulator.udid, deps);
@@ -177,8 +214,11 @@ export async function prepareTargets(
   let listed: Promise<Simulators> | undefined;
   const simulators = (): Promise<Simulators> => (listed ??= deps.readSimulators(deps.exec));
   const prepared: PreparedTarget[] = [];
+  const kinds = [...new Set(targets.map(({ kind }) => kind))];
+  const others = kinds.filter((kind) => kind !== 'android');
   for (const target of targets) {
     if (target.kind === 'ios') prepared.push(await prepareDevice(target, deps, simulators));
+    if (target.kind === 'android') prepared.push(await prepareAndroid(target, deps, others));
     if (target.kind === 'web') prepared.push(await prepareWeb(target, deps));
     if (target.kind !== 'dir') continue;
     for (const dir of await expandCaptures(target)) prepared.push(await prepareDir(dir));

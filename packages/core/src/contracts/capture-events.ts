@@ -9,6 +9,11 @@ import { z } from 'zod';
  * when a story mounts (ADR 0065).
  */
 export const captureReadyEvent = 'targus/ready';
+/**
+ * The CLI tells an app that did not say it is ready with its first story that this is a capture. On
+ * Android no app knows that by itself (ADR 0072). It then says that it is ready.
+ */
+export const captureStartEvent = 'targus/capture';
 export const nativeDialogEvent = 'targus/nativeDialog';
 export const animatingQueryEvent = 'targus/isAnimating';
 export const animatingEvent = 'targus/animating';

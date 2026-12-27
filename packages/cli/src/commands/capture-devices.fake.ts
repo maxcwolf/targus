@@ -68,6 +68,7 @@ export class FakeSimulatorMac {
       openPort: () => {
         this.portIsOpen = true;
         return Promise.resolve({
+          port: 7007,
           channelOf: (udid) => this.known(udid).channel,
           close: () => {
             this.portIsOpen = false;

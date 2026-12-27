@@ -1,3 +1,4 @@
+import { androidBuildScript, androidGuide } from '../capture/apk.ts';
 import { changedLines } from './changed-lines.ts';
 import type { DefaultBranch, DetectedApp } from './detect-app.ts';
 import { buildScriptPath, bundleScriptPath } from './ios-scripts.ts';
@@ -81,7 +82,9 @@ function ciSteps(app: DetectedApp, version: string): string[] {
 /** The commands from here to the first build. */
 export function nextSteps(app: DetectedApp, plan: SetupPlan, version: string): string[] {
   const builds = [
-    ...(app.onDevice === null ? [] : [`bash ${buildScriptPath}`]),
+    ...(app.onDevice === null
+      ? []
+      : [`bash ${plan.isForIos ? buildScriptPath : androidBuildScript}`]),
     ...(app.web === null ? [] : [app.web.buildCommand]),
   ];
   const isFirstNative = app.onDevice !== null;
@@ -96,8 +99,11 @@ export function nextSteps(app: DetectedApp, plan: SetupPlan, version: string): s
     '     TARGUS_TOKEN, which the page of your project on the targus server shows how to set.',
     `     On ${app.defaultBranch.name} that build is what pull requests are compared with.`,
     '',
-    ...(isFirstNative
-      ? [`After a change to JavaScript, run \`bash ${bundleScriptPath}\` before the next run.`]
+    ...(plan.isForIos
+      ? [
+          `After a change to JavaScript, run \`bash ${bundleScriptPath}\` before the next run.`,
+          `Android can be captured too, in beta: ${androidGuide}`,
+        ]
       : []),
     `If something does not work, \`${app.targus} doctor\` says what is missing.`,
     ...ciSteps(app, version),

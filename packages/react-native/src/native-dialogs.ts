@@ -1,10 +1,15 @@
 import { nativeModule, read } from './native-module.ts';
 
-/** What opens a dialog that iOS, not React, puts on screen: `Alert`, `ActionSheetIOS`, `Share`. */
+/**
+ * What opens a dialog that the system, not React, puts on screen: `Alert`, `ActionSheetIOS` and
+ * `Share` on iOS, then `Alert` and `Share` on Android.
+ */
 const openers = [
   ['AlertManager', 'alertWithArgs'],
   ['ActionSheetManager', 'showActionSheetWithOptions'],
   ['ActionSheetManager', 'showShareActionSheetWithOptions'],
+  ['DialogManagerAndroid', 'showAlert'],
+  ['ShareModule', 'share'],
 ] as const;
 
 /**

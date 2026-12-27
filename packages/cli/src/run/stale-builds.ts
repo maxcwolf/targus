@@ -1,7 +1,8 @@
 import path from 'node:path';
 
 import type { Exec } from '../adapters/exec.adapter.ts';
-import { newerSource } from '../capture/newer-source.ts';
+import { howToBuildApk } from '../capture/apk.ts';
+import { newerSource, type BuiltFrom } from '../capture/newer-source.ts';
 import { isStorybookUrl } from '../capture/storybook-dir.ts';
 import { readText } from '../setup/app-files.ts';
 import { bundleScriptPath } from '../setup/ios-scripts.ts';
@@ -11,7 +12,7 @@ import type { PreparedTarget } from './prepare-target.ts';
 interface Built {
   readonly shown: string;
   readonly built: string;
-  readonly platform: 'ios' | 'web';
+  readonly platform: BuiltFrom['platform'];
   readonly refresh: string;
 }
 
@@ -23,6 +24,14 @@ async function builtOf({ target }: PreparedTarget, dir: string): Promise<Built |
       platform: 'ios',
       built: path.join(target.app, 'main.jsbundle'),
       refresh: hasScript ? `run \`bash ${bundleScriptPath}\`` : 'bundle its JavaScript again',
+    };
+  }
+  if (target.kind === 'android') {
+    return {
+      shown: path.relative(dir, path.resolve(dir, target.app)),
+      platform: 'android',
+      built: target.app,
+      refresh: await howToBuildApk(dir, 'build the APK again'),
     };
   }
   if (target.kind === 'dir' || isStorybookUrl(target.storybook)) return null;

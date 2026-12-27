@@ -3,6 +3,7 @@ import {
   animatingEvent,
   animatingQueryEvent,
   captureReadyEvent,
+  captureStartEvent,
   DrawnSettingsPayload,
   nativeDialogEvent,
   settingsEvent,
@@ -118,6 +119,11 @@ export class AppConnection {
   replay(storyId: string): void {
     this.tracker.rerender(storyId);
     this.send('forceRemount', [{ storyId }]);
+  }
+
+  /** Tell the app that its stories are being captured. */
+  startCapture(): void {
+    this.send(captureStartEvent, []);
   }
 
   askAnimating(): void {

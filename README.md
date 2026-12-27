@@ -1,7 +1,7 @@
 # targus
 
 Visual review for the native, on-device Storybook of a React Native app: CI renders every story
-in an iOS simulator, compares it with the accepted baseline, and publishes a GitHub check that
+in an iOS simulator (or an Android emulator, in beta), compares it with the accepted baseline, and publishes a GitHub check that
 stays pending until each change is approved in a Chromatic-like review UI.
 
 ## Use targus

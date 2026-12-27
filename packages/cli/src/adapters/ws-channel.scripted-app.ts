@@ -9,9 +9,10 @@ interface AppMessage {
 
 /**
  * Test-only: a real ws client playing the Storybook RN app. It answers pings, as Storybook does,
- * until `hang()`; `nextMessage` leaves them out.
+ * until `hang()`; `nextMessage` leaves them out. It leaves out, too, that a capture has started, which
+ * an older `withTargus` does not know: `onCapture` hears of it.
  */
-export async function connectApp(port: number) {
+export async function connectApp(port: number, onCapture: () => void = () => undefined) {
   const socket = new WebSocket(`ws://127.0.0.1:${port}`);
   // Messages not yet taken by nextMessage(); the server may speak before the test listens.
   const unread: AppMessage[] = [];
@@ -24,6 +25,10 @@ export async function connectApp(port: number) {
       setImmediate(() => {
         if (!hangs) socket.send(JSON.stringify({ type: 'pong' }));
       });
+      return;
+    }
+    if (message.type === 'targus/capture') {
+      onCapture();
       return;
     }
     const waiter = waiters.shift();

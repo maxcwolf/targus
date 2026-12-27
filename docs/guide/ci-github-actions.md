@@ -1,5 +1,7 @@
 # Run targus in GitHub Actions
 
+This page is about iOS. For Android, in beta, see [Capture on Android](android.md#in-ci).
+
 One job, on every pull request and every push to `main`:
 
 - **Pull requests** get a `targus/ios` check that stays pending until each visual change is

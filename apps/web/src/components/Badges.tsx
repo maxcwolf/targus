@@ -1,4 +1,4 @@
-import type { ReviewState, SnapshotState } from '@targus/core/browser';
+import type { Platform, ReviewState, SnapshotState } from '@targus/core/browser';
 import type { ReactElement } from 'react';
 
 import { reviewLabel, stateLabel } from './format.ts';
@@ -30,6 +30,11 @@ export function ReviewBadge({ review }: { readonly review: ReviewState }): React
 /** The same, for the rows of a list, where a status role on each would be noise. */
 export function ReviewPill({ review }: { readonly review: ReviewState }): ReactElement {
   return <span className={`pill review-${review}`}>{reviewLabel(review)}</span>;
+}
+
+/** Beside the name of a platform whose captures are not proven yet; nothing for the others. */
+export function BetaBadge({ platform }: { readonly platform: Platform }): ReactElement | null {
+  return platform === 'android' ? <span className="pill">Beta</span> : null;
 }
 
 /** The picture stops before the story does. */

@@ -9,8 +9,8 @@ export interface StatusBarOverrides {
 }
 
 /**
- * A device the CLI renders stories on (plan.md section 5.1). v1 has one adapter, `SimctlDriver`
- * in `packages/cli`; an `AdbDriver` lands with Android.
+ * A device the CLI renders stories on (plan.md section 5.1). `packages/cli` has an adapter for each
+ * kind: `SimctlDriver` for iOS simulators and `AdbDriver` for Android emulators.
  */
 export interface DeviceDriver {
   /** Boot the device and wait until it accepts installs. Idempotent. */
@@ -41,8 +41,9 @@ export interface DeviceDriver {
   setAppearance(appearance: Appearance): Promise<void>;
   /**
    * Set the system text size, the preferred content size category (ADR 0042). Called after
-   * `boot` to pin the default, and during a capture for a story that asks for another size: a
-   * running app lays its text out again at once, with no relaunch.
+   * `boot` to pin the default, and during a capture for a story that asks for another size. A
+   * running app on iOS lays its text out again at once; one on Android has to be launched again
+   * after this and `setAppearance` (ADR 0072), and is stopped by them.
    */
   setContentSize(contentSize: ContentSize): Promise<void>;
   /**

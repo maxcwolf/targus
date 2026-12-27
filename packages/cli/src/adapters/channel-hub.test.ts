@@ -183,9 +183,9 @@ describe('ChannelHub and an app that is not of the run', () => {
   });
 });
 
-describe('ChannelHub and a program of the Mac', () => {
-  const adb: Owner = { kind: 'program', command: 'adb -L tcp:5037 fork-server server' };
+const adb: Owner = { kind: 'program', command: 'adb -L tcp:5037 fork-server server' };
 
+describe('ChannelHub and a program of the Mac', () => {
   it('turns away a program of the Mac, and goes on waiting for its own', async () => {
     const channel = channelOf(phone);
     const forwarded = await connect();
@@ -230,5 +230,30 @@ describe('ChannelHub and a program of the Mac', () => {
     expect(() => channelOf(phone.toLowerCase())).toThrow('is being captured already');
     await channel.close();
     expect(() => channelOf(phone)).not.toThrow();
+  });
+});
+
+describe('ChannelHub for an Android emulator', () => {
+  it('takes them from adb for an Android app, but not from an app on a simulator', async () => {
+    await hub.close();
+    hub = await listen({ throughAdb: true });
+    const channel = channelOf('emulator-5554');
+    const onSimulator = await connect();
+    const left = new Promise((resolve) => onSimulator.socket.once('close', resolve));
+    await isOf(onSimulator, stranger);
+    await left;
+
+    const app = await connect();
+    await isOf(app, adb);
+    start(app);
+    expect(await channel.getIndex()).toHaveLength(2);
+  });
+
+  it('adds its hint to the error when no app comes', async () => {
+    await hub.close();
+    hub = await listen({ throughAdb: true, hint: 'look at the manifest' });
+    await expect(channelOf('emulator-5554', 50).getIndex()).rejects.toThrow(
+      /did not connect within 50ms[^]*\n {2}look at the manifest$/,
+    );
   });
 });

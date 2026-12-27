@@ -8,6 +8,7 @@ import {
   readCaptureManifest,
   type CaptureManifest,
 } from '../capture/manifest.ts';
+import type { AndroidTarget } from './android-targets.ts';
 import type { IosTarget } from './ios-targets.ts';
 import type { DirTarget, WebTarget } from './run-targets.ts';
 import { optional, refuse } from './target-flags.ts';
@@ -33,7 +34,7 @@ async function captureDirs(dir: string): Promise<string[]> {
 }
 
 /** What a capture of several is called: `ios`, `ios-ipad` or `web`, also its directory in `--out`. */
-export function captureName({ kind, buildTarget }: IosTarget | WebTarget): string {
+export function captureName({ kind, buildTarget }: IosTarget | AndroidTarget | WebTarget): string {
   return kind === 'ios' && buildTarget !== undefined ? `${kind}-${buildTarget}` : kind;
 }
 

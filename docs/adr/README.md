@@ -20,7 +20,7 @@ the same change.
 | [0003](0003-diff-on-ci-runner-not-server.md) | Pixel diffing on the CI runner, not the server | accepted, amended by [0014](0014-upload-record-grants-image-access.md), [0016](0016-cli-measures-server-classifies.md) and [0055](0055-a-few-pixels-not-a-share-of-the-image.md) |
 | [0004](0004-baseline-and-approval-rules.md) | Baseline and approval rules | accepted, amended by [0030](0030-an-unstable-capture-never-becomes-the-baseline.md), [0055](0055-a-few-pixels-not-a-share-of-the-image.md) and [0056](0056-baselines-are-decided-story-by-story.md) |
 | [0005](0005-cached-native-build-with-js-rebundle.md) | Cached native build with a per-run JS rebundle | accepted, amended 2026-11-06 |
-| [0006](0006-ios-only-full-screen-capture-for-v1.md) | iOS only, full-screen capture for v1 | accepted, amended 2026-11-06 and by [0036](0036-builds-belong-to-a-platform.md) and [0071](0071-a-tall-story-is-laid-out-on-a-taller-surface.md) |
+| [0006](0006-ios-only-full-screen-capture-for-v1.md) | iOS only, full-screen capture for v1 | accepted, amended 2026-11-06 and by [0036](0036-builds-belong-to-a-platform.md), [0071](0071-a-tall-story-is-laid-out-on-a-taller-surface.md) and [0072](0072-android-over-adb-one-session-per-setting.md) |
 | [0007](0007-org-scoped-tenancy.md) | Org-scoped tenancy from day one | accepted, amended by [0011](0011-github-login-sessions-and-org-authorization.md), [0012](0012-personal-accounts-as-single-member-orgs.md), [0014](0014-upload-record-grants-image-access.md) and [0053](0053-access-follows-the-github-account.md) |
 | [0008](0008-storybook-websocket-channel-for-story-selection.md) | Storybook websocket channel for story selection | accepted, amended by [0022](0022-story-parameters-reported-by-the-decorator.md) and [0057](0057-an-image-is-saved-only-under-the-story-on-screen.md) |
 | [0009](0009-every-standard-has-a-guard.md) | Every standard has a guard | accepted, amended 2026-11-06 |
@@ -49,14 +49,14 @@ the same change.
 | [0032](0032-results-name-the-baseline-they-were-diffed-against.md) | Results name the baseline they were diffed against | accepted |
 | [0033](0033-the-cli-silences-system-notices-before-capture.md) | The CLI silences system notices before capture | accepted, amended by [0062](0062-a-device-capture-holds-the-simulator-still.md) |
 | [0034](0034-published-declarations-name-the-js-file.md) | Published declaration files name the `.js` file | accepted |
-| [0035](0035-the-cli-pins-the-simulator-appearance.md) | The CLI pins the simulator appearance | accepted, amended by [0056](0056-baselines-are-decided-story-by-story.md) and [0062](0062-a-device-capture-holds-the-simulator-still.md) |
+| [0035](0035-the-cli-pins-the-simulator-appearance.md) | The CLI pins the simulator appearance | accepted, amended by [0056](0056-baselines-are-decided-story-by-story.md), [0062](0062-a-device-capture-holds-the-simulator-still.md) and [0072](0072-android-over-adb-one-session-per-setting.md) |
 | [0036](0036-builds-belong-to-a-platform.md) | Builds belong to a platform | accepted, amended by [0056](0056-baselines-are-decided-story-by-story.md) |
 | [0037](0037-web-capture-with-playwright-on-the-runner.md) | Web capture with Playwright on the runner | accepted, amended by [0054](0054-each-web-story-has-a-page-of-its-own.md) and [0055](0055-a-few-pixels-not-a-share-of-the-image.md) |
 | [0038](0038-a-config-file-chooses-the-platforms.md) | A config file chooses the platforms a run captures | accepted, amended by [0039](0039-a-typed-typescript-config-file.md) and [0069](0069-several-devices-share-one-run-and-one-port.md) |
 | [0039](0039-a-typed-typescript-config-file.md) | A typed TypeScript config file | accepted |
 | [0040](0040-the-build-check-is-a-commit-status.md) | The build's check is a commit status | accepted |
 | [0041](0041-the-image-store-is-chosen-by-config.md) | The image store is chosen by config | accepted |
-| [0042](0042-content-sizes-on-a-device.md) | A device captures a story at the content sizes it lists | accepted, amended by [0062](0062-a-device-capture-holds-the-simulator-still.md) |
+| [0042](0042-content-sizes-on-a-device.md) | A device captures a story at the content sizes it lists | accepted, amended by [0062](0062-a-device-capture-holds-the-simulator-still.md) and [0072](0072-android-over-adb-one-session-per-setting.md) |
 | [0043](0043-api-repository-ports.md) | The API's repository interfaces live in a ports directory | accepted |
 | [0044](0044-postgres-beside-d1.md) | Postgres is a second storage implementation, beside D1 | accepted |
 | [0045](0045-postgres-tests-on-pglite-in-node.md) | The Postgres repositories are tested in Node, on PGlite by default | accepted |
@@ -86,3 +86,4 @@ the same change.
 | [0069](0069-several-devices-share-one-run-and-one-port.md) | Several devices share one run and one port | accepted |
 | [0070](0070-init-sets-an-app-up-and-doctor-checks-it.md) | `targus init` sets an app up, and `targus doctor` checks it | accepted |
 | [0071](0071-a-tall-story-is-laid-out-on-a-taller-surface.md) | A tall story is laid out on a taller surface | accepted |
+| [0072](0072-android-over-adb-one-session-per-setting.md) | Android is captured over `adb`, one app session per system setting | accepted |

@@ -4,6 +4,7 @@ import type { PictureFacts } from './settle.ts';
 import type { StoryDiff } from './story-diff.ts';
 import { defaultVariant } from './variant.ts';
 
+/** What came of capturing one story in one variant. */
 export interface CaptureResult {
   readonly id: string;
   /** `default`, or the mode and device settings the story was captured in (`variantName`). */
@@ -52,4 +53,16 @@ export function emptyResult(story: StoryIndexEntry): CaptureResult {
     blank: null,
     error: null,
   };
+}
+
+/** Two variants with one name would be saved as one snapshot: that name fails instead. */
+export function failRepeated(results: readonly CaptureResult[]): CaptureResult[] {
+  const names = results.map((result) => result.variant);
+  return results
+    .filter((result, at) => names.indexOf(result.variant) === at)
+    .map((result) => {
+      if (names.lastIndexOf(result.variant) === names.indexOf(result.variant)) return result;
+      const error = `two variants of this story are named ${result.variant}: rename a mode`;
+      return { ...emptyResult(result), variant: result.variant, error };
+    });
 }

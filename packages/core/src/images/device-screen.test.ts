@@ -1,7 +1,7 @@
 import { PNG } from 'pngjs';
 import { describe, expect, it } from 'vitest';
 
-import { homeIndicatorRegions } from './device-screen.ts';
+import { gestureHandleRegions, homeIndicatorRegions } from './device-screen.ts';
 import { diffImages } from './diff-images.ts';
 
 /** Where simulators of iOS 18.3 draw the indicator: first column and row, width and height. */
@@ -76,5 +76,21 @@ describe('homeIndicatorRegions', () => {
 
     expect(diffImages(grey, black).differingPixels).toBeGreaterThan(1000);
     expect(diffImages(grey, black, { ignoredRegions }).differingPixels).toBe(0);
+  });
+});
+
+describe('gestureHandleRegions', () => {
+  // Computed from the Android source: nobody has measured one (ADR 0072).
+  it.each([
+    [{ width: 1080, height: 2400 }, 420, { x: 395, y: 2360, width: 290, height: 17 }],
+    [{ width: 1344, height: 2992 }, 480, { x: 507, y: 2947, width: 330, height: 18 }],
+    [{ width: 1440, height: 3120 }, 560, { x: 528, y: 3068, width: 384, height: 20 }],
+  ])('covers the handle of a phone of %j at %i dpi', (screen, density, region) => {
+    expect(gestureHandleRegions(screen, density)).toEqual([region]);
+  });
+
+  it('is empty for a tablet, and for a phone on its side', () => {
+    expect(gestureHandleRegions({ width: 1600, height: 2560 }, 320)).toEqual([]);
+    expect(gestureHandleRegions({ width: 2400, height: 1080 }, 420)).toEqual([]);
   });
 });

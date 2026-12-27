@@ -20,6 +20,8 @@ export interface SetupPlan {
   readonly kept: readonly string[];
   /** What the user has to do by hand, since init cannot. */
   readonly byHand: readonly string[];
+  /** Whether iOS is to be captured; not when the config that is there names Android alone. */
+  readonly isForIos: boolean;
 }
 
 /** Collects what a setup comes to, one file at a time. */

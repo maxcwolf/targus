@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router';
 import type { GetBuildResponse, ProjectSummary, Snapshot } from '@targus/core/browser';
 import type { ReactElement, ReactNode } from 'react';
 
+import { BetaBadge } from '../../components/Badges.tsx';
 import {
   deviceLabel,
   changeCount,
@@ -72,7 +73,9 @@ function InfoCard({ item, project }: Omit<BuildHeaderProps, 'snapshots'>): React
       <InfoCell label="Changes" counted>
         {changeCount(counts)}
       </InfoCell>
-      <InfoCell label="Device">{deviceLabel(build)}</InfoCell>
+      <InfoCell label="Device">
+        {deviceLabel(build)} <BetaBadge platform={build.platform} />
+      </InfoCell>
       <InfoCell label={build.prNumber === null ? 'Branch' : 'PR'}>
         {repo && build.prNumber !== null ? (
           <a href={pullRequestUrl(repo, build.prNumber)}>PR #{build.prNumber}</a>

@@ -2,7 +2,6 @@ import path from 'node:path';
 
 import {
   defaultContentSize,
-  homeIndicatorRegions,
   isBlankScreen,
   movingRegions,
   TargusError,
@@ -10,14 +9,14 @@ import {
   type StoryIndexEntry,
 } from '@targus/core';
 
-import {
-  isIpad,
-  screenScale,
-  typeId,
-  type SimulatorFacts,
-} from '../adapters/simulators.adapter.ts';
+import { isIpad, screenScale, typeId, type DeviceFacts } from '../adapters/simulators.adapter.ts';
 import { statusBarTime } from '../adapters/status-bar-time.adapter.ts';
 import { defaultAppPollMs, whileAppRuns } from '../capture/app-watch.ts';
+import {
+  captureLaterSessions,
+  DeferredVariants,
+  type LaterSessionsInput,
+} from '../capture/capture-sessions.ts';
 import {
   captureStories,
   type CaptureProgress,
@@ -34,7 +33,6 @@ import { selectStories, type SelectedStories } from '../capture/select-stories.t
 import { mergeDetails } from '../capture/story-details.ts';
 import { storyGroups } from '../capture/story-groups.ts';
 import { modulesInfo } from '../only-changed/capture-modules.ts';
-import { findAppModules } from '../only-changed/find-app-modules.ts';
 import { plural } from '../run/run-exit.ts';
 import type { CaptureCommandDeps, CaptureCommandOptions } from './capture-deps.ts';
 import {
@@ -43,6 +41,7 @@ import {
   notCaptured,
   progressLine,
 } from './capture-output.ts';
+import { iosPlatform, type NativePlatform } from './native-platform.ts';
 import type { SimulatorPool, Station } from './simulator-pool.ts';
 
 /** How many stories make another simulator worth its start. */
@@ -76,6 +75,9 @@ interface Worker extends Station {
   readonly app: DeviceApp;
 }
 
+/** What every capture of a device needs, whichever stories it is of. */
+type DeviceInput = Omit<LaterSessionsInput, 'onProgress'>;
+
 interface Selection extends SelectedStories {
   readonly index: readonly StoryIndexEntry[];
 }
@@ -91,9 +93,10 @@ const sameStories = (a: readonly StoryIndexEntry[], b: readonly StoryIndexEntry[
  */
 export class DeviceCapture {
   readonly stations: Station[] = [];
-  private facts: SimulatorFacts | null = null;
+  private facts: DeviceFacts | null = null;
   private bundled: Pick<CaptureRunInfo, 'modules' | 'baselineBuildId'> = {};
   private selection: Selection = { index: [], stories: [], skipped: [] };
+  private readonly platform: NativePlatform;
   /** Why no story can be captured below the fold, as far as that was said. */
   private readonly notMeasured = new Set<string>();
 
@@ -102,10 +105,13 @@ export class DeviceCapture {
     private readonly pool: SimulatorPool,
     private readonly deps: CaptureCommandDeps,
     private readonly stop: AbortSignal,
-  ) {}
+  ) {
+    this.platform = deps.platform ?? iosPlatform;
+  }
 
   /** Start the first simulator, and as many more, up to `simulators`, as the stories are worth. */
   async start(simulators: number): Promise<void> {
+    for (const note of this.options.notes ?? []) this.deps.log(note);
     this.facts = await this.describe();
     this.selection = await this.select();
     const { stories } = this.selection;
@@ -124,13 +130,13 @@ export class DeviceCapture {
 
   /** What to capture. When a change can affect no story, that is known without a simulator. */
   private async select(): Promise<Selection> {
-    const { options, deps, facts } = this;
-    const found = await findAppModules(options, path.resolve(options.app), facts, deps.exec);
+    const { options, deps, facts, platform } = this;
+    const found = await platform.findModules(options, path.resolve(options.app), facts, deps.exec);
     const choice = await options.choose?.(found);
     this.bundled = modulesInfo(found, choice);
     const allLeftOut: readonly SkippedStory[] | null = choice?.allLeftOut ?? null;
     if (allLeftOut !== null) {
-      deps.log('no story to capture, so the simulator is not started');
+      deps.log(`no story to capture, so the ${platform.device} is not started`);
       return { index: [], stories: [], skipped: allLeftOut };
     }
     const index = await this.open(1);
@@ -150,13 +156,15 @@ export class DeviceCapture {
     if (isEmptyCapture(report)) deps.log(`warning: ${emptyCaptureMessage(report)}`);
     if (first === undefined) return;
     for (const line of decoratorWarning(first.channel, manifest)) deps.log(line);
+    // Said when it happened too, but that is far up by now.
+    for (const line of first.driver.warnings ?? []) deps.log(line);
   }
 
   /** What the manifest says of the device and the app. */
   private runInfo(udid: string | null): CaptureRunInfo {
     const { options } = this;
     return {
-      ...{ platform: 'ios', udid, name: null, runtime: null, pixelRatio: null },
+      ...{ platform: this.platform.name, udid, name: null, runtime: null, pixelRatio: null },
       ...this.facts,
       ...(options.target === undefined ? {} : { target: options.target }),
       appearance: options.appearance,
@@ -172,7 +180,7 @@ export class DeviceCapture {
     await Promise.all(this.stations.map((station) => station.close()));
   }
 
-  private async describe(): Promise<SimulatorFacts | null> {
+  private async describe(): Promise<DeviceFacts | null> {
     const { simulator } = this.options;
     const { exec, describeSimulator } = this.deps;
     if ('udid' in simulator) return describeSimulator(simulator.udid, exec);
@@ -252,6 +260,7 @@ export class DeviceCapture {
     const { stories, skipped } = this.selection;
     const startedAt = clock.now();
     const progress = new Progress(stories.length);
+    const deferred = new DeferredVariants();
     const failed = new AbortController();
     const signal = AbortSignal.any([this.stop, failed.signal]);
     const workers = this.stations.map((station) => ({
@@ -259,7 +268,7 @@ export class DeviceCapture {
       app: new DeviceApp(this.appOf(station)),
     }));
     const parts = await inParallel(storyGroups(stories), workers, (group, worker) =>
-      this.captureGroup(group, worker, { progress, signal }),
+      this.captureGroup(group, this.inputOf(worker, signal), { progress, deferred }),
     ).finally(() => {
       failed.abort();
     });
@@ -269,32 +278,26 @@ export class DeviceCapture {
         `only ${progress.done} of ${stories.length} stories were captured`,
       );
     }
-    return {
+    const report = {
       stories: parts.flatMap((part) => part.stories),
       skipped: [...skipped, ...parts.flatMap((part) => part.skipped)],
       details: mergeDetails(parts.map(({ details }) => details)),
       startedAt: startedAt.toISOString(),
       durationMs: elapsedMs(clock, startedAt),
     };
+    const [worker] = workers;
+    if (worker === undefined) return report;
+    return this.captureRest(report, deferred, this.inputOf(worker, this.stop));
   }
 
-  private captureGroup(
-    stories: readonly StoryIndexEntry[],
-    { channel, driver, app }: Worker,
-    { progress, signal }: { readonly progress: Progress; readonly signal: AbortSignal },
-  ): Promise<CaptureReport> {
-    const { options, deps } = this;
-    return captureStories({
-      stories,
+  /** What the device and the app are, and how to take a picture, for any story. */
+  private inputOf({ channel, driver, app }: Worker, signal: AbortSignal): DeviceInput {
+    const { options, deps, facts, platform } = this;
+    const { appearance, appearances, contentSizes } = options;
+    return {
       channel,
       driver,
-      device: {
-        driver,
-        app,
-        appearance: options.appearance,
-        appearances: options.appearances,
-        contentSizes: options.contentSizes,
-      },
+      device: { driver, app, appearance, appearances, contentSizes },
       options: {
         settleMs: options.settle,
         stabilityGapMs: options.stabilityGap,
@@ -305,16 +308,42 @@ export class DeviceCapture {
       sleep: deps.sleep,
       hash: sha256Hex,
       compareImages: compareWithCore,
-      systemRegions: homeIndicatorRegions,
+      systemRegions: facts?.systemRegions ?? platform.systemRegions,
       movingRegions,
       isBlank: isBlankScreen,
       signal,
-      onProgress: (event) => {
-        deps.log(progressLine({ ...event, index: progress.place(event), total: progress.total }));
-      },
       onNotMeasured: (reason) => {
         if (!this.notMeasured.has(reason)) deps.log(notCaptured(reason));
         this.notMeasured.add(reason);
+      },
+    };
+  }
+
+  private captureGroup(
+    stories: readonly StoryIndexEntry[],
+    input: DeviceInput,
+    { progress, deferred }: { readonly progress: Progress; readonly deferred: DeferredVariants },
+  ): Promise<CaptureReport> {
+    const isLive = this.platform.settingChanges === 'live';
+    const session = { kind: 'first', defer: deferred.defer } as const;
+    return captureStories({
+      ...input,
+      stories,
+      device: isLive ? input.device : { ...input.device, session },
+      onProgress: (event) => {
+        this.deps.log(
+          progressLine({ ...event, index: progress.place(event), total: progress.total }),
+        );
+      },
+    });
+  }
+
+  /** The variants in other settings, on a platform whose apps do not follow a change of them. */
+  private captureRest(report: CaptureReport, deferred: DeferredVariants, input: DeviceInput) {
+    return captureLaterSessions(report, deferred.after(report), {
+      ...input,
+      onProgress: (name, event) => {
+        this.deps.log(`${name} ${progressLine(event)}`);
       },
     });
   }

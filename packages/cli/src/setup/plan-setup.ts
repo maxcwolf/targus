@@ -5,6 +5,7 @@ import { projectConfigFileNames } from '../project-config.ts';
 import { findAppPath, type AppPath } from './app-path.ts';
 import { firstFile, readText, sourceNames } from './app-files.ts';
 import {
+  androidByHand,
   appPathByHand,
   captureModeByHand,
   channelByHand,
@@ -24,9 +25,26 @@ import { buildScript, buildScriptPath, bundleScript, bundleScriptPath } from './
 import { addMetroList, addWebList } from './only-changed.ts';
 import { PlanBuilder, type SetupPlan } from './plan-builder.ts';
 import { packagesToInstall } from './required-packages.ts';
+import { maskComments } from './source-text.ts';
 
 const isConfigFile = (name: string): boolean =>
   (projectConfigFileNames as readonly string[]).includes(name);
+
+/** What the on-device Storybook is captured on. */
+interface NativePlatforms {
+  readonly ios: boolean;
+  readonly android: boolean;
+}
+
+/** What the config that is there names; iOS for an app that has none, or one that cannot be read. */
+async function nativePlatformsOf(root: string): Promise<NativePlatforms> {
+  const config = await firstFile(root, projectConfigFileNames);
+  const code = maskComments(config?.text ?? '');
+  const names = (platform: string): boolean =>
+    new RegExp(String.raw`(?<![\w.])(['"]?)${platform}\1\s*:`).test(code);
+  const android = names('android');
+  return { ios: names('ios') || !android, android };
+}
 
 /** The three files of the app that a capture needs a change in. */
 async function planEdits(
@@ -55,10 +73,8 @@ async function planEdits(
   });
 }
 
-async function planOnDevice(builder: PlanBuilder, app: DetectedApp, appPath: AppPath) {
-  const { onDevice, root, opening, isExpo } = app;
-  if (onDevice === null) return;
-  await planEdits(builder, app, onDevice.configDir);
+/** The two scripts that build the app for the simulator. */
+async function planScripts(builder: PlanBuilder, app: DetectedApp, appPath: AppPath) {
   await builder.create(
     buildScriptPath,
     buildScript(app, appPath.path),
@@ -69,15 +85,30 @@ async function planOnDevice(builder: PlanBuilder, app: DetectedApp, appPath: App
     bundleScript(app, appPath.path),
     'puts changed JavaScript into that app, in seconds',
   );
-  if (opening.openedBy === null) builder.byHand.push(openingByHand(isExpo, onDevice.configDir));
-  const entry = await firstFile(root, sourceNames(onDevice.configDir, 'index'));
-  builder.byHand.push(
-    ...(entry === null ? [] : channelByHand(entry)),
-    ...appPathByHand(appPath, {
-      build: builder.creates(buildScriptPath),
-      bundle: builder.creates(bundleScriptPath),
-    }),
-  );
+}
+
+async function planOnDevice(
+  builder: PlanBuilder,
+  app: DetectedApp,
+  appPath: AppPath,
+  { ios, android }: NativePlatforms,
+) {
+  const { onDevice, root, opening, isExpo } = app;
+  if (onDevice === null) return;
+  await planEdits(builder, app, onDevice.configDir);
+  if (ios) {
+    await planScripts(builder, app, appPath);
+    if (opening.openedBy === null) builder.byHand.push(openingByHand(isExpo, onDevice.configDir));
+    const entry = await firstFile(root, sourceNames(onDevice.configDir, 'index'));
+    builder.byHand.push(
+      ...(entry === null ? [] : channelByHand(entry)),
+      ...appPathByHand(appPath, {
+        build: builder.creates(buildScriptPath),
+        bundle: builder.creates(bundleScriptPath),
+      }),
+    );
+  }
+  if (android) builder.byHand.push(androidByHand);
 }
 
 /** The addon that lists what a web Storybook is made of. Only Vite can say, and only a dependency. */
@@ -171,10 +202,13 @@ export async function planSetup(app: DetectedApp, exec: Exec, version: string): 
   const builder = new PlanBuilder(app.root);
   const hasCli = app.packageJson.scripts.targus === undefined;
   await planConfig(builder, app, appPath.path, hasCli);
-  await planOnDevice(builder, app, appPath);
+  const platforms = await nativePlatformsOf(app.root);
+  await planOnDevice(builder, app, appPath, platforms);
   await planWeb(builder, app, hasCli);
-  await planCi(builder, app, appPath.path);
+  // The guide has the job for Android.
+  const inCi = platforms.ios ? app : { ...app, onDevice: null };
+  if (inCi.onDevice !== null || inCi.web !== null) await planCi(builder, inCi, appPath.path);
   await planGitignore(builder, app, exec);
   const { changes, kept, byHand } = builder;
-  return { install, changes, kept, byHand };
+  return { install, changes, kept, byHand, isForIos: app.onDevice !== null && platforms.ios };
 }

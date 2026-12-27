@@ -20,7 +20,8 @@ anybody mean that?_
   account or org. Both come from whoever runs your targus service; see
   [Get a project token](quickstart.md#get-a-project-token).
 
-iOS is the only native platform in this version; Android is planned. targus also captures
+iOS is the native platform this page describes. [Android](android.md) is in beta: it has not run on an
+emulator yet. targus also captures
 **web Storybooks** in headless Chromium, on Linux, as Chromatic does; see
 [Capture a web Storybook](web.md).
 

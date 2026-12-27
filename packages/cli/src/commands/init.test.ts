@@ -136,3 +136,18 @@ describe('targus init for an app that needs more', () => {
     expect(output).toContain('Until the packages are on npm');
   });
 });
+
+describe('targus init and Android', () => {
+  it('says in the end where it is described', async () => {
+    const { output } = await init(expoAppFiles);
+    expect(output).toMatch(/Android can be captured too, in beta: http.*docs\/guide\/android\.md/);
+  });
+
+  it('names no iOS script for an app that is captured on Android alone', async () => {
+    const config = packageJson({ platforms: { android: { app: 'build/app-release.apk' } } });
+    const { output } = await init({ ...expoAppFiles, 'targus.config.json': config });
+
+    expect(output).not.toMatch(/build-ios-sim|bundle-js|Storybook\.app/);
+    expect(output).toContain('1. bash scripts/build-android.sh');
+  });
+});

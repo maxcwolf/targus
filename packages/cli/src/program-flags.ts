@@ -73,7 +73,7 @@ function platformList(value: string): CapturePlatformName[] {
 function appearanceOption(): Option {
   return new Option(
     '--appearance <mode>',
-    'simulator light or dark mode, set before launch (default: light)',
+    'light or dark mode of the device, set before launch (default: light)',
   ).choices(Appearance.options);
 }
 
@@ -106,7 +106,7 @@ export function addConfigFlags(command: Command): Command {
   return addConfigFileFlag(
     command.option(
       '--platform <list>',
-      'ios, web, or ios,web for both (default: the config, else ios)',
+      'ios, android (beta) or web, or several as ios,web (default: the config, else ios)',
       platformList,
     ),
   );
@@ -126,11 +126,12 @@ function simulatorCount(value: string): number {
 /** The app, and what it is captured on (ADR 0069). */
 function addDeviceFlags(command: Command): Command {
   return command
-    .option('--app <path>', 'ios: path to the built simulator .app')
+    .option('--app <path>', 'the built app: a simulator .app for ios, an .apk for android')
     .option(
       '--device <name>',
       "ios: simulator type, such as 'iPhone 16', or the target or name of one of the devices in " +
-        'the config; targus creates the simulator (default: every device in the config)',
+        'the config; targus creates the simulator (default: every device in the config). ' +
+        'android: AVD name or adb serial of a running emulator (default: the only one)',
     )
     .option('--udid <id>', 'ios: a simulator of your own, instead of --device')
     .option(
@@ -157,7 +158,7 @@ function addTargetFlags(command: Command): Command {
 export function addCaptureFlags(command: Command): Command {
   return addTargetFlags(command)
     .addOption(appearanceOption())
-    .option('--bundle-id <id>', 'bundle id (default: read from the app Info.plist)')
+    .option('--bundle-id <id>', 'bundle id or Android application id (default: read from the app)')
     .option('--port <n>', 'Storybook channel port the app connects to', port, defaultPort)
     .option('--host <address>', 'address the channel listens on (default: this machine only)')
     .option('--settle <ms>', 'wait after storyRendered before the first screenshot', integer, 300)

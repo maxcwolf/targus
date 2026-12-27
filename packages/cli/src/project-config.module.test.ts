@@ -72,8 +72,8 @@ describe('loadProjectConfig with targus.config.ts errors', () => {
       `${tsFile} has no default export: end it with \`export default defineConfig({ … })\``,
     );
     await expect(load(() => Promise.resolve(null))).rejects.toThrow('has no default export');
-    await expect(load(exporting({ platforms: { android: {} } }))).rejects.toThrow(
-      new RegExp(`^invalid ${tsFile}:\\n.*platforms: Unrecognized key: "android"`),
+    await expect(load(exporting({ platforms: { tv: {} } }))).rejects.toThrow(
+      new RegExp(`^invalid ${tsFile}:\\n.*platforms: Unrecognized key: "tv"`),
     );
   });
 

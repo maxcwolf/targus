@@ -65,3 +65,31 @@ export function homeIndicatorRegions(screen: Size): IgnoredRegion[] {
     },
   ];
 }
+
+/** A screen this wide or wider, in density-independent pixels, is a tablet's. */
+const tabletWidthDp = 600;
+
+/** The handle as the Android source has it, in density-independent pixels; not measured (ADR 0072). */
+const handleDp = { width: 108, height: 4, bottom: 10 } as const;
+
+/**
+ * The gesture handle of an Android screenshot of a phone held upright: the bar at the bottom whose
+ * shade follows what is under it, as the home indicator's does. `density` is the screen's, in dots
+ * per inch. Only for a device that is set to gestures: with three buttons there is no handle. Empty
+ * for a tablet, which draws it elsewhere, and for a screen on its side.
+ */
+export function gestureHandleRegions(screen: Size, density: number): IgnoredRegion[] {
+  const pixels = (dp: number): number => (dp * density) / 160;
+  if (screen.width > screen.height || screen.width >= pixels(tabletWidthDp)) return [];
+  const width = Math.ceil(pixels(handleDp.width));
+  const top = Math.floor(screen.height - pixels(handleDp.bottom + handleDp.height));
+  const bottom = Math.ceil(screen.height - pixels(handleDp.bottom));
+  return [
+    {
+      x: Math.floor((screen.width - width) / 2) - margin,
+      y: top - margin,
+      width: width + 2 * margin,
+      height: bottom - top + 2 * margin,
+    },
+  ];
+}

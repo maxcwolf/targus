@@ -8,6 +8,8 @@ It works without git: targus compares the code that was bundled into the app, or
 Storybook, with the code of the build it compares images with. Whatever it cannot compare, it
 captures, and the run says why.
 
+An Android capture ([beta](android.md)) still takes every story, and says so.
+
 ## Set it up
 
 Two steps put the list of bundled files into the bundle, one for each platform you capture. Each needs

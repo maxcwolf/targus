@@ -14,6 +14,13 @@ export interface ChannelHubOptions {
   /** Whose a connection is; asks macOS by default. */
   readonly ownerOf?: (peer: Peer, channelPort: number) => Promise<Owner>;
   readonly retryMs?: number;
+  /**
+   * The app is on an Android emulator: its connections come from `adb`, or from the emulator, which
+   * are programs of this machine.
+   */
+  readonly throughAdb?: boolean;
+  /** What else to look at when no app has come. */
+  readonly hint?: string;
 }
 
 type Listener = (socket: WebSocket) => void;
@@ -83,7 +90,7 @@ export class ChannelHub {
 
   private unmatched(): string | null {
     return this.unknown === 0
-      ? null
+      ? (this.options.hint ?? null)
       : `an app did connect (${this.unknown}), but macOS did not say which simulator it runs on, ` +
           'and this run uses several: check that `lsof` works, or pass --device to run one alone';
   }
@@ -113,14 +120,15 @@ export class ChannelHub {
 
   /** The channel a connection is for; undefined for one that is turned away. */
   private listenerFor(owner: Owner, socket: WebSocket): Listener | undefined {
-    const { host } = this.options;
+    const { host, throughAdb = false } = this.options;
     if (owner.kind === 'simulator') {
       const listener = this.listeners.get(owner.udid);
       if (listener === undefined) this.ignore(`an app on another simulator (${owner.udid})`);
       return listener;
     }
-    // With `--host` the app may come through a program that passes connections on.
-    if (owner.kind === 'unknown' || host !== undefined) return this.onlyListener(socket);
+    // With `--host` too the app may come through a program that passes connections on.
+    const isPassedOn = throughAdb || host !== undefined;
+    if (owner.kind === 'unknown' || isPassedOn) return this.onlyListener(socket);
     // Such as `adb`, for an Android app whose port it forwards.
     this.ignore(
       `a program on port ${this.port} that is not on a simulator: ` +

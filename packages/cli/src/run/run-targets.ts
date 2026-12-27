@@ -6,8 +6,9 @@ import {
   type CapturePlatformName,
   type ProjectConfig,
 } from '../project-config.ts';
+import { androidTarget, type AndroidTarget } from './android-targets.ts';
 import { iosTargets, type IosTarget } from './ios-targets.ts';
-import { platformsOf, refuseSelection } from './platform-flags.ts';
+import { flagsFor, platformsOf, refuseSelection } from './platform-flags.ts';
 import { names, optional, refuse, type TargetFlags } from './target-flags.ts';
 
 export type { TargetFlags } from './target-flags.ts';
@@ -46,7 +47,7 @@ export interface DirTarget {
   readonly configured?: ProjectConfig['platforms'];
 }
 
-export type RunTarget = IosTarget | WebTarget | DirTarget;
+export type RunTarget = IosTarget | AndroidTarget | WebTarget | DirTarget;
 
 export const defaultViewport: Viewport = { width: 1200, height: 900 };
 export const defaultPixelRatio = 1;
@@ -89,7 +90,7 @@ function dirTarget(dir: string, flags: TargetFlags, config: ProjectConfig | null
 /** `target` under the names a run with this config would publish a capture of `platform`. */
 export function withConfiguredNames(target: DirTarget, platform: Platform): DirTarget {
   const { configured, ...given } = target;
-  const settings = (platform === 'android' ? undefined : configured?.[platform]) ?? {};
+  const settings = configured?.[platform] ?? {};
   return {
     ...given,
     ...names(
@@ -114,26 +115,28 @@ export function resolveTargets(flags: TargetFlags, config: ProjectConfig | null)
         'in the targus config',
     );
   }
-  return platforms.flatMap((platform): readonly RunTarget[] =>
-    platform === 'ios'
-      ? iosTargets(flags, config?.platforms?.ios ?? {}, orFromCapture)
-      : [webTarget(flags, config)],
-  );
+  return platforms.flatMap((platform): readonly RunTarget[] => {
+    const own = flagsFor(platform, flags);
+    const { ios = {}, android = {} } = config?.platforms ?? {};
+    if (platform === 'ios') return iosTargets(own, ios, orFromCapture);
+    if (platform === 'android') return [androidTarget(own, android, orFromCapture)];
+    return [webTarget(own, config)];
+  });
 }
 
 /** What `targus capture` captures: the devices, or the Storybook, of one platform. */
 export function resolveCaptureTargets(
   flags: TargetFlags,
   config: ProjectConfig | null,
-): readonly [IosTarget, ...IosTarget[]] | WebTarget {
+): readonly [IosTarget, ...IosTarget[]] | AndroidTarget | WebTarget {
   const platforms = platformsOf(flags, config);
   const [platform] = platforms;
   if (platform === undefined || platforms.length > 1) {
-    refuse('`targus capture` captures one platform: pass --platform ios or --platform web');
+    refuse('`targus capture` captures one platform: pass --platform ios, android or web');
   }
-  return platform === 'web'
-    ? webTarget(flags, config)
-    : iosTargets(flags, config?.platforms?.ios ?? {}, '');
+  if (platform === 'web') return webTarget(flags, config);
+  const { ios = {}, android = {} } = config?.platforms ?? {};
+  return platform === 'android' ? androidTarget(flags, android, '') : iosTargets(flags, ios, '');
 }
 
 /** A check a run would report under: its platform, and the target that keeps it apart. */
@@ -149,7 +152,7 @@ export function resolveChecks(
 ): CheckScope[] {
   const settings = config?.platforms ?? {};
   return selectPlatforms(flags.platforms, config).flatMap((platform) => {
-    const isDark = platform === 'ios' && settings.ios?.appearance === 'dark';
+    const isDark = platform !== 'web' && settings[platform]?.appearance === 'dark';
     const devices = (platform === 'ios' ? settings.ios?.devices : undefined) ?? [];
     const own = devices.length > 0 ? devices : [{ target: settings[platform]?.target }];
     const targets = flags.target === undefined ? own.map(({ target }) => target) : [flags.target];

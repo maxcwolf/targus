@@ -152,6 +152,7 @@ export {
   animatingEvent,
   animatingQueryEvent,
   captureReadyEvent,
+  captureStartEvent,
   DrawnSettingsPayload,
   nativeDialogEvent,
   settingsEvent,

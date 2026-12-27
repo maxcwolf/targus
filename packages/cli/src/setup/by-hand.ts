@@ -23,6 +23,9 @@ module.exports = withTargusMetro(/* what it exports now */);`;
 export const webListByHand = `only for \`targus run --only-changed\`, add the addon '@targus/cli':
 addons: [/* yours, */ '@targus/cli'],`;
 
+export const androidByHand = `Android (beta): ${guides}/android.md shows how to open the
+channel there, build the APK and add the CI job`;
+
 export const platformByHand = `the new config names two platforms, and \`targus run\` captures both:
 pass --platform ios or --platform web in a job that is for one of them`;
 

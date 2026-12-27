@@ -4,7 +4,7 @@ import path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { loadConfig, requireToken } from './config.ts';
+import { androidEnv, loadConfig, requireToken } from './config.ts';
 
 let dir: string;
 
@@ -80,5 +80,15 @@ describe('loadConfig on http', () => {
     expect(loadConfig({ TARGUS_ALLOW_HTTP: 'true' }, { apiUrl: TARGUS_API_URL }).apiUrl).toBe(
       TARGUS_API_URL,
     );
+  });
+});
+
+describe('androidEnv', () => {
+  it('reads where the SDK is and which device to use, and takes empty for unset', () => {
+    expect(androidEnv({ ANDROID_HOME: '/sdk', ANDROID_SERIAL: ' emulator-5554 ' })).toEqual({
+      sdk: '/sdk',
+      serial: 'emulator-5554',
+    });
+    expect(androidEnv({ ANDROID_HOME: '' })).toEqual({ sdk: undefined, serial: undefined });
   });
 });

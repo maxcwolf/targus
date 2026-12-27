@@ -100,10 +100,17 @@ describe('WsStorybookChannel listener', () => {
 
 describe('isLocalOrigin', () => {
   it('takes no origin and the loopback names, and nothing else', () => {
-    for (const origin of [undefined, 'http://localhost', 'http://127.0.0.1:1', 'http://[::1]:2']) {
+    // The last is Storybook's own default on Android: how an emulator calls this machine.
+    for (const origin of [
+      ...[undefined, 'http://localhost', 'http://127.0.0.1:1', 'http://[::1]:2'],
+      'http://10.0.2.2:7007',
+    ]) {
       expect(isLocalOrigin(origin)).toBe(true);
     }
-    for (const origin of ['https://localhost.example.com', 'null', 'http://192.168.0.2']) {
+    for (const origin of [
+      ...['https://localhost.example.com', 'null', 'http://192.168.0.2'],
+      ...['http://10.0.2.3:7007', 'http://example.org'],
+    ]) {
       expect(isLocalOrigin(origin)).toBe(false);
     }
   });

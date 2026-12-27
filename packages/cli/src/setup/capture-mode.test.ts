@@ -131,9 +131,12 @@ describe('channelOptions', () => {
       port: 7100,
       host: "'192.168.1.4'",
       ownSwitch: null,
+      isIosOnly: false,
     });
     expect(channelOptions("getStorybookUI({ host: 'localhost' })")).toMatchObject({ host: null });
-    expect(channelOptions('getStorybookUI()')).toEqual({ port: null, host: null, ownSwitch: null });
+    expect(channelOptions('getStorybookUI()')).toEqual({
+      ...{ port: null, host: null, ownSwitch: null, isIosOnly: false },
+    });
     expect(channelOptions('export default 1;')).toBeNull();
   });
 
@@ -151,5 +154,36 @@ describe('channelOptions', () => {
       source: 'enableWebsockets',
     });
     expect(own('getStorybookUI({ enableWebsockets: isTargus() })')).toBeNull();
+    expect(own('const on = __DEV__;\ngetStorybookUI({ enableWebsockets: on })')).not.toBeNull();
+  });
+
+  it('tells a channel that only iOS opens from one with a variable for Android too', () => {
+    const constant = (value: string) =>
+      channelOptions(
+        `const isCapture =\n  ${value};\ngetStorybookUI({ enableWebsockets: isCapture })`,
+      );
+
+    expect(channelOptions('getStorybookUI({ enableWebsockets: isTargus() })')?.isIosOnly).toBe(
+      true,
+    );
+    expect(constant('isTargus()')).toMatchObject({ ownSwitch: null, isIosOnly: true });
+    expect(constant("isTargus() || process.env.EXPO_PUBLIC_TARGUS === 'true'")).toMatchObject({
+      ...{ ownSwitch: null, isIosOnly: false },
+    });
+  });
+});
+
+describe('channelOptions and a constant that no semicolon ends', () => {
+  it.each([
+    ['isTargus()', true],
+    ['(isTargus())', true],
+    ['!!isTargus()', true],
+    ["isTargus() || process.env.EXPO_PUBLIC_TARGUS === 'true'", false],
+    ["isTargus() ||\n  process.env.EXPO_PUBLIC_TARGUS === 'true'", false],
+    ["isTargus()\n  || process.env.EXPO_PUBLIC_TARGUS === 'true'", false],
+  ])('reads %s', (value, isIosOnly) => {
+    const text = `const isCapture = ${value}\nconst UI = getStorybookUI({ enableWebsockets: isCapture })\n`;
+
+    expect(channelOptions(text)).toMatchObject({ ownSwitch: null, isIosOnly });
   });
 });

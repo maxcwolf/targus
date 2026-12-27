@@ -74,6 +74,7 @@ function capture(options: CaptureCommandOptions, overrides: Partial<CaptureComma
     log: (line) => lines.push(line),
     openPort: () =>
       Promise.resolve({
+        port: 7007,
         channelOf: () => {
           started.push('channel');
           return channel;

@@ -317,3 +317,46 @@ describe('planSetup for `--only-changed`', () => {
     ]);
   });
 });
+
+describe('planSetup for an app whose config names Android', () => {
+  const config = (platforms: object) => ({
+    ...expoAppFiles,
+    'targus.config.json': packageJson({ platforms }),
+  });
+  const android = { app: 'build/app-release.apk' };
+
+  it('leaves out everything that is for iOS when the config leaves that out', async () => {
+    const { plan } = await planFor(config({ android }));
+
+    expect(paths(plan)).toEqual([
+      '.rnstorybook/preview.tsx',
+      '.rnstorybook/index.tsx',
+      'metro.config.js',
+      '.gitignore',
+    ]);
+    expect(plan.byHand).toEqual([
+      expect.stringMatching(/^Android \(beta\): .*docs\/guide\/android\.md/),
+    ]);
+    expect(plan.isForIos).toBe(false);
+  });
+
+  it('sets iOS up as usual when the config names both', async () => {
+    const ios = { app: 'build/Storybook.app', devices: ['iPhone 16'] };
+    const { plan } = await planFor(config({ ios, android }));
+
+    expect(paths(plan)).toContain('scripts/build-ios-sim.sh');
+    expect(paths(plan)).toContain('.github/workflows/targus.yml');
+    expect(plan.byHand).toEqual([expect.stringMatching(/^Android \(beta\): /)]);
+  });
+
+  it('writes a workflow for the web part alone', async () => {
+    const { plan } = await planFor({
+      ...config({ android, web: { storybook: 'storybook-static' } }),
+      '.storybook/main.ts': '',
+    });
+
+    const workflow = written(plan, '.github/workflows/targus.yml');
+    expect(workflow).toContain('--platform web');
+    expect(workflow).not.toContain('--platform ios');
+  });
+});

@@ -4,13 +4,14 @@ import path from 'node:path';
 import { BuildTarget, TargusError } from '@targus/core';
 import { z } from 'zod';
 
+import { AndroidConfig } from './android-config.ts';
 import { isStorybookUrl } from './capture/storybook-dir.ts';
 import { summarizeIssues } from './errors/zod-summary.ts';
 import { importModule } from './import-module.ts';
 import { IosConfig } from './ios-config.ts';
 
 /** The platforms the CLI captures, in the order a multi-platform run takes them (ADR 0038). */
-export const capturePlatforms = ['ios', 'web'] as const;
+export const capturePlatforms = ['ios', 'android', 'web'] as const;
 export type CapturePlatformName = (typeof capturePlatforms)[number];
 
 /** `1200x900`: a browser viewport in CSS pixels. */
@@ -42,7 +43,12 @@ const PublishConfig = z.strictObject({
 });
 
 const PlatformsConfig = z
-  .strictObject({ ios: IosConfig.optional(), web: WebConfig.optional() })
+  .strictObject({
+    ios: IosConfig.optional(),
+    /** Beta: docs/guide/android.md says what nobody has verified yet. */
+    android: AndroidConfig.optional(),
+    web: WebConfig.optional(),
+  })
   .refine((platforms) => Object.keys(platforms).length > 0, 'name at least one platform');
 
 /**
@@ -81,11 +87,17 @@ export const projectConfigFileNames = ['targus.config.ts', 'targus.config.json']
 /** Extensions loaded with `import()`; any other file is read as JSON. */
 const moduleExtensions = new Set(['.ts', '.mts', '.js', '.mjs']);
 
-function resolvePlatforms({ ios, web }: PlatformsConfig, dir: string): PlatformsConfig {
+/** `settings` with the path of the app made absolute. */
+function resolveApp<T extends { app?: string | undefined }>(settings: T, dir: string): T {
+  return settings.app === undefined
+    ? settings
+    : { ...settings, app: path.resolve(dir, settings.app) };
+}
+
+function resolvePlatforms({ ios, android, web }: PlatformsConfig, dir: string): PlatformsConfig {
   const platforms: PlatformsConfig = {};
-  if (ios !== undefined) {
-    platforms.ios = ios.app === undefined ? ios : { ...ios, app: path.resolve(dir, ios.app) };
-  }
+  if (ios !== undefined) platforms.ios = resolveApp(ios, dir);
+  if (android !== undefined) platforms.android = resolveApp(android, dir);
   if (web !== undefined) {
     const { storybook } = web;
     platforms.web =

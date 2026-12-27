@@ -17,6 +17,7 @@ import { encodeSolidPng } from '../capture/solid-png.fake.ts';
 import { portOf } from './capture.fake.ts';
 import { formatCaptureSummary } from './capture-output.ts';
 import {
+  captureDepsFor,
   defaultCaptureDeps,
   runCapture,
   type CaptureCommandDeps,
@@ -299,9 +300,24 @@ describe('what runCapture prints', () => {
   });
 });
 
+describe('captureDepsFor', () => {
+  it('drives an emulator for Android, on a port of the system’s choice, and else a simulator', async () => {
+    const android = captureDepsFor({ platform: 'android' });
+    const port = await android.openPort({ port: 0, connectTimeoutMs: 1, warn: () => undefined });
+    await port.close();
+
+    expect(port.port).toBeGreaterThan(0);
+    expect(android.platform?.settingChanges).toBe('relaunch');
+    expect(android.createDriver('emulator-5554', android.exec, 7007).constructor.name).toBe(
+      'AdbDriver',
+    );
+    expect(captureDepsFor(undefined)).toBe(defaultCaptureDeps);
+  });
+});
+
 describe('defaultCaptureDeps', () => {
   it('wires the real driver, clock and sleep', async () => {
-    const real = defaultCaptureDeps.createDriver('SIM', defaultCaptureDeps.exec);
+    const real = defaultCaptureDeps.createDriver('SIM', defaultCaptureDeps.exec, 7007);
     const before = defaultCaptureDeps.clock.now().getTime();
     await defaultCaptureDeps.sleep(1);
 

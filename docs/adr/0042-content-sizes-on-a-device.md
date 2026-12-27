@@ -2,9 +2,14 @@
 
 ## Status
 
-accepted, amended by [0062](0062-a-device-capture-holds-the-simulator-still.md)
+accepted, amended by [0062](0062-a-device-capture-holds-the-simulator-still.md) and
+[0072](0072-android-over-adb-one-session-per-setting.md)
 
 ## Amended by
+
+On Android a size is a `font_scale`, and each is captured in an app session of its own, since the
+system ends the screen of a running app when it changes
+([ADR 0072](0072-android-over-adb-one-session-per-setting.md)).
 
 `platforms.ios.contentSizes` in the config file is the list of a story that sets none, sizes combine
 with appearances and modes, and a device captures the globals of `parameters.targus.modes`.

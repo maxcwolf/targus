@@ -21,6 +21,7 @@ import { ChannelServer, type ChannelConnections } from './channel-server.ts';
 import { Departure } from './departure.ts';
 import { SettingsFollower } from './settings-follower.ts';
 import { surfaceAnswer } from './surface-answer.ts';
+import { tellOfCapture } from './tell-of-capture.ts';
 import { countdown, Waits } from './waits.ts';
 
 const indexRetryMs = 1000;
@@ -295,6 +296,8 @@ export class WsStorybookChannel implements StorybookChannel {
     // An app that was started again is known to run it, and has to be heard before it is told more.
     const graces = this.decorated ? decoratorGraces : 1;
     await this.waits.until(decorated, graces * this.reportGraceMs);
+    const told = await tellOfCapture(this.app, this.waits, this.connectTimeoutMs);
+    if (told !== null) await this.redraw(told, opened, countdown(this.connectTimeoutMs));
   }
 
   /**

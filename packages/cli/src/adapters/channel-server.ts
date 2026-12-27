@@ -8,7 +8,8 @@ import { WebSocketServer, type WebSocket } from 'ws';
  * simulator shares the Mac's loopback, so nothing outside this machine needs to reach the port.
  */
 const loopbackHosts = ['127.0.0.1', '::1'] as const;
-const loopbackNames = new Set<string>(['localhost', '127.0.0.1', '[::1]']);
+/** `10.0.2.2` is what an Android emulator calls this machine, and Storybook's default there. */
+const loopbackNames = new Set<string>(['localhost', '127.0.0.1', '[::1]', '10.0.2.2']);
 
 /** What `listen` fails with for `::1` on a machine without IPv6. */
 const noIpv6 = new Set(['EADDRNOTAVAIL', 'EAFNOSUPPORT']);

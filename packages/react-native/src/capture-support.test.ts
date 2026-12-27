@@ -347,7 +347,7 @@ describe('withTargus in the globals of a mode', () => {
     await render(decorate(spinner, { id: 'a--b', globals: { theme: 'dark' } }));
 
     expect(decorate(spinner, { id: 'a--b', globals: { theme: 'dark' } }).key).toBeNull();
-    expect([...listeners.keys()]).toEqual(['targus/surface']);
+    expect([...listeners.keys()]).toEqual(['targus/capture', 'targus/surface']);
     modules.AlertManager.alertWithArgs();
     expect(events()).toEqual(['targus/storyParameters']);
   });

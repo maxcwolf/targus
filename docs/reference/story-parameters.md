@@ -173,6 +173,8 @@ export default {
 - To capture every story in both, set
   [`platforms.ios.appearances`](config-file.md#platformsios) once instead. A story's own list takes
   its place, and `appearances: []` leaves that story at one.
+- On Android (beta) `platforms.android.appearances` is the list, and the app is launched again for the
+  other appearance: see [Capture on Android](../guide/android.md#what-is-different-from-ios).
 - An app whose `Info.plist` sets `UIUserInterfaceStyle` (`userInterfaceStyle` in Expo's `app.json`)
   to `Light` or `Dark` does not follow the system. Its dark capture is the same picture, and the capture
   prints a warning. Set it to `Automatic`.
@@ -219,6 +221,8 @@ export default {
 - `l` in the list adds nothing, and a size listed twice is captured once.
 - [`platforms.ios.contentSizes`](config-file.md#platformsios) sets the sizes for every story. A
   story's own list takes its place, and `contentSizes: []` leaves that story at the default size.
+- On Android (beta) the list is `platforms.android.contentSizes`, and each size is a
+  [font scale](../guide/android.md#what-is-different-from-ios) for which the app is launched again.
 - A component that caps its own scaling (`maxFontSizeMultiplier`) shows that cap in the capture.
 - A web capture ignores `contentSizes`: a browser has no such setting. To capture a web story at
   another font scale, use a [mode](#modes) that sets the global your decorator reads.

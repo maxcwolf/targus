@@ -19,10 +19,13 @@ const plainApp = /^(?!\/)[\w.@+/-]+\.app$/;
 
 /** `platforms.ios.app` of a config, in either of its two languages. */
 function inConfig(file: AppFile | null): string | null {
-  const [found, ...others] = [
-    ...maskComments(file?.text ?? '').matchAll(/\bapp['"]?\s*:\s*(['"`])((?:(?!\1).)+)\1/g),
-  ];
-  const app = found?.[2];
+  const named = maskComments(file?.text ?? '').matchAll(
+    /\bapp['"]?\s*:\s*(['"`])((?:(?!\1).)+)\1/g,
+  );
+  // The other `app` of a config is the APK of `platforms.android`.
+  const [app, ...others] = [...named]
+    .map(([, , value = '']) => value)
+    .filter((value) => !value.toLowerCase().endsWith('.apk'));
   return app !== undefined && others.length === 0 && plainApp.test(app)
     ? path.normalize(app)
     : null;

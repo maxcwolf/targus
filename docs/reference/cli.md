@@ -1,7 +1,7 @@
 # CLI reference
 
-The `targus` binary (`@targus/cli`) captures Storybook stories, on-device in an iOS simulator or
-from a built web Storybook in headless Chromium ([web guide](../guide/web.md)), diffs them
+The `targus` binary (`@targus/cli`) captures Storybook stories, on-device in an iOS simulator or an
+Android emulator ([beta](../guide/android.md)), or from a built web Storybook in headless Chromium ([web guide](../guide/web.md)), diffs them
 against the accepted baselines on the machine it runs on, and publishes the build to the targus
 service for review. A [`targus.config.json`](config-file.md) can name the platforms a project
 captures.
@@ -59,6 +59,8 @@ Options:
 It shows every change and asks first. Without a terminal to ask on it changes nothing and exits 1,
 unless `--yes`. It never replaces a file that exists, and changes a file of yours only to add what is
 missing. With CircleCI or another CI service it links to the recipe instead of writing a workflow.
+It sets up iOS and the web. When the config that is there names Android and not iOS, it leaves out what is
+for iOS and links to [Capture on Android](../guide/android.md), whose steps are done by hand.
 
 ## `targus doctor`
 
@@ -74,8 +76,8 @@ Check everything a build needs, with one fix for each problem.
 Options:
   --api-url <url>    targus API base URL (default: env TARGUS_API_URL, else
                      http://localhost:8787)
-  --platform <list>  ios, web, or ios,web for both (default: the config, else
-                     ios)
+  --platform <list>  ios, android (beta) or web, or several as ios,web (default:
+                     the config, else ios)
   --config <path>    project config file (default: targus.config.ts or .json, if
                      present)
   -h, --help         display help for command
@@ -89,6 +91,9 @@ It checks the platforms that `--platform` or the config names, else the Storyboo
   place, the app opens Storybook when it starts and calls targus on this Mac, Xcode is there and a
   simulator for each device that launches the app, the app is built with Storybook in it and is not
   older than the source, and port 7007 is free;
+- Android (beta): the packages, the decorator, what opens Storybook, its address and the port as for iOS,
+  the channel does not depend on `isTargus()` alone, an emulator runs, and the APK is a release build that
+  can connect and is not older than the source;
 - web: the Storybook is built and not older than the source, and Chromium starts;
 - publishing: git has a commit and the full history, the server answers and knows the token, and the
   project's default branch exists and is the one `.github/workflows/targus.yml` runs on. A token of
@@ -116,15 +121,17 @@ Capture every story to a directory with a manifest.json (works offline).
 
 Options:
   --out <dir>             output directory
-  --platform <list>       ios, web, or ios,web for both (default: the config,
-                          else ios)
+  --platform <list>       ios, android (beta) or web, or several as ios,web
+                          (default: the config, else ios)
   --config <path>         project config file (default: targus.config.ts or
                           .json, if present)
-  --app <path>            ios: path to the built simulator .app
+  --app <path>            the built app: a simulator .app for ios, an .apk for
+                          android
   --device <name>         ios: simulator type, such as 'iPhone 16', or the
                           target or name of one of the devices in the config;
                           targus creates the simulator (default: every device in
-                          the config)
+                          the config). android: AVD name or adb serial of a
+                          running emulator (default: the only one)
   --udid <id>             ios: a simulator of your own, instead of --device
   --simulators <n>        ios: how many simulators may run at once, 1 to 8
                           (default: 1)
@@ -134,9 +141,10 @@ Options:
   --pixel-ratio <n>       web: device pixels per CSS pixel (default: 1)
   --concurrency <n>       web: stories captured at once (default: half the
                           processors, 2 to 8)
-  --appearance <mode>     simulator light or dark mode, set before launch
+  --appearance <mode>     light or dark mode of the device, set before launch
                           (default: light) (choices: "light", "dark")
-  --bundle-id <id>        bundle id (default: read from the app Info.plist)
+  --bundle-id <id>        bundle id or Android application id (default: read
+                          from the app)
   --port <n>              Storybook channel port the app connects to (default:
                           7007)
   --host <address>        address the channel listens on (default: this machine
@@ -176,6 +184,9 @@ The appearance is set before the app is installed and launched, so the app start
 and needs no extra wait. It is pinned on every run because the simulator remembers whatever it
 was last set to, from Xcode, a person or an earlier run, and an app whose theme follows the system
 would otherwise be captured in that. `manifest.json` records it as `summary.device.appearance`.
+
+On Android the emulator has to run already, and each other appearance and text size is captured in a new
+start of the app: see [Capture on Android](../guide/android.md) (beta).
 
 `targus run` publishes a dark capture as the target `dark`, with baselines and a check of its own.
 
@@ -279,15 +290,18 @@ Options:
                                   config says
   --api-url <url>                 targus API base URL (default: env
                                   TARGUS_API_URL, else http://localhost:8787)
-  --platform <list>               ios, web, or ios,web for both (default: the
-                                  config, else ios)
+  --platform <list>               ios, android (beta) or web, or several as
+                                  ios,web (default: the config, else ios)
   --config <path>                 project config file (default: targus.config.ts
                                   or .json, if present)
-  --app <path>                    ios: path to the built simulator .app
+  --app <path>                    the built app: a simulator .app for ios, an
+                                  .apk for android
   --device <name>                 ios: simulator type, such as 'iPhone 16', or
                                   the target or name of one of the devices in
                                   the config; targus creates the simulator
-                                  (default: every device in the config)
+                                  (default: every device in the config).
+                                  android: AVD name or adb serial of a running
+                                  emulator (default: the only one)
   --udid <id>                     ios: a simulator of your own, instead of
                                   --device
   --simulators <n>                ios: how many simulators may run at once, 1 to
@@ -299,11 +313,11 @@ Options:
   --pixel-ratio <n>               web: device pixels per CSS pixel (default: 1)
   --concurrency <n>               web: stories captured at once (default: half
                                   the processors, 2 to 8)
-  --appearance <mode>             simulator light or dark mode, set before
+  --appearance <mode>             light or dark mode of the device, set before
                                   launch (default: light) (choices: "light",
                                   "dark")
-  --bundle-id <id>                bundle id (default: read from the app
-                                  Info.plist)
+  --bundle-id <id>                bundle id or Android application id (default:
+                                  read from the app)
   --port <n>                      Storybook channel port the app connects to
                                   (default: 7007)
   --host <address>                address the channel listens on (default: this
@@ -440,7 +454,8 @@ its check fails and the exit code is that of the failure. See
 
 Before the git work and before the simulator boots, `targus run` checks what it can in seconds:
 the flags and environment, that the simulator type and its iOS version are there, that `--app` is a directory with an `Info.plist`
-holding a `CFBundleIdentifier` (unless `--bundle-id` is given), that `--storybook` is a built
+holding a `CFBundleIdentifier` (unless `--bundle-id` is given), or an APK that may connect to an emulator
+that runs, that `--storybook` is a built
 Storybook, and the token, by asking the API which project it belongs to. It then prints
 `project: <name> (<owner/repo>)`. A token the API
 rejects exits `3`; an address that is not a targus API exits `1`. `targus capture` makes no API
@@ -541,8 +556,8 @@ Options:
   --sha <sha>        commit of the check (default: the pull request, else HEAD)
   --api-url <url>    targus API base URL (default: env TARGUS_API_URL, else
                      http://localhost:8787)
-  --platform <list>  ios, web, or ios,web for both (default: the config, else
-                     ios)
+  --platform <list>  ios, android (beta) or web, or several as ios,web (default:
+                     the config, else ios)
   --config <path>    project config file (default: targus.config.ts or .json, if
                      present)
   -h, --help         display help for command
@@ -651,6 +666,8 @@ was stopped`.
 | `TARGUS_TOKEN`      | `run`, `skip` and `publish` | project token (required)                         |
 | `TARGUS_API_URL`    | `run`, `skip` and `publish` | API base URL, default `http://localhost:8787`               |
 | `TARGUS_ALLOW_HTTP` | `run`, `skip` and `publish` | `1` or `true` allows an `http://` API that is on another machine |
+| `ANDROID_HOME`      | Android captures | the Android SDK, when `adb` is not on the `PATH` and the SDK not in its usual folder |
+| `ANDROID_SERIAL`    | Android captures | the emulator, when neither `--device` nor the config names one |
 | CI variables        | `run`, `skip` and `publish` | branch, pull request and commit, see above                  |
 | `TARGUS_DEBUG`      | every command   | `1` or `true` adds stack traces to errors                    |
 

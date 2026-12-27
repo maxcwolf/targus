@@ -33,6 +33,11 @@ export const fakeMac: Omit<PrepareDeps, 'exec'> & { readonly machine: Machine } 
   readSimulators: () => Promise.resolve(fakeSimulators),
   checkApp: (_app, bundleId) => Promise.resolve(bundleId ?? 'co.example'),
   readAppPlatforms: () => Promise.resolve({ families: [1, 2], refusedFrom: null }),
+  checkAndroid: ({ bundleId = 'co.example' }) =>
+    Promise.resolve({
+      ...{ serial: 'emulator-5554', name: 'Pixel 7', bundleId, notes: ['beta'] },
+      isDebugBuild: false,
+    }),
   checkStorybook: () => Promise.resolve(),
   machine: { cores: 4, memoryGb: 16 },
 };

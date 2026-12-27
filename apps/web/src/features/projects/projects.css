@@ -72,6 +72,7 @@
 }
 .build-platform {
   display: flex;
+  flex-wrap: wrap;
   flex: none;
   align-items: center;
   gap: 6px;
@@ -117,7 +118,6 @@
 }
 @media (width < 1024px) {
   .build-platform {
-    flex-wrap: wrap;
     width: 90px;
   }
   .build-counts {

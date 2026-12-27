@@ -27,8 +27,10 @@ export interface IosTarget {
   readonly buildTarget?: string;
 }
 
-/** What a simulator capture takes from its target, the simulator and the bundle id apart. */
-export function iosCaptureSettings(target: IosTarget) {
+/** What a device capture takes from its target, the device and the bundle id apart. */
+export function nativeCaptureSettings(
+  target: Pick<IosTarget, 'app' | 'appearance' | 'appearances' | 'contentSizes' | 'buildTarget'>,
+) {
   const { app, appearance, appearances, contentSizes, buildTarget } = target;
   return {
     app,
@@ -40,7 +42,10 @@ export function iosCaptureSettings(target: IosTarget) {
 }
 
 /** The device of the config that `--device` names, by its target or its simulator type. */
-function namedDevice(device: string, devices: readonly DeviceConfig[]): DeviceConfig | undefined {
+export function namedDevice(
+  device: string,
+  devices: readonly DeviceConfig[],
+): DeviceConfig | undefined {
   const wanted = device.toLowerCase();
   return (
     devices.find(({ target }) => target === wanted) ??

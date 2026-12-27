@@ -129,7 +129,7 @@ describe('loadProjectConfig errors', () => {
       ['{}', 'platforms: name at least one platform'],
       ['{"platforms":{}}', 'platforms: name at least one platform'],
       ['{"platforms":{},"publish":{"storybook":"sb"}}', 'platforms: name at least one platform'],
-      ['{"platforms":{"android":{}}}', 'platforms: Unrecognized key: "android"'],
+      ['{"platforms":{"tv":{}}}', 'platforms: Unrecognized key: "tv"'],
       ['{"platforms":{"web":{"viewport":"big"}}}', 'platforms.web.viewport: expected WIDTHxHEIGHT'],
       ['{"onlyChanged":"main","platforms":{"ios":{}}}', 'onlyChanged'],
       ['{"platforms":{"ios":{"appearance":"blue"}}}', 'platforms.ios.appearance'],
@@ -149,6 +149,27 @@ describe('loadProjectConfig errors', () => {
   });
 });
 
+describe('platforms.android', () => {
+  const load = (android: object) =>
+    loadProjectConfig({
+      cwd: '/repo',
+      read: (file) =>
+        file.endsWith('.json')
+          ? Promise.resolve(JSON.stringify({ platforms: { android } }))
+          : Promise.reject(Object.assign(new Error('none'), { code: 'ENOENT' })),
+    });
+
+  it('takes the settings of a device, with its app relative to the file', async () => {
+    const settings = { device: 'Pixel_7', appearances: ['light', 'dark'], contentSizes: ['ax5'] };
+    const config = await load({ ...settings, app: 'build/app.apk' });
+    expect(config?.platforms?.android).toEqual({ ...settings, app: '/repo/build/app.apk' });
+  });
+
+  it('refuses what only iOS has', async () => {
+    await expect(load({ udid: 'SIM' })).rejects.toThrow('Unrecognized key: "udid"');
+  });
+});
+
 describe('ViewportText', () => {
   it('parses WIDTHxHEIGHT', () => {
     expect(ViewportText.parse('1200x900')).toEqual({ width: 1200, height: 900 });
@@ -161,14 +182,15 @@ describe('parsePlatformList', () => {
   it('answers known platforms in run order, without duplicates', () => {
     expect(parsePlatformList('web')).toEqual(['web']);
     expect(parsePlatformList('web, ios,web')).toEqual(['ios', 'web']);
+    expect(parsePlatformList('web,android,ios')).toEqual(['ios', 'android', 'web']);
   });
 
   it('refuses unknown and empty lists', () => {
-    expect(() => parsePlatformList('ios,android')).toThrow(
-      '--platform takes ios, web or a comma-separated list of them, not android',
+    expect(() => parsePlatformList('ios,tv')).toThrow(
+      '--platform takes ios, android, web or a comma-separated list of them, not tv',
     );
     expect(() => parsePlatformList(' , ')).toThrow(
-      '--platform takes ios, web or a comma-separated list of them',
+      '--platform takes ios, android, web or a comma-separated list of them',
     );
   });
 });

@@ -1,8 +1,9 @@
 import path from 'node:path';
 
-import { TargusError } from '@targus/core';
+import { TargusError, type IgnoredRegion } from '@targus/core';
 import { z } from 'zod';
 
+import type { PngSize } from '../capture/png.ts';
 import { ExecError, execFileBuffer, type Exec } from './exec.adapter.ts';
 import type { SimulatorInfo } from './simctl-device-list.ts';
 
@@ -91,11 +92,13 @@ export async function screenScale(
   return scale > 0 ? scale : null;
 }
 
-/** What a capture has to know of the simulator it runs on. */
-export interface SimulatorFacts extends SimulatorInfo {
-  /** Device pixels per point; null when simctl does not say. */
+/** What a capture has to know of the simulator, or the Android emulator, it runs on. */
+export interface DeviceFacts extends SimulatorInfo {
+  /** Device pixels per point; null when the device does not say. */
   readonly pixelRatio: number | null;
   readonly isIpad: boolean;
+  /** What the system draws over the app; the home indicator of iOS when left out. */
+  readonly systemRegions?: (screen: PngSize) => readonly IgnoredRegion[];
 }
 
 export const isIpad = ({ productFamily }: DeviceType): boolean => productFamily === 'iPad';
@@ -104,7 +107,7 @@ export const isIpad = ({ productFamily }: DeviceType): boolean => productFamily 
 export async function describeSimulator(
   udid: string,
   exec: Exec = execFileBuffer,
-): Promise<SimulatorFacts | null> {
+): Promise<DeviceFacts | null> {
   const all = await readSimulators(exec);
   for (const [identifier, simulators] of Object.entries(all.devices)) {
     const simulator = simulators.find((other) => other.udid === udid);

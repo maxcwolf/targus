@@ -73,9 +73,11 @@ does no harm.
 ignored a program on port 7007 that is not on a simulator: ...
 ```
 
-Something on this Mac, such as an Android emulator or a browser with Storybook open, connected to the
+Something on this Mac, such as an app in an Android emulator or a browser with Storybook open, connected to the
 port of the capture. It is turned away too. When the app reaches the CLI through a proxy of your own,
 pass `--host`, and such a connection is taken.
+
+On Android there are other causes too: [Capture on Android](android.md#the-app-never-connects).
 
 ## The app crashes
 

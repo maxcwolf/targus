@@ -3,6 +3,7 @@ import type { BuildStories, SkippedStory, StoryIndexEntry } from '@targus/core';
 import { emptyResult, type CaptureResult } from './capture-result.ts';
 import { captureStory, elapsedMs, type CaptureStoryInput } from './capture-story.ts';
 import { StoryEndedAppError } from './device-app.ts';
+import { laterVariants } from './device-session.ts';
 import { defaultSettings, DeviceSwitch } from './device-variants.ts';
 import type { FullHeightDeps } from './full-height.ts';
 import { selectStories } from './select-stories.ts';
@@ -61,7 +62,10 @@ async function captureOne(
     return await device.app.capture(story.id, work, stop);
   } catch (error) {
     if (!(error instanceof StoryEndedAppError)) throw error;
-    return [{ ...emptyResult(story), error: error.message }];
+    const failed = { ...emptyResult(story), error: error.message };
+    // The captures of the sessions before stay: only what was to come in this one is lost.
+    const variants = laterVariants(device, story.id);
+    return variants?.map((variant) => ({ ...failed, variant })) ?? [failed];
   }
 }
 
@@ -70,7 +74,8 @@ async function checkAppearance(
   { device, channel, options }: CaptureStoriesInput,
   stories: readonly StoryIndexEntry[],
 ): Promise<void> {
-  if (device === undefined || stories.length === 0) return;
+  // An app that starts anew for each setting has never been drawn in another.
+  if (device === undefined || device.session !== undefined || stories.length === 0) return;
   const base = defaultSettings(device);
   await new DeviceSwitch(device.driver, base, channel, options.renderTimeoutMs).to(base);
 }

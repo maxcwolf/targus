@@ -9,9 +9,9 @@ import { staleBuilds } from './stale-builds.ts';
 
 const prepared = (target: object): PreparedTarget => ({ target }) as unknown as PreparedTarget;
 
-/** An app built long ago for both platforms, whose `src/Button.tsx` was just changed. */
+/** An app built long ago for each platform, whose `src/Button.tsx` was just changed. */
 async function changedApp(files: Record<string, string> = {}) {
-  const built = ['build/A.app/main.jsbundle', 'storybook-static/index.json'];
+  const built = ['build/A.app/main.jsbundle', 'build/a.apk', 'storybook-static/index.json'];
   const root = await writeAppDir({
     'src/Button.tsx': '',
     ...Object.fromEntries(built.map((file) => [file, ''])),
@@ -21,7 +21,8 @@ async function changedApp(files: Record<string, string> = {}) {
   const { exec } = createFakeExec({ 'ls-files': 'src/Button.tsx\0' });
   const ios = prepared({ kind: 'ios', app: path.join(root, 'build/A.app') });
   const web = prepared({ kind: 'web', storybook: path.join(root, 'storybook-static') });
-  return { root, exec, ios, web };
+  const android = prepared({ kind: 'android', app: path.join(root, 'build/a.apk') });
+  return { root, exec, ios, android, web };
 }
 
 describe('staleBuilds', () => {
@@ -40,6 +41,23 @@ describe('staleBuilds', () => {
     const { root, exec, ios } = await changedApp();
 
     expect((await staleBuilds([ios], root, exec))[0]).toContain('bundle its JavaScript again');
+  });
+
+  it('says it of an APK', async () => {
+    const { root, exec, android } = await changedApp();
+
+    expect(await staleBuilds([android], root, exec)).toEqual([
+      'warning: src/Button.tsx was changed after build/a.apk was built, so this run does not show ' +
+        'it: build the APK again and run targus again',
+    ]);
+  });
+
+  it('names the script that builds the APK when the app has it', async () => {
+    const { root, exec, android } = await changedApp({ 'scripts/build-android.sh': '' });
+
+    expect((await staleBuilds([android], root, exec))[0]).toContain(
+      'run `bash scripts/build-android.sh` and run targus again',
+    );
   });
 
   it('has nothing to say of a Storybook on a server, or of images', async () => {

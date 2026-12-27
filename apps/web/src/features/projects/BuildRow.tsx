@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router';
 import type { BuildWithSummary } from '@targus/core/browser';
 import type { ReactElement } from 'react';
 
+import { BetaBadge } from '../../components/Badges.tsx';
 import {
   commitUrl,
   formatDateTime,
@@ -67,6 +68,7 @@ export function BuildRow({ item, repo }: BuildRowProps): ReactElement {
       <div className="build-platform">
         <PlatformIcon platform={build.platform} />
         <span>{platformLabel(build.platform)}</span>
+        <BetaBadge platform={build.platform} />
         {build.target === '' ? null : <span className="pill">{build.target}</span>}
       </div>
       <BuildCounts item={item} />

@@ -120,6 +120,21 @@ export function inheritedEnv(): Readonly<Record<string, string | undefined>> {
   return process.env;
 }
 
+/** What the variables of the Android tools say. */
+export interface AndroidEnv {
+  /** `ANDROID_HOME`: where the SDK is. */
+  readonly sdk: string | undefined;
+  /** `ANDROID_SERIAL`: the device `adb` talks to when it is not told another. */
+  readonly serial: string | undefined;
+}
+
+export function androidEnv(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): AndroidEnv {
+  const set = (value: string | undefined) => (value?.trim() ? value.trim() : undefined);
+  return { sdk: set(env.ANDROID_HOME), serial: set(env.ANDROID_SERIAL) };
+}
+
 /** The simulator and app the opt-in real-device test runs against, when both are set. */
 export interface SimulatorTestTarget {
   readonly udid: string;
