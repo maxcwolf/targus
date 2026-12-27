@@ -64,6 +64,8 @@ export interface RunBuildInput extends Omit<StoryJudge, 'api' | 'maxDiffPixels'>
   readonly platform?: CapturePlatform;
   /** Device pixels per CSS pixel of a web capture; null when unknown. */
   readonly pixelRatio?: number | null;
+  /** Why no story of the app can be captured below the fold; null when they can. */
+  readonly notMeasured?: string | null;
   readonly api: TargusApi;
   readonly clock: Clock;
   /** Gives the run its idempotency key, so a retried `POST /api/builds` opens one build. */
@@ -132,6 +134,7 @@ export function createBuildRequest(input: RunBuildInput): CreateBuildRequest {
     ciUrl: input.ciUrl ?? null,
     cliVersion: input.cliVersion ?? null,
     pixelRatio: input.pixelRatio ?? null,
+    notMeasured: input.notMeasured ?? null,
     snapshots: input.report.stories.filter(isCaptured).map((story) => ({
       storyId: story.id,
       variant: story.variant,

@@ -141,13 +141,14 @@ describe('content below the fold on Android', () => {
     ]);
   });
 
-  it('is said once to be missing, whatever the number of sessions', async () => {
+  it('is said once and at the end to be missing, whatever the number of sessions', async () => {
     const reason = new SurfaceError('the app does not fill the screen');
     for (const { id } of index) emulator.channel.setSurface(id, () => reason);
     await capture({ contentSizes: ['ax5'] });
 
     expect(emulator.lines.filter((line) => line.includes('below the fold'))).toEqual([
       'content below the fold is not captured: the app does not fill the screen',
+      'warning: content below the fold is not captured: the app does not fill the screen',
     ]);
   });
 });

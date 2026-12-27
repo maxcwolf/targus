@@ -203,7 +203,7 @@ describe('createBuild run details', () => {
       target: 'dark',
       runtime: 'iOS 26.0',
       ciUrl: 'https://ci.example.com/jobs/12',
-      cliVersion: '0.4.0',
+      ...{ cliVersion: '0.4.0', notMeasured: 'update @targus/react-native' },
     };
 
     const { build } = await createBuild(deps, project, createBuildRequest(sha('a'), details));

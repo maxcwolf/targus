@@ -61,7 +61,8 @@ describe('loadCapture', () => {
       startedAt: '2026-11-04T10:00:00.000Z',
       durationMs: 9,
     };
-    await writeCaptureOutput(dir, report, run);
+    const notMeasured = 'update @targus/react-native';
+    await writeCaptureOutput(dir, report, { ...run, notMeasured });
 
     expect(await loadCapture(dir)).toEqual({
       target: null,
@@ -72,6 +73,7 @@ describe('loadCapture', () => {
       runtime: null,
       pixelRatio: null,
       baselineBuildId: null,
+      notMeasured,
       modules: null,
     });
   });

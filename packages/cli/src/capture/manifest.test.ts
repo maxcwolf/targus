@@ -90,6 +90,7 @@ describe('buildManifest', () => {
       failed: 1,
       unstable: ['b'],
       blank: ['d'],
+      notMeasured: null,
       baselineBuildId: null,
       hasModules: false,
       skipped: [{ storyId: 'e', reason: 'parameter' }],

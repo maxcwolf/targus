@@ -98,14 +98,15 @@ describe('what runCapture says about content below the fold', () => {
     ]);
   });
 
-  it('says once why the stories of an app cannot be measured', async () => {
+  it('says why the stories of an app cannot be measured when it comes up and at the end', async () => {
     const old = new SurfaceError('update @targus/react-native');
     for (const { id } of index) channel.setSurface(id, () => old);
-    await capture();
+    const { summary } = await capture();
 
-    expect(about('below the fold')).toEqual([
-      'content below the fold is not captured: update @targus/react-native',
-    ]);
+    const why = 'content below the fold is not captured: update @targus/react-native';
+    expect(about('below the fold')).toEqual([why, `warning: ${why}`]);
+    expect(lines.indexOf(`warning: ${why}`)).toBeGreaterThan(lines.indexOf('failed: 0'));
+    expect(summary.notMeasured).toBe('update @targus/react-native');
   });
 
   it('says with each story why that one cannot be measured', async () => {

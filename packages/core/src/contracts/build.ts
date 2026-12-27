@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { identifier, storable } from './text.ts';
+import { identifier, readableText, storable } from './text.ts';
 
 /** What started a build: a pull request or a push to the default branch. */
 export const BuildTrigger = z.enum(['pr', 'main']);
@@ -65,6 +65,12 @@ export const BuildRuntime = identifier(maxNameLength);
 /** The version of the CLI that opened a build. */
 export const CliVersion = identifier(maxNameLength);
 
+/**
+ * Why the app of a build could not be measured, such as a `@targus/react-native` that is too old:
+ * its stories that are taller than the screen are cut off, and nobody knows which (ADR 0071).
+ */
+export const NotMeasured = readableText(500);
+
 /** The CI job a build came from. The review UI links to it, so nothing but http and https. */
 export const CiUrl = z
   .url({ protocol: /^https?$/ })
@@ -99,6 +105,8 @@ export const Build = z.object({
   cliVersion: CliVersion.nullable().default(null),
   /** Null when the CLI did not report it; `displayPixelRatio` then assumes the platform's. */
   pixelRatio: PixelRatio.nullable(),
+  /** Null when the app could be measured, or the CLI did not say. */
+  notMeasured: NotMeasured.nullable().default(null),
   status: BuildStatus,
   createdAt: z.iso.datetime(),
   completedAt: z.iso.datetime().nullable(),

@@ -4,7 +4,7 @@ import type { ReactElement, ReactNode } from 'react';
 const guides = 'https://github.com/maxcwolf/targus/blob/main/docs/guide';
 
 export interface GuideLinkProps {
-  /** Its file in docs/guide, such as "quickstart.md". */
+  /** Its file in docs/guide, such as "quickstart.md", and a heading in it after a "#". */
   readonly page: string;
   readonly children: ReactNode;
 }

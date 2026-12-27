@@ -62,6 +62,8 @@ export const builds = sqliteTable(
     cliVersion: text('cli_version'),
     // Device pixels per point or CSS pixel of the captures; null when the CLI did not say.
     pixelRatio: real('pixel_ratio'),
+    // Why stories taller than the screen are cut off in all of the build (ADR 0071); null if not.
+    notMeasured: text('not_measured'),
     status: text('status', { enum: buildStatuses }).notNull(),
     checkRunId: integer('check_run_id'),
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),

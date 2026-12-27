@@ -5,6 +5,7 @@ import type { ReactElement } from 'react';
 import { Banner } from '../../components/Banner.tsx';
 import { buttonClass } from '../../components/button-class.ts';
 import { plural } from '../../components/format.ts';
+import { GuideLink } from '../../components/GuideLink.tsx';
 import { unconfirmedRemovals } from './removals.ts';
 import { useBaseline } from './useBaseline.ts';
 
@@ -102,6 +103,21 @@ function RemovalNotice({ snapshots }: { readonly snapshots: readonly Snapshot[] 
   );
 }
 
+/** The address of a guide that a reason ends with in the terminal; the notice has a link instead. */
+const guideAddress = / \(https?:[^\s)]+\)/g;
+
+/** Said of a build whose tall stories may lack all but their first screen, unmarked (ADR 0071). */
+function NotMeasuredNotice({ reason }: { readonly reason: string | null }): ReactElement | null {
+  if (reason === null) return null;
+  return (
+    <Banner tone="warning">
+      <strong>Stories taller than the screen are cut off in this build.</strong> targus could not
+      measure the app, and the run said: {reason.replace(guideAddress, '')}. The guide has more
+      about <GuideLink page="prepare-your-app.md#long-screens">long screens</GuideLink>.
+    </Banner>
+  );
+}
+
 /** Reading the build makes the API try again, so the notice goes once that worked (ADR 0059). */
 function OutdatedCheck({ outdated }: { readonly outdated: boolean }): ReactElement | null {
   if (!outdated) return null;
@@ -124,6 +140,7 @@ export function BuildNotices(props: {
       <NewerBuild newer={props.item.newerBuild} />
       <OutdatedCheck outdated={props.item.checkOutdated ?? false} />
       <BaselineNotice {...props} />
+      <NotMeasuredNotice reason={props.item.build.notMeasured} />
       <PrunedNotice {...props.item} />
       <RemovalNotice snapshots={props.snapshots} />
     </>

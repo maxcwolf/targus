@@ -34,6 +34,7 @@ const buildRequest: CreateBuildRequest = {
   ciUrl: null,
   cliVersion: null,
   pixelRatio: null,
+  notMeasured: null,
   snapshots: [],
 };
 

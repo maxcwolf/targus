@@ -35,6 +35,7 @@ function manifest(stories: StoryRecord[], skipped: string[] = []): CaptureManife
       storybook: null,
       viewport: null,
       pixelRatio: null,
+      notMeasured: null,
       settleMs: 300,
       stabilityGapMs: 150,
       storyCount: stories.length,

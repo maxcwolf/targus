@@ -95,6 +95,14 @@ describe('the last block of formatRunSummary', () => {
     );
   });
 
+  it('repeats why stories that are taller than the screen are cut', () => {
+    const request = { ...fakeOutput().request, notMeasured: 'update @targus/react-native' };
+
+    expect(lastBlock({ request })).toContain(
+      'warning: content below the fold is not captured: update @targus/react-native',
+    );
+  });
+
   it('names at most ten of the stories that failed, with the first line of each error', () => {
     const results = [
       failed('a--one', 'boom\n  at App.tsx', 'dark'),

@@ -91,6 +91,7 @@ export function toBuildRecord(row: BuildRow): BuildRecord {
     ciUrl: row.ciUrl,
     cliVersion: row.cliVersion,
     pixelRatio: row.pixelRatio,
+    notMeasured: row.notMeasured,
     status: row.status,
     createdAt: row.createdAt.toISOString(),
     completedAt: row.completedAt === null ? null : row.completedAt.toISOString(),

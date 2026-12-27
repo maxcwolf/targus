@@ -109,6 +109,8 @@ const Summary = z.object({
   blank: z.array(z.string()),
   /** Stories left out on purpose, and why. Absent, or the ids alone, in older manifests. */
   skipped: z.array(z.union([SkippedStory, SkippedId])).default([]),
+  /** Why no story of the app can be captured below the fold (ADR 0071); null when they can. */
+  notMeasured: z.string().nullable().default(null),
   /** The build that keeps the images of the `unaffected` stories (ADR 0064). */
   baselineBuildId: z.string().min(1).nullable().default(null),
   /** Whether `modulesFileName` holds what the stories were bundled from. */
@@ -165,6 +167,7 @@ export type CaptureRunInfo = (NativeRunInfo | WebRunInfo) & {
   readonly target?: string;
   readonly settleMs: number;
   readonly stabilityGapMs: number;
+  readonly notMeasured?: string | null;
   readonly baselineBuildId?: string | null;
   readonly modules?: SourceModules | null;
 };
@@ -254,6 +257,7 @@ export function buildManifest(report: CaptureReport, run: CaptureRunInfo): Captu
       unstable: captured.filter((story) => !story.stable).map(labelOf),
       blank: captured.filter((story) => story.blank === true).map(labelOf),
       skipped: [...report.skipped],
+      notMeasured: run.notMeasured ?? null,
       baselineBuildId: run.baselineBuildId ?? null,
       hasModules: run.modules != null,
       duplicateHashes: duplicateGroups(captured),

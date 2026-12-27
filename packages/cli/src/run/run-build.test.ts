@@ -91,7 +91,8 @@ describe('runBuild', () => {
   it('opens a build with every captured story and no errored ones', async () => {
     const api = createFakeTargusApi();
 
-    await runBuild(input(api, [captured('a', whitePng), errored('b', 'boom')]));
+    const stories = [captured('a', whitePng), errored('b', 'boom')];
+    await runBuild(input(api, stories, { notMeasured: 'why' }));
 
     expect(api.callsOf('createBuild')[0]?.request).toEqual({
       sha,
@@ -104,8 +105,7 @@ describe('runBuild', () => {
       device: 'iPhone 16',
       appearance: 'light',
       platform: 'ios',
-      pixelRatio: null,
-      ...noDetails,
+      ...{ ...noDetails, pixelRatio: null, notMeasured: 'why' },
       snapshots: [
         { storyId: 'a', variant: 'default', imageHash: sha256Hex(whitePng), width: 10, height: 10 },
       ],

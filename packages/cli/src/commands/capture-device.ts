@@ -23,6 +23,7 @@ import {
   type CaptureReport,
 } from '../capture/capture-stories.ts';
 import { elapsedMs } from '../capture/capture-story.ts';
+import { notCaptured } from '../capture/clipped-lines.ts';
 import { compareWithCore } from '../capture/compare-images.ts';
 import { DeviceApp } from '../capture/device-app.ts';
 import { emptyCaptureMessage, isEmptyCapture } from '../capture/empty-capture.ts';
@@ -35,12 +36,7 @@ import { storyGroups } from '../capture/story-groups.ts';
 import { modulesInfo } from '../only-changed/capture-modules.ts';
 import { plural } from '../run/run-exit.ts';
 import type { CaptureCommandDeps, CaptureCommandOptions } from './capture-deps.ts';
-import {
-  decoratorWarning,
-  formatCaptureSummary,
-  notCaptured,
-  progressLine,
-} from './capture-output.ts';
+import { decoratorWarning, formatCaptureSummary, progressLine } from './capture-output.ts';
 import { iosPlatform, type NativePlatform } from './native-platform.ts';
 import type { SimulatorPool, Station } from './simulator-pool.ts';
 
@@ -172,6 +168,7 @@ export class DeviceCapture {
       appPath: path.resolve(options.app),
       settleMs: options.settle,
       stabilityGapMs: options.stabilityGap,
+      notMeasured: this.notMeasured.size === 0 ? null : [...this.notMeasured].join('; '),
       ...this.bundled,
     };
   }

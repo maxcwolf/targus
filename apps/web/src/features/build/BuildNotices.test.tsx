@@ -94,3 +94,24 @@ describe('notices about a build', () => {
     expect(document.querySelector('.info-card')).toHaveTextContent('Baseline…');
   });
 });
+
+describe('the notice about cut stories', () => {
+  it('says that tall stories are cut when the app could not be measured, and why', async () => {
+    withBuild({ notMeasured: 'update @targus/react-native' });
+    renderApp('/builds/build-12');
+    const notice = await screen.findByText(/^Stories taller than the screen are cut off/);
+    expect(notice.parentElement).toHaveTextContent('the run said: update @targus/react-native.');
+  });
+
+  it('links to the guide instead of spelling out the address the terminal shows', async () => {
+    withBuild({ notMeasured: 'add withTargus (https://example.org/docs/a-long-address.md#2)' });
+    renderApp('/builds/build-12');
+    const notice = await screen.findByText(/^Stories taller than the screen are cut off/);
+    expect(notice.parentElement).toHaveTextContent('the run said: add withTargus.');
+    expect(notice.parentElement).not.toHaveTextContent('https://');
+    expect(screen.getByRole('link', { name: 'long screens' })).toHaveAttribute(
+      'href',
+      expect.stringMatching(/\/docs\/guide\/prepare-your-app\.md#long-screens$/),
+    );
+  });
+});

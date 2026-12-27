@@ -40,6 +40,8 @@ export interface LoadedCapture {
   /** The system the device or browser ran on; null for a capture that predates it. */
   readonly runtime: string | null;
   readonly pixelRatio: number | null;
+  /** Why no story of the app can be captured below the fold; null when they can. */
+  readonly notMeasured: string | null;
   /** The build that keeps the images of the stories left out as not affected (ADR 0064). */
   readonly baselineBuildId: string | null;
   /** The gzipped list of what the stories were bundled from; null when there is none. */
@@ -61,13 +63,14 @@ export async function loadCapture(dir: string): Promise<LoadedCapture> {
     startedAt: manifest.summary.startedAt,
     durationMs: manifest.summary.durationMs,
   };
-  const { device, platform, pixelRatio, target, baselineBuildId, hasModules } = manifest.summary;
+  const { device, platform, pixelRatio, target, notMeasured } = manifest.summary;
+  const { baselineBuildId, hasModules } = manifest.summary;
   const modules = hasModules
     ? new Uint8Array(await readFile(path.join(dir, modulesFileName)))
     : null;
   const { appearance, name, runtime } = device;
   return {
     ...{ report, appearance, platform, target, deviceName: name, runtime, pixelRatio },
-    ...{ baselineBuildId, modules },
+    ...{ notMeasured, baselineBuildId, modules },
   };
 }

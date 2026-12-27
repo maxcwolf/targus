@@ -46,6 +46,7 @@ const buildRequest: CreateBuildRequest = {
   ciUrl: null,
   cliVersion: null,
   pixelRatio: null,
+  notMeasured: null,
   snapshots: [{ storyId: 's', variant: 'default', imageHash: hash, width: 1, height: 1 }],
 };
 

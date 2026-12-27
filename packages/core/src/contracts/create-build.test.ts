@@ -84,6 +84,19 @@ describe('CreateBuildRequest platform and pixel ratio', () => {
   });
 });
 
+describe('why the stories of a build could not be measured', () => {
+  const request = {
+    ...{ sha: 'a'.repeat(40), branch: 'main', prNumber: null, mergeBaseSha: null, ancestors: [] },
+    ...{ trigger: 'main', device: 'iPhone 16', snapshots: [] },
+  };
+
+  it('is null from a CLI that does not say, and cut, not refused, when it is long', () => {
+    expect(CreateBuildRequest.parse(request).notMeasured).toBeNull();
+    const long = CreateBuildRequest.parse({ ...request, notMeasured: 'x'.repeat(2000) });
+    expect(long.notMeasured).toHaveLength(500);
+  });
+});
+
 describe('CreateBuildResponse', () => {
   it('accepts a build with no baseline and requires a whole number of pixels as its limit', () => {
     const hash = 'b'.repeat(64);

@@ -40,6 +40,7 @@ const buildBase = {
   ciUrl: null,
   cliVersion: null,
   pixelRatio: 3,
+  notMeasured: null,
   completedAt: '2026-11-01T10:05:00Z',
   checkRunId: null,
   partial: false,

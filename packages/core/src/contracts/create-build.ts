@@ -8,6 +8,7 @@ import {
   CiUrl,
   CliVersion,
   GitSha,
+  NotMeasured,
   PixelRatio,
   Platform,
 } from './build.ts';
@@ -50,7 +51,7 @@ const IdempotencyKey = z
  * `appearance` is absent from CLIs that predate it (ADR 0035) and reads as `null`. `platform`
  * and `pixelRatio` are absent from CLIs that predate them (ADR 0036) and read as `ios` and
  * `null`, so those builds keep the baselines and check run they had. `target`, `runtime`, `ciUrl`
- * and `cliVersion` came later still (ADR 0050): `''` and `null` when absent. The server opens no build
+ * and `cliVersion` came later still (ADR 0050), and `notMeasured` last: `''` and `null` when absent. The server opens no build
  * without a `cliVersion`: a CLI that old cannot read its answer (ADR 0055). `baselineBuildId` is
  * the build that `targus run --only-changed` left stories out against (ADR 0064): the server uses
  * it, though a newer baseline may have come since, or answers `conflict` when it cannot be one.
@@ -71,6 +72,7 @@ export const CreateBuildRequest = z.object({
   ciUrl: CiUrl.nullable().default(null),
   cliVersion: CliVersion.nullable().default(null),
   pixelRatio: PixelRatio.nullable().default(null),
+  notMeasured: NotMeasured.nullable().default(null),
   snapshots: perStory(CapturedSnapshot),
   baselineBuildId: identifier(64).optional(),
   idempotencyKey: IdempotencyKey.optional(),

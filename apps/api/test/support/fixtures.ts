@@ -60,6 +60,7 @@ export function newBuild(
     ciUrl: null,
     cliVersion: null,
     pixelRatio: null,
+    notMeasured: null,
     status: 'in_progress',
     createdAt: fakeClockEpoch,
     completedAt: null,
@@ -178,6 +179,7 @@ export function createBuildRequest(
     ciUrl: null,
     cliVersion: '0.5.0',
     pixelRatio: null,
+    notMeasured: null,
     snapshots: [],
     ...overrides,
   };

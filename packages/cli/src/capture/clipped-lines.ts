@@ -3,6 +3,14 @@ import type { Clipped } from '@targus/core';
 import type { CaptureManifest, StoryRecord } from './manifest.ts';
 import { variantLabel } from './variant.ts';
 
+/** Why what is below the fold is missing: of one story, or of every story of the app. */
+export const notCaptured = (reason: string): string =>
+  `content below the fold is not captured: ${reason}`;
+
+/** The same of the whole app, for the end of a run, since it was said far up when it came up. */
+export const notMeasuredLines = (reason: string | null): string[] =>
+  reason === null ? [] : [`warning: ${notCaptured(reason)}`];
+
 /** The most stories named, so that a large project does not bury the rest of the summary. */
 const maxNamed = 10;
 
@@ -68,6 +76,7 @@ function namedLines({ summary, stories }: CaptureManifest): string[] {
 export function clippedLines(manifest: CaptureManifest): string[] {
   const onlyScreen = cutsFor('screen', manifest.stories).length;
   return [
+    ...notMeasuredLines(manifest.summary.notMeasured),
     ...namedLines(manifest),
     // One cause for all of them as a rule, which the run has named where it came up.
     ...(onlyScreen === 0

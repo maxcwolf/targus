@@ -27,6 +27,10 @@
   background: var(--gold-tint);
   color: var(--gold-text);
 }
+.banner-warning a:not(.button) {
+  color: inherit;
+  text-decoration: underline;
+}
 .banner-success {
   background: var(--positive-tint);
   color: var(--positive-text);

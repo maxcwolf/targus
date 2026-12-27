@@ -36,7 +36,12 @@ async function numbersPerProject({ repository, seedProject }: BuildHarness): Pro
     tally,
   );
   const other = await repository.create(
-    newBuild('bc-b1', projectB, { appearance: null, platform: 'web', pixelRatio: 1.5 }),
+    newBuild('bc-b1', projectB, {
+      appearance: null,
+      platform: 'web',
+      pixelRatio: 1.5,
+      notMeasured: 'why',
+    }),
   );
 
   expect([first.number, second.number, other.number]).toEqual([1, 2, 1]);
@@ -57,6 +62,7 @@ async function numbersPerProject({ repository, seedProject }: BuildHarness): Pro
     'web',
     1.5,
   ]);
+  expect([first.notMeasured, other.notMeasured]).toEqual([null, 'why']);
   expect(await repository.findById(projectA, 'bc-a2')).toEqual(second);
   expect(await repository.findById(projectB, 'bc-a2')).toBeNull();
   expect(await repository.findAnyById('bc-a2')).toEqual(second);

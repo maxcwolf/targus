@@ -103,7 +103,8 @@ are named in `skipped`, with a reason: they keep their baseline, where one that 
 hours at most (see [Jobs](#jobs)), then the fold of its snapshots; `counts` is how many snapshots are in each state. Both come from the tally stored on
 the build row, so the builds list never reads snapshots. Every build has a `platform` (`ios`,
 `android` or `web`; `ios` when the CLI sends none) and a `pixelRatio` (null when it sends none),
-and a `target`, '' for a platform's only one. Its baselines, check run and library are per platform and
+and a `target`, '' for a platform's only one. `notMeasured` says why stories taller than the screen
+are cut off in the whole build, else it is null (ADR 0071). Its baselines, check run and library are per platform and
 target (ADR 0036, ADR 0056). `build.checkRunId` is the build's check run, `targus/<platform>` or
 `targus/<platform> (<target>)`, or null when none was created.
 

@@ -5,6 +5,7 @@ import {
   type SubmitResultsResponse,
 } from '@targus/core';
 
+import { notMeasuredLines } from '../capture/clipped-lines.ts';
 import { variantLabel } from '../capture/variant.ts';
 import { baselineLine, shortSha } from './baseline-note.ts';
 import type { RunBuildOutput } from './run-build.ts';
@@ -144,6 +145,7 @@ export function formatRunSummary(output: RunBuildOutput): string[] {
     '',
     `build #${build.number} (${checkRunName(request)}): ${outcome(output)}`,
     ...errorLines(output),
+    ...notMeasuredLines(request.notMeasured),
     `review: ${response.reviewUrl}`,
     checkLine(output),
     ...nextLine(output),

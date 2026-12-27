@@ -1,6 +1,6 @@
 import type { SkippedStory, StorybookChannel } from '@targus/core';
 
-import { clippedLines } from '../capture/clipped-lines.ts';
+import { clippedLines, notCaptured } from '../capture/clipped-lines.ts';
 import type { CaptureProgress } from '../capture/capture-stories.ts';
 import type { CaptureManifest } from '../capture/manifest.ts';
 import { variantLabel } from '../capture/variant.ts';
@@ -16,10 +16,6 @@ export function progressLine({ index, total, result, skipped }: CaptureProgress)
   const line = `${position} render=${result.renderMs}ms total=${result.captureMs}ms${tall}${unstable}`;
   return result.notMeasured === undefined ? line : `${line}\n  ${notCaptured(result.notMeasured)}`;
 }
-
-/** Why what is below the fold is missing: of one story, or of every story of the app. */
-export const notCaptured = (reason: string): string =>
-  `content below the fold is not captured: ${reason}`;
 
 /** Human summary printed after a capture: counts, failures, unstable ids and timings. */
 export function formatCaptureSummary(manifest: CaptureManifest): string[] {

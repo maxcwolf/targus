@@ -63,6 +63,7 @@ describe('fixture capture', () => {
       pixelRatio: null,
       baselineBuildId: null,
       modules: null,
+      notMeasured: null,
     });
   });
 });
