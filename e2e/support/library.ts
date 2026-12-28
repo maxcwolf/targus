@@ -1,5 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 
+import { expectNoSidewaysScroll } from './on-screen.ts';
+
 /** The first main build is what the library shows: its three stories, images included. */
 export async function expectLibraryOfThreeStories(page: Page): Promise<void> {
   const rail = page.getByRole('navigation', { name: 'App' });
@@ -15,7 +17,7 @@ export async function expectLibraryOfThreeStories(page: Page): Promise<void> {
   const wide = page.viewportSize();
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(capture).toBeInViewport();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await expectNoSidewaysScroll(page);
   await page.getByRole('button', { name: 'Stories' }).click();
   const drawer = page.getByRole('dialog', { name: 'Stories' });
   await expect(drawer.getByRole('link', { name: 'Red' })).toBeInViewport({ ratio: 1 });

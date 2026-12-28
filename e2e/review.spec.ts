@@ -12,6 +12,7 @@ import { blockedByCsp } from './support/csp.ts';
 import { checkRunsFor, signInNextAs } from './support/github.ts';
 import { expectLibraryOfBranch, expectLibraryOfThreeStories } from './support/library.ts';
 import {
+  expectNoSidewaysScroll,
   expectWholeCaptureAboveDecision,
   expectZoomToChange,
   isOnTop,
@@ -182,10 +183,7 @@ test('a phone reviews without scrolling sideways, with the decision in reach', a
 }) => {
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 390, height: 844 });
-  const fits = (): Promise<void> =>
-    expect
-      .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
-      .toBeLessThanOrEqual(390);
+  const fits = (): Promise<void> => expectNoSidewaysScroll(page);
 
   await openFirstStory(page, request);
   await fits();

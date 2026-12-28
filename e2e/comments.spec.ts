@@ -9,6 +9,7 @@ import { signInAsOctocat } from './support/api.ts';
 import { publishMainBuild, publishPrBuild } from './support/builds.ts';
 import { repoCheckout } from './support/cli.ts';
 import { blockedByCsp } from './support/csp.ts';
+import { expectNoSidewaysScroll } from './support/on-screen.ts';
 
 // Comments in a real browser on the real Worker: what is written on one build of a pull request is
 // still asked about on the next.
@@ -122,7 +123,7 @@ test('a reviewer denies with a reason, and resolves it on the next build from a 
   await drawer.getByRole('button', { name: 'Resolve', exact: true }).click();
   await expect(drawer.getByRole('button', { name: 'Open again' })).toBeVisible();
   await stored;
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await expectNoSidewaysScroll(page);
 
   // It is stored: the page says so when it is loaded again.
   await page.reload();

@@ -50,6 +50,21 @@ export async function expectZoomToChange(page: Page): Promise<void> {
   await expectDiffMenuOnScreen(page);
 }
 
+/**
+ * The page is no wider than the window. The window is what is left of it beside the scrollbar, for
+ * which the page keeps room where the browser draws one, as on Linux.
+ */
+export async function expectNoSidewaysScroll(page: Page): Promise<void> {
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const { scrollWidth, clientWidth } = document.documentElement;
+        return scrollWidth - clientWidth;
+      }),
+    )
+    .toBeLessThanOrEqual(0);
+}
+
 /** Whether the middle of an element is what a click there would reach: nothing covers it. */
 export function isOnTop(element: Element): boolean {
   const { x, y, width, height } = element.getBoundingClientRect();
