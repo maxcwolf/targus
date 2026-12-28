@@ -18,4 +18,9 @@ paths = [
 regexes = [
   # Tokens and secrets used only by local `wrangler dev` examples and the Playwright e2e.
   '''(dev|e2e)-(admin-token|session-secret|client-id|client-secret)''',
+  # Made-up project tokens that the web app's tests get back from the stubbed API.
+  '''tgs_test_0123456789abcdef0123456789abcdef''',
+  '''tgs_test_fedcba9876543210fedcba9876543210''',
+  # The sample Sec-WebSocket-Key of RFC 6455, "the sample nonce" in base64.
+  '''dGhlIHNhbXBsZSBub25jZQ''',
 ]
