@@ -3,6 +3,12 @@ import { describe, expect, it } from 'vitest';
 
 import { isBlankPng, isBlankScreen } from './is-blank.ts';
 
+/**
+ * The PNG as bytes, unfiltered and barely compressed. By default pngjs tries every filter on every row,
+ * which takes seconds for a whole screen on a slow machine, and the pixels are the same.
+ */
+const encode = (png: PNG): Buffer => PNG.sync.write(png, { filterType: 0, deflateLevel: 1 });
+
 type Rgba = readonly [number, number, number, number];
 
 /** A solid PNG whose last pixel is optionally painted another colour. */
@@ -10,7 +16,7 @@ function makePng(width: number, height: number, fill: Rgba, lastPixel: Rgba = fi
   const png = new PNG({ width, height });
   for (let pixel = 0; pixel < width * height; pixel += 1) png.data.set(fill, pixel * 4);
   png.data.set(lastPixel, (width * height - 1) * 4);
-  return new Uint8Array(PNG.sync.write(png));
+  return new Uint8Array(encode(png));
 }
 
 const white: Rgba = [255, 255, 255, 255];
@@ -50,7 +56,7 @@ function screen(
     [width - 2, 190],
   ] as const;
   for (const [x, y] of [...chrome, ...dots]) png.data.set(black, (y * width + x) * 4);
-  return new Uint8Array(PNG.sync.write(png));
+  return new Uint8Array(encode(png));
 }
 
 /** What iOS keeps for the status bar and for the home indicator, in points, as `safeAreaInsets` has it. */
@@ -74,7 +80,7 @@ function emptyApp({ points, scale, top, bottom }: (typeof safeAreas)[number]): U
   png.data.fill(255);
   const cream = Buffer.from([255, 252, 247, 255]);
   png.data.fill(cream, top * scale * width * 4, (height - bottom * scale) * width * 4);
-  return new Uint8Array(PNG.sync.write(png));
+  return new Uint8Array(encode(png));
 }
 
 describe('isBlankScreen', () => {
