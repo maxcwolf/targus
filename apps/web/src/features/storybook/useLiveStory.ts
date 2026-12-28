@@ -7,19 +7,14 @@ import {
   type PreviewRequests,
   readPreviewEvent,
 } from './channel.ts';
+import { type Preview, type PreviewFrame, usePreview, viewModeOf } from './usePreview.ts';
 import type { PublishedStorybook, StorybookEntry } from './usePublishedStorybook.ts';
 
 /** How long a preview may take to say anything, on a slow connection too. */
 const answerWithinMs = 20_000;
 
-/** A page of the Storybook that is loaded in the iframe. */
-interface Preview {
-  /** Tells one load from another, also of the same address. */
-  readonly key: string;
-  readonly src: string;
-  /** The entry it opens on. The others are switched to by message, which loads far less. */
-  readonly startId: string;
-}
+/** How long one that has spoken before may take to say that it is still there. */
+const confirmWithinMs = 3000;
 
 export interface LiveStory {
   readonly frame: RefObject<HTMLIFrameElement | null>;
@@ -41,62 +36,6 @@ export interface LiveStory {
 
 type Prepared = Extract<PreviewEvent, { kind: 'prepared' }>;
 
-const viewModeOf = (entry: StorybookEntry): 'story' | 'docs' =>
-  entry.type === 'docs' ? 'docs' : 'story';
-
-/** What is in the iframe, and what was asked for when it was loaded. */
-interface Loaded {
-  readonly storybook: PublishedStorybook;
-  readonly preview: Preview;
-  readonly entryId: string;
-  readonly reloads: number;
-  /** How many pages the iframe has shown. The first is the preview; any other took its place. */
-  readonly pages: number;
-}
-
-function load(
-  storybook: PublishedStorybook,
-  entry: StorybookEntry,
-  reloads: number,
-  key: string,
-): Loaded {
-  const search = new URLSearchParams({ id: entry.id, viewMode: viewModeOf(entry) });
-  const src = `${storybook.baseUrl}iframe.html?${search.toString()}`;
-  const preview = { key, src, startId: entry.id };
-  return { storybook, preview, entryId: entry.id, reloads, pages: 0 };
-}
-
-/**
- * The page to have in the iframe. It stays while the reader goes from story to story, unless it is
- * asked for again, has gone, or came by a link that has been renewed since (they work for a few
- * hours). In the last case the next story starts on the new link, and never the one on screen,
- * which would lose what was typed into it.
- */
-function usePreview(
-  storybook: PublishedStorybook,
-  entry: StorybookEntry,
-  reloads: number,
-): Loaded & { readonly gone: boolean; readonly onLoad: () => void } {
-  const [loaded, setLoaded] = useState(() => load(storybook, entry, reloads, '0'));
-  const gone = loaded.pages > 1;
-  const next = loaded.entryId !== entry.id;
-  if (
-    loaded.reloads !== reloads ||
-    (next && (gone || loaded.storybook.baseUrl !== storybook.baseUrl))
-  ) {
-    setLoaded(load(storybook, entry, reloads, String(Number(loaded.preview.key) + 1)));
-  } else if (next) {
-    setLoaded({ ...loaded, entryId: entry.id });
-  }
-  return {
-    ...loaded,
-    gone,
-    onLoad: () => {
-      setLoaded((before) => ({ ...before, pages: before.pages + 1 }));
-    },
-  };
-}
-
 /** Calls `onEvent` with what the preview in `frame` says, and with nothing anybody else does. */
 function usePreviewEvents(
   frame: RefObject<HTMLIFrameElement | null>,
@@ -116,6 +55,21 @@ function usePreviewEvents(
       window.removeEventListener('message', onMessage);
     };
   }, [frame, onEvent]);
+}
+
+/** What the preview has told of its story, and which load of it that was. */
+interface Heard {
+  readonly key: string;
+  readonly prepared?: Prepared;
+}
+
+function heardNow(before: Heard, event: PreviewEvent, key: string): Heard {
+  const prepared = before.key === key ? before.prepared : undefined;
+  if (event.kind === 'prepared') return { key, prepared: event };
+  if (event.kind === 'args' && event.storyId === prepared?.storyId) {
+    return { key, prepared: { ...prepared, args: event.args } };
+  }
+  return prepared ? { key, prepared } : { key };
 }
 
 /** Whether the preview has been silent for too long since it was loaded. */
@@ -143,6 +97,53 @@ function ask<Type extends keyof PreviewRequests>(
   frame.current?.contentWindow?.postMessage(previewRequest(type, payload), '*');
 }
 
+/**
+ * Asks a preview that is in doubt for the story it already shows, which Storybook answers without
+ * drawing it again, and settles that it has gone when no answer comes. One that never spoke is not
+ * asked: it may still be loading, and `useSilence` waits for it.
+ */
+function useDoubt(
+  frame: RefObject<HTMLIFrameElement | null>,
+  { standing, loads, settle }: PreviewFrame,
+  running: boolean,
+  { storyId, viewMode }: PreviewRequests['setCurrentStory'],
+): void {
+  const asks = running && standing === 'doubted';
+  useEffect(() => {
+    if (!asks) return undefined;
+    ask(frame, 'setCurrentStory', { storyId, viewMode });
+    const timer = setTimeout(() => {
+      settle('gone');
+    }, confirmWithinMs);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [frame, asks, loads, storyId, viewMode, settle]);
+}
+
+/** Hears the preview out: what it has told, for as long as it is the one in the iframe. */
+function useHeard(
+  frame: RefObject<HTMLIFrameElement | null>,
+  { preview, settle }: PreviewFrame,
+  { storyId, viewMode }: PreviewRequests['setCurrentStory'],
+): Heard {
+  const [heard, setHeard] = useState<Heard>({ key: '' });
+  const { key, startId } = preview;
+  const onEvent = useMemo(
+    () => (event: PreviewEvent) => {
+      settle('sure');
+      if (event.kind === 'selected' && event.storyId === startId && storyId !== startId) {
+        // It has only now opened the story in its address, and the reader has moved on since.
+        ask(frame, 'setCurrentStory', { storyId, viewMode });
+      }
+      setHeard((before) => heardNow(before, event, key));
+    },
+    [frame, key, settle, startId, storyId, viewMode],
+  );
+  usePreviewEvents(frame, onEvent);
+  return heard;
+}
+
 function useArgRows(prepared: Prepared | undefined): readonly ArgRow[] | undefined {
   return useMemo(() => prepared && argRows(prepared.argTypes, prepared.args), [prepared]);
 }
@@ -164,38 +165,22 @@ export function useLiveStory(
   reloads: number,
 ): LiveStory {
   const frame = useRef<HTMLIFrameElement>(null);
-  const { preview, storybook, gone, onLoad } = usePreview(published, entry, reloads);
-  const [heard, setHeard] = useState<{ key: string; prepared?: Prepared }>({ key: '' });
+  const inFrame = usePreview(published, entry, reloads);
+  const { preview, storybook, onLoad } = inFrame;
+  const { key } = preview;
+  const gone = inFrame.standing === 'gone';
   const { id: storyId } = entry;
   const viewMode = viewModeOf(entry);
-  const { key, startId } = preview;
 
   useEffect(() => {
-    // Lost while the preview is still loading: see `selected` below.
+    // Lost while the preview is still loading: see `selected` in `useHeard`.
     ask(frame, 'setCurrentStory', { storyId, viewMode });
   }, [key, storyId, viewMode]);
 
-  const onEvent = useMemo(
-    () => (event: PreviewEvent) => {
-      if (event.kind === 'selected' && event.storyId === startId && storyId !== startId) {
-        // It has only now opened the story in its address, and the reader has moved on since.
-        ask(frame, 'setCurrentStory', { storyId, viewMode });
-      }
-      setHeard((before) => {
-        const prepared = before.key === key ? before.prepared : undefined;
-        if (event.kind === 'prepared') return { key, prepared: event };
-        if (event.kind === 'args' && event.storyId === prepared?.storyId) {
-          return { key, prepared: { ...prepared, args: event.args } };
-        }
-        return prepared ? { key, prepared } : { key };
-      });
-    },
-    [key, startId, storyId, viewMode],
-  );
-  usePreviewEvents(frame, onEvent);
-
+  const heard = useHeard(frame, inFrame, { storyId, viewMode });
   const running = heard.key === key && !gone;
   const silent = useSilence(key, running);
+  useDoubt(frame, inFrame, running, { storyId, viewMode });
   const prepared = running && heard.prepared?.storyId === storyId ? heard.prepared : undefined;
   return {
     frame,

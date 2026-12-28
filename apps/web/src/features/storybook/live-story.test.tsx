@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { queryKeys } from '../../api-client/index.ts';
 import { project, publishedStorybook } from '../../test/fixtures.ts';
 import { apiState } from '../../test/msw.ts';
-import { liveFrame, say } from '../../test/preview.ts';
+import { liveFrame, requestsTo, say } from '../../test/preview.ts';
 import { renderApp } from '../../test/render.tsx';
 
 // The live story as a whole, on its page, with a test in the place of the preview in the iframe.
@@ -19,18 +19,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
 });
-
-/** What the page asks of the preview from here on: the type and the payload of each request. */
-function requestsTo(iframe: HTMLIFrameElement): [string, unknown][] {
-  const requests: [string, unknown][] = [];
-  const preview = iframe.contentWindow;
-  if (preview === null) throw new Error('the iframe has no window');
-  vi.spyOn(preview, 'postMessage').mockImplementation((data: unknown) => {
-    const { event } = JSON.parse(String(data)) as { event: { type: string; args: unknown[] } };
-    requests.push([event.type, event.args[0]]);
-  });
-  return requests;
-}
 
 const argTypes = {
   label: { control: { type: 'text' } },
@@ -153,55 +141,6 @@ describe('going from story to story', () => {
     ]);
     say(iframe, 'currentStoryWasSet', { storyId: 'button--secondary' });
     expect(requests).toHaveLength(1);
-  });
-});
-
-describe('a story that is loaded again', () => {
-  it('starts afresh, and with what the server has now', async () => {
-    renderApp(page);
-    const iframe = await liveFrame();
-    say(iframe, 'storyPrepared', prepared('button--primary'));
-
-    fireEvent.click(screen.getByRole('button', { name: 'Reload story' }));
-
-    const next = await liveFrame();
-    expect(next).not.toBe(iframe);
-    expect(next.src).toBe(iframe.src);
-    expect(screen.getByText('Starting the Storybook…')).toBeInTheDocument();
-  });
-
-  it('is offered once another page has taken the place of the preview', async () => {
-    renderApp(page);
-    const iframe = await liveFrame();
-    fireEvent.load(iframe);
-    say(iframe, 'storyPrepared', prepared('button--primary'));
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-
-    fireEvent.load(iframe);
-
-    expect(screen.getByRole('alert')).toHaveTextContent('The story opened another page');
-    // Whoever is in the frame now is not listened to.
-    expect(screen.queryByLabelText('label')).not.toBeInTheDocument();
-    say(iframe, 'storyPrepared', prepared('button--primary'));
-    expect(screen.queryByLabelText('label')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(await liveFrame()).not.toBe(iframe);
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-  });
-
-  it('is what the next story does when the preview has gone', async () => {
-    renderApp(page);
-    const iframe = await liveFrame();
-    fireEvent.load(iframe);
-    fireEvent.load(iframe);
-
-    fireEvent.keyDown(window, { key: 'j' });
-
-    await screen.findByRole('heading', { name: 'Button : Secondary' });
-    const next = await liveFrame();
-    expect(next).not.toBe(iframe);
-    expect(next.src).toContain('id=button--secondary');
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 });
 

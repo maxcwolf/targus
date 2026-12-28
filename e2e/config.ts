@@ -21,7 +21,7 @@ export const e2eConfig = {
   port: env.E2E_PORT,
   /** Where the GitHub stub (support/github-stub.ts) listens; the Worker's GitHub origins. */
   githubStubPort: env.E2E_GITHUB_STUB_PORT,
-  /** Run hostile-storybook.spec.ts in WebKit and Firefox, instead of the suite in Chromium. */
+  /** Run the specs of a story in its sandbox in WebKit and Firefox, not the suite in Chromium. */
   otherBrowsers: env.E2E_OTHER_BROWSERS,
   /** `ADMIN_TOKEN` of the local Worker, set with `wrangler dev --var` by playwright.config.ts. */
   adminToken: 'e2e-admin-token',

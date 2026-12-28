@@ -97,7 +97,11 @@ in the shape it expects (`apps/web/src/features/storybook/channel.ts`). Names an
 as text, marks for functions are never evaluated, and no message can change the address or call the
 API. What the UI sends has no origin to be addressed to (`"*"`), so it holds only story ids and the
 values typed into the controls. An iframe that loads a second page is no longer the preview: the
-review UI stops listening to it and offers to load the story again. Titles and values can also be made
+review UI stops listening to it and offers to load the story again. The `load` event alone does not
+tell, since Safari also sends one when a story goes to a `#` of its own page or when a frame inside the
+story is refused. So after another `load` the preview is asked for the story it already shows, and has
+three seconds to answer. A page that answers in its place gains nothing by it: the story could have said
+the same, and is trusted no more. Titles and values can also be made
 to be too deep to walk, so the tree of stories ends at a fixed depth and such a value is not written
 out.
 

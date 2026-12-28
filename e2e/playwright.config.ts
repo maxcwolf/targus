@@ -20,7 +20,8 @@ const webServerCommand = [...workerSetupCommands(worker), workerDevCommand(worke
 
 const chromium = { name: 'chromium', use: { ...devices['Desktop Chrome'] } };
 // What a sandbox lets through is decided by the browser, and they differ (ADR 0052).
-const testMatch = 'hostile-storybook.spec.ts';
+// So does what they tell of the page in an iframe, which the live story goes by.
+const testMatch = ['hostile-storybook.spec.ts', 'live-story.spec.ts'];
 const otherBrowsers = [
   { name: 'webkit', use: { ...devices['Desktop Safari'] }, testMatch },
   { name: 'firefox', use: { ...devices['Desktop Firefox'] }, testMatch },

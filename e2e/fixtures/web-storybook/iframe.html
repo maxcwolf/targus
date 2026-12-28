@@ -121,7 +121,8 @@
         };
         const asked = {
           setCurrentStory: ({ storyId }) => {
-            if (storyId === id) return;
+            // Storybook draws the story it already shows no second time, but it does answer.
+            if (storyId === id) return tell('currentStoryWasSet', { storyId, viewMode: 'story' });
             id = storyId;
             open();
           },
