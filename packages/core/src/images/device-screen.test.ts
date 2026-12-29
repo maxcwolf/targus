@@ -27,7 +27,8 @@ function withBar(
       png.data.set([shade, shade, shade, 255], (row * width + column) * 4);
     }
   }
-  return new Uint8Array(PNG.sync.write(png));
+  // Without filters and hardly compressed: a slow machine would spend the test's time on that.
+  return new Uint8Array(PNG.sync.write(png, { filterType: 0, deflateLevel: 1 }));
 }
 
 describe('homeIndicatorRegions', () => {

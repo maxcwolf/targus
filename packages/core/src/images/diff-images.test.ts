@@ -29,7 +29,8 @@ function makePng(width: number, height: number, background: Rgba, rects: Rect[] 
       png.data.set(rect?.color ?? background, (y * width + x) * 4);
     }
   }
-  return new Uint8Array(PNG.sync.write(png));
+  // Without filters and hardly compressed: a slow machine would spend the test's time on that.
+  return new Uint8Array(PNG.sync.write(png, { filterType: 0, deflateLevel: 1 }));
 }
 
 describe('diffImages', () => {

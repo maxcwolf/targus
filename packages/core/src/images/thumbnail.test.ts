@@ -12,7 +12,8 @@ function encode({ width, height }: Size, pixelAt: (x: number, y: number) => Rgba
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) png.data.set(pixelAt(x, y), (y * width + x) * 4);
   }
-  return new Uint8Array(PNG.sync.write(png));
+  // Without filters and hardly compressed: a slow machine would spend the test's time on that.
+  return new Uint8Array(PNG.sync.write(png, { filterType: 0, deflateLevel: 1 }));
 }
 
 const [red, blue]: [Rgba, Rgba] = [
@@ -90,7 +91,7 @@ describe('makeThumbnail', () => {
   });
 
   it('is the same for the same image, which its hash depends on', () => {
-    const image = encode({ width: 700, height: 900 }, (x, y) => [x % 256, y % 256, 7, 255]);
+    const image = encode({ width: 700, height: 300 }, (x, y) => [x % 256, y % 256, 7, 255]);
 
     expect(makeThumbnail(image)).toEqual(makeThumbnail(image));
   });

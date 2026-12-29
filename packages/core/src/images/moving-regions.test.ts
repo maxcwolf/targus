@@ -20,7 +20,8 @@ function screen(dots: readonly Dot[] = [], width = 320, height = 640): Uint8Arra
       }
     }
   }
-  return new Uint8Array(PNG.sync.write(png));
+  // Without filters and hardly compressed: a slow machine would spend the test's time on that.
+  return new Uint8Array(PNG.sync.write(png, { filterType: 0, deflateLevel: 1 }));
 }
 
 describe('movingRegions', () => {
