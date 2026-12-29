@@ -101,9 +101,10 @@ describe('the release workflow', () => {
     const settings = [...publish.matchAll(/^ +(YARN_\w+): '?([^'\n]*)'?$/gm)].map(
       ([, name = '', value = '']) => `${name}=${value}`,
     );
+    // Yarn colours its output on GitHub, though nobody but this test reads it.
     const { stdout } = spawnSync(
       'env',
-      [...settings, 'yarn', 'config', 'get', 'npmPublishProvenance'],
+      [...settings, 'YARN_ENABLE_COLORS=false', 'yarn', 'config', 'get', 'npmPublishProvenance'],
       { cwd: repoRoot, encoding: 'utf8' },
     );
 
