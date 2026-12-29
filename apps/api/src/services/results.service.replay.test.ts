@@ -1,7 +1,7 @@
 import type { GitHubClient, SubmitResultsRequest } from '@targus/core';
 import { describe, expect, it } from 'vitest';
 
-import { createBuildRequest, newProject, sha, storyResult } from '../../test/support/fixtures.ts';
+import { prBuildRequest, newProject, sha, storyResult } from '../../test/support/fixtures.ts';
 import { createRecordingGitHub, type RecordingGitHub } from '../../test/support/github-recorder.ts';
 import { signInReviewer } from '../../test/support/in-memory-auth.ts';
 import { markUploaded } from '../../test/support/in-memory-images.ts';
@@ -16,7 +16,8 @@ import { reviewSnapshot } from './review.service.ts';
 
 const request: SubmitResultsRequest = {
   durationMs: 1,
-  threshold: 0.001,
+  skipped: [],
+  maxDiffPixels: 20,
   results: [storyResult('one'), storyResult('two')],
 };
 
@@ -25,7 +26,7 @@ async function openBuild(installationId: number | null, failCreates = 0) {
   const github = createRecordingGitHub(['octocat'], { failCreates });
   const deps = createTestDeps({ github });
   const project = await deps.projects.create(newProject('replay', { installationId }));
-  const { build } = await createBuild(deps, project, createBuildRequest(sha('a')));
+  const { build } = await createBuild(deps, project, prBuildRequest(sha('a')));
   await markUploaded(deps.images, project.id, request.results);
   return { deps, github, project, buildId: build.id };
 }
@@ -64,7 +65,7 @@ describe('submitResults replayed', () => {
 
     expect(replayed).toMatchObject({ checkRun: { id: 901 }, checkRunMissing: null });
     expect(github.creates.map(({ state }) => state)).toEqual([
-      { status: 'in_progress', summary: '2 changes awaiting review' },
+      { status: 'in_progress', summary: 'No baseline yet: 2 new snapshots awaiting review' },
     ]);
     expect(deps.builds.builds[0]?.checkRunId).toBe(901);
   });
@@ -113,7 +114,7 @@ describe('submitResults replayed while the first attempt creates the check run',
     const { github, called, release } = blockingGitHub(recording);
     const deps = createTestDeps({ github });
     const project = await deps.projects.create(newProject('replay', { installationId: 42 }));
-    const { build } = await createBuild(deps, project, createBuildRequest(sha('a')));
+    const { build } = await createBuild(deps, project, prBuildRequest(sha('a')));
     await markUploaded(deps.images, project.id, request.results);
 
     const first = submitResults(deps, project, build.id, request);

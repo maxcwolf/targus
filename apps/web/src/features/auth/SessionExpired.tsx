@@ -1,6 +1,8 @@
 import type { ReactElement } from 'react';
 
 import { signInUrl } from '../../api-client/index.ts';
+import { Banner } from '../../components/Banner.tsx';
+import { buttonClass } from '../../components/button-class.ts';
 import { useReturnTo } from './useMe.ts';
 
 /**
@@ -10,14 +12,20 @@ import { useReturnTo } from './useMe.ts';
 export function SessionExpired(): ReactElement {
   const returnTo = useReturnTo();
   return (
-    <div className="notice notice-error session-expired" role="alert">
-      <p>
-        <strong>You are signed out.</strong> Your session expired, so changes are not saved until
-        you sign in again.
-      </p>
-      <a className="button primary small" href={signInUrl(returnTo)}>
-        Sign in again
-      </a>
-    </div>
+    <Banner
+      tone="error"
+      role="alert"
+      action={
+        <a
+          className={buttonClass({ variant: 'primary', size: 'small' })}
+          href={signInUrl(returnTo)}
+        >
+          Sign in again
+        </a>
+      }
+    >
+      <strong>You are signed out.</strong> Your session expired, so changes are not saved until you
+      sign in again.
+    </Banner>
   );
 }

@@ -7,6 +7,11 @@ export interface ImageStore {
   missing(hashes: readonly string[]): Promise<string[]>;
   /** Store `bytes` under `hash`. Idempotent: storing an existing hash is a no-op. */
   put(hash: string, bytes: Uint8Array): Promise<void>;
-  /** Read the image stored under `hash`, or `null` when there is none. */
-  get(hash: string): Promise<Uint8Array | null>;
+  /**
+   * The image stored under `hash` as a stream, or `null` when there is none. A tall story is
+   * several megabytes, and a server that holds many of them at once runs out of memory (ADR 0071).
+   */
+  get(hash: string): Promise<ReadableStream<Uint8Array> | null>;
+  /** Delete the bytes under each hash. One that is not stored is ignored. */
+  delete(hashes: readonly string[]): Promise<void>;
 }

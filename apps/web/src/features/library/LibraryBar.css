@@ -1,0 +1,40 @@
+/* Which library is on screen, above both of its pages. */
+.library-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+.library-bar .select {
+  max-width: 260px;
+}
+.library-bar > .button-group {
+  margin-left: auto;
+}
+@media (width < 640px) {
+  .library-bar {
+    padding-inline: var(--space-3);
+  }
+  /* The branch, the build, the platform and the link share the first row; a target is under them. */
+  .library-bar .target {
+    order: 1;
+  }
+  .library-bar .select {
+    flex: 1 1 72px;
+    min-width: 0;
+    max-width: none;
+  }
+  /* The build has the longest word that is always there: Accepted. */
+  .library-bar .select:nth-child(1) {
+    flex-basis: 80px;
+  }
+  .library-bar .select:nth-child(2) {
+    flex-basis: 108px;
+  }
+  .library-bar .permalink-text {
+    display: none;
+  }
+}

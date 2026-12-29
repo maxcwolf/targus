@@ -1,17 +1,20 @@
-import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { createFakeClock, createFakeIdGenerator, isTargusError } from '@targus/core';
+import { createFakeClock, createFakeIdGenerator, isTargusError, TargusError } from '@targus/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { GitMetadata } from '../adapters/git.adapter.ts';
+import { InterruptedError } from '../capture/interrupt.ts';
 import { writeCaptureOutput } from '../capture/manifest.ts';
 import { loadConfig, type CliConfig } from '../config.ts';
 import { fixtureCaptureReport, writeFixtureCapture } from '../fixtures/fixture-capture.ts';
 import type { ProjectConfig } from '../project-config.ts';
 import { createFakeTargusApi, type FakeTargusApi } from '../run/targus-api.fake.ts';
+import { fakeMac } from '../run/this-mac.fake.ts';
 import type { WebCaptureOptions } from './capture-web.ts';
+import { eachDevice } from './run.fake.ts';
 import { runRun, type RunCommandDeps, type RunCommandOptions } from './run.ts';
 
 const head = 'a'.repeat(40);
@@ -21,7 +24,10 @@ const git: GitMetadata = {
   fetchBase: () => Promise.resolve(),
   headSha: () => Promise.resolve(head),
   currentBranch: () => Promise.resolve('feature/web'),
+  folder: () => Promise.resolve(''),
+  filesAt: () => Promise.resolve([]),
   isShallow: () => Promise.resolve(false),
+  headParents: () => Promise.resolve([]),
   resolveCommit: () => Promise.resolve(mergeBase),
   mergeBase: () => Promise.resolve(mergeBase),
   firstParentAncestors: () => Promise.resolve([]),
@@ -48,14 +54,15 @@ async function writeWebCapture(out: string, pixelRatio = 1): Promise<void> {
 function deps(projectConfig: ProjectConfig | null, overrides: Partial<RunCommandDeps> = {}) {
   let temp = 0;
   const value: RunCommandDeps = {
+    ...fakeMac,
     exec: () => Promise.reject(new Error('no exec in tests')),
     clock: createFakeClock(),
     ids: createFakeIdGenerator('run'),
     log: (line) => lines.push(line),
-    capture: async (options) => {
+    captureDevices: eachDevice(async (options) => {
       iosCaptures.push(options.out);
       await writeFixtureCapture(options.out, 'base', options.appearance);
-    },
+    }),
     captureWeb: async (options) => {
       webCaptures.push(options);
       await writeWebCapture(options.out, options.pixelRatio);
@@ -63,8 +70,6 @@ function deps(projectConfig: ProjectConfig | null, overrides: Partial<RunCommand
     makeTempDir: () => Promise.resolve(path.join(dir, `tmp-${(temp += 1)}`)),
     createApi: () => api,
     createGit: () => git,
-    simulatorName: () => Promise.resolve('iPhone 16'),
-    checkApp: () => Promise.resolve('co.example'),
     loadProjectConfig: () => Promise.resolve(projectConfig),
     ...overrides,
   };
@@ -117,7 +122,7 @@ afterEach(async () => {
 
 describe('runRun --platform web', () => {
   it('captures the Storybook and opens a web build named after the browser', async () => {
-    const outputs = await runRun(
+    const { builds: outputs } = await runRun(
       options({ platforms: ['web'], storybook: 'sb', limit: 1, filter: 'red' }),
       config,
       deps(null),
@@ -142,6 +147,19 @@ describe('runRun --platform web', () => {
     expect(lines).not.toContain('== web ==');
   });
 
+  it('gives a dark capture a target of its own, unless the flag or the file names one', async () => {
+    const dark = { app: 'A.app', udid: 'SIM', appearance: 'dark' } as const;
+    const targetOf = async (ios: object, flags: Partial<RunCommandOptions> = {}) => {
+      await runRun(options({ platforms: ['ios'], ...flags }), config, deps({ platforms: { ios } }));
+      return api.callsOf('createBuild').at(-1)?.request.target;
+    };
+
+    expect(await targetOf({ ...dark, appearance: 'light' })).toBe('');
+    expect(await targetOf(dark)).toBe('dark');
+    expect(await targetOf({ ...dark, target: 'ipad' })).toBe('ipad');
+    expect(await targetOf({ ...dark, target: 'ipad' }, { target: 'tablet' })).toBe('tablet');
+  });
+
   it('names the device with --device-name instead', async () => {
     await runRun(
       options({ platforms: ['web'], storybook: 'sb', deviceName: 'Chrome desktop' }),
@@ -154,7 +172,11 @@ describe('runRun --platform web', () => {
 
 describe('runRun with both platforms', () => {
   it('captures and publishes each configured platform as its own build', async () => {
-    const outputs = await runRun(options({ out: path.join(dir, 'out') }), config, deps(both));
+    const { builds: outputs } = await runRun(
+      options({ out: path.join(dir, 'out') }),
+      config,
+      deps(both),
+    );
     expect(outputs).toHaveLength(2);
     expect(iosCaptures).toEqual([path.join(dir, 'out', 'ios')]);
     expect(webCaptures.map((capture) => capture.out)).toEqual([path.join(dir, 'out', 'web')]);
@@ -166,19 +188,77 @@ describe('runRun with both platforms', () => {
   });
 
   it('publishes the other platform when one fails, then fails with the first error', async () => {
-    const failingIos = deps(both, { capture: () => Promise.reject(new Error('simulator broke')) });
+    const failingIos = deps(both, {
+      captureDevices: eachDevice(() => Promise.reject(new Error('simulator broke'))),
+    });
     expect(await messageOf(runRun(options(), config, failingIos))).toBe('simulator broke');
     expect(lines).toContain('ios failed: simulator broke');
     expect(api.callsOf('createBuild').map((call) => call.request.platform)).toEqual(['web']);
   });
 
   it('checks every platform before capturing any', async () => {
-    const noSimulator = deps(both, { simulatorName: () => Promise.resolve(null) });
+    const noSimulator = deps(both, { findSimulator: () => Promise.resolve(null) });
     expect(await messageOf(runRun(options(), config, noSimulator))).toMatch(
       /^no simulator with UDID SIM/,
     );
     expect(webCaptures).toEqual([]);
     expect(api.callsOf('createBuild')).toEqual([]);
+  });
+});
+
+describe('runRun when a capture is stopped', () => {
+  it('captures no other platform after Ctrl-C', async () => {
+    const stopped = new InterruptedError('SIGINT');
+    const stoppedIos = deps(both, { captureDevices: eachDevice(() => Promise.reject(stopped)) });
+
+    await expect(runRun(options(), config, stoppedIos)).rejects.toBe(stopped);
+    expect(webCaptures).toEqual([]);
+    expect(api.callsOf('createBuild')).toEqual([]);
+  });
+
+  it('leaves no temp directory behind when a capture fails, but never touches --out', async () => {
+    const fail = async ({ out }: { out: string }): Promise<never> => {
+      await mkdir(out);
+      throw new InterruptedError('SIGTERM');
+    };
+    const stoppedIos = deps(both, { captureDevices: eachDevice(fail) });
+    const kept = path.join(dir, 'kept');
+
+    await expect(runRun(options(), config, stoppedIos)).rejects.toThrow('SIGTERM');
+    expect(await readdir(dir)).toEqual([]);
+
+    await mkdir(kept);
+    await expect(runRun(options({ out: kept }), config, stoppedIos)).rejects.toThrow('SIGTERM');
+    expect(await readdir(kept)).toEqual(['ios']);
+  });
+});
+
+describe('runRun and the temp directory of a capture', () => {
+  const web = { platforms: ['web'], storybook: 'sb' } as const;
+
+  it('removes it once the build is published', async () => {
+    await runRun(options(web), config, deps(null));
+
+    expect(api.callsOf('submitResults')).toHaveLength(1);
+    expect(await readdir(dir)).toEqual([]);
+  });
+
+  it('keeps the capture when it cannot be published, and says how to do that', async () => {
+    const down = new TargusError('internal', 'the server is down');
+    const unreachable = { ...api, createBuild: () => Promise.reject(down) };
+    const flags = { ...web, target: 'wide', deviceName: 'Chrome' };
+
+    await expect(
+      runRun(options(flags), config, deps(null, { createApi: () => unreachable })),
+    ).rejects.toBe(down);
+
+    const kept = path.join(dir, 'tmp-1');
+    expect(lines.at(-1)).toBe(
+      'the capture is complete; to publish it without capturing again: ' +
+        `targus run --from-capture "${kept}" --device-name "Chrome" --target "wide"`,
+    );
+    await runRun(options({ fromCapture: kept }), config, deps(null));
+    expect(await readdir(dir)).toEqual(['tmp-1']);
   });
 });
 
@@ -192,6 +272,19 @@ describe('runRun --from-capture of a web capture', () => {
       device: 'chromium 141.0.1',
       pixelRatio: 2,
     });
+  });
+
+  it("publishes it under the config's names, as the run that captured it would have", async () => {
+    const capture = path.join(dir, 'web-capture');
+    await writeWebCapture(capture);
+    const named = { platforms: { ios: {}, web: { target: 'wide', deviceName: 'Chrome' } } };
+
+    await runRun(options({ fromCapture: capture }), config, deps(named));
+    await runRun(options({ fromCapture: capture, target: 'other' }), config, deps(named));
+
+    const [first, second] = api.callsOf('createBuild').map(({ request }) => request);
+    expect(first).toMatchObject({ target: 'wide', device: 'Chrome' });
+    expect(second).toMatchObject({ target: 'other', device: 'Chrome' });
   });
 
   it('refuses a capture of another platform than --platform asks for', async () => {

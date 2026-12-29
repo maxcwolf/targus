@@ -1,4 +1,9 @@
-import { needsReview, type Snapshot } from '@targus/core/browser';
+import { isReviewable, isSetAside, needsReview, type Snapshot } from '@targus/core/browser';
+
+import { hasUnresolvedComments } from '../comments/index.ts';
+import { matchesQuery } from './stories.ts';
+
+export { isReviewable };
 
 /** Every `?filter=` value. */
 const snapshotFilters = [
@@ -7,69 +12,137 @@ const snapshotFilters = [
   'approved',
   'denied',
   'unreviewed',
+  'error',
   'new',
   'removed',
   'changed',
+  'unstable',
+  'skipped',
+  'unresolved',
+  'quarantined',
 ] as const;
 export type SnapshotFilter = (typeof snapshotFilters)[number];
 
-/** The `?filter=` search param shared by the build and snapshot routes. */
+/** The `?filter=` and `?q=` search params shared by the build and snapshot routes. */
 export interface FilterSearch {
   readonly filter?: SnapshotFilter;
+  /** What to look for in the stories' names. */
+  readonly q?: string | undefined;
 }
 
-/** Captions in the build page's counter row (Chromatic's wording). */
+/** Captions of the filters in the build page's counter rows. */
 const labels: Record<SnapshotFilter, string> = {
-  all: 'Stories',
+  all: 'Snapshots',
   changes: 'Changes',
-  approved: 'Accepted',
+  approved: 'Approved',
   denied: 'Denied',
   unreviewed: 'Unreviewed',
+  error: 'Errors',
   new: 'New',
   removed: 'Removed',
   changed: 'Changed',
+  unstable: 'Unstable',
+  skipped: 'Skipped',
+  unresolved: 'Unresolved',
+  quarantined: 'Quarantined',
 };
 
 /** The big counters, and the smaller "More" filters under them. */
-export const counterFilters = ['all', 'changes', 'approved', 'denied', 'unreviewed'] as const;
-export const moreFilters = ['new', 'removed', 'changed'] as const;
+export const counterFilters = [
+  'all',
+  'changes',
+  'approved',
+  'denied',
+  'unreviewed',
+  'error',
+] as const;
+export const moreFilters = [
+  'new',
+  'removed',
+  'changed',
+  'unstable',
+  'skipped',
+  'unresolved',
+  'quarantined',
+] as const;
 
-/** Only `changed` and `new` snapshots take a decision (ADR 0004). */
-export function isReviewable(snapshot: Snapshot): boolean {
-  return needsReview(snapshot.state);
-}
+/** Most builds have none of these, so their filters are shown only when there are some. */
+const rareFilters: readonly SnapshotFilter[] = [
+  'error',
+  'unstable',
+  'skipped',
+  'unresolved',
+  'quarantined',
+];
 
 const predicates: Record<SnapshotFilter, (snapshot: Snapshot) => boolean> = {
-  changes: isReviewable,
+  changes: (s) => needsReview(s.state),
   unreviewed: (s) => isReviewable(s) && s.review === 'pending',
   approved: (s) => isReviewable(s) && s.review === 'approved',
   denied: (s) => isReviewable(s) && s.review === 'denied',
+  error: (s) => s.state === 'error',
   new: (s) => s.state === 'new',
   removed: (s) => s.state === 'removed',
   changed: (s) => s.state === 'changed',
-  all: () => true,
+  unstable: (s) => s.state === 'unstable',
+  skipped: (s) => s.state === 'skipped',
+  unresolved: hasUnresolvedComments,
+  quarantined: isSetAside,
+  // What this build captured, as `snapshotCount` counts it; the others have their own filter.
+  all: (s) => s.state !== 'removed' && s.state !== 'skipped',
 };
 
 function isFilter(value: unknown): value is SnapshotFilter {
   return snapshotFilters.some((filter) => filter === value);
 }
 
-/** TanStack Router `validateSearch` for both routes: unknown filters are dropped. */
+/**
+ * TanStack Router `validateSearch` for both routes: unknown filters and an empty query are dropped.
+ */
 export function validateFilterSearch(search: Record<string, unknown>): FilterSearch {
-  return isFilter(search.filter) ? { filter: search.filter } : {};
+  const { filter, q } = search;
+  const query = typeof q === 'string' ? q : '';
+  return {
+    ...(isFilter(filter) ? { filter } : {}),
+    ...(query.trim() === '' ? {} : { q: query }),
+  };
 }
 
+/**
+ * Whether the filter shows the snapshot. One that is set aside, since its story is quarantined, is
+ * under Quarantined only, as the build counts it.
+ */
 export function matchesFilter(snapshot: Snapshot, filter: SnapshotFilter): boolean {
+  if (filter !== 'all' && isSetAside(snapshot)) return filter === 'quarantined';
   return predicates[filter](snapshot);
 }
 
-/** Without `?filter=`, open on the unreviewed changes when there are any, else on everything. */
+/** Whether the snapshot waits for a reviewer. */
+export function isUnreviewed(snapshot: Snapshot): boolean {
+  return matchesFilter(snapshot, 'unreviewed');
+}
+
+/**
+ * Without `?filter=`, open on what needs someone: the stories that failed to render, which fail the
+ * build, then the unreviewed changes, then the denied ones, else every story.
+ */
 export function effectiveFilter(
   filter: SnapshotFilter | undefined,
   snapshots: readonly Snapshot[],
 ): SnapshotFilter {
   if (filter) return filter;
-  return snapshots.some(predicates.unreviewed) ? 'unreviewed' : 'all';
+  if (snapshots.some((s) => matchesFilter(s, 'error'))) return 'error';
+  if (snapshots.some(isUnreviewed)) return 'unreviewed';
+  return snapshots.some((s) => matchesFilter(s, 'denied')) ? 'denied' : 'all';
+}
+
+/**
+ * The filter that shows what a finished review decided: the changes, or the removed stories where a
+ * reviewer had to confirm those, which are most of such a build.
+ */
+export function reviewedFilter(snapshots: readonly Snapshot[]): SnapshotFilter {
+  const removals = snapshots.some((s) => predicates.removed(s) && isReviewable(s));
+  return removals ? 'removed' : 'changes';
 }
 
 export interface FilterTab {
@@ -78,61 +151,33 @@ export interface FilterTab {
   readonly count: number;
 }
 
-/** Tab descriptors with how many snapshots each filter shows. */
+/** The filters to offer, with how many snapshots each shows. */
 export function filterTabs(
   snapshots: readonly Snapshot[],
   ids: readonly SnapshotFilter[],
+  active: SnapshotFilter,
 ): FilterTab[] {
-  return ids.map((id) => ({
-    id,
-    label: labels[id],
-    count: snapshots.filter(predicates[id]).length,
-  }));
-}
-
-/** Storybook's component title, else the part of the story id before `--`. */
-export function componentTitle(snapshot: Pick<Snapshot, 'title' | 'storyId'>): string {
-  return snapshot.title ?? snapshot.storyId.split('--')[0] ?? snapshot.storyId;
-}
-
-/** Storybook's story name, else the story id. */
-export function storyName(snapshot: Pick<Snapshot, 'name' | 'storyId'>): string {
-  return snapshot.name ?? snapshot.storyId;
-}
-
-/** The story name, with the variant when it is not the default one: "Primary (ax5)". */
-export function storyNameWithVariant(
-  snapshot: Pick<Snapshot, 'name' | 'storyId' | 'variant'>,
-): string {
-  const name = storyName(snapshot);
-  return snapshot.variant === 'default' ? name : `${name} (${snapshot.variant})`;
-}
-
-export interface SnapshotGroup {
-  readonly title: string;
-  readonly snapshots: readonly Snapshot[];
-}
-
-/** Groups snapshots by component title, keeping the order they arrived in. */
-export function groupByTitle(snapshots: readonly Snapshot[]): SnapshotGroup[] {
-  const groups = new Map<string, Snapshot[]>();
-  for (const snapshot of snapshots) {
-    const title = componentTitle(snapshot);
-    const group = groups.get(title);
-    if (group) group.push(snapshot);
-    else groups.set(title, [snapshot]);
-  }
-  return [...groups].map(([title, members]) => ({ title, snapshots: members }));
+  return ids
+    .map((id) => ({
+      id,
+      label: labels[id],
+      count: snapshots.filter((s) => matchesFilter(s, id)).length,
+    }))
+    .filter(({ id, count }) => count > 0 || id === active || !rareFilters.includes(id));
 }
 
 /**
- * The snapshots `j`/`k` step through: the filter's matches in build order, plus the snapshot
- * being viewed even when a decision just moved it out of the filter, so its neighbours stay put.
+ * The snapshots `j`/`k` step through: the matches of the filter and the search in build order, plus
+ * the snapshot being viewed even when a decision just moved it out of the filter, so its neighbours
+ * stay put.
  */
 export function navigationList(
   snapshots: readonly Snapshot[],
   filter: SnapshotFilter,
   currentId: string,
+  query = '',
 ): Snapshot[] {
-  return snapshots.filter((s) => s.id === currentId || matchesFilter(s, filter));
+  return snapshots.filter(
+    (s) => s.id === currentId || (matchesFilter(s, filter) && matchesQuery(s, query)),
+  );
 }

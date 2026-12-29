@@ -5,7 +5,8 @@ import { act, createElement, useState, type ReactElement } from 'react';
 import { create, type ReactTestRenderer } from 'react-test-renderer';
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { onDevice, StoryTree } from './on-device.ts';
+import { onDevice } from './on-device.ts';
+import { StoryTree } from './story-tree.ts';
 
 beforeEach(() => {
   Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true);

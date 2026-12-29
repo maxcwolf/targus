@@ -2,7 +2,15 @@
 
 ## Status
 
-accepted
+accepted, amended by [0062](0062-a-device-capture-holds-the-simulator-still.md)
+
+## Amended by
+
+A capture puts the simulator settings it changed back when it ends. The notice services are the
+exception and stay off, as decided here.
+
+Xcode 27.2 prints `lastUsedAt` where this decision found `lastBootedAt`. A simulator that has either
+is not on its first boot.
 
 ## Date
 

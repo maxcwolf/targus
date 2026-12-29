@@ -1,0 +1,1 @@
+ALTER TABLE `project_images` ADD `thumbnail_hash` text;

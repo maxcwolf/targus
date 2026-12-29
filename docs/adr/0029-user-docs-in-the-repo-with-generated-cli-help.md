@@ -2,7 +2,7 @@
 
 ## Status
 
-accepted, amended 2026-11-07
+accepted, amended 2026-11-07 and 2026-12-26
 
 ## Date
 
@@ -47,7 +47,11 @@ fails `yarn check` when they differ from the CLI's output (ADR 0009). The packag
 - Changing a flag's description means running `yarn workspace @targus/cli build && yarn docs:cli`
   before `yarn check` passes.
 - Prose around the generated blocks (the environment, exit codes, the troubleshooting messages)
-  is still written by hand and can drift.
+  is still written by hand and can drift. (Amended 2026-12-26: `scripts/docs.test.mjs` now fails when a
+  link or an anchor leads nowhere, when a command in the user documentation, or a flag of one, is not
+  one that the CLI has, or when the troubleshooting guide quotes a message that no source file has. A test
+  beside `targus init` holds the workflow and the scripts in the guides, and the steps of `action.yml`, to
+  what `init` writes.)
 - The npm README links into the repository, which readers without access to it cannot follow
   until the docs site is published. (Amended 2026-11-07: the repository is public, so anyone can
   follow these links; the cost is gone.)

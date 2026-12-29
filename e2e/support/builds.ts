@@ -35,19 +35,29 @@ export interface PublishTarget {
 }
 
 /**
- * Create a project for `repo` with the e2e installation (so check runs and membership go to the
- * GitHub stub), write both fixture captures under `dir`, and publish a main build (all three
- * stories new) on the checkout's `mainSha`, where it is the baseline of a later PR build once
- * accepted.
+ * Create a project for `repo` with the e2e installation, so check runs and membership go to the
+ * GitHub stub, and write both fixture captures under `dir`.
+ */
+async function createDemoProject(
+  request: APIRequestContext,
+  { repo, dir }: PublishTarget,
+): Promise<string> {
+  const token = await createProject(request, repo, e2eConfig.installationId);
+  await writeFixtureCapture(path.join(dir, 'base'), 'base');
+  await writeFixtureCapture(path.join(dir, 'changed'), 'changed');
+  return token;
+}
+
+/**
+ * Publish a new project's first build, a main build on the checkout's `mainSha`: its three stories
+ * are accepted at once, and it is the baseline of a later PR build.
  */
 export async function publishMainBuild(
   request: APIRequestContext,
   target: PublishTarget,
 ): Promise<Published> {
   const { apiUrl, repo, dir, checkout } = target;
-  const token = await createProject(request, repo, e2eConfig.installationId);
-  await writeFixtureCapture(path.join(dir, 'base'), 'base');
-  await writeFixtureCapture(path.join(dir, 'changed'), 'changed');
+  const token = await createDemoProject(request, target);
   const main = await targusRun(
     token,
     [
@@ -64,8 +74,26 @@ export async function publishMainBuild(
   return { repo, token, apiUrl, mainBuildId: main.buildId, dir, checkout };
 }
 
-/** Publish a PR build on the checkout's HEAD in which one story (Fixture/Solid : Red) changed. */
-export async function publishPrBuild(published: Published): Promise<string> {
+/**
+ * Publish a PR build in a new project that has no baseline, so its three stories all wait for a
+ * review. Answers the build's id.
+ */
+export async function publishNewStories(
+  request: APIRequestContext,
+  target: PublishTarget,
+): Promise<string> {
+  const { apiUrl, dir, checkout } = target;
+  const token = await createDemoProject(request, target);
+  const line = ['--branch', 'feature/first', '--pr', '6', '--sha', checkout.headSha];
+  const capture = ['--from-capture', path.join(dir, 'base')];
+  return (await targusRun(token, [...cliFlags(apiUrl), ...capture, ...line], checkout.dir)).buildId;
+}
+
+/**
+ * Publish a PR build on the checkout's HEAD in which one story (Fixture/Solid : Red) changed. Under a
+ * `target` of its own it has no baseline, so all three stories are new.
+ */
+export async function publishPrBuild(published: Published, target?: string): Promise<string> {
   const pr = await targusRun(
     published.token,
     [
@@ -78,6 +106,7 @@ export async function publishPrBuild(published: Published): Promise<string> {
       '7',
       '--sha',
       published.checkout.headSha,
+      ...(target === undefined ? [] : ['--target', target]),
     ],
     published.checkout.dir,
   );

@@ -1,6 +1,7 @@
 import { isTargusError } from '@targus/core';
 
 import { ExecError } from '../adapters/exec.adapter.ts';
+import { InterruptedError } from '../capture/interrupt.ts';
 import { exitCodeFor, failureExitCode } from './exit-codes.ts';
 import { explainSystemError, type Explanation } from './system-error.ts';
 import { summarizeIssues, zodIssues } from './zod-summary.ts';
@@ -58,12 +59,17 @@ function lines(headline: string, ...rest: (string | undefined)[]): string {
   return [`error: ${headline}`, ...indented].join('\n');
 }
 
+/** What a TargusError says of the error under it, such as why the server cannot be reached. */
+export function causeOf(error: unknown): Explanation | null {
+  return isTargusError(error) ? explainChain(error.cause) : null;
+}
+
 function describe(error: unknown): ErrorReport {
   if (isTargusError(error)) {
-    const cause = explainChain(error.cause);
+    const cause = causeOf(error);
     return {
       message: lines(error.message, cause?.summary, cause?.hint),
-      exitCode: exitCodeFor(error.code),
+      exitCode: error instanceof InterruptedError ? error.exitCode : exitCodeFor(error.code),
       code: `targus.${error.code}`,
     };
   }
@@ -92,6 +98,11 @@ function stackTrace(error: unknown): string {
       return index === 0 ? text : `caused by: ${text}`;
     })
     .join('\n');
+}
+
+/** The exit code a command that throws `error` ends with. */
+export function exitCodeOf(error: unknown): number {
+  return describe(error).exitCode;
 }
 
 /**

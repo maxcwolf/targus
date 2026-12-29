@@ -2,11 +2,15 @@
 
 ## Status
 
-accepted, amended 2026-11-06 and by [0036](0036-builds-belong-to-a-platform.md)
+accepted, amended 2026-11-06, by [0036](0036-builds-belong-to-a-platform.md), by
+[0071](0071-a-tall-story-is-laid-out-on-a-taller-surface.md) and by
+[0072](0072-android-over-adb-one-session-per-setting.md)
 
 ## Amended by
 
-The decision still holds: v1 captures iOS only. Two statements in the text below were built
+Android is captured too, in beta: see [ADR 0072](0072-android-over-adb-one-session-per-setting.md).
+
+The rest of the decision holds. Three statements in the text below were built
 differently or overtaken:
 
 - **Pinning the device and runtime.** There is no project config file. Each build stores one
@@ -18,6 +22,9 @@ differently or overtaken:
   (`targus/<platform>`) and the library are per platform, and builds without one are `ios`. The
   data model no longer assumes iOS, and the review UI shows captures at actual size by the
   build's pixel ratio rather than at 3x. See [ADR 0036](0036-builds-belong-to-a-platform.md).
+
+- **One screen for each story.** A story that is taller than the screen is captured whole. See
+  [ADR 0071](0071-a-tall-story-is-laid-out-on-a-taller-surface.md).
 
 ## Date
 

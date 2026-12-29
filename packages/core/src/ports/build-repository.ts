@@ -1,4 +1,5 @@
-import type { Build, Platform } from '../contracts/build.ts';
+import type { BuildScope } from '../baseline/resolve-baseline.ts';
+import type { Build } from '../contracts/build.ts';
 import type { Snapshot } from '../contracts/snapshot.ts';
 
 /** Fields the caller supplies when a build is opened; the repository assigns `number`. */
@@ -14,13 +15,13 @@ export interface BuildRepository {
   /** Read one build of a project, or `null` when it does not exist in that project. */
   findById(projectId: string, buildId: string): Promise<Build | null>;
   /**
-   * The most recent successful build of `platform` whose sha is the first of `shas` that has one.
-   * Used for baseline resolution: `shas` is the merge base followed by its first-parent
-   * ancestors, and a build of one platform is never the baseline of another (ADR 0036).
+   * The baseline of a build of `scope`, as `resolveBaseline` picks it: the best build that can be
+   * one on the first of `shas` that has any. `shas` is the merge base followed by its first-parent
+   * ancestors. A build of another platform or target is never a baseline (ADR 0056).
    */
-  findLatestSuccessfulForShas(
+  findBaselineForShas(
     projectId: string,
-    platform: Platform,
+    scope: BuildScope,
     shas: readonly string[],
   ): Promise<Build | null>;
   /** Every snapshot of a build. */

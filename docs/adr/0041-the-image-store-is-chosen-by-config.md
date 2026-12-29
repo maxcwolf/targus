@@ -2,7 +2,13 @@
 
 ## Status
 
-accepted
+accepted, amended 2026-12-26
+
+## Amended by
+
+- **A missing key without list permission** is covered now: S3 answers a HEAD for it with 403, which
+  `put` reads as "not there". The key needs no `s3:ListBucket`, but it does need `s3:DeleteObject`, for
+  the job of [ADR 0060](0060-what-a-build-costs-and-how-long-it-is-kept.md).
 
 ## Date
 

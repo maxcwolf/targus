@@ -1,0 +1,59 @@
+.shell {
+  display: flex;
+  min-height: calc(100vh - var(--topbar-h));
+}
+.page {
+  flex: 1;
+  min-width: 0;
+  max-width: 1200px;
+  padding: clamp(var(--space-4), 2.5vw, var(--space-6));
+}
+.page-wide {
+  max-width: none;
+  padding: 0;
+}
+/* An error in place of the page, which has no padding of its own to keep it off the edges. */
+.page-wide > .panel {
+  width: calc(100% - 2 * var(--space-4));
+}
+/* Until it is known who is there. Seen only when that takes long, or it would flicker each time. */
+.page-waiting {
+  animation: appear 0s 300ms both;
+}
+.page-wide > .page-waiting {
+  padding-inline: var(--space-4);
+}
+@keyframes appear {
+  from {
+    visibility: hidden;
+  }
+}
+/* On the page only while it has focus: the first press of Tab shows it. */
+.skip-link {
+  position: fixed;
+  top: var(--space-2);
+  left: var(--space-2);
+  z-index: 40;
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-raised);
+  color: var(--text);
+  font-weight: 700;
+}
+.skip-link:not(:focus) {
+  clip-path: inset(50%);
+  pointer-events: none;
+}
+@media (width < 640px) {
+  .shell {
+    padding-bottom: var(--rail-h);
+  }
+  .shell.focused {
+    --rail-h: 0px;
+  }
+  .shell.focused > .rail {
+    display: none;
+  }
+}

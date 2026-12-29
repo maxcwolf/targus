@@ -2,6 +2,7 @@ import {
   createFakeClock,
   createFakeDeviceDriver,
   createFakeStorybookChannel,
+  maxStoryErrorLength,
   StoryResult,
   SubmitResultsRequest,
   type StorybookChannel,
@@ -10,7 +11,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { WsStorybookChannel } from '../adapters/ws-channel.adapter.ts';
 import { connectApp } from '../adapters/ws-channel.scripted-app.ts';
-import { captureStories, noErrorMessage, type CaptureResult } from '../capture/capture-stories.ts';
+import { captureStories, type CaptureResult } from '../capture/capture-stories.ts';
+import { noErrorMessage } from '../capture/story-error.ts';
 import { errorResult } from './story-result.ts';
 
 // A story that throws `new Error()` reports an empty message. The server refuses an error result
@@ -34,8 +36,14 @@ function capture(channel: StorybookChannel) {
     clock: createFakeClock(),
     sleep: () => Promise.resolve(),
     hash: () => 'h',
-    compareImages: () => ({ ratio: 0, diffPng: null }),
+    compareImages: () => ({ ratio: 0, diffPixels: 0, sizeChanged: false, diffPng: null }),
   });
+}
+
+/** The capture of a story that threw `error`. */
+function failedWith(error: string): CaptureResult {
+  const nothing = { png: null, hash: null, width: 0, height: 0, renderMs: 0, captureMs: 0 };
+  return { ...story, ...nothing, attempts: 0, stable: false, blank: null, error };
 }
 
 /** The results body for `stories`, as `targus run` would submit it, checked by the contract. */
@@ -43,7 +51,7 @@ function submitted(stories: readonly CaptureResult[]) {
   return SubmitResultsRequest.safeParse({
     results: stories.map((story) => errorResult(story, undefined)),
     durationMs: 1,
-    threshold: 0.001,
+    maxDiffPixels: 20,
   });
 }
 
@@ -80,20 +88,14 @@ describe('a story error with an empty message', () => {
   });
 
   it('is replaced in a capture an older CLI wrote with the empty message kept', () => {
-    const captured: CaptureResult = {
-      ...story,
-      png: null,
-      hash: null,
-      width: 0,
-      height: 0,
-      renderMs: 0,
-      captureMs: 0,
-      attempts: 0,
-      stable: false,
-      blank: null,
-      error: ' ',
-    };
+    expect(StoryResult.parse(errorResult(failedWith(' '), undefined)).error).toBe(noErrorMessage);
+  });
+});
 
-    expect(StoryResult.parse(errorResult(captured, undefined)).error).toBe(noErrorMessage);
+describe('a story error with a huge message', () => {
+  it('is cut to what the server keeps before it is sent', () => {
+    const captured = failedWith('x'.repeat(2_000_000));
+
+    expect(errorResult(captured, undefined).error).toHaveLength(maxStoryErrorLength);
   });
 });

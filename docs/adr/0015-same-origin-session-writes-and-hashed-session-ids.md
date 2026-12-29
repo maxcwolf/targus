@@ -2,7 +2,12 @@
 
 ## Status
 
-accepted
+accepted, amended by [0052](0052-published-storybooks-run-in-a-sandbox.md) and [0053](0053-access-follows-the-github-account.md)
+
+## Amended by
+
+- [0052](0052-published-storybooks-run-in-a-sandbox.md): reads are checked too. Unless it is a tab's own page, a request with the session cookie that says it is not `same-origin` gets 403.
+- [0053](0053-access-follows-the-github-account.md): over HTTPS the cookies are named `__Host-…`, and each sign-in has a state cookie of its own.
 
 ## Date
 

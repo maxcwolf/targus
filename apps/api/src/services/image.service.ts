@@ -2,6 +2,7 @@ import { ImageHash, TargusError, type UploadImageResponse } from '@targus/core';
 
 import { sha256Hex } from '../lib/sha256.ts';
 import { canAccessOrg, checkOrSkip, logUnchecked, type UncheckedOrg } from './access.service.ts';
+import type { UploaderOrg } from '../ports/image-repository.ts';
 import type { Project } from '../ports/project-repository.ts';
 import type { ServiceDeps } from './deps.ts';
 import type { Principal, Reviewer } from './principal.ts';
@@ -9,7 +10,7 @@ import { readPngDimensions } from './png.ts';
 
 type ImageDeps = Pick<ServiceDeps, 'clock' | 'images' | 'imageStore'>;
 
-function parseHash(hash: string): string {
+export function parseHash(hash: string): string {
   const parsed = ImageHash.safeParse(hash);
   if (!parsed.success)
     throw new TargusError('bad_request', 'expected a lowercase sha256 hex digest');
@@ -52,8 +53,8 @@ type ReadImageDeps = Pick<
 
 /**
  * Whether a project of an org the reviewer belongs to uploaded the image. One query finds every
- * such org with the reviewer's cached membership. Orgs with a cached answer go first, so GitHub
- * is usually asked only when the cache grants nothing. An org whose membership cannot be checked
+ * such org with the reviewer's cached membership. The orgs that had them as a member go first, so
+ * GitHub is usually asked only when the cache grants nothing. An org whose membership cannot be checked
  * grants nothing, and the next org is tried; when none grants, those orgs are logged once.
  */
 async function reviewerMayRead(
@@ -62,11 +63,10 @@ async function reviewerMayRead(
   hash: string,
 ): Promise<boolean> {
   const uploaders = await deps.images.uploaderOrgs(hash, reviewer.user.id);
-  const cachedFirst = [...uploaders].sort(
-    (a, b) => Number(a.membership === null) - Number(b.membership === null),
-  );
+  const wasMember = ({ membership }: UploaderOrg): boolean => membership?.member === true;
+  const membersFirst = [...uploaders].sort((a, b) => Number(wasMember(b)) - Number(wasMember(a)));
   const unchecked: UncheckedOrg[] = [];
-  for (const org of cachedFirst) {
+  for (const org of membersFirst) {
     const access = await checkOrSkip(org.githubOrg, () =>
       canAccessOrg(deps, reviewer, org, () => Promise.resolve(org.membership)),
     );
@@ -87,7 +87,7 @@ async function projectMayRead(
 }
 
 /**
- * `GET /api/images/:hash`: the PNG bytes, or `not_found`. The CLI reads with its project token
+ * `GET /api/images/:hash`: the PNG as a stream, or `not_found`. The CLI reads with its project token
  * (baselines) and gets only images that project uploaded; a reviewer only images a project of
  * one of their orgs uploaded. An image the caller may not read answers `not_found` exactly like a missing one,
  * so neither a token nor a session learns that a hash exists in another tenant.
@@ -96,13 +96,13 @@ export async function getImage(
   deps: ReadImageDeps,
   principal: Principal,
   hash: string,
-): Promise<Uint8Array> {
+): Promise<ReadableStream<Uint8Array>> {
   const expected = parseHash(hash);
   const allowed =
     principal.kind === 'project'
       ? await projectMayRead(deps, principal.project, expected)
       : await reviewerMayRead(deps, principal.reviewer, expected);
-  const bytes = allowed ? await deps.imageStore.get(expected) : null;
-  if (bytes === null) throw new TargusError('not_found', `no image ${hash}`);
-  return bytes;
+  const image = allowed ? await deps.imageStore.get(expected) : null;
+  if (image === null) throw new TargusError('not_found', `no image ${hash}`);
+  return image;
 }

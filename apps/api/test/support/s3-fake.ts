@@ -1,4 +1,4 @@
-import type { S3Fetch } from '../../src/storage/s3-image-store.ts';
+import type { S3Fetch } from '../../src/storage/s3-bucket.ts';
 
 interface StoredObject {
   readonly bytes: Uint8Array;
@@ -12,7 +12,7 @@ export interface S3FakeRequest {
   readonly headers: Headers;
 }
 
-/** An in-memory S3 behind an injected fetch: GET, HEAD and PUT on objects keyed by URL. */
+/** An in-memory S3 behind an injected fetch: GET, HEAD, PUT and DELETE on objects keyed by URL. */
 export interface S3Fake {
   readonly fetch: S3Fetch;
   readonly requests: readonly S3FakeRequest[];
@@ -25,6 +25,11 @@ async function handle(objects: Map<string, StoredObject>, request: Request): Pro
     const bytes = new Uint8Array(await request.arrayBuffer());
     objects.set(request.url, { bytes, headers: new Headers(request.headers) });
     return new Response(null, { status: 200 });
+  }
+  // S3 answers the same whether or not there was an object.
+  if (request.method === 'DELETE') {
+    objects.delete(request.url);
+    return new Response(null, { status: 204 });
   }
   if (stored === undefined) {
     const body = request.method === 'GET' ? '<Error><Code>NoSuchKey</Code></Error>' : null;

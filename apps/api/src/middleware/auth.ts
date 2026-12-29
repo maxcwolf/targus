@@ -35,8 +35,8 @@ export const adminAuth = createMiddleware<AppEnv>(async (c, next) => {
 
 /**
  * The reviewer behind the session cookie. A browser attaches the cookie to whatever request it
- * sends, so a cookie-authenticated write must also be same-origin (ADR 0015); bearer-token
- * requests skip this, because no other site can make a browser send that header.
+ * sends, so the request must also be the review UI's (ADR 0015); bearer-token requests skip this,
+ * because no other site can make a browser send that header.
  */
 async function reviewerOf(c: Context, { services, log }: RequestVars): Promise<Reviewer> {
   const settings = requireCookieSettings(services, 'unauthorized');
@@ -46,13 +46,14 @@ async function reviewerOf(c: Context, { services, log }: RequestVars): Promise<R
     method: c.req.method,
     origin: c.req.header('origin'),
     secFetchSite: c.req.header('sec-fetch-site'),
+    secFetchDest: c.req.header('sec-fetch-dest'),
   });
   return reviewer;
 }
 
 /**
- * Review routes: a valid `targus_session` cookie, else 401, and a same-origin request for a
- * write, else 403. Puts the reviewer on the context.
+ * Review routes: a valid `targus_session` cookie, else 401, and a request of the review UI,
+ * else 403. Puts the reviewer on the context.
  */
 export const sessionAuth = createMiddleware<ReviewerEnv>(async (c, next) => {
   c.set('reviewer', await reviewerOf(c, c.var));

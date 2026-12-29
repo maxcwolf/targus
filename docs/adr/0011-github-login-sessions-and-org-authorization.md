@@ -2,8 +2,8 @@
 
 ## Status
 
-accepted, amended by [0015](0015-same-origin-session-writes-and-hashed-session-ids.md), PR #10
-and PR #24
+accepted, amended by [0015](0015-same-origin-session-writes-and-hashed-session-ids.md), PR #10,
+PR #24 and [0053](0053-access-follows-the-github-account.md)
 
 ## Amended by
 
@@ -14,6 +14,9 @@ overtaken:
   `SameSite=Lax` plus JSON bodies is no longer the whole defence: a cookie-authenticated write
   must also be same-origin (`assertSameOrigin`), and the `sessions` table stores the SHA-256 of
   the session id, not the id.
+- **Membership and cookies** ([ADR 0053](0053-access-follows-the-github-account.md)). Membership is asked for
+  the logins the two accounts have now, a no is cached for a minute, the cookies are named
+  `__Host-…` over HTTPS, and a sign-in that fails returns to a page instead of an error body.
 - **Which images a reviewer may read** (2026-11-06, by code with no ADR of its own: PR #10,
   commit 44c9bc8; PR #24, commit 40e16aa). The read is no longer checked through snapshot
   hashes. A session may read an image when a project of an org the reviewer can access uploaded

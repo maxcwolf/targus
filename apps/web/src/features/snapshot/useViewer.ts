@@ -1,34 +1,58 @@
 import type { Snapshot } from '@targus/core/browser';
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 
 import { imageUrl } from '../../api-client/index.ts';
-import { useHotkeys } from './useHotkeys.ts';
+import { isPhone } from '../../components/breakpoints.ts';
+import { isTall, type StageSizes, stageSizes } from './stage-sizes.ts';
+import { type Changes, useChanges } from './useChanges.ts';
+import { useHotkeys } from '../../components/useHotkeys.ts';
+import { useImages, type ViewerImages } from './useImages.ts';
+import { usePerSnapshot } from './usePerSnapshot.ts';
+import { useZoom, type Zoom } from './useZoom.ts';
 
 export type ViewerMode = 'one-up' | 'two-up' | 'slider';
 export type ImageKind = 'baseline' | 'current';
-export type Zoom = 'fit' | 'actual';
+/**
+ * How Diff shows the changed pixels: tinted (`highlight`), tinted and blinking (`strobe`), or
+ * left as they are while the rest of the capture is dimmed (`focus`).
+ */
+export type DiffStyle = 'highlight' | 'focus' | 'strobe';
 
-export interface ViewerState {
+/** Whether the images a decision is about have been on screen. */
+export type ImagesState = 'loading' | 'failed' | 'loaded';
+
+export interface ViewerState extends Pick<ViewerImages, 'failed' | 'onImageLoad' | 'onImageError'> {
   readonly mode: ViewerMode;
+  /** The capture 1 up shows. */
   readonly side: ImageKind;
   readonly diff: boolean;
-  readonly zoom: Zoom;
   readonly opacity: number;
+  readonly diffStyle: DiffStyle;
   /** Whether the Diff toggle can do anything for this snapshot and mode. */
   readonly diffAvailable: boolean;
-  /** Whether every image the viewer shows for this snapshot has loaded (true when it shows none). */
-  readonly imagesLoaded: boolean;
-  /** Record that the image at this URL has loaded. */
-  readonly onImageLoad: (src: string) => void;
+  /** `loaded` too for a snapshot that has no images to show. */
+  readonly images: ImagesState;
+  /** The sizes of this snapshot's images and the canvas they share. */
+  readonly stage: StageSizes;
+  readonly zoom: Zoom;
+  readonly changes: Changes;
   readonly setMode: (mode: ViewerMode) => void;
   readonly setSide: (side: ImageKind) => void;
   readonly toggleDiff: () => void;
-  readonly setZoom: (zoom: Zoom) => void;
   readonly setOpacity: (opacity: number) => void;
+  readonly setDiffStyle: (style: DiffStyle) => void;
+}
+
+/** Opacity of the highlight at first: the capture under it stays readable. */
+const defaultDiffOpacity = 60;
+
+/** Side by side, but one at a time on a phone, where two captures would be two slivers. */
+function firstMode(): ViewerMode {
+  return isPhone() ? 'one-up' : 'two-up';
 }
 
 /** Whether a snapshot has a pixelmatch diff to lay over its new capture. */
-export function hasDiff(snapshot: Snapshot): boolean {
+function hasDiff(snapshot: Snapshot): boolean {
   return snapshot.diffHash !== null && snapshot.imageHash !== null;
 }
 
@@ -38,77 +62,121 @@ interface Shown {
   readonly diff: boolean;
 }
 
-/** The hashes that 1 up, 2 up or the slider puts on screen; the diff only over the new capture. */
-function shownHashes(snapshot: Snapshot, { mode, side, diff }: Shown): readonly (string | null)[] {
-  const overlay = diff ? [snapshot.diffHash] : [];
-  if (mode === 'one-up') {
-    return side === 'baseline' ? [snapshot.baselineHash] : [snapshot.imageHash, ...overlay];
-  }
-  // The slider, or 2 up in its place when one side is missing, never shows the diff.
-  return [snapshot.baselineHash, snapshot.imageHash, ...overlay];
-}
-
-/** The URLs of the images the viewer shows for this snapshot. */
-function shownImages(snapshot: Snapshot, shown: Shown): readonly string[] {
-  return shownHashes(snapshot, shown)
+/**
+ * The state of the images a decision rests on: the new capture always, whichever side 1 up is
+ * showing, and the baseline and the diff where they are on screen too.
+ */
+function imagesState(snapshot: Snapshot, shown: Shown, images: ViewerImages): ImagesState {
+  const lone = shown.mode === 'one-up' ? shown.side : null;
+  const urls = [
+    snapshot.imageHash,
+    lone === 'current' ? null : snapshot.baselineHash,
+    shown.diff && lone !== 'baseline' ? snapshot.diffHash : null,
+  ]
     .filter((hash): hash is string => hash !== null)
     .map(imageUrl);
+  if (urls.some((url) => images.failed.has(url))) return 'failed';
+  return urls.every((url) => images.loaded.has(url)) ? 'loaded' : 'loading';
 }
 
 /**
- * The image URLs that have loaded on this page. Images are content-addressed, so a URL that has
- * loaded once shows the same pixels for any snapshot that references it.
+ * The Diff overlay: whether it is on, how it marks the changes and how strongly. It starts on, or a
+ * reviewer would have to look for a small change in two captures that are nearly the same.
  */
-function useLoadedImages(): [ReadonlySet<string>, (src: string) => void] {
-  const [loaded, setLoaded] = useState<ReadonlySet<string>>(new Set());
-  const onImageLoad = useCallback((src: string) => {
-    setLoaded((current) => (current.has(src) ? current : new Set([...current, src])));
-  }, []);
-  return [loaded, onImageLoad];
-}
-
-/**
- * The viewer's mode, Diff overlay, zoom and opacity, kept across snapshots as the reviewer moves
- * on. Keys: `1` 1 up, `2` 2 up, `3` toggle Diff, `s` switch Baseline/New in 1 up.
- */
-export function useViewer(snapshot: Snapshot): ViewerState {
-  const [mode, setMode] = useState<ViewerMode>('two-up');
-  const [side, setSide] = useState<ImageKind>('current');
-  const [diffOn, setDiffOn] = useState(false);
-  const [zoom, setZoom] = useState<Zoom>('fit');
-  const [opacity, setOpacity] = useState(100);
-  const [loaded, onImageLoad] = useLoadedImages();
-  const diffAvailable = hasDiff(snapshot) && mode !== 'slider';
-  const diff = diffOn && diffAvailable;
-  const imagesLoaded = shownImages(snapshot, { mode, side, diff }).every((src) => loaded.has(src));
+function useDiff(snapshot: Snapshot) {
+  const [on, setOn] = useState(true);
+  const [opacity, setOpacity] = useState(defaultDiffOpacity);
+  const [diffStyle, setDiffStyle] = useState<DiffStyle>('highlight');
+  const diffAvailable = hasDiff(snapshot);
   const toggleDiff = (): void => {
-    if (diffAvailable) setDiffOn(!diffOn);
+    if (diffAvailable) setOn(!on);
+  };
+  return {
+    diff: on && diffAvailable,
+    diffAvailable,
+    toggleDiff,
+    opacity,
+    setOpacity,
+    diffStyle,
+    setDiffStyle,
+  };
+}
+
+/** `1` 1 up, and in 1 up the other capture as `s` does, `2` 2 up, `3` Diff, `+` `-` `0` the zoom. */
+function useViewerKeys(
+  viewer: Pick<ViewerState, 'mode' | 'setMode' | 'toggleDiff' | 'zoom'> & {
+    readonly flip: () => void;
+  },
+): void {
+  const zoomIn = (): void => {
+    viewer.zoom.step(1);
   };
   useHotkeys({
     '1': () => {
-      setMode('one-up');
+      if (viewer.mode === 'one-up') viewer.flip();
+      else viewer.setMode('one-up');
     },
     '2': () => {
-      setMode('two-up');
+      viewer.setMode('two-up');
     },
-    '3': toggleDiff,
-    s: () => {
-      if (mode === 'one-up') setSide(side === 'current' ? 'baseline' : 'current');
+    '3': viewer.toggleDiff,
+    s: viewer.flip,
+    '+': zoomIn,
+    // The same key without Shift.
+    '=': zoomIn,
+    '-': () => {
+      viewer.zoom.step(-1);
+    },
+    '0': () => {
+      viewer.zoom.set('fit');
     },
   });
+}
+
+/**
+ * The viewer's state. The mode and the Diff overlay stay as the reviewer moves on. The zoom, the
+ * side 1 up shows and the change zoomed to start over with each snapshot, so that it opens on its
+ * whole new capture, or a long page at its first change: a decision is never made on a baseline or a corner of the last one.
+ */
+export function useViewer(
+  snapshot: Snapshot,
+  pixelRatio: number,
+  notify: (message: string) => void,
+): ViewerState {
+  const [mode, setMode] = useState<ViewerMode>(firstMode);
+  const [side, setSide] = usePerSnapshot<ImageKind>(
+    snapshot.id,
+    snapshot.imageHash === null && snapshot.baselineHash !== null ? 'baseline' : 'current',
+  );
+  const diff = useDiff(snapshot);
+  const images = useImages();
+  const stage = stageSizes(snapshot, images.loaded);
+  const zoom = useZoom(snapshot.id, stage.canvas && { ...stage.canvas, pixelRatio }, mode);
+  const shown = imagesState(snapshot, { mode, side, diff: diff.diff }, images);
+  const isLongPage = shown === 'loaded' && stage.canvas !== null && isTall(stage.canvas);
+  const changes = useChanges(snapshot, zoom, isLongPage, notify);
+  const flip = (): void => {
+    if (mode === 'one-up') setSide(side === 'current' ? 'baseline' : 'current');
+  };
+  const toggleDiff = (): void => {
+    // The changes are marked on the new capture: with the baseline up, nothing would be seen of it.
+    if (!diff.diff && diff.diffAvailable) setSide('current');
+    diff.toggleDiff();
+  };
+  useViewerKeys({ mode, setMode, toggleDiff, zoom, flip });
   return {
+    ...diff,
+    toggleDiff,
     mode,
     side,
-    diff,
+    images: shown,
+    stage,
     zoom,
-    opacity,
-    diffAvailable,
-    imagesLoaded,
-    onImageLoad,
+    changes,
+    failed: images.failed,
+    onImageLoad: images.onImageLoad,
+    onImageError: images.onImageError,
     setMode,
     setSide,
-    toggleDiff,
-    setZoom,
-    setOpacity,
   };
 }

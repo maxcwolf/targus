@@ -1,4 +1,9 @@
-import { CreateBuildResponse, ListSnapshotsResponse, UploadImageResponse } from '@targus/core';
+import {
+  CreateBuildResponse,
+  ListSnapshotsResponse,
+  maxImageBytes,
+  UploadImageResponse,
+} from '@targus/core';
 import { describe, expect, it } from 'vitest';
 
 import { bearer, call, createTestProject, postJson, putImage } from '../../test/support/api.ts';
@@ -10,9 +15,9 @@ import {
   storyResult,
 } from '../../test/support/fixtures.ts';
 import { pngFixture } from '../../test/support/png.ts';
-import { getAsReviewer, postAsReviewer, projectWithBuild } from '../../test/support/review.ts';
+import { getAsReviewer, projectWithBuild } from '../../test/support/review.ts';
 import { signIn } from '../../test/support/session.ts';
-import { maxImageBytes } from './images.ts';
+import { sha256Hex } from '../lib/sha256.ts';
 
 describe('PUT and GET /api/images/:hash', () => {
   it('uploads a PNG once and serves it back', async () => {
@@ -32,9 +37,28 @@ describe('PUT and GET /api/images/:hash', () => {
     expect(read.status).toBe(200);
     expect(read.headers.get('content-type')).toBe('image/png');
     expect(read.headers.get('x-content-type-options')).toBe('nosniff');
+    // Private to who may see it, and not for ever: access can end (ADR 0053).
+    expect(read.headers.get('cache-control')).toBe('private, max-age=86400');
     expect(new Uint8Array(await read.arrayBuffer())).toEqual(png.bytes);
   });
+});
 
+describe('PUT and GET /api/images/:hash of a tall story', () => {
+  it('takes an image of 25 MB', async () => {
+    const { token } = await createTestProject();
+    const { bytes } = await pngFixture(2, 2, 97);
+    // Only the header is read, so what fills it up need not be pixels.
+    const tall = new Uint8Array(maxImageBytes);
+    tall.set(bytes);
+    const hash = await sha256Hex(tall);
+
+    expect((await putImage(token, hash, tall)).status).toBe(200);
+    const read = await call(`/api/images/${hash}`, { headers: bearer(token) });
+    expect(await sha256Hex(new Uint8Array(await read.arrayBuffer()))).toBe(hash);
+  });
+});
+
+describe('PUT /api/images/:hash refusals', () => {
   it('rejects a wrong content type, a hash mismatch and an oversized body', async () => {
     const { token } = await createTestProject();
     const png = await pngFixture(1, 1, 98);
@@ -53,7 +77,7 @@ describe('PUT and GET /api/images/:hash', () => {
     expect(await huge.json()).toEqual({
       error: {
         code: 'bad_request',
-        message: 'image larger than 10 MB',
+        message: 'image larger than 25 MB',
         requestId: huge.headers.get('x-request-id'),
       },
     });
@@ -90,7 +114,8 @@ describe('images of another project', () => {
     expect(missingImageHashes).toEqual([png.hash]);
     const adopted = await postJson(`/api/builds/${build.id}/results`, stranger.token, {
       durationMs: 1,
-      threshold: 0.001,
+      skipped: [],
+      maxDiffPixels: 20,
       results: [storyResult('button', { imageHash: png.hash })],
     });
     expect(adopted.status).toBe(400);
@@ -139,11 +164,11 @@ describe('GET /api/images/:hash for reviewers of a changed story', () => {
       pngFixture(2, 2, 82),
       pngFixture(2, 2, 83),
     ]);
-    const main = await projectWithBuild([storyResult('button', { imageHash: baseline.hash })]);
+    const main = await projectWithBuild([storyResult('button', { imageHash: baseline.hash })], {
+      main: true,
+    });
     await putImage(main.token, baseline.hash, baseline.bytes);
     const member = await signIn('octocat');
-    const accepted = await postAsReviewer(`/api/builds/${main.buildId}/approve-all`, member.cookie);
-    expect(accepted.status).toBe(200);
 
     const opened = await postJson(
       '/api/builds',
@@ -166,8 +191,9 @@ describe('GET /api/images/:hash for reviewers of a changed story', () => {
       baselineHash: baseline.hash,
       diffHash: diff.hash,
       diffRatio: 0.5,
+      diffPixels: 900,
     });
-    const body = { durationMs: 1, threshold: 0.001, results: [changed] };
+    const body = { durationMs: 1, skipped: [], maxDiffPixels: 20, results: [changed] };
     const submitted = await postJson(`/api/builds/${build.id}/results`, main.token, body);
     expect(submitted.status).toBe(200);
     const listed = await call(`/api/builds/${build.id}/snapshots`, { headers: bearer(main.token) });

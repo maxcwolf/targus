@@ -1,284 +1,203 @@
 import { mkdtemp } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { availableParallelism, tmpdir, totalmem } from 'node:os';
 import path from 'node:path';
-
-import { isBlankPng, TargusError, type Clock, type IdGenerator } from '@targus/core';
 
 import { TargusApiClient } from '../adapters/api-client.adapter.ts';
 import { cryptoIdGenerator } from '../adapters/crypto-id-generator.adapter.ts';
-import { execFileBuffer, type Exec } from '../adapters/exec.adapter.ts';
+import type { Exec } from '../adapters/exec.adapter.ts';
 import { GitCli, type GitMetadata } from '../adapters/git.adapter.ts';
-import { SimctlDriver } from '../adapters/simctl.adapter.ts';
 import { systemClock } from '../adapters/system-clock.adapter.ts';
-import { checkAppBundle } from '../capture/app-bundle.ts';
-import { compareWithCore } from '../capture/compare-images.ts';
-import { sha256Hex } from '../capture/png.ts';
-import type { CliConfig } from '../config.ts';
-import { checkProject } from '../run/check-project.ts';
-import { resolveCiContext, type CiContext } from '../run/ci-context.ts';
-import { readGitInfo } from '../run/git-info.ts';
-import { readCaptureManifest } from '../capture/manifest.ts';
-import { loadCapture } from '../run/load-capture.ts';
-import { runBuild, type RunBuildOutput, type RunGitInfo } from '../run/run-build.ts';
-import { formatRunSummary } from '../run/run-summary.ts';
-import type { TargusApi } from '../run/targus-api.ts';
+import { requireToken, type CliConfig } from '../config.ts';
+import { exitCodeOf } from '../errors/describe-error.ts';
+import { onlyChangedSetting, type OnlyChanged } from '../only-changed/choose-stories.ts';
 import { loadProjectConfig, type ProjectConfig } from '../project-config.ts';
-import { resolveTargets, type RunTarget, type TargetFlags } from '../run/run-targets.ts';
-import { runCapture, type CaptureCommandOptions } from './capture.ts';
-import { runWebCapture, type WebCaptureOptions } from './capture-web.ts';
+import { publishAfterRun, storybookOfRun } from '../publish/run-storybook.ts';
+import { acceptsChanges, type AutoAccept } from '../run/auto-accept.ts';
+import { checkProject } from '../run/check-project.ts';
+import { checkoutWarning } from '../run/checkout-warning.ts';
+import { chooseSimulators } from '../run/choose-simulators.ts';
+import { commitUnderTest, unprovenBranchNote } from '../run/ci-context.ts';
+import type { Machine } from '../run/device-plan.ts';
+import { readCiContext, readGitInfo, requireCheckedOut } from '../run/git-info.ts';
+import { defaultPrepareDeps } from '../run/prepare-deps.ts';
+import {
+  isDevice,
+  prepareTargets,
+  type PrepareDeps,
+  type PreparedTarget,
+} from '../run/prepare-target.ts';
+import type { PublishContext } from '../run/publish-capture.ts';
+import { runExit, type ExitFlags } from '../run/run-exit.ts';
+import { RunReports, type ReportFlags } from '../run/run-reports.ts';
+import { resolveTargets, type TargetFlags } from '../run/run-targets.ts';
+import { staleBuilds } from '../run/stale-builds.ts';
+import { formatTargetsSummary } from '../run/targets-summary.ts';
+import type { TargusApi } from '../run/targus-api.ts';
+import { captureDevices } from './capture-devices.ts';
+import { runWebCapture } from './capture-web.ts';
+import type { PublishedTarget } from './run-target.ts';
+import { runTargets, type CaptureFlags, type RunTargetsDeps } from './target-runs.ts';
 
-/** The capture tuning flags; the device and Storybook come from the targets (ADR 0038). */
-type CaptureFlags = Omit<CaptureCommandOptions, 'udid' | 'app' | 'out' | 'appearance'>;
-
-export interface RunCommandOptions extends CaptureFlags, TargetFlags {
-  /** Where the capture is written; a fresh temp directory by default, per platform. */
-  readonly out?: string;
+export interface RunCommandOptions extends CaptureFlags, TargetFlags, ExitFlags, ReportFlags {
   /** `--config`: the project config file (default: `targus.config.ts` or `.json` if present). */
   readonly config?: string;
   readonly apiUrl: string;
-  readonly baseBranch: string;
+  /** `--base-branch`, in place of the project's default branch. */
+  readonly baseBranch?: string;
   readonly branch?: string;
   readonly pr?: number;
   /** Commit the build is for, instead of `git rev-parse HEAD` (already validated as a GitSha). */
   readonly sha?: string;
+  readonly autoAcceptChanges?: AutoAccept;
+  readonly onlyChanged?: OnlyChanged;
+  /** `--publish-storybook`: a built Storybook to publish for the commit once the builds are. */
+  readonly publishStorybook?: string;
 }
 
-export interface RunCommandDeps {
-  readonly exec: Exec;
-  readonly clock: Clock;
-  readonly ids: IdGenerator;
-  readonly log: (line: string) => void;
-  readonly capture: (options: CaptureCommandOptions) => Promise<unknown>;
-  readonly captureWeb: (options: WebCaptureOptions) => Promise<unknown>;
-  readonly makeTempDir: () => Promise<string>;
+export interface RunCommandDeps extends PrepareDeps, RunTargetsDeps {
   /** `log` receives a warning line for each retried request. */
   readonly createApi: (baseUrl: string, token: string, log: (line: string) => void) => TargusApi;
   readonly createGit: (exec: Exec) => GitMetadata;
-  readonly simulatorName: (udid: string, exec: Exec) => Promise<string | null>;
-  /** Checks `--app` before the simulator boots and answers its bundle id (`checkAppBundle`). */
-  readonly checkApp: (app: string, bundleId: string | undefined, exec: Exec) => Promise<string>;
   readonly loadProjectConfig: (file: string | undefined) => Promise<ProjectConfig | null>;
+  /** How big this Mac is, for how many simulators it can run at once. */
+  readonly machine: Machine;
 }
 
 export const defaultRunDeps: RunCommandDeps = {
-  exec: execFileBuffer,
+  ...defaultPrepareDeps,
   clock: systemClock,
   ids: cryptoIdGenerator,
   log: (line) => {
     process.stdout.write(`${line}\n`);
   },
-  capture: (options) => runCapture(options),
+  captureDevices: (requests) => captureDevices(requests),
   captureWeb: (options) => runWebCapture(options),
   makeTempDir: () => mkdtemp(path.join(tmpdir(), 'targus-run-')),
   createApi: (baseUrl, token, log) => new TargusApiClient({ baseUrl, token, onRetry: log }),
   createGit: (exec) => new GitCli({ exec }),
-  simulatorName: (udid, exec) => new SimctlDriver({ udid, exec }).deviceName(),
-  checkApp: (app, bundleId, exec) => checkAppBundle(app, { exec, bundleId }),
   loadProjectConfig: (file) =>
     loadProjectConfig({ cwd: process.cwd(), ...(file === undefined ? {} : { file }) }),
+  machine: { cores: availableParallelism(), memoryGb: totalmem() / 2 ** 30 },
 };
 
-/** A target with what was checked before any capture: the device name and the bundle id. */
-interface PreparedTarget {
-  readonly target: RunTarget;
-  /** Null when the capture itself names the device (a browser, or a capture directory). */
-  readonly device: string | null;
-  readonly bundleId?: string;
-}
-
-async function simulatorDevice(udid: string, deps: RunCommandDeps): Promise<string> {
-  const name = await deps.simulatorName(udid, deps.exec);
-  if (name === null) {
-    throw new TargusError(
-      'bad_request',
-      `no simulator with UDID ${udid} in \`xcrun simctl list devices\`: check --udid, ` +
-        'or pass --device-name',
-    );
-  }
-  return name;
-}
-
-const noDeviceName = 'cannot tell the device name: pass --device-name';
-
-/** A capture directory names its device only when it is a web capture (the browser). */
-async function capturedDevice(dir: string): Promise<string> {
-  const manifest = await readCaptureManifest(path.resolve(dir)).catch(() => null);
-  const name = manifest?.summary.device.name ?? null;
-  if (name === null) throw new TargusError('bad_request', noDeviceName);
-  return name;
-}
-
-async function prepareTarget(target: RunTarget, deps: RunCommandDeps): Promise<PreparedTarget> {
-  if (target.kind === 'dir') {
-    return { target, device: target.deviceName ?? (await capturedDevice(target.dir)) };
-  }
-  if (target.kind === 'web') return { target, device: target.deviceName ?? null };
-  const device = target.deviceName ?? (await simulatorDevice(target.udid, deps));
-  const bundleId = await deps.checkApp(target.app, target.bundleId, deps.exec);
-  return { target, device, bundleId };
-}
-
-function captureFlags(options: RunCommandOptions) {
-  return {
-    settle: options.settle,
-    stabilityGap: options.stabilityGap,
-    renderTimeout: options.renderTimeout,
-    attempts: options.attempts,
-    ...(options.filter === undefined ? {} : { filter: options.filter }),
-    ...(options.limit === undefined ? {} : { limit: options.limit }),
-  };
-}
-
-/** The capture directory: a `--from-capture` one as given, or a fresh capture of the target. */
-async function captureDir(
-  prepared: PreparedTarget,
-  out: string | undefined,
-  options: RunCommandOptions,
-  deps: RunCommandDeps,
-): Promise<string> {
-  const { target } = prepared;
-  if (target.kind === 'dir') return path.resolve(target.dir);
-  const dir = out ?? (await deps.makeTempDir());
-  if (target.kind === 'web') {
-    const { storybook, viewport, pixelRatio } = target;
-    await deps.captureWeb({ ...captureFlags(options), storybook, viewport, pixelRatio, out: dir });
-    return path.resolve(dir);
-  }
-  await deps.capture({
-    ...captureFlags(options),
-    udid: target.udid,
-    app: target.app,
-    out: dir,
-    appearance: target.appearance,
-    port: options.port,
-    connectTimeout: options.connectTimeout,
-    ...(prepared.bundleId === undefined ? {} : { bundleId: prepared.bundleId }),
-  });
-  return path.resolve(dir);
-}
-
-async function resolveContext(
+/** The commit, the branch and the history the builds are for. */
+async function readCheckout(
   options: RunCommandOptions,
   config: CliConfig,
-  git: GitMetadata,
-): Promise<CiContext> {
-  const context = resolveCiContext(config.ci, {
-    branch: options.branch,
-    pr: options.pr,
-    baseBranch: options.baseBranch,
-    gitBranch: await git.currentBranch(),
-  });
-  if (context.branch === null) {
-    throw new TargusError('bad_request', 'cannot tell the branch (detached HEAD): pass --branch');
-  }
-  return context;
+  defaultBranch: string,
+  deps: RunCommandDeps,
+): Promise<Pick<PublishContext, 'git' | 'ci' | 'autoAccept'>> {
+  const git = deps.createGit(deps.exec);
+  const baseBranch = options.baseBranch ?? defaultBranch;
+  const { branch, pr } = options;
+  const ci = await readCiContext(config.ci, { branch, pr, baseBranch }, git);
+  const note = unprovenBranchNote(ci, baseBranch);
+  if (note !== null) deps.log(note);
+  const sha = commitUnderTest(config.ci, ci, options.sha);
+  const info = await readGitInfo(git, baseBranch, sha, deps.log);
+  if (sha !== undefined && options.sha === undefined) await requireCheckedOut(git, sha);
+  return { git: info, ci, autoAccept: acceptsChanges(options.autoAcceptChanges, ci, baseBranch) };
 }
 
-interface RunShared {
-  readonly options: RunCommandOptions;
-  readonly deps: RunCommandDeps;
-  readonly api: TargusApi;
-  readonly git: RunGitInfo;
-  readonly ci: CiContext;
-  /** More than one platform: each capture goes to its own subdirectory of `--out`. */
-  readonly several: boolean;
+/** What a run published, and the exit code it ends with (ADR 0058). */
+export interface RunResult {
+  readonly builds: readonly PublishedTarget[];
+  readonly exitCode: number;
 }
 
-/** A `--from-capture` directory must hold the platform `--platform` asked for. */
-function checkCapturePlatform(target: RunTarget, dir: string, platform: string): void {
-  if (target.kind !== 'dir' || target.platform === undefined || target.platform === platform) {
-    return;
-  }
-  throw new TargusError(
-    'bad_request',
-    `${dir} holds a ${platform} capture, not ${target.platform}: check --platform`,
-  );
-}
-
-async function publishTarget(prepared: PreparedTarget, shared: RunShared): Promise<RunBuildOutput> {
-  const { options, deps, target } = { ...shared, target: prepared.target };
-  const platformOut =
-    options.out === undefined || !shared.several
-      ? options.out
-      : path.join(options.out, target.kind);
-  const dir = await captureDir(prepared, platformOut, options, deps);
-  deps.log(`loading capture from ${dir}`);
-  const loaded = await loadCapture(dir);
-  checkCapturePlatform(target, dir, loaded.platform);
-  const device = prepared.device ?? loaded.deviceName;
-  if (device === null) throw new TargusError('bad_request', noDeviceName);
-  const output = await runBuild({
-    report: loaded.report,
-    git: shared.git,
-    ci: shared.ci,
-    device,
-    appearance: loaded.appearance,
-    platform: loaded.platform,
-    pixelRatio: loaded.pixelRatio,
-    api: shared.api,
-    clock: deps.clock,
-    ids: deps.ids,
-    compareImages: compareWithCore,
-    hash: sha256Hex,
-    isBlank: isBlankPng,
-    ...(target.kind !== 'dir' && options.filter !== undefined ? { filter: options.filter } : {}),
-  });
-  for (const line of formatRunSummary(output)) deps.log(line);
-  return output;
-}
-
-/** Publish each target in turn; a failed platform does not stop the next (ADR 0038). */
-async function publishAll(
-  prepared: readonly PreparedTarget[],
-  shared: RunShared,
-): Promise<RunBuildOutput[]> {
-  const outputs: RunBuildOutput[] = [];
-  let firstError: Error | null = null;
-  for (const target of prepared) {
-    const platform = target.target.kind === 'dir' ? 'capture' : target.target.kind;
-    if (shared.several) shared.deps.log(`== ${platform} ==`);
-    try {
-      outputs.push(await publishTarget(target, shared));
-    } catch (error) {
-      if (!shared.several) throw error;
-      shared.deps.log(
-        `${platform} failed: ${error instanceof Error ? error.message : String(error)}`,
-      );
-      firstError ??= error instanceof Error ? error : new Error(String(error));
-    }
-  }
-  if (firstError !== null) throw firstError;
-  return outputs;
+/** Publish the Storybook of `--publish-storybook`, also when a target failed: it is not to blame. */
+async function publishStorybook(
+  dir: string | null,
+  { api, git, ci }: PublishContext,
+  { options, log }: { readonly options: RunCommandOptions; readonly log: (line: string) => void },
+): Promise<void> {
+  if (dir === null) return;
+  const commit = { sha: git.sha, branch: ci.branch, prNumber: ci.prNumber };
+  await publishAfterRun({ dir, ...commit, api, apiUrl: options.apiUrl, log });
 }
 
 /**
- * `targus run`: for each platform the flags and the targus config select (ADR 0038), capture
- * (or load `--from-capture`), open a build, diff against the baselines locally, upload images and
- * submit the results (plan.md section 4). Everything that can fail cheaply (targets, devices,
- * app, token and project, git, branch) is checked before the minutes-long captures.
+ * What on somebody's own computer makes a build show something else than its commit, or keeps its check
+ * from GitHub. Not in CI, which builds what it checks out, and where a checkout gives every file the time of the job.
+ */
+async function localWarnings(
+  prepared: readonly PreparedTarget[],
+  { ci, git }: PublishContext,
+  { exec }: RunCommandDeps,
+): Promise<string[]> {
+  if (ci.url !== null) return [];
+  const dir = process.cwd();
+  return [
+    ...(await staleBuilds(prepared, dir, exec)),
+    ...(await checkoutWarning(git.sha, dir, exec)),
+  ];
+}
+
+/** The builds, and the first error, which is the one the run ends with. */
+function resultOf(runs: Awaited<ReturnType<typeof runTargets>>) {
+  return {
+    builds: runs.flatMap(({ output }) => output ?? []),
+    error: runs.flatMap((run) => run.error ?? [])[0] ?? null,
+  };
+}
+
+/** Everything a run does but report how it failed. */
+async function captureAndPublish(
+  options: RunCommandOptions,
+  config: CliConfig,
+  deps: RunCommandDeps,
+  reports: RunReports,
+): Promise<RunResult> {
+  const { log, machine } = deps;
+  const token = requireToken(config);
+  const projectConfig = await deps.loadProjectConfig(options.config);
+  const onlyChanged = onlyChangedSetting(options, projectConfig);
+  const targets = resolveTargets(options, projectConfig);
+  const storybook = await storybookOfRun(options.publishStorybook, projectConfig, log);
+  const prepared = await prepareTargets(targets, deps);
+  const api = deps.createApi(options.apiUrl, token, log);
+  const project = await checkProject(api, options.apiUrl, log);
+  const context = { api, ...(await readCheckout(options, config, project.defaultBranch, deps)) };
+  const warnings = await localWarnings(prepared, context, deps);
+  for (const line of warnings) log(line);
+  const { simulators = 1 } = options;
+  const devices = prepared.filter(isDevice);
+  const choices = await chooseSimulators(devices, context, { simulators, machine, log });
+  // Whoever stops the run wants it to end here, not to upload a Storybook first.
+  const runs = await runTargets({ prepared, choices, flags: options, onlyChanged, context, deps });
+  const { builds, error } = resultOf(runs);
+  const exit = runExit(builds, options);
+  const exitCode = error === null ? exit.code : exitCodeOf(error);
+  if (builds.length > 0) {
+    await reports.write(api, builds, { exitCode, error: error?.message ?? null });
+  }
+  await publishStorybook(storybook, context, { options, log });
+  // The warnings again: a line for each story has pushed them off the screen by now.
+  for (const line of [...formatTargetsSummary(runs), ...warnings]) log(line);
+  if (error !== null) throw error;
+  if (exit.reason !== null) log(`exit code ${exit.code}: ${exit.reason}`);
+  return { builds, exitCode };
+}
+
+/**
+ * `targus run`: for each device and platform the flags and the targus config select (ADR 0038,
+ * ADR 0069), capture (or load `--from-capture`), open a build, diff against the baselines locally,
+ * upload images and submit the results (plan.md section 4). Everything that can fail cheaply
+ * (targets, devices, app, token and project, git, branch) is checked before the minutes-long
+ * captures.
  */
 export async function runRun(
   options: RunCommandOptions,
   config: CliConfig,
   deps: RunCommandDeps = defaultRunDeps,
-): Promise<RunBuildOutput[]> {
-  if (config.token === undefined) {
-    throw new TargusError('unauthorized', 'TARGUS_TOKEN is not set: export the project token');
+): Promise<RunResult> {
+  const reports = new RunReports(options, deps.log);
+  await reports.clear();
+  try {
+    return await captureAndPublish(options, config, deps, reports);
+  } catch (caught) {
+    const error = caught instanceof Error ? caught : new Error(String(caught));
+    await reports.writeFailure({ exitCode: exitCodeOf(error), error: error.message });
+    throw caught;
   }
-  const targets = resolveTargets(options, await deps.loadProjectConfig(options.config));
-  const prepared: PreparedTarget[] = [];
-  for (const target of targets) prepared.push(await prepareTarget(target, deps));
-  const api = deps.createApi(options.apiUrl, config.token, deps.log);
-  await checkProject(api, options.apiUrl, deps.log);
-  const git = deps.createGit(deps.exec);
-  const gitInfo = await readGitInfo(git, options.baseBranch, options.sha, deps.log);
-  const ci = await resolveContext(options, config, git);
-  return publishAll(prepared, {
-    options,
-    deps,
-    api,
-    git: gitInfo,
-    ci,
-    several: prepared.length > 1,
-  });
 }

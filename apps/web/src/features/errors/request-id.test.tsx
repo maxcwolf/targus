@@ -55,6 +55,18 @@ describe('error pages show the request id', () => {
   });
 });
 
+describe('an address of nothing', () => {
+  it('says in plain words that nothing is there, not in those of the API', async () => {
+    const answer = () => apiError(404, 'not_found', 'no project 0000-4000', 'req-of-a-404');
+    server.use(http.get('*/api/projects', answer));
+    renderApp('/');
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('There is nothing at this address, or you cannot see it.');
+    expect(alert).not.toHaveTextContent('no project');
+  });
+});
+
 describe('error pages without a request id', () => {
   it('shows no id when the answer carried none', async () => {
     server.use(http.get('*/api/projects', () => apiError(403, 'forbidden', 'Forbidden')));

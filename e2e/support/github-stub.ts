@@ -1,8 +1,8 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 
 // A stand-in for github.com and api.github.com, just enough for the review flow: the OAuth
-// login round trip, installation tokens and accounts, org membership and commit statuses. The Worker under test
-// is pointed at it through GITHUB_OAUTH_ORIGIN and GITHUB_API_ORIGIN (playwright.config.ts).
+// login round trip, installation tokens and accounts, org membership, repository permission, commit
+// statuses and the comments of pull requests. The Worker under test is pointed at it through GITHUB_OAUTH_ORIGIN and GITHUB_API_ORIGIN (playwright.config.ts).
 // Control routes under /__ let a spec choose who signs in next and read the calls GitHub saw.
 
 /** A commit status the stub received, as a spec asserts on it. */
@@ -12,6 +12,15 @@ export interface RecordedCheckRun {
   readonly body: Record<string, unknown>;
 }
 
+/** A comment on a pull request as it now is, and how often it was written over. */
+export interface StubComment {
+  readonly id: number;
+  readonly repo: string;
+  readonly prNumber: number;
+  body: string;
+  edits: number;
+}
+
 /** Logins the stub knows. `octocat` belongs to every org; `outsider` to none. */
 const users: Record<string, { id: number; member: boolean }> = {
   octocat: { id: 583231, member: true },
@@ -19,9 +28,12 @@ const users: Record<string, { id: number; member: boolean }> = {
 };
 
 interface StubState {
+  /** The login of the org every installation is on. */
+  readonly account: string;
   nextLogin: string;
   nextCheckRunId: number;
   readonly checkRuns: RecordedCheckRun[];
+  readonly comments: StubComment[];
 }
 
 interface Reply {
@@ -70,7 +82,8 @@ function user({ authorization }: Call): Reply {
   if (login === null || known === undefined) {
     return { status: 401, body: { message: 'Bad credentials' } };
   }
-  const avatar = `https://avatars.example/${login}.png`;
+  // One transparent pixel: the page's CSP allows no other host than GitHub's own.
+  const avatar = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
   return { status: 200, body: { id: known.id, login, avatar_url: avatar } };
 }
 
@@ -79,10 +92,84 @@ function checkRun({ match, body, state }: Call): Reply {
   return { status: 201, body: { id: state.nextCheckRunId++ } };
 }
 
+/** Whoever has this GitHub id, as the Worker looks up the login a user has now. */
+function userById({ match }: Call): Reply {
+  const id = Number(match[1]);
+  const found = Object.entries(users).find(([, known]) => known.id === id);
+  if (found === undefined) return { status: 404, body: { message: 'Not Found' } };
+  return { status: 200, body: { id, login: found[0] } };
+}
+
+/** Members can push to every repository; others have what a public repository gives anyone. */
+function repoPermission({ match }: Call): Reply {
+  const member = users[match[1] ?? '']?.member === true;
+  return { status: 200, body: { permission: member ? 'write' : 'read' } };
+}
+
+const textOf = (body: Record<string, unknown>): string =>
+  typeof body.body === 'string' ? body.body : '';
+
+function addComment({ match, body, state }: Call): Reply {
+  const id = 5000 + state.comments.length;
+  const [, repo = '', prNumber] = match;
+  state.comments.push({ id, repo, prNumber: Number(prNumber), body: textOf(body), edits: 0 });
+  return { status: 201, body: { id } };
+}
+
+function editComment({ match, body, state }: Call): Reply {
+  const comment = state.comments.find(({ id }) => id === Number(match[1]));
+  if (comment === undefined) return { status: 404, body: { message: 'Not Found' } };
+  comment.body = textOf(body);
+  comment.edits += 1;
+  return { status: 200, body: { id: comment.id } };
+}
+
+/** The App may write to pull requests, and nobody but the App ever comments. */
+const commentRoutes: readonly Route[] = [
+  {
+    method: 'GET',
+    path: /^\/repos\/[^/]+\/[^/]+\/installation$/,
+    reply: () => ({
+      status: 200,
+      body: { suspended_at: null, permissions: { pull_requests: 'write' } },
+    }),
+  },
+  {
+    method: 'GET',
+    path: /^\/repos\/[^/]+\/[^/]+\/issues\/\d+\/comments$/,
+    reply: () => ({ status: 200, body: [] }),
+  },
+  {
+    method: 'POST',
+    path: /^\/repos\/([^/]+\/[^/]+)\/issues\/(\d+)\/comments$/,
+    reply: addComment,
+  },
+  {
+    method: 'PATCH',
+    path: /^\/repos\/[^/]+\/[^/]+\/issues\/comments\/(\d+)$/,
+    reply: editComment,
+  },
+  {
+    method: 'GET',
+    path: /^\/__comments$/,
+    reply: ({ url, state }) => ({
+      status: 200,
+      body: state.comments.filter(({ repo }) => repo === url.searchParams.get('repo')),
+    }),
+  },
+];
+
 const routes: readonly Route[] = [
+  ...commentRoutes,
   { method: 'GET', path: /^\/login\/oauth\/authorize$/, reply: authorize },
   { method: 'POST', path: /^\/login\/oauth\/access_token$/, reply: accessToken },
   { method: 'GET', path: /^\/user$/, reply: user },
+  { method: 'GET', path: /^\/user\/(\d+)$/, reply: userById },
+  {
+    method: 'GET',
+    path: /^\/repos\/[^/]+\/[^/]+\/collaborators\/([^/]+)\/permission$/,
+    reply: repoPermission,
+  },
   {
     method: 'POST',
     path: /^\/app\/installations\/\d+\/access_tokens$/,
@@ -95,10 +182,26 @@ const routes: readonly Route[] = [
     // Every installation is on an org account no stub user is, so access goes by membership.
     method: 'GET',
     path: /^\/app\/installations\/(\d+)$/,
-    reply: ({ match }) => {
+    reply: ({ match, state }) => {
       const id = Number(match[1]);
-      return { status: 200, body: { id, account: { id: 7_000_000 + id, type: 'Organization' } } };
+      const account = { id: 7_000_000 + id, login: state.account, type: 'Organization' };
+      return { status: 200, body: { id, account } };
     },
+  },
+  {
+    // What "New project" lists: the seeded repository and two that have no project yet.
+    method: 'GET',
+    path: /^\/installation\/repositories$/,
+    reply: ({ state }) => ({
+      status: 200,
+      body: {
+        repositories: ['demo', 'mobile-app', 'design-system'].map((name) => ({
+          full_name: `${state.account}/${name}`,
+          private: name !== 'design-system',
+          default_branch: 'main',
+        })),
+      },
+    }),
   },
   {
     method: 'GET',
@@ -169,9 +272,15 @@ async function dispatch(state: StubState, request: IncomingMessage, port: number
   return { status: 404, body: { message: `stub has no ${method} ${url.pathname}` } };
 }
 
-/** Start the stub on `port`; resolves once it listens. */
-export function startGitHubStub(port: number): Promise<Server> {
-  const state: StubState = { nextLogin: 'octocat', nextCheckRunId: 1000, checkRuns: [] };
+/** Start the stub on `port`, every installation on the org `account`; resolves once it listens. */
+export function startGitHubStub(port: number, account: string): Promise<Server> {
+  const state: StubState = {
+    account,
+    nextLogin: 'octocat',
+    nextCheckRunId: 1000,
+    checkRuns: [],
+    comments: [],
+  };
   const server = createServer((request, response) => {
     dispatch(state, request, port).then(
       (reply) => {

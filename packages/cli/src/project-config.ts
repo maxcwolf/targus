@@ -1,14 +1,17 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 
-import { Appearance, TargusError } from '@targus/core';
+import { BuildTarget, TargusError } from '@targus/core';
 import { z } from 'zod';
 
+import { AndroidConfig } from './android-config.ts';
+import { isStorybookUrl } from './capture/storybook-dir.ts';
 import { summarizeIssues } from './errors/zod-summary.ts';
+import { importModule } from './import-module.ts';
+import { IosConfig } from './ios-config.ts';
 
 /** The platforms the CLI captures, in the order a multi-platform run takes them (ADR 0038). */
-export const capturePlatforms = ['ios', 'web'] as const;
+export const capturePlatforms = ['ios', 'android', 'web'] as const;
 export type CapturePlatformName = (typeof capturePlatforms)[number];
 
 /** `1200x900`: a browser viewport in CSS pixels. */
@@ -20,28 +23,50 @@ export const ViewportText = z
     return { width, height };
   });
 
-const IosConfig = z.strictObject({
-  app: z.string().min(1).optional(),
-  udid: z.string().min(1).optional(),
-  deviceName: z.string().min(1).optional(),
-  appearance: Appearance.optional(),
-  bundleId: z.string().min(1).optional(),
-});
-
 const WebConfig = z.strictObject({
   storybook: z.string().min(1).optional(),
   viewport: ViewportText.optional(),
   pixelRatio: z.number().positive().max(4).optional(),
   deviceName: z.string().min(1).optional(),
+  target: BuildTarget.min(1).optional(),
 });
 
-/** `targus.config.ts` or `.json`: the platforms a project captures and the settings of each. */
-export const ProjectConfig = z.strictObject({
-  $schema: z.string().optional(),
-  platforms: z
-    .strictObject({ ios: IosConfig.optional(), web: WebConfig.optional() })
-    .refine((platforms) => Object.keys(platforms).length > 0, 'name at least one platform'),
+/** What `targus publish`, and `targus run` after its builds, publish for the commit. */
+const PublishConfig = z.strictObject({
+  storybook: z
+    .string()
+    .min(1)
+    .refine(
+      (value) => !isStorybookUrl(value),
+      'expected the directory `storybook build` wrote, not a URL',
+    ),
 });
+
+const PlatformsConfig = z
+  .strictObject({
+    ios: IosConfig.optional(),
+    /** Beta: docs/guide/android.md says what nobody has verified yet. */
+    android: AndroidConfig.optional(),
+    web: WebConfig.optional(),
+  })
+  .refine((platforms) => Object.keys(platforms).length > 0, 'name at least one platform');
+
+/**
+ * `targus.config.ts` or `.json`: the platforms a project captures and the settings of each, and
+ * what it publishes besides. A project that only publishes a Storybook names no platforms.
+ */
+export const ProjectConfig = z
+  .strictObject({
+    $schema: z.string().optional(),
+    /** Leave out the stories a change cannot affect; `always` on the default branch too. */
+    onlyChanged: z.union([z.boolean(), z.literal('always')]).optional(),
+    platforms: PlatformsConfig.optional(),
+    publish: PublishConfig.optional(),
+  })
+  .refine(({ platforms, publish }) => platforms !== undefined || publish !== undefined, {
+    path: ['platforms'],
+    message: 'name at least one platform',
+  });
 export type ProjectConfig = z.infer<typeof ProjectConfig>;
 /**
  * What a `targus.config.ts` exports: the config as written, before validation, so a viewport is
@@ -53,8 +78,8 @@ export type TargusConfig = z.input<typeof ProjectConfig>;
 export function defineConfig(config: TargusConfig): TargusConfig {
   return config;
 }
-export type IosConfig = z.infer<typeof IosConfig>;
 export type WebConfig = z.infer<typeof WebConfig>;
+type PlatformsConfig = z.infer<typeof PlatformsConfig>;
 
 /** The files looked for when `--config` is not given; a project keeps only one of them. */
 export const projectConfigFileNames = ['targus.config.ts', 'targus.config.json'] as const;
@@ -62,25 +87,36 @@ export const projectConfigFileNames = ['targus.config.ts', 'targus.config.json']
 /** Extensions loaded with `import()`; any other file is read as JSON. */
 const moduleExtensions = new Set(['.ts', '.mts', '.js', '.mjs']);
 
-function isUrl(value: string): boolean {
-  return /^https?:\/\//i.test(value);
+/** `settings` with the path of the app made absolute. */
+function resolveApp<T extends { app?: string | undefined }>(settings: T, dir: string): T {
+  return settings.app === undefined
+    ? settings
+    : { ...settings, app: path.resolve(dir, settings.app) };
 }
 
-/** Paths in the file are relative to the file, so a run from another directory finds them. */
-function resolvePaths(config: ProjectConfig, dir: string): ProjectConfig {
-  const { ios, web } = config.platforms;
-  const platforms: ProjectConfig['platforms'] = {};
-  if (ios !== undefined) {
-    platforms.ios = ios.app === undefined ? ios : { ...ios, app: path.resolve(dir, ios.app) };
-  }
+function resolvePlatforms({ ios, android, web }: PlatformsConfig, dir: string): PlatformsConfig {
+  const platforms: PlatformsConfig = {};
+  if (ios !== undefined) platforms.ios = resolveApp(ios, dir);
+  if (android !== undefined) platforms.android = resolveApp(android, dir);
   if (web !== undefined) {
     const { storybook } = web;
     platforms.web =
-      storybook === undefined || isUrl(storybook)
+      storybook === undefined || isStorybookUrl(storybook)
         ? web
         : { ...web, storybook: path.resolve(dir, storybook) };
   }
-  return { ...config, platforms };
+  return platforms;
+}
+
+/** Paths in the file are relative to the file, so a run from another directory finds them. */
+function resolvePaths({ platforms, publish, ...config }: ProjectConfig, dir: string) {
+  return {
+    ...config,
+    ...(platforms === undefined ? {} : { platforms: resolvePlatforms(platforms, dir) }),
+    ...(publish === undefined
+      ? {}
+      : { publish: { storybook: path.resolve(dir, publish.storybook) } }),
+  };
 }
 
 function parseJson(text: string, file: string): unknown {
@@ -156,8 +192,6 @@ async function findConfig(options: LoadProjectConfigOptions): Promise<FoundConfi
   return found[0] ?? null;
 }
 
-const importWithNode = (file: string): Promise<unknown> => import(pathToFileURL(file).href);
-
 function importFailure(file: string, error: unknown): string {
   if ((error as { code?: unknown }).code === 'ERR_UNKNOWN_FILE_EXTENSION') {
     return (
@@ -173,7 +207,7 @@ function importFailure(file: string, error: unknown): string {
 async function importConfig(file: string, options: LoadProjectConfigOptions): Promise<unknown> {
   let loaded: unknown;
   try {
-    loaded = await (options.importModule ?? importWithNode)(file);
+    loaded = await (options.importModule ?? importModule)(file);
   } catch (error) {
     throw new TargusError('bad_request', importFailure(file, error), { cause: error });
   }
@@ -232,6 +266,7 @@ export function selectPlatforms(
   config: ProjectConfig | null,
 ): CapturePlatformName[] {
   if (flag !== undefined) return [...flag];
-  if (config === null) return ['ios'];
-  return capturePlatforms.filter((platform) => config.platforms[platform] !== undefined);
+  const configured = config?.platforms;
+  if (configured === undefined) return ['ios'];
+  return capturePlatforms.filter((platform) => configured[platform] !== undefined);
 }

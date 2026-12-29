@@ -20,7 +20,7 @@ describe.skipIf(target === null)('targus capture on a real simulator', () => {
     try {
       await runCapture(
         {
-          udid: target.udid,
+          simulator: { udid: target.udid },
           app: target.app,
           out,
           appearance: 'light',

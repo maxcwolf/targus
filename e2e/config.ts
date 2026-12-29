@@ -7,6 +7,8 @@ const EnvSchema = z.object({
   CI: z.string().optional(),
   E2E_PORT: z.coerce.number().int().positive().default(8787),
   E2E_GITHUB_STUB_PORT: z.coerce.number().int().positive().default(8788),
+  // The engines of Safari and Firefox, which are not installed for the rest of the suite.
+  E2E_OTHER_BROWSERS: z.stringbool().default(false),
   // Passed through to the `targus` CLI child process, which runs git.
   PATH: z.string().default(''),
   HOME: z.string().optional(),
@@ -19,6 +21,8 @@ export const e2eConfig = {
   port: env.E2E_PORT,
   /** Where the GitHub stub (support/github-stub.ts) listens; the Worker's GitHub origins. */
   githubStubPort: env.E2E_GITHUB_STUB_PORT,
+  /** Run the specs of a story in its sandbox in WebKit and Firefox, not the suite in Chromium. */
+  otherBrowsers: env.E2E_OTHER_BROWSERS,
   /** `ADMIN_TOKEN` of the local Worker, set with `wrangler dev --var` by playwright.config.ts. */
   adminToken: 'e2e-admin-token',
   /** Likewise `SESSION_SECRET`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` and `GITHUB_APP_ID`. */

@@ -1,7 +1,15 @@
 import { TargusError } from '@targus/core';
 
+import { ExecError } from '../adapters/exec.adapter.ts';
 import type { GitMetadata } from '../adapters/git.adapter.ts';
+import {
+  resolveCiContext,
+  type BranchContext,
+  type CiEnv,
+  type CiOverrides,
+} from './ci-context.ts';
 import { maxAncestors, type RunGitInfo } from './run-build.ts';
+import type { RepositoryFiles } from './story-details.ts';
 
 /** Shown when the checkout is shallow; exported so tests and docs can match it. */
 export const shallowCloneHelp = [
@@ -11,12 +19,77 @@ export const shallowCloneHelp = [
   '`git fetch --unshallow`.',
 ].join(' ');
 
-async function readHeadSha(git: GitMetadata): Promise<string> {
+/** How many of git's last lines an error repeats: its reason, and the command it suggests. */
+const gitLines = 5;
+
+/** What git printed when it failed, on lines of their own; it often says how to fix it. */
+function gitSays(error: unknown): string {
+  for (let cause = error; cause instanceof Error; cause = cause.cause) {
+    if (!(cause instanceof ExecError)) continue;
+    const said = cause.stderr.split('\n').filter((line) => line.trim() !== '');
+    return said
+      .slice(-gitLines)
+      .map((line) => `\n  git: ${line.trim()}`)
+      .join('');
+  }
+  return '';
+}
+
+/** The commit that is checked out. `instead` is how a command that can do without git is told. */
+export async function readHeadSha(
+  git: Pick<GitMetadata, 'headSha'>,
+  instead = '',
+): Promise<string> {
   return git.headSha().catch((error: unknown) => {
-    throw new TargusError('bad_request', 'cannot read git HEAD: run targus run in a git checkout', {
-      cause: error,
-    });
+    const message = `cannot read git HEAD: run targus in a git checkout${instead}${gitSays(error)}`;
+    throw new TargusError('bad_request', message, { cause: error });
   });
+}
+
+/** The branch that is checked out, or `null` on a detached HEAD. */
+async function readBranch(git: Pick<GitMetadata, 'currentBranch'>): Promise<string | null> {
+  return git.currentBranch().catch((error: unknown) => {
+    const message =
+      'cannot tell the branch: run targus in a git checkout, or pass --branch' + gitSays(error);
+    throw new TargusError('bad_request', message, { cause: error });
+  });
+}
+
+/**
+ * `resolveCiContext`, asking git for the branch when neither a flag nor CI names it, or an error
+ * when git does not either.
+ */
+export async function readCiContext(
+  env: CiEnv,
+  overrides: Omit<CiOverrides, 'gitBranch'>,
+  git: Pick<GitMetadata, 'currentBranch'>,
+): Promise<BranchContext> {
+  const named = resolveCiContext(env, overrides);
+  const { branch, ...context } =
+    named.branch === null
+      ? resolveCiContext(env, { ...overrides, gitBranch: await readBranch(git) })
+      : named;
+  if (branch === null) {
+    throw new TargusError('bad_request', 'cannot tell the branch (detached HEAD): pass --branch');
+  }
+  return { ...context, branch };
+}
+
+/**
+ * Refuse to publish a checkout as the build of a commit it does not contain. On `pull_request_target`
+ * and `workflow_run`, for two, GitHub Actions names the pull request's commit but checks out the base
+ * branch, whose stories would pass a check they say nothing about. A shallow clone may hold no more
+ * than a merge of the commit, so the parents of HEAD count too.
+ */
+export async function requireCheckedOut(git: GitMetadata, commit: string): Promise<void> {
+  const isKnown = (await git.resolveCommit(commit)) !== null;
+  if (isKnown && (await git.mergeBase(commit)) === commit) return;
+  if ((await git.headParents()).includes(commit)) return;
+  throw new TargusError(
+    'bad_request',
+    `this checkout does not contain ${commit}, the commit this job is for: check that commit out, ` +
+      'or pass --sha with the commit that is checked out',
+  );
 }
 
 /**
@@ -52,9 +125,18 @@ async function baseRef(
   const why = fetchError === null ? 'origin has no such branch' : 'fetching it from origin failed';
   throw new TargusError(
     'bad_request',
-    `cannot find the base branch ${baseBranch}: ${why} and there is no local ${baseBranch}; pass --base-branch`,
+    `cannot find the base branch ${baseBranch}: ${why} and there is no local ${baseBranch}; pass --base-branch${gitSays(fetchError)}`,
     { cause: fetchError ?? undefined },
   );
+}
+
+/** What the links to the story files are made from: without it there are none, and the run goes on. */
+async function readRepository(git: GitMetadata, sha: string): Promise<RepositoryFiles | null> {
+  try {
+    return { folder: await git.folder(), files: await git.filesAt(sha) };
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -73,5 +155,6 @@ export async function readGitInfo(
   const mergeBaseSha = await git.mergeBase(await baseRef(git, baseBranch, warn));
   const ancestors =
     mergeBaseSha === null ? [] : await git.firstParentAncestors(mergeBaseSha, maxAncestors);
-  return { sha: buildSha, mergeBaseSha, ancestors };
+  const repository = await readRepository(git, buildSha);
+  return { sha: buildSha, mergeBaseSha, ancestors, repository };
 }

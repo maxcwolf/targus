@@ -1,16 +1,17 @@
 import type { BuildStatus } from '@targus/core/browser';
 import type { ReactElement } from 'react';
+import './Badges.css';
 
 const labels: Record<BuildStatus, string> = {
   pending: 'Pending review',
-  accepted: 'Accepted',
+  accepted: 'Approved',
   denied: 'Denied',
   passed: 'Passed',
   failed: 'Failed',
   in_progress: 'In progress',
 };
 
-/** A build's status, coloured by the `--status-*` variables in styles.css. */
+/** A build's status, in its colour (`.tone-*` in Badges.css). */
 export function StatusChip({ status }: { readonly status: BuildStatus }): ReactElement {
   return (
     <span

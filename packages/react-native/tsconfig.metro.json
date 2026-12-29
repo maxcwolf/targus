@@ -1,0 +1,11 @@
+{
+  // src/metro/ runs in Node, inside Metro. It is a project of its own so that Node's types stay out
+  // of the code that runs in the app.
+  "extends": "./tsconfig.lib.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "tsBuildInfoFile": "${configDir}/.tsbuild/metro.tsbuildinfo"
+  },
+  "include": ["src/metro"],
+  "exclude": ["src/**/*.test.ts"]
+}

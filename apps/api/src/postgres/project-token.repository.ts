@@ -1,0 +1,90 @@
+import { and, desc, eq, inArray, isNotNull, isNull, sql, type SQL } from 'drizzle-orm';
+
+import type { ProjectTokenRepository } from '../ports/project-token-repository.ts';
+import { byteOrder, type PostgresDatabase } from './database.ts';
+import { isLive, projectColumns, toProject } from './project-rows.ts';
+import { orgs, projects, projectTokens, users } from './schema.ts';
+
+const isNotRevoked = isNull(projectTokens.revokedAt);
+
+/** What a list of tokens shows: never the hash. */
+const listedColumns = {
+  id: projectTokens.id,
+  name: projectTokens.name,
+  hint: projectTokens.hint,
+  createdBy: users.login,
+  createdAt: projectTokens.createdAt,
+  lastUsedAt: projectTokens.lastUsedAt,
+  revokedAt: projectTokens.revokedAt,
+};
+
+/**
+ * Revoke the tokens of a project that match `which`, and say how many there are. One revoked before
+ * keeps its date. The same write clears their hashes from `projects.token_hash`, which a host that
+ * predates `project_tokens` still authenticates with (ADR 0050).
+ */
+async function revokeTokens(
+  db: PostgresDatabase,
+  projectId: string,
+  which: SQL,
+  at: Date,
+): Promise<number> {
+  const hashes = db
+    .select({ hash: projectTokens.tokenHash })
+    .from(projectTokens)
+    .where(and(eq(projectTokens.projectId, projectId), isNotNull(projectTokens.revokedAt)));
+  return db.transaction(async (tx) => {
+    const revoked = await tx
+      .update(projectTokens)
+      .set({
+        revokedAt: sql`coalesce(${projectTokens.revokedAt}, ${sql.param(at, projectTokens.revokedAt)})`,
+      })
+      .where(and(eq(projectTokens.projectId, projectId), which))
+      .returning({ id: projectTokens.id });
+    await tx
+      .update(projects)
+      .set({ tokenHash: null })
+      .where(and(eq(projects.id, projectId), inArray(projects.tokenHash, hashes)));
+    return revoked.length;
+  });
+}
+
+/** Postgres adapter for `project_tokens`. */
+export function createPostgresProjectTokenRepository(db: PostgresDatabase): ProjectTokenRepository {
+  return {
+    async create(projectId, token, at) {
+      await db.insert(projectTokens).values({ ...token, projectId, createdAt: at });
+    },
+    // Read from `project_tokens_token_hash_unique`.
+    async findLive(tokenHash) {
+      const [row] = await db
+        .select({
+          project: projectColumns,
+          tokenId: projectTokens.id,
+          lastUsedAt: projectTokens.lastUsedAt,
+        })
+        .from(projectTokens)
+        .innerJoin(projects, eq(projects.id, projectTokens.projectId))
+        .innerJoin(orgs, eq(orgs.id, projects.orgId))
+        .where(and(eq(projectTokens.tokenHash, tokenHash), isNotRevoked, isLive));
+      if (row === undefined) return null;
+      const { tokenId: id, lastUsedAt, project } = row;
+      return { id, lastUsedAt, project: toProject(project) };
+    },
+    list: (projectId) =>
+      db
+        .select(listedColumns)
+        .from(projectTokens)
+        .leftJoin(users, eq(users.id, projectTokens.createdBy))
+        .where(eq(projectTokens.projectId, projectId))
+        .orderBy(desc(projectTokens.createdAt), sql`${byteOrder(projectTokens.id)} DESC`),
+    revoke: async (projectId, tokenId, at) =>
+      (await revokeTokens(db, projectId, eq(projectTokens.id, tokenId), at)) > 0,
+    async revokeAll(projectId, at) {
+      await revokeTokens(db, projectId, isNotRevoked, at);
+    },
+    async markUsed(tokenId, at) {
+      await db.update(projectTokens).set({ lastUsedAt: at }).where(eq(projectTokens.id, tokenId));
+    },
+  };
+}

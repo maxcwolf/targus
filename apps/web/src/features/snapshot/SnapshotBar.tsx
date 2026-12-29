@@ -3,16 +3,21 @@ import type { BuildWithSummary, Snapshot } from '@targus/core/browser';
 import type { ReactElement, ReactNode } from 'react';
 
 import { ReviewBadge, StateBadge } from '../../components/Badges.tsx';
+import { useIsPhone } from '../../components/breakpoints.ts';
 import { deviceLabel, formatDateTime } from '../../components/format.ts';
-import { ChevronLeftIcon, ChevronRightIcon } from '../../components/icons.tsx';
+import { ChevronLeftIcon } from '../../components/icons.tsx';
+import { StepNav } from '../../components/StepNav.tsx';
+import { StoryTitle } from '../../components/StoryTitle.tsx';
 import { StatusCircle } from '../../components/StatusCircle.tsx';
 import { Tabs } from '../../components/Tabs.tsx';
+import { Tooltip } from '../../components/Tooltip.tsx';
 import {
   componentTitle,
   isReviewable,
   type SnapshotFilter,
   storyNameWithVariant,
 } from '../build/index.ts';
+import { QuarantineMark } from '../quarantine/index.ts';
 import type { ViewerMode, ViewerState } from './useViewer.ts';
 
 const modes: readonly { id: ViewerMode; label: string }[] = [
@@ -25,62 +30,59 @@ export interface SnapshotBarProps {
   readonly item: BuildWithSummary;
   readonly snapshot: Snapshot;
   readonly filter: SnapshotFilter;
+  /** What the build page shows when the reviewer goes back. */
+  readonly backFilter: SnapshotFilter;
   readonly viewer: ViewerState;
   readonly previous: Snapshot | undefined;
   readonly next: Snapshot | undefined;
   readonly position: string;
   readonly actions: ReactNode;
+  /** Shows and hides the comments, while there are any to show. */
+  readonly commentsButton: ReactNode;
+  /** The story's other captures in this build, if any. */
+  readonly variants: ReactNode;
+  /** Opens the list of stories on a small screen, where the sidebar is a drawer. */
+  readonly storiesButton: ReactNode;
 }
 
-function StepLink(props: {
-  readonly item: BuildWithSummary;
-  readonly filter: SnapshotFilter;
-  readonly target: Snapshot | undefined;
-  readonly label: 'Previous' | 'Next';
-  readonly title: string;
-}): ReactElement {
-  const icon = props.label === 'Previous' ? <ChevronLeftIcon /> : <ChevronRightIcon />;
-  if (!props.target) {
-    return (
-      <span className="icon-button disabled" aria-disabled="true" title={props.title}>
-        {icon}
-      </span>
-    );
-  }
+/** "by octocat on 2 Nov 2026, 11:00"; nothing until somebody has decided. */
+export function ReviewedBy({ snapshot }: { readonly snapshot: Snapshot }): ReactElement | null {
+  const { reviewedBy, reviewedAt } = snapshot;
+  if (!reviewedBy || !reviewedAt) return null;
   return (
-    <Link
-      className="icon-button"
-      to="/builds/$buildId/snapshots/$snapshotId"
-      params={{ buildId: props.item.build.id, snapshotId: props.target.id }}
-      search={{ filter: props.filter }}
-      aria-label={props.label}
-      title={props.title}
-    >
-      {icon}
-    </Link>
+    <span className="lighter">
+      by {reviewedBy} on {formatDateTime(reviewedAt)}
+    </span>
   );
 }
 
-function TitleBlock({ item, snapshot, filter }: SnapshotBarProps): ReactElement {
+function TitleBlock(props: SnapshotBarProps): ReactElement {
+  const { item, snapshot, storiesButton } = props;
   const { build, summary } = item;
-  const title = `${componentTitle(snapshot)} : ${storyNameWithVariant(snapshot)}`;
+  // A line more would take from the capture there; SnapshotFacts has it, below.
+  const phone = useIsPhone();
   return (
     <div className="bar-title">
-      <Link
-        to="/builds/$buildId"
-        params={{ buildId: build.id }}
-        search={{ filter }}
-        className="icon-button back"
-        aria-label={`Back to build ${build.number}`}
-        title="Back to the build (Esc)"
-      >
-        <ChevronLeftIcon />
-      </Link>
+      <Tooltip text="Back to the build (Esc)">
+        {(describedBy) => (
+          <Link
+            to="/builds/$buildId"
+            params={{ buildId: build.id }}
+            search={{ filter: props.backFilter }}
+            hash={snapshot.id}
+            // Not where we are: the router would say so of every address this page's starts with.
+            activeOptions={{ exact: true }}
+            className="icon-button back"
+            aria-label={`Back to build ${build.number}`}
+            aria-describedby={describedBy}
+          >
+            <ChevronLeftIcon />
+          </Link>
+        )}
+      </Tooltip>
       <div className="bar-title-text">
-        <h1 className="snapshot-title" title={title}>
-          {title}
-        </h1>
-        <p className="subline">
+        <StoryTitle component={componentTitle(snapshot)} name={storyNameWithVariant(snapshot)} />
+        <p className="subline" title={`Build ${build.number} on ${build.branch}`}>
           <StatusCircle status={summary.status} size={8} />
           Build {build.number} on <span className="mono">{build.branch}</span> ·{' '}
           {deviceLabel(build)}
@@ -88,13 +90,13 @@ function TitleBlock({ item, snapshot, filter }: SnapshotBarProps): ReactElement 
         <p className="meta">
           <StateBadge state={snapshot.state} />
           {isReviewable(snapshot) ? <ReviewBadge review={snapshot.review} /> : null}
-          {snapshot.reviewedBy && snapshot.reviewedAt ? (
-            <span className="lighter">
-              by {snapshot.reviewedBy} on {formatDateTime(snapshot.reviewedAt)}
-            </span>
-          ) : null}
+          <QuarantineMark snapshot={snapshot} />
+          {phone ? null : <ReviewedBy snapshot={snapshot} />}
         </p>
+        {phone ? null : props.variants}
       </div>
+      {phone ? props.commentsButton : null}
+      {storiesButton}
     </div>
   );
 }
@@ -102,9 +104,12 @@ function TitleBlock({ item, snapshot, filter }: SnapshotBarProps): ReactElement 
 /** The sticky header: back + title, the mode switch, previous/next and the decision buttons. */
 export function SnapshotBar(props: SnapshotBarProps): ReactElement {
   const { viewer } = props;
+  const phone = useIsPhone();
   return (
     <div className="snapshot-bar">
       <TitleBlock {...props} />
+      {/* Under the title there, with the whole width for as many as there are. */}
+      {phone ? props.variants : null}
       <Tabs
         label="Viewer mode"
         items={modes}
@@ -113,23 +118,22 @@ export function SnapshotBar(props: SnapshotBarProps): ReactElement {
         segmented
       />
       <div className="bar-actions">
-        <nav className="snapshot-nav" aria-label="Snapshots">
-          <StepLink
-            item={props.item}
-            filter={props.filter}
-            target={props.previous}
-            label="Previous"
-            title="Previous (k or ←)"
-          />
-          <span className="position">{props.position}</span>
-          <StepLink
-            item={props.item}
-            filter={props.filter}
-            target={props.next}
-            label="Next"
-            title="Next (j or →)"
-          />
-        </nav>
+        {/* On a phone it is beside the title: here it would take a row from the capture. */}
+        {phone ? null : props.commentsButton}
+        <StepNav
+          label="Snapshots"
+          position={props.position}
+          previous={props.previous}
+          next={props.next}
+          link={(target, link) => (
+            <Link
+              {...link}
+              to="/builds/$buildId/snapshots/$snapshotId"
+              params={{ buildId: props.item.build.id, snapshotId: target.id }}
+              search={{ filter: props.filter }}
+            />
+          )}
+        />
         {props.actions}
       </div>
     </div>

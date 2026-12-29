@@ -1,52 +1,82 @@
-import type { ReviewDecision, ReviewState } from '@targus/core/browser';
+import type { ReviewState } from '@targus/core/browser';
 import type { ReactElement } from 'react';
 
+import { Button } from '../../components/Button.tsx';
 import { CheckIcon, CloseIcon } from '../../components/icons.tsx';
 
 export interface ReviewActionsProps {
   readonly review: ReviewState;
-  readonly disabled: boolean;
+  /** Whether the snapshot takes a decision at all; if not, the buttons only keep their place. */
+  readonly reviewable: boolean;
+  /** Why it cannot be decided yet. The buttons then stay in reach, and `onDecide` says why. */
+  readonly blocked: string | null;
   readonly busy: boolean;
-  readonly onDecide: (decision: ReviewDecision) => void;
+  readonly onDecide: (decision: 'approve' | 'deny') => void;
+  /** The story whose decision Undo takes back; null when there is none to take back. */
+  readonly undoes: string | null;
+  readonly onUndo: () => void;
 }
 
-/** "Deny ✕" (outline) and "Approve ✓" (primary). Both stay clickable to reverse a decision. */
-export function ReviewActions({
-  review,
-  disabled,
-  busy,
-  onDecide,
-}: ReviewActionsProps): ReactElement {
+function UndoButton({ undoes, busy, onUndo }: ReviewActionsProps): ReactElement {
+  const label = undoes === null ? 'Undo' : `Undo the review of ${undoes}`;
+  return (
+    <Button
+      variant="ghost"
+      aria-label={label}
+      tooltip={undoes === null ? 'No decision to undo' : `${label} (u)`}
+      aria-keyshortcuts="u"
+      // Not `disabled`: it keeps focus once it has been pressed.
+      aria-disabled={undoes === null || busy ? true : undefined}
+      onClick={onUndo}
+    >
+      Undo
+    </Button>
+  );
+}
+
+/**
+ * "Undo" (plain), "Deny ✕" (outline) and "Approve ✓" (primary). The last two stay clickable to
+ * reverse a decision. Undo keeps its place while there is nothing to undo, so that the other two do
+ * not move under the reviewer's finger.
+ */
+export function ReviewActions(props: ReviewActionsProps): ReactElement {
+  const { review, reviewable, blocked, busy, onDecide } = props;
+  const shared = {
+    // Not `disabled` while waiting: that would drop keyboard focus on every snapshot.
+    'aria-disabled': reviewable && (busy || blocked !== null) ? true : undefined,
+    disabled: !reviewable,
+    busy,
+  };
   return (
     <div className="button-group review-actions">
-      <button
-        type="button"
-        className="button deny"
+      <UndoButton {...props} />
+      <Button
+        className="deny"
         aria-label="Deny"
-        title="Deny (d)"
-        aria-pressed={review === 'denied'}
+        tooltip={blocked ?? 'Deny (d)'}
+        aria-pressed={reviewable && review === 'denied'}
         aria-keyshortcuts="d"
-        disabled={disabled || busy}
         onClick={() => {
           onDecide('deny');
         }}
+        {...shared}
       >
         Deny <CloseIcon />
-      </button>
-      <button
-        type="button"
-        className="button primary approve"
+      </Button>
+      <Button
+        variant={reviewable ? 'primary' : 'default'}
+        className="approve"
         aria-label="Approve"
-        title="Approve (a)"
-        aria-pressed={review === 'approved'}
+        tooltip={blocked ?? 'Approve (a)'}
+        aria-pressed={reviewable && review === 'approved'}
         aria-keyshortcuts="a"
-        disabled={disabled || busy}
         onClick={() => {
           onDecide('approve');
         }}
+        {...shared}
       >
         Approve <CheckIcon />
-      </button>
+      </Button>
     </div>
   );
 }

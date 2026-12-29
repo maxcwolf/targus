@@ -20,6 +20,12 @@
       "title": "Swatch",
       "name": "Broken",
       "type": "story"
+    },
+    "swatch--dialog": {
+      "id": "swatch--dialog",
+      "title": "Swatch",
+      "name": "Dialog",
+      "type": "story"
     }
   }
 }

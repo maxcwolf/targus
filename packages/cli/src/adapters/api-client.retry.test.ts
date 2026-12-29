@@ -24,11 +24,17 @@ const buildRequest: CreateBuildRequest = {
   prNumber: null,
   mergeBaseSha: null,
   ancestors: [],
+  olderAncestors: [],
   trigger: 'main',
   device: 'iPhone 16',
   appearance: 'light',
   platform: 'ios',
+  target: '',
+  runtime: null,
+  ciUrl: null,
+  cliVersion: null,
   pixelRatio: null,
+  notMeasured: null,
   snapshots: [],
 };
 
@@ -152,7 +158,9 @@ describe('TargusApiClient retries by request', () => {
     const { api } = client(stub.fetch);
 
     expect(
-      await failure(api.submitResults('b1', { results: [], durationMs: 1, threshold: 0.001 })),
+      await failure(
+        api.submitResults('b1', { results: [], skipped: [], durationMs: 1, maxDiffPixels: 20 }),
+      ),
     ).toEqual({
       code: 'conflict',
       message:
@@ -166,7 +174,14 @@ describe('TargusApiClient retries by request', () => {
     const { api, waits } = client(stub.fetch);
 
     expect(
-      (await api.submitResults('b1', { results: [], durationMs: 1, threshold: 0.001 })).build.id,
+      (
+        await api.submitResults('b1', {
+          results: [],
+          skipped: [],
+          durationMs: 1,
+          maxDiffPixels: 20,
+        })
+      ).build.id,
     ).toBe('b1');
     expect(waits).toEqual([]);
   });
@@ -183,7 +198,7 @@ describe('TargusApiClient resubmitting results', () => {
       return Promise.resolve(Response.json(submitResponse));
     };
     const { api, warnings } = client(fetch);
-    const results = { results: [], durationMs: 1, threshold: 0.001 };
+    const results = { results: [], skipped: [], durationMs: 1, maxDiffPixels: 20 };
 
     expect(await api.submitResults('b1', results)).toEqual(submitResponse);
     expect(bodies).toEqual([JSON.stringify(results), JSON.stringify(results)]);
@@ -223,7 +238,9 @@ describe('TargusApiClient opening a build under an idempotency key', () => {
         return Promise.reject(timeout);
       }
       const build = { build: { id, number: 1 }, baselineBuildId: null, baselines: [] };
-      return Promise.resolve(Response.json({ ...build, missingImageHashes: [], threshold: 0.001 }));
+      return Promise.resolve(
+        Response.json({ ...build, missingImageHashes: [], maxDiffPixels: 20 }),
+      );
     };
     const timeoutSignal = () => {
       const controller = new AbortController();

@@ -1,0 +1,56 @@
+.text-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.text-field-label {
+  overflow-wrap: anywhere;
+  font-size: var(--fs-md);
+  font-weight: 700;
+}
+.text-field-hint {
+  color: var(--muted);
+  font-size: var(--fs-md);
+}
+.text-field-input {
+  width: 100%;
+  max-width: 420px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-md);
+}
+.text-field-input::placeholder {
+  color: var(--lighter);
+  opacity: 1;
+}
+.text-field-input:read-only {
+  border-color: var(--border);
+  background: var(--fill);
+}
+.text-field-input[aria-invalid='true'] {
+  border-color: var(--negative);
+}
+/* As tall as its text where the browser can, else three lines that scroll. */
+.text-field-input.text-area {
+  field-sizing: content;
+  max-width: none;
+  height: auto;
+  min-height: 72px;
+  max-height: 40vh;
+  padding: 6px 10px;
+  line-height: 1.5;
+  resize: vertical;
+}
+/* Under 16px, a phone's or tablet's browser zooms into the field when it gets focus. */
+@media (width < 640px), (pointer: coarse) {
+  .text-field-input {
+    max-width: none;
+    height: 40px;
+    font-size: var(--fs-lg);
+  }
+}

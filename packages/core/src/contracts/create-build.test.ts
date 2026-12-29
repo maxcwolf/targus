@@ -84,8 +84,21 @@ describe('CreateBuildRequest platform and pixel ratio', () => {
   });
 });
 
+describe('why the stories of a build could not be measured', () => {
+  const request = {
+    ...{ sha: 'a'.repeat(40), branch: 'main', prNumber: null, mergeBaseSha: null, ancestors: [] },
+    ...{ trigger: 'main', device: 'iPhone 16', snapshots: [] },
+  };
+
+  it('is null from a CLI that does not say, and cut, not refused, when it is long', () => {
+    expect(CreateBuildRequest.parse(request).notMeasured).toBeNull();
+    const long = CreateBuildRequest.parse({ ...request, notMeasured: 'x'.repeat(2000) });
+    expect(long.notMeasured).toHaveLength(500);
+  });
+});
+
 describe('CreateBuildResponse', () => {
-  it('accepts a build with no baseline and requires a threshold between 0 and 1', () => {
+  it('accepts a build with no baseline and requires a whole number of pixels as its limit', () => {
     const hash = 'b'.repeat(64);
     const response = {
       build: { id: 'build-1', number: 1 },
@@ -94,11 +107,83 @@ describe('CreateBuildResponse', () => {
       missingImageHashes: [hash],
     };
 
-    expect(CreateBuildResponse.parse({ ...response, threshold: 0.001 })).toMatchObject({
+    expect(CreateBuildResponse.parse({ ...response, maxDiffPixels: 20 })).toMatchObject({
       missingImageHashes: [hash],
-      threshold: 0.001,
+      maxDiffPixels: 20,
     });
     expect(CreateBuildResponse.safeParse(response).success).toBe(false);
-    expect(CreateBuildResponse.safeParse({ ...response, threshold: 1.5 }).success).toBe(false);
+    for (const maxDiffPixels of [-1, 0.5, '20']) {
+      expect(CreateBuildResponse.safeParse({ ...response, maxDiffPixels }).success).toBe(false);
+    }
+  });
+});
+
+describe('CreateBuildResponse.missingThumbnails', () => {
+  it('is empty from a server that takes no thumbnails', () => {
+    const response = {
+      ...{ build: { id: 'build-1', number: 1 }, baselineBuildId: null, baselines: [] },
+      ...{ missingImageHashes: [], maxDiffPixels: 20 },
+    };
+    const missingThumbnails = ['b'.repeat(64)];
+
+    expect(CreateBuildResponse.parse(response).missingThumbnails).toEqual([]);
+    expect(CreateBuildResponse.parse({ ...response, missingThumbnails })).toMatchObject({
+      missingThumbnails,
+    });
+  });
+});
+
+describe('CreateBuildResponse.baselineBuild', () => {
+  const response = {
+    build: { id: 'build-2', number: 2 },
+    baselineBuildId: 'build-1',
+    baselines: [],
+    missingImageHashes: [],
+    maxDiffPixels: 20,
+  };
+
+  it('names the baseline by number and commit, and is null from a server that predates it', () => {
+    const baselineBuild = { number: 1, sha: 'a'.repeat(40) };
+
+    expect(CreateBuildResponse.parse(response).baselineBuild).toBeNull();
+    expect(CreateBuildResponse.parse({ ...response, baselineBuild }).baselineBuild).toEqual(
+      baselineBuild,
+    );
+  });
+});
+
+describe('CreateBuildRequest target and run details', () => {
+  const request = {
+    sha: 'a'.repeat(40),
+    branch: 'main',
+    prNumber: null,
+    mergeBaseSha: null,
+    ancestors: [],
+    trigger: 'main',
+    device: 'iPhone 16',
+    snapshots: [],
+  };
+
+  it('reads a request from a CLI that predates them as the only target, saying nothing', () => {
+    expect(CreateBuildRequest.parse(request)).toMatchObject({
+      target: '',
+      runtime: null,
+      ciUrl: null,
+      cliVersion: null,
+    });
+  });
+
+  it('carries them, and refuses a target too long to show', () => {
+    const details = {
+      target: 'dark',
+      runtime: 'iOS 26.0',
+      ciUrl: 'https://ci.example.com/jobs/12',
+      cliVersion: '0.4.0',
+    };
+
+    expect(CreateBuildRequest.parse({ ...request, ...details })).toMatchObject(details);
+    expect(CreateBuildRequest.safeParse({ ...request, target: 'x'.repeat(65) }).success).toBe(
+      false,
+    );
   });
 });

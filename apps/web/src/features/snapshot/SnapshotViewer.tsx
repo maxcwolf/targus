@@ -1,155 +1,61 @@
 import type { Snapshot } from '@targus/core/browser';
-import type { CSSProperties, ReactElement, ReactNode } from 'react';
+import type { CSSProperties, ReactElement } from 'react';
 
-import { ActualSizeIcon, DiffIcon, FitIcon } from '../../components/icons.tsx';
-import { releaseFocusOnPointerUp } from '../../components/releaseFocus.ts';
+import { Tabs } from '../../components/Tabs.tsx';
+import { DiffFilter } from './Stage.tsx';
+import { captureNames } from './stage-layers.ts';
+import { sizeChange } from './stage-sizes.ts';
+import { usePaneGestures } from './usePaneGestures.ts';
 import type { ViewerState } from './useViewer.ts';
-import { ViewerBody } from './ViewerModes.tsx';
+import { ViewerBody, type ViewerLabels } from './ViewerModes.tsx';
+import { ViewerTools } from './ViewerTools.tsx';
+import './viewer.css';
 
-export interface ViewerLabels {
-  /** e.g. "Build 11 on main", or "none". */
-  readonly baseline: string;
-  /** e.g. "Build 12 on feature/buttons". */
-  readonly current: string;
-}
+const sides = (['baseline', 'current'] as const).map((side) => ({
+  id: side,
+  label: captureNames[side],
+  tooltip: 'Switch (s)',
+}));
 
-function ToolButton(props: {
-  readonly label: string;
-  readonly title: string;
-  readonly pressed: boolean;
-  readonly disabled?: boolean;
-  readonly onPress: () => void;
-  readonly children: ReactNode;
-}): ReactElement {
-  return (
-    <button
-      type="button"
-      className="icon-button tool"
-      aria-label={props.label}
-      title={props.title}
-      aria-pressed={props.pressed}
-      disabled={props.disabled}
-      onClick={props.onPress}
-    >
-      {props.children}
-    </button>
-  );
-}
-
-function Column({ name, detail }: { readonly name: string; readonly detail: string }) {
-  return (
-    <span className="column-label">
-      <strong>{name}</strong> <span className="lighter">{detail}</span>
-    </span>
-  );
-}
-
-function ColumnLabels({
-  viewer,
-  labels,
-}: {
+/** Which capture 1 up shows, and the build that is from. */
+function SideSwitch(props: {
   readonly viewer: ViewerState;
   readonly labels: ViewerLabels;
-}) {
-  if (viewer.mode === 'one-up') {
-    return (
-      <div className="column-labels">
-        <div className="segmented small" role="group" aria-label="Image">
-          <button
-            type="button"
-            className="segment"
-            aria-pressed={viewer.side === 'baseline'}
-            onClick={() => {
-              viewer.setSide('baseline');
-            }}
-          >
-            Baseline
-          </button>
-          <button
-            type="button"
-            className="segment"
-            aria-pressed={viewer.side === 'current'}
-            onClick={() => {
-              viewer.setSide('current');
-            }}
-          >
-            New
-          </button>
-        </div>
-        <span className="lighter">
-          {viewer.side === 'baseline' ? labels.baseline : labels.current}
-        </span>
-      </div>
-    );
-  }
+  readonly touchHint: boolean;
+}): ReactElement {
+  const { viewer, labels, touchHint } = props;
   return (
-    <div className={viewer.mode === 'two-up' ? 'column-labels two' : 'column-labels split'}>
-      <Column name="Baseline" detail={labels.baseline} />
-      <Column name="New" detail={labels.current} />
-    </div>
-  );
-}
-
-function OpacityRange({ viewer }: { readonly viewer: ViewerState }): ReactElement {
-  return (
-    <label className="toolbar-range" title="Red pixels are the changes pixelmatch found">
-      Diff opacity
-      <input
-        type="range"
-        min={0}
-        max={100}
-        value={viewer.opacity}
-        onPointerDown={releaseFocusOnPointerUp}
-        onChange={(event) => {
-          viewer.setOpacity(Number(event.target.value));
-        }}
+    <div className="side-switch">
+      <Tabs
+        label="Image"
+        segmented
+        small
+        items={sides}
+        active={viewer.side}
+        onSelect={viewer.setSide}
       />
-    </label>
+      <span className="side-label">{labels[viewer.side]}</span>
+      {touchHint ? <span className="touch-hint">Tap the image to switch</span> : null}
+    </div>
   );
 }
 
-function ViewerTools({ viewer }: { readonly viewer: ViewerState }): ReactElement {
+/** Says so when the two captures differ in size, which the shared canvas would otherwise hide. */
+function SizeNote({ viewer }: { readonly viewer: ViewerState }): ReactElement | null {
+  const change = sizeChange(viewer.stage.baseline, viewer.stage.current);
+  if (change === null) return null;
   return (
-    <div className="viewer-tools">
-      {viewer.diff ? <OpacityRange viewer={viewer} /> : null}
-      <ToolButton
-        label="Diff"
-        title="Show the diff over the new image (3). Red pixels changed."
-        pressed={viewer.diff}
-        disabled={!viewer.diffAvailable}
-        onPress={viewer.toggleDiff}
-      >
-        <DiffIcon />
-        <span className="tool-text">Diff</span>
-      </ToolButton>
-      <ToolButton
-        label="Fit"
-        title="Fit to the pane"
-        pressed={viewer.zoom === 'fit'}
-        onPress={() => {
-          viewer.setZoom('fit');
-        }}
-      >
-        <FitIcon />
-      </ToolButton>
-      <ToolButton
-        label="100%"
-        title="Actual size"
-        pressed={viewer.zoom === 'actual'}
-        onPress={() => {
-          viewer.setZoom('actual');
-        }}
-      >
-        <ActualSizeIcon />
-      </ToolButton>
-    </div>
+    <p className="size-note" role="note">
+      <strong>Size changed</strong> {change}
+      <span className="size-note-more">. Both are shown at one scale, aligned top left.</span>
+    </p>
   );
 }
 
 /**
- * Column labels and the icon tools, then the captures. "Fit" scales captures to the pane height;
- * "100%" shows them at the size they had on the device, each image pixel divided by the build's
- * `pixelRatio` (`displayPixelRatio`, ADR 0036), and lets the pane scroll.
+ * The icon tools, then the captures. "100%" shows them at the size they had on the device, each
+ * image pixel divided by the build's `pixelRatio` (`displayPixelRatio`, ADR 0036); "Fit" shrinks
+ * that, never enlarges it, until the comparison fits the pane both ways.
  */
 export function SnapshotViewer(props: {
   readonly snapshot: Snapshot;
@@ -157,16 +63,38 @@ export function SnapshotViewer(props: {
   readonly labels: ViewerLabels;
   readonly pixelRatio: number;
 }): ReactElement {
-  const { viewer } = props;
-  const ratio = { '--pixel-ratio': String(props.pixelRatio) } as CSSProperties;
+  const { snapshot, viewer, labels, pixelRatio } = props;
+  const { level, pane } = viewer.zoom;
+  const hasBoth = snapshot.baselineHash !== null && snapshot.imageHash !== null;
+  usePaneGestures(viewer.zoom, (to) => {
+    if (viewer.mode !== 'one-up' || !hasBoth) return;
+    const other = viewer.side === 'current' ? 'baseline' : 'current';
+    viewer.setSide(to === 'other' ? other : to);
+  });
+  const style = {
+    '--pixel-ratio': String(pixelRatio),
+    '--zoom': level === 'fit' ? undefined : String(level),
+  } as CSSProperties;
+  // Drawn larger than the screen's own pixels, an image pixel is shown as the square it is.
+  const pixelated = level !== 'fit' && level >= 2 * pixelRatio ? ' pixelated' : '';
   return (
     <div className="viewer">
       <div className="viewer-head">
-        <ColumnLabels viewer={viewer} labels={props.labels} />
+        {viewer.mode === 'one-up' ? (
+          <SideSwitch viewer={viewer} labels={labels} touchHint={hasBoth} />
+        ) : null}
+        <SizeNote viewer={viewer} />
         <ViewerTools viewer={viewer} />
       </div>
-      <div className={`viewer-pane zoom-${viewer.zoom}`} data-zoom={viewer.zoom} style={ratio}>
-        <ViewerBody snapshot={props.snapshot} viewer={viewer} />
+      <DiffFilter />
+      <div
+        ref={pane}
+        className={`viewer-pane ${level === 'fit' ? 'zoom-fit' : 'zoom-scaled'}${pixelated}`}
+        data-zoom={level}
+        style={style}
+      >
+        {/* Keyed, so the slider and the scroll of each snapshot start over. */}
+        <ViewerBody key={snapshot.id} snapshot={snapshot} viewer={viewer} labels={labels} />
       </div>
     </div>
   );

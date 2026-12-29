@@ -13,9 +13,11 @@ import {
   createBuildRequest,
   imageHash,
   newProject,
+  prBuildRequest,
   sha,
   storyResult,
 } from '../../test/support/fixtures.ts';
+import { createRecordingGitHub } from '../../test/support/github-recorder.ts';
 import { createGitHubStub, generatePrivateKeyPem } from '../../test/support/github-stub.ts';
 import { markUploaded } from '../../test/support/in-memory-images.ts';
 import { asProject, createTestDeps, type TestDeps } from '../../test/support/in-memory.ts';
@@ -40,25 +42,28 @@ async function openBuild(
   return (await createBuild(deps, project, request)).build.id;
 }
 
+const openPrBuild = async (deps: TestDeps, project: Project, onSha: string) =>
+  (await createBuild(deps, project, prBuildRequest(onSha))).build.id;
+
 /**
- * `submitResults` once the project has uploaded every image the results name, diffed with the
- * server's threshold (ADR 0028).
+ * `submitResults` once the project has uploaded every image the results name, judged with
+ * the server's limit (ADR 0028).
  */
 async function submit(
   deps: TestDeps,
   project: Project,
   buildId: string,
-  request: Omit<SubmitResultsRequest, 'threshold'>,
+  request: Omit<SubmitResultsRequest, 'maxDiffPixels' | 'skipped'>,
 ) {
   await markUploaded(deps.images, project.id, request.results);
-  const threshold = deps.config.diffThreshold;
-  return submitResults(deps, project, buildId, { ...request, threshold });
+  const { maxDiffPixels } = deps.config;
+  return submitResults(deps, project, buildId, { ...request, skipped: [], maxDiffPixels });
 }
 
 describe('submitResults', () => {
-  it('fails a first build with an errored story and stores the server-side states', async () => {
+  it('fails a build with an errored story and stores the server-side states', async () => {
     const { deps, project } = await setup();
-    const buildId = await openBuild(deps, project, sha('a'));
+    const buildId = await openPrBuild(deps, project, sha('a'));
 
     const response = await submit(deps, project, buildId, {
       durationMs: 10,
@@ -83,6 +88,7 @@ describe('submitResults', () => {
         deniedCount: 0,
         errorCount: 1,
       },
+      counts: { ...emptyTally.counts, new: 1, error: 1 },
       reviewUrl: `https://targus.test/builds/${buildId}`,
       checkRun: null,
       checkRunMissing: 'no_installation',
@@ -105,6 +111,7 @@ const pinned = (story: string, state: SnapshotState, hash: string, base: string,
     imageHash: imageHash(hash),
     baselineHash: imageHash(base),
     diffRatio: ratio,
+    diffPixels: Math.round(ratio * 1179 * 2556),
   });
 
 describe('submitResults against a baseline', () => {
@@ -120,16 +127,6 @@ describe('submitResults against a baseline', () => {
         storyResult('wobbly', { imageHash: imageHash('4') }),
       ],
     });
-    await deps.builds.commitReview(first, 0, {
-      snapshotIds: (await deps.builds.listSnapshots(first)).map((snapshot) => snapshot.id),
-      review: 'approved',
-      reviewedBy: 'octocat',
-      reviewedAt: deps.clock.now(),
-      status: 'accepted',
-      tally: emptyTally,
-      approvals: { record: [], withdraw: [] },
-    });
-
     const second = await openBuild(deps, project, sha('b'), sha('a'));
     const response = await submit(deps, project, second, {
       durationMs: 1,
@@ -162,7 +159,7 @@ describe('submitResults against a baseline', () => {
 describe('submitResults with approvals', () => {
   it('carries approvals forward by hash pair', async () => {
     const { deps, project } = await setup();
-    const buildId = await openBuild(deps, project, sha('a'));
+    const buildId = await openPrBuild(deps, project, sha('a'));
     await deps.approvals.create('a1', {
       projectId: project.id,
       storyId: 'fresh',
@@ -237,7 +234,8 @@ describe('submitResults image ownership', () => {
       await expect(
         submitResults(deps, project, buildId, {
           durationMs: 1,
-          threshold: 0.001,
+          skipped: [],
+          maxDiffPixels: 20,
           results: [result],
         }),
       ).rejects.toThrow(`image ${imageHash('9')} was not uploaded by this project`);
@@ -255,7 +253,7 @@ describe('submitResults check runs', () => {
       stub.fetch,
     );
     const { deps, project } = await setup(github, 42);
-    const buildId = await openBuild(deps, project, sha('c'));
+    const buildId = await openPrBuild(deps, project, sha('c'));
 
     const response = await submit(deps, project, buildId, {
       durationMs: 1,
@@ -267,26 +265,29 @@ describe('submitResults check runs', () => {
     expect((await getBuild(deps, asProject(project), buildId)).build.checkRunId).toBe(901);
     expect(stub.requests.map((request) => request.path)).toEqual([
       '/app/installations/42/access_tokens',
+      // When the build was opened, and when its results came.
+      `/repos/org-res/app/statuses/${sha('c')}`,
       `/repos/org-res/app/statuses/${sha('c')}`,
     ]);
-    expect(stub.requests[1]?.body).toEqual({
+    expect(stub.requests[1]?.body).toMatchObject({ state: 'pending', description: 'Capturing' });
+    expect(stub.requests[2]?.body).toEqual({
       context: 'targus/ios',
       target_url: `https://targus.test/builds/${buildId}`,
       state: 'pending',
-      description: '1 change awaiting review',
+      description: 'No baseline yet: 1 new snapshot awaiting review',
     });
   });
 });
 
+/** A GitHub client that does nothing, around the given `createCheckRun`. */
+function githubWith(createCheckRun: GitHubClient['createCheckRun']): GitHubClient {
+  return { ...createRecordingGitHub(), createCheckRun };
+}
+
 describe('submitResults without a check run', () => {
   it('skips the check run without an installation, and with the no-op client', async () => {
     const createCheckRun = vi.fn<GitHubClient['createCheckRun']>().mockResolvedValue({ id: 0 });
-    const github: GitHubClient = {
-      createCheckRun,
-      updateCheckRun: vi.fn(),
-      isOrgMember: vi.fn(),
-      installationAccountId: vi.fn(),
-    };
+    const github = githubWith(createCheckRun);
     const without = await setup(github, null);
     const withNoop = await setup(github, 7);
 
@@ -303,17 +304,14 @@ describe('submitResults without a check run', () => {
       checkRunMissing: 'no_github_app',
     });
     expect(createCheckRun).toHaveBeenCalledOnce();
+    const due = [without, withNoop].map(({ deps }) => deps.builds.builds[0]?.checkDueAt);
+    expect(due).toEqual([null, null]);
   });
 
-  it('keeps the results when GitHub fails', async () => {
-    const github: GitHubClient = {
-      createCheckRun: vi.fn().mockRejectedValue(new Error('GitHub is down')),
-      updateCheckRun: vi.fn(),
-      isOrgMember: vi.fn(),
-      installationAccountId: vi.fn(),
-    };
+  it('keeps the results when GitHub fails, and that the check is still to send', async () => {
+    const github = githubWith(vi.fn().mockRejectedValue(new Error('GitHub is down')));
     const { deps, project } = await setup(github, 7);
-    const buildId = await openBuild(deps, project, sha('a'));
+    const buildId = await openPrBuild(deps, project, sha('a'));
 
     const response = await submit(deps, project, buildId, {
       durationMs: 1,
@@ -325,7 +323,10 @@ describe('submitResults without a check run', () => {
       checkRunMissing: 'failed',
       summary: { status: 'pending' },
     });
-    expect(deps.builds.builds[0]?.status).toBe('pending');
+    expect(deps.builds.builds[0]).toMatchObject({
+      status: 'pending',
+      checkDueAt: deps.clock.now().toISOString(),
+    });
     expect(deps.log.warnings).toEqual([
       { event: 'check_run_create_failed', reason: 'GitHub is down' },
     ]);

@@ -1,11 +1,10 @@
 import type { Snapshot } from '@targus/core/browser';
-import type { ReactElement } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 
-import { imageUrl } from '../../api-client/index.ts';
-import { SnapshotImage } from '../../components/SnapshotImage.tsx';
-import type { ImageKind } from './useViewer.ts';
-
-const titles: Record<ImageKind, string> = { baseline: 'Baseline', current: 'New' };
+import { canvasStyle, Stage, stageClass } from './Stage.tsx';
+import { captureLayers, diffLayers, diffTitle } from './stage-layers.ts';
+import { StageMarks } from './StageMarks.tsx';
+import type { ImageKind, ViewerState } from './useViewer.ts';
 
 function missingText(kind: ImageKind, snapshot: Snapshot): string {
   if (kind === 'baseline') {
@@ -13,47 +12,64 @@ function missingText(kind: ImageKind, snapshot: Snapshot): string {
   }
   if (snapshot.state === 'removed') return 'No new image: this story was removed.';
   if (snapshot.state === 'error') return 'No new image: the story failed to render.';
+  if (snapshot.state === 'skipped') return 'No new image: this build skipped the story.';
   return 'No new image';
+}
+
+/** In place of a capture that does not exist: as large as the other one, once that has loaded. */
+function Missing({ kind, snapshot, viewer }: ImagePaneProps): ReactElement {
+  const { canvas } = viewer.stage;
+  return (
+    <div
+      className={canvas ? `missing ${stageClass(canvas)}` : 'missing'}
+      style={canvasStyle(canvas)}
+    >
+      {missingText(kind, snapshot)}
+    </div>
+  );
 }
 
 export interface ImagePaneProps {
   readonly kind: ImageKind;
   readonly snapshot: Snapshot;
-  /** Lay the pixelmatch diff over the new capture at this opacity (0..100); null for none. */
-  readonly diffOpacity: number | null;
-  /** Called with each image's URL once it has loaded. */
-  readonly onImageLoad: (src: string) => void;
+  readonly viewer: ViewerState;
+  /** Above the card, e.g. which build the capture is from. */
+  readonly label?: ReactNode;
+  /**
+   * Draw the other capture too, hidden behind this one. Switching between them is then instant,
+   * so that a small change is seen as a jump and not lost in a flash of the background.
+   */
+  readonly holdOther?: boolean;
 }
 
-/** One capture on a white card, optionally with the diff over it, or why it is missing. */
+/** One capture on a card, the changed pixels highlighted over the new one, or why it is missing. */
 export function ImagePane(props: ImagePaneProps): ReactElement {
-  const { kind, snapshot, diffOpacity, onImageLoad } = props;
-  const hash = kind === 'baseline' ? snapshot.baselineHash : snapshot.imageHash;
-  if (hash === null) {
-    return (
-      <div className="capture">
-        <div className="missing">{missingText(kind, snapshot)}</div>
-      </div>
-    );
-  }
-  const diffHash = kind === 'current' && diffOpacity !== null ? snapshot.diffHash : null;
+  const { kind, snapshot, viewer, label, holdOther = false } = props;
+  const shown = [
+    ...captureLayers(kind, snapshot, viewer),
+    ...(kind === 'current' ? diffLayers(snapshot, viewer) : []),
+  ];
+  const other = holdOther
+    ? captureLayers(kind === 'current' ? 'baseline' : 'current', snapshot, viewer)
+    : [];
+  const hidden = other.map((layer) => ({ ...layer, hidden: true }));
   return (
-    <div className="capture">
-      <div
-        className="frame"
-        title={diffHash ? 'Red pixels are the changes pixelmatch found' : undefined}
-      >
-        <SnapshotImage src={imageUrl(hash)} alt={titles[kind]} onLoad={onImageLoad} />
-        {diffHash ? (
-          <SnapshotImage
-            src={imageUrl(diffHash)}
-            alt="Diff"
-            className="overlay"
-            style={{ opacity: (diffOpacity ?? 100) / 100 }}
-            onLoad={onImageLoad}
-          />
-        ) : null}
-      </div>
+    <div className="viewer-capture">
+      {label}
+      {shown.length === 0 ? (
+        <Missing {...props} />
+      ) : (
+        <Stage
+          canvas={viewer.stage.canvas}
+          layers={[...hidden, ...shown]}
+          onImageLoad={viewer.onImageLoad}
+          onImageError={viewer.onImageError}
+          zoomed={viewer.zoom.level !== 'fit'}
+          title={shown.length > 1 ? diffTitle : undefined}
+        >
+          <StageMarks snapshot={snapshot} viewer={viewer} />
+        </Stage>
+      )}
     </div>
   );
 }

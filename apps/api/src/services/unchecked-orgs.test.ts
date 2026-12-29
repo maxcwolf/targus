@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { newBuild, newProject } from '../../test/support/fixtures.ts';
 import { signInReviewer } from '../../test/support/in-memory-auth.ts';
 import { createTestDeps } from '../../test/support/in-memory.ts';
-import { pngFixture } from '../../test/support/png.ts';
+import { bytesOf, pngFixture } from '../../test/support/png.ts';
 import { createUnreachableGitHub } from '../../test/support/unreachable-github.ts';
 import { requireBuildAccess } from './access.service.ts';
 import { getImage, uploadImage } from './image.service.ts';
@@ -80,7 +80,7 @@ describe('reading an image uploaded by an org that cannot be checked', () => {
     await uploadImage(deps, broken, onlyBroken.hash, onlyBroken.bytes);
     const principal = { kind: 'reviewer', reviewer } as const;
 
-    expect(await getImage(deps, principal, shared.hash)).toEqual(shared.bytes);
+    expect(await bytesOf(getImage(deps, principal, shared.hash))).toEqual(shared.bytes);
     await expect(getImage(deps, principal, onlyBroken.hash)).rejects.toMatchObject({
       code: 'not_found',
     });

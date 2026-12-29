@@ -1,15 +1,17 @@
 # targus
 
 Visual review for the native, on-device Storybook of a React Native app: CI renders every story
-in an iOS simulator, compares it with the accepted baseline, and publishes a GitHub check that
+in an iOS simulator (or an Android emulator, in beta), compares it with the accepted baseline, and publishes a GitHub check that
 stays pending until each change is approved in a Chromatic-like review UI.
 
 ## Use targus
 
 - [What targus is](docs/guide/overview.md) and how it works.
-- [Quickstart](docs/guide/quickstart.md): your first capture in about 15 minutes.
+- [Quickstart](docs/guide/quickstart.md): from an app with Storybook to your first build, in three commands.
+- [Coming from Chromatic](docs/guide/coming-from-chromatic.md): what is the same, different and missing.
 - [Set up with an AI agent](docs/prompts/README.md): copy-paste prompts for Claude Code or Codex.
-- [Run it in GitHub Actions](docs/guide/ci-github-actions.md), [review changes](docs/guide/review.md),
+- Run it in [GitHub Actions](docs/guide/ci-github-actions.md), [CircleCI](docs/guide/ci-circleci.md) or
+  [EAS Workflows](docs/guide/ci-eas.md), [review changes](docs/guide/review.md),
   and [troubleshooting](docs/guide/troubleshooting.md).
 - Everything else: [the documentation](docs/README.md).
 
@@ -72,7 +74,12 @@ User documentation lives in [docs/](docs/README.md) as plain Markdown: guides in
 reference in `docs/reference/`, and the AI setup prompts in `docs/prompts/`. The `--help` blocks
 in [docs/reference/cli.md](docs/reference/cli.md) are generated: after changing a CLI flag or its
 description, run `yarn workspace @targus/cli build && yarn docs:cli`. `yarn check` fails while
-they are out of date.
+they are out of date, and while a guide links to nothing, names a flag that does not exist, or quotes a
+message that targus no longer writes (`scripts/docs.test.mjs`).
+
+### Release
+
+The three packages are released together, by a maintainer: [docs/releasing.md](docs/releasing.md).
 
 ### Notes
 

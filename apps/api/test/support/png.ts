@@ -51,3 +51,10 @@ export async function pngFixture(
   const bytes = await makePng(width, height, grey);
   return { bytes, hash: await sha256Hex(bytes) };
 }
+
+/** Everything an image store or service streams. */
+export async function bytesOf(
+  image: ReadableStream<Uint8Array> | Promise<ReadableStream<Uint8Array>>,
+): Promise<Uint8Array> {
+  return new Uint8Array(await new Response(await image).arrayBuffer());
+}

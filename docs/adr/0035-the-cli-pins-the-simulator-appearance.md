@@ -2,7 +2,21 @@
 
 ## Status
 
-accepted
+accepted, amended by [0056](0056-baselines-are-decided-story-by-story.md),
+[0062](0062-a-device-capture-holds-the-simulator-still.md) and
+[0072](0072-android-over-adb-one-session-per-setting.md)
+
+## Amended by
+
+On Android the appearance is `cmd uimode night`, and a story's other appearance is captured in an app
+session of its own ([ADR 0072](0072-android-over-adb-one-session-per-setting.md)).
+
+Baselines can be kept apart by `target` ([ADR 0056](0056-baselines-are-decided-story-by-story.md)), so the two appearances no longer
+need a project each: the CLI gives a dark capture the target `dark`.
+
+One build can also hold both appearances: `appearances`, in a story's parameters or in the config
+file, captures the other one as a variant ([ADR 0062](0062-a-device-capture-holds-the-simulator-still.md)). The simulator's own appearance is put back
+afterwards.
 
 ## Date
 
@@ -67,7 +81,7 @@ still opens builds, which read back with no appearance. A manifest without the f
 - A team that captured its baselines in dark mode without knowing it gets one build of changes
   the first time, until it accepts them or passes `--appearance dark`.
 - Baselines are still picked per project and commit, not per appearance (or device). Reviewing
-  both modes needs a second targus project for now.
+  both modes would need a second targus project, which a repository cannot have (ADR 0050).
 - The migration has to be applied to D1 before the Worker that writes the column is deployed.
 
 ## Alternatives considered

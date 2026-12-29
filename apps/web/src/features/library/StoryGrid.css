@@ -1,0 +1,84 @@
+.library-group {
+  margin-bottom: var(--space-6);
+}
+.library-group-title {
+  margin-bottom: 10px;
+  font-size: var(--fs-base);
+  font-weight: 800;
+  overflow-wrap: break-word;
+}
+.story-grid {
+  --thumb-h: 220px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: var(--space-3);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.story-grid.wide {
+  --thumb-h: 140px;
+  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
+}
+.story-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  height: 100%;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: var(--text);
+}
+.story-card:hover {
+  border-color: var(--primary);
+  text-decoration: none;
+}
+.story-thumb {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: var(--thumb-h);
+  border-radius: var(--radius);
+  background: var(--fill);
+  overflow: hidden;
+}
+.story-thumb .snapshot-image {
+  max-width: 100%;
+  max-height: 100%;
+}
+/* Of a story that is taller than its screen, the first screen: whole, it would be a sliver. */
+.story-grid:not(.wide) .snapshot-image.is-loaded {
+  min-width: calc(var(--thumb-h) / 2.2);
+  object-fit: cover;
+  object-position: top;
+}
+/* A simulator paints what is outside a phone's round corners black: cut away, a little further
+   than in Captures.css, where a frame is around them. The two are the same length. */
+.story-thumb.phone .snapshot-image.is-loaded {
+  border-radius: 15% / 6.9%;
+}
+.story-card-name {
+  font-size: var(--fs-md);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.story-card-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+@media (width < 640px) {
+  .story-grid,
+  .story-grid.wide {
+    --thumb-h: 180px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .story-grid.wide {
+    --thumb-h: 100px;
+  }
+}

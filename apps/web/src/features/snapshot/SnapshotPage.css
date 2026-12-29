@@ -1,0 +1,236 @@
+.snapshot-main {
+  min-width: 0;
+}
+.snapshot-bar {
+  position: sticky;
+  top: var(--topbar-h);
+  z-index: 10;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 10px clamp(var(--space-4), 2vw, var(--space-5));
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+.bar-title {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+/* One sentence on one line: a long branch name must not push the captures down. */
+.snapshot-bar .subline {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.snapshot-bar .subline .status-circle {
+  margin-right: var(--space-1);
+}
+.bar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+/* Around the bar and the comparison. Only on a phone is it a box, or the bar would stop sticking to
+   the top at the end of it. */
+.snapshot-fold {
+  display: contents;
+}
+.snapshot-content {
+  padding: var(--space-4) clamp(var(--space-4), 2vw, var(--space-5)) 0;
+}
+.snapshot-more {
+  padding: 0 clamp(var(--space-4), 2vw, var(--space-5)) var(--space-8);
+}
+.variant-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  margin-top: var(--space-1);
+  font-size: var(--fs-sm);
+}
+.variant-link {
+  padding: 1px var(--space-2);
+  border-radius: var(--radius);
+  white-space: nowrap;
+}
+.variant-link[aria-current] {
+  background: var(--primary-tint);
+  font-weight: 700;
+}
+@media (pointer: coarse) {
+  .variant-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+  }
+}
+.bar-title .sidebar-toggle {
+  flex: none;
+}
+/* Two rows, on a smaller window and beside the comments: the whole width for the title, then the tools.
+   Those have just the room they need beside the comments on a small laptop. */
+.with-comments .snapshot-bar {
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-2) var(--space-3);
+}
+.with-comments .bar-title {
+  grid-column: 1 / -1;
+}
+.with-comments :is(.snapshot-bar, .bar-actions) {
+  column-gap: var(--space-2);
+}
+@media (width < 1280px) {
+  .snapshot-bar {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--space-2) var(--space-3);
+  }
+  .bar-title {
+    grid-column: 1 / -1;
+  }
+}
+/* While the bar is stuck (not on a phone, below). */
+@media (width >= 640px) and (height >= 500px) {
+  .snapshot-main {
+    --stuck-top: 150px;
+  }
+  .snapshot-bar * {
+    scroll-margin-block: 0;
+  }
+}
+@media (width >= 640px) and (height >= 500px) and (pointer: coarse) {
+  .snapshot-main {
+    --stuck-top: 178px;
+  }
+}
+/* A phone on its side: stuck, the two rows would leave no room for the capture. */
+@media (height < 500px) {
+  .snapshot-bar {
+    position: static;
+  }
+}
+@media (width < 640px) {
+  .snapshot-main {
+    /* The decision and its padding and border, below. */
+    --stuck-bottom: 61px;
+  }
+  .review-actions * {
+    scroll-margin-block: 0;
+  }
+  /* What is left of the screen between the top bar and the decision. The capture takes what the rest
+     leaves of it (viewer.css). `svh`: the size the browser's own bars leave while they are shown. */
+  .snapshot-fold {
+    display: flex;
+    flex-direction: column;
+    min-height: calc(100svh - var(--topbar-h) - var(--rail-h) - var(--stuck-bottom));
+  }
+  /* The decision has to stay in reach, not the whole bar, which would cover the capture. */
+  .snapshot-bar {
+    position: static;
+    gap: 6px var(--space-3);
+    padding: 6px var(--space-4);
+  }
+  .bar-title {
+    align-items: center;
+  }
+  /* The component and the story on a line each, and under them the build and the badges. */
+  .bar-title-text {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 var(--space-2);
+  }
+  .bar-title-text > .story-title {
+    flex: 1 0 100%;
+  }
+  .snapshot-bar .story-title {
+    white-space: nowrap;
+  }
+  .snapshot-bar .story-title > .story-component {
+    font-size: var(--fs-xs);
+    line-height: 1.2;
+  }
+  /* Read out, but not shown. */
+  .snapshot-bar .title-folders {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  /* Whole while there is room for that: the badges then go under it. */
+  .snapshot-bar .subline {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  .snapshot-bar .meta {
+    gap: 0 var(--space-1);
+    margin: 0;
+  }
+  .variant-links {
+    grid-column: 1 / -1;
+    flex-wrap: nowrap;
+    margin-top: 0;
+    overflow-x: auto;
+  }
+  .variant-label {
+    display: none;
+  }
+  .variant-link {
+    flex: none;
+  }
+  .snapshot-bar .sidebar-toggle span {
+    display: none;
+  }
+  .review-actions {
+    position: fixed;
+    inset: auto 0 var(--rail-h);
+    z-index: 15;
+    display: grid;
+    grid-template-columns: auto 1fr 1fr;
+    padding: var(--space-2) var(--space-4);
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+  }
+  .review-actions .button {
+    height: 44px;
+  }
+  /* Above the decision, which the reviewer may want again at once. */
+  .snapshot-main .toast {
+    bottom: calc(76px + var(--rail-h));
+  }
+  .snapshot-content {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    padding: 6px var(--space-4) var(--space-2);
+  }
+  .snapshot-more {
+    padding-bottom: 88px;
+  }
+}
+/* Under the sheet of the comments: the capture they are about is fitted to what is left above it. */
+@media (width < 1024px) {
+  .with-comments .viewer-pane {
+    --fit-h: max(var(--fit-min), 100vh - 360px - var(--sheet-h));
+  }
+}
+@media (width < 640px) {
+  .with-comments .snapshot-fold {
+    min-height: calc(100svh - var(--topbar-h) - var(--sheet-h));
+  }
+  /* Out of reach until the sheet is closed. */
+  .with-comments .snapshot-bar > :not(.bar-title) {
+    display: none;
+  }
+  .with-comments .viewer-pane {
+    flex-basis: 160px;
+  }
+}

@@ -1,11 +1,12 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { ExecError, type Exec } from '../adapters/exec.adapter.ts';
-import { checkAppBundle } from './app-bundle.ts';
+import { writeFakeApp } from './app-bundle.fake.ts';
+import { appDeviceFamilies, checkAppBundle, firstIosRefusing } from './app-bundle.ts';
 
 let dir: string;
 let app: string;
@@ -20,9 +21,7 @@ function plutil(answer: string | Error): Exec {
 
 beforeEach(async () => {
   dir = await mkdtemp(path.join(tmpdir(), 'targus-app-bundle-'));
-  app = path.join(dir, 'ExampleApp.app');
-  await mkdir(app);
-  await writeFile(path.join(app, 'Info.plist'), '<plist/>');
+  app = await writeFakeApp(path.join(dir, 'ExampleApp.app'));
 });
 
 afterEach(async () => {
@@ -51,5 +50,26 @@ describe('checkAppBundle', () => {
     await expect(
       checkAppBundle(path.join(file, 'X.app'), { exec: plutil('co.example') }),
     ).rejects.toMatchObject({ code: 'ENOTDIR' });
+  });
+});
+
+describe('what an app says of where it runs', () => {
+  const broken = new ExecError('plutil failed', 'no such key');
+
+  it('names the device families, if it does', async () => {
+    expect(await appDeviceFamilies(app, plutil('[1,2]'))).toEqual([1, 2]);
+    expect(await appDeviceFamilies(app, plutil('[]'))).toBeNull();
+    expect(await appDeviceFamilies(app, plutil(broken))).toBeNull();
+  });
+
+  it('is not launched by iOS 27 when built with its SDK and without scenes', async () => {
+    const plist = (sdk: string, scenes = '') =>
+      `<dict>\n\t<key>DTPlatformVersion</key>\n\t<string>${sdk}</string>\n${scenes}</dict>`;
+    const scenes = '<key>UIApplicationSceneManifest</key><dict/>';
+
+    expect(await firstIosRefusing(app, plutil(plist('27.2')))).toBe(27);
+    expect(await firstIosRefusing(app, plutil(plist('27.2', scenes)))).toBeNull();
+    expect(await firstIosRefusing(app, plutil(plist('26.2')))).toBeNull();
+    expect(await firstIosRefusing(app, plutil(broken))).toBeNull();
   });
 });

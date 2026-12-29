@@ -1,6 +1,7 @@
 import {
   createFakeClock,
   createFakeIdGenerator,
+  defaultFeatureFlags,
   emptyTally,
   type BuildStatus,
   type FakeClock,
@@ -10,7 +11,7 @@ import { NoopGitHubClient } from '../../src/adapters/github-client.adapter.ts';
 import { webCryptoTokens } from '../../src/adapters/token.adapter.ts';
 import type { ApiConfig } from '../../src/config.ts';
 import type { BuildCompletion } from '../../src/ports/build-repository.ts';
-import type { NewProject, Project, ProjectRepository } from '../../src/ports/project-repository.ts';
+import type { Project } from '../../src/ports/project-repository.ts';
 import type { ServiceDeps } from '../../src/services/deps.ts';
 import type { Principal } from '../../src/services/principal.ts';
 import {
@@ -20,133 +21,53 @@ import {
   createInMemoryUsers,
   type FakeOAuth,
 } from './in-memory-auth.ts';
-import { compareText, uniqueViolation } from './d1-semantics.ts';
+import { knowsOrgs } from './github-recorder.ts';
 import { createInMemoryApprovals, type InMemoryApprovals } from './in-memory-approvals.ts';
 import { createInMemoryBuilds, type InMemoryBuilds } from './in-memory-builds.ts';
+import { createInMemoryComments, type InMemoryComments } from './in-memory-comments.ts';
 import { createInMemoryImages, type InMemoryImages } from './in-memory-images.ts';
+import {
+  createInMemoryProjects,
+  createInMemoryProjectTokens,
+  type InMemoryProjects,
+} from './in-memory-projects.ts';
+import {
+  createInMemoryNotifications,
+  createInMemoryWebhooks,
+  type InMemoryNotifications,
+  type InMemoryWebhooks,
+} from './in-memory-notifications.ts';
+import { createInMemoryQuarantine } from './in-memory-quarantine.ts';
+import {
+  createInMemoryFiles,
+  createInMemoryStorybooks,
+  type InMemoryFiles,
+  type InMemoryStorybooks,
+} from './in-memory-storybooks.ts';
 import { createRecordingLog, type RecordingLog } from './logs.ts';
+import { createRecordingSender, type RecordingSender } from './webhook-sender.ts';
 
 export { createInMemoryApprovals, type InMemoryApprovals } from './in-memory-approvals.ts';
 export { createInMemoryBuilds, type InMemoryBuilds } from './in-memory-builds.ts';
+export { createInMemoryProjects, type InMemoryProjects } from './in-memory-projects.ts';
 
 // In-memory doubles of the API's repositories, for service unit tests. Each double and its D1
 // adapter run the same contract suite (test/support/contracts/), so the two cannot drift.
 
-/** An org row, keyed by its GitHub org (`orgs.github_org` is unique). */
-interface OrgRow {
-  readonly orgId: string;
-  readonly installationId: number | null;
-  readonly githubAccountId: number | null;
-}
-
-/** Projects read the org through a join, so every stored project of the org sees `row`. */
-function syncOrg(all: Project[], githubOrg: string, row: OrgRow): void {
-  const { installationId, githubAccountId } = row;
-  all.forEach((project, index) => {
-    if (project.orgId === row.orgId)
-      all[index] = { ...project, org: { githubOrg, installationId, githubAccountId } };
-  });
-}
-
-/**
- * As `upsertOrg` in the D1 adapter: create the org, or fill in a non-null installation id,
- * clearing the account id when the installation changes. It runs before the project insert
- * and stays when that insert fails, as in D1.
- */
-function upsertOrg(orgs: Map<string, OrgRow>, all: Project[], input: NewProject): OrgRow {
-  const existing = orgs.get(input.githubOrg);
-  const installationId = input.installationId ?? existing?.installationId ?? null;
-  const sameInstallation = existing?.installationId === installationId;
-  const org = {
-    orgId: existing?.orgId ?? input.newOrgId,
-    installationId,
-    githubAccountId: sameInstallation ? existing.githubAccountId : null,
-  };
-  orgs.set(input.githubOrg, org);
-  syncOrg(all, input.githubOrg, org);
-  return org;
-}
-
-/** As the D1 update: only while the org is still on `installationId`. */
-function setAccountId(
-  orgs: Map<string, OrgRow>,
-  all: Project[],
-  [orgId, installationId, githubAccountId]: [string, number, number],
-): void {
-  for (const [githubOrg, row] of orgs) {
-    if (row.orgId !== orgId || row.installationId !== installationId) continue;
-    const updated = { ...row, githubAccountId };
-    orgs.set(githubOrg, updated);
-    syncOrg(all, githubOrg, updated);
-  }
-}
-
-/** The projects double, which also keeps the orgs its projects create. */
-export interface InMemoryProjects extends ProjectRepository {
-  readonly all: Project[];
-  /** Whether an org row with this id exists, for the doubles whose rows name an org. */
-  orgExists(orgId: string): boolean;
-}
-
-export function createInMemoryProjects(): InMemoryProjects {
-  const all: Project[] = [];
-  const orgs = new Map<string, OrgRow>();
-  const tokenHashes = new Map<string, string>();
-  const find = (match: (project: Project) => boolean) => Promise.resolve(all.find(match) ?? null);
-  // The primary key and the unique indexes on repo and token hash.
-  const clashes = (input: NewProject) =>
-    all.some(
-      (p) =>
-        p.id === input.id || p.repo === input.repo || p.id === tokenHashes.get(input.tokenHash),
-    );
-  return {
-    all,
-    create(input) {
-      const org = upsertOrg(orgs, all, input);
-      if (clashes(input)) return uniqueViolation('projects');
-      const project: Project = {
-        id: input.id,
-        orgId: org.orgId,
-        repo: input.repo,
-        name: input.name,
-        defaultBranch: input.defaultBranch,
-        createdAt: input.createdAt,
-        org: {
-          githubOrg: input.githubOrg,
-          installationId: org.installationId,
-          githubAccountId: org.githubAccountId,
-        },
-      };
-      all.push(project);
-      tokenHashes.set(input.tokenHash, project.id);
-      return Promise.resolve(project);
-    },
-    orgExists: (orgId) => [...orgs.values()].some((org) => org.orgId === orgId),
-    setOrgAccountId(...update) {
-      setAccountId(orgs, all, update);
-      return Promise.resolve();
-    },
-    findById: (id) => find((project) => project.id === id),
-    findByRepo: (repo) => find((project) => project.repo === repo),
-    findByTokenHash: (hash) => find((project) => project.id === tokenHashes.get(hash)),
-    listAll: () =>
-      Promise.resolve(
-        [...all].sort((a, b) => compareText(a.name, b.name) || compareText(a.id, b.id)),
-      ),
-  };
-}
-
 export const testConfig: ApiConfig = {
   version: '0.0.0-test',
   publicUrl: 'https://targus.test',
-  diffThreshold: 0.001,
+  maxDiffPixels: 20,
+  retentionDays: 90,
   adminToken: 'admin-secret',
   githubApp: null,
   sessionSecret: 'session-secret',
   githubOAuth: { clientId: 'client-id', clientSecret: 'client-secret' },
+  githubAppInstallUrl: 'https://github.test/apps/targus-test/installations/new',
   githubOAuthOrigin: 'https://github.test',
   githubApiOrigin: 'https://api.github.test',
   s3: null,
+  features: defaultFeatureFlags(),
 };
 
 export interface TestDeps extends ServiceDeps {
@@ -154,19 +75,46 @@ export interface TestDeps extends ServiceDeps {
   readonly projects: InMemoryProjects;
   readonly builds: InMemoryBuilds;
   readonly approvals: InMemoryApprovals;
+  readonly comments: InMemoryComments;
+  readonly notifications: InMemoryNotifications;
+  readonly webhooks: InMemoryWebhooks;
+  readonly webhookSender: RecordingSender;
+  /** The projects whose messages were to be sent after the request, in order. */
+  readonly delivering: string[];
   readonly images: InMemoryImages;
   readonly imageStore: InMemoryImages;
+  readonly files: InMemoryFiles;
+  readonly fileStore: InMemoryFiles;
+  readonly storybooks: InMemoryStorybooks;
   readonly users: ReturnType<typeof createInMemoryUsers>;
   readonly sessions: ReturnType<typeof createInMemorySessions>;
   readonly memberships: ReturnType<typeof createInMemoryMemberships>;
   readonly oauth: FakeOAuth | null;
   readonly log: RecordingLog;
+  /** The work that no answer waited for, in the order it was started. */
+  readonly deferred: Promise<void>[];
 }
 
 /** What a test may replace; a replaced projects double is the parent of the other doubles. */
 export type TestOverrides = Partial<Omit<ServiceDeps, 'projects'>> & {
   readonly projects?: InMemoryProjects;
 };
+
+/** Records what a request leaves for after its answer. */
+function afterTheAnswer(): Pick<TestDeps, 'deferred' | 'defer' | 'delivering' | 'deliverSoon'> {
+  const deferred: Promise<void>[] = [];
+  const delivering: string[] = [];
+  return {
+    deferred,
+    defer: (work) => {
+      deferred.push(work());
+    },
+    delivering,
+    deliverSoon: (projectId) => {
+      delivering.push(projectId);
+    },
+  };
+}
 
 /**
  * Service deps of in-memory doubles that check their foreign keys against each other, as D1
@@ -178,25 +126,44 @@ export function createTestDeps(overrides: TestOverrides = {}): TestDeps {
   const memberships = overrides.memberships ?? createInMemoryMemberships({ users, orgs: projects });
   // A review commits its approvals with its decision, so the builds double writes to this one.
   const approvals = createInMemoryApprovals(projects);
+  const builds = createInMemoryBuilds(projects, approvals);
   // The images double answers `uploaderOrgs` from the same projects and membership cache.
-  const images = createInMemoryImages({ projects, memberships });
+  const images = createInMemoryImages({ projects, memberships }, { builds, approvals });
+  const github = overrides.github ?? new NoopGitHubClient();
+  // GitHub names an installation's account as the test's projects do, unless the test says else.
+  if (knowsOrgs(github)) {
+    github.nameAccounts((id) => projects.orgs.find((org) => org.installationId === id)?.githubOrg);
+  }
+  const notifications = createInMemoryNotifications(projects);
+  const storybooks = createInMemoryStorybooks(projects);
+  const files = createInMemoryFiles(projects, { storybooks, builds, images });
   return {
     config: testConfig,
     clock: createFakeClock(),
     ids: createFakeIdGenerator(),
     tokens: webCryptoTokens,
     projects,
-    builds: createInMemoryBuilds(projects, approvals),
+    projectTokens: createInMemoryProjectTokens(projects, users),
+    builds,
     approvals,
+    comments: createInMemoryComments({ builds, users }),
+    quarantine: createInMemoryQuarantine({ builds, users }),
+    notifications,
+    webhooks: createInMemoryWebhooks({ users, projects, notifications }),
+    webhookSender: createRecordingSender(),
     images,
     imageStore: images,
+    files,
+    fileStore: files,
+    storybooks,
     users,
     sessions: createInMemorySessions(users),
     memberships,
-    github: new NoopGitHubClient(),
     oauth: createFakeOAuth(),
     log: createRecordingLog(),
+    ...afterTheAnswer(),
     ...overrides,
+    github,
   } as TestDeps;
 }
 
@@ -207,5 +174,14 @@ export function asProject(project: Project): Principal {
 
 /** A `completeWithResults` completion with an empty tally. */
 export function completion(status: BuildStatus, completedAt: Date): BuildCompletion {
-  return { status, tally: emptyTally, completedAt, resultsDigest: `digest-${status}` };
+  return {
+    status,
+    tally: emptyTally,
+    completedAt,
+    resultsDigest: `digest-${status}`,
+    partial: false,
+    unaffectedCount: 0,
+    firstBuild: false,
+    checkDueAt: null,
+  };
 }

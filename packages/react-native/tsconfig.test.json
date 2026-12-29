@@ -6,9 +6,14 @@
     "module": "nodenext",
     "moduleResolution": "nodenext",
     "jsx": "react-jsx",
+    "types": ["node"],
     "outDir": "${configDir}/.tsbuild/test",
     "tsBuildInfoFile": "${configDir}/.tsbuild/test.tsbuildinfo"
   },
-  "include": ["src/**/*.test.ts", "vitest.config.ts"],
-  "references": [{ "path": "./tsconfig.lib.json" }, { "path": "../core/tsconfig.lib.json" }]
+  "include": ["src/**/*.test.ts", "test", "vitest.config.ts"],
+  "references": [
+    { "path": "./tsconfig.lib.json" },
+    { "path": "./tsconfig.metro.json" },
+    { "path": "../core/tsconfig.lib.json" }
+  ]
 }

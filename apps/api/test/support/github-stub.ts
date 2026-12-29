@@ -44,10 +44,15 @@ export function defaultAccountId(installationId: number): number {
   return 7_000_000 + installationId;
 }
 
-/** Who belongs to which org, and which account each installation is on. */
+/** Users the stub knows, unless a test names its own. */
+export const stubMember = { id: 11, login: 'member' };
+export const stubStranger = { id: 12, login: 'stranger' };
+
+/** Who belongs to which org, which account each installation is on, and every user's login. */
 interface StubWorld {
   readonly members: OrgMembers;
   readonly accounts: Readonly<Record<number, number>>;
+  readonly users: Readonly<Record<number, string>>;
 }
 
 /** `GET /app/installations/:id`, or null for any other path. */
@@ -55,17 +60,36 @@ function installationReply(path: string, accounts: StubWorld['accounts']): Respo
   const [, installation] = /^\/app\/installations\/(\d+)$/.exec(path) ?? [];
   if (installation === undefined) return null;
   const id = Number(installation);
-  return json({ id, account: { id: accounts[id] ?? defaultAccountId(id) } }, 200);
+  return json(
+    { id, account: { id: accounts[id] ?? defaultAccountId(id), login: 'example-org' } },
+    200,
+  );
+}
+
+/** What `GET /installation/repositories` answers: two repositories of `example-org`. */
+export const stubRepositories = [
+  { full_name: 'example-org/example-app', default_branch: 'main', private: true },
+  { full_name: 'example-org/design-system', default_branch: 'trunk', private: false },
+];
+
+/** `GET /user/:id`, or null for any other path. */
+function userReply(path: string, users: StubWorld['users']): Response | null {
+  const [, user] = /^\/user\/(\d+)$/.exec(path) ?? [];
+  if (user === undefined) return null;
+  const login = users[Number(user)];
+  if (login === undefined) return json({ message: 'Not Found' }, 404);
+  return json({ id: Number(user), login }, 200);
 }
 
 /** What api.github.com would answer for `path`. */
-function replyTo(path: string, { members, accounts }: StubWorld): Response {
+function replyTo(path: string, { members, accounts, users }: StubWorld): Response {
   if (path.endsWith('/access_tokens')) {
     return json({ token: 'installation-token', expires_at: '2099-01-01T00:00:00Z' }, 201);
   }
-  const installation = installationReply(path, accounts);
-  if (installation !== null) return installation;
+  const known = installationReply(path, accounts) ?? userReply(path, users);
+  if (known !== null) return known;
   if (path.includes('/statuses/')) return json({ id: 901 }, 201);
+  if (path === '/installation/repositories') return json({ repositories: stubRepositories }, 200);
   const [, org, login] = /\/orgs\/([^/]+)\/members\/([^/]+)$/.exec(path) ?? [];
   if (org !== undefined && login !== undefined) {
     return isMemberOf(members, decodeURIComponent(org), decodeURIComponent(login))
@@ -80,11 +104,16 @@ function replyTo(path: string, { members, accounts }: StubWorld): Response {
  * installation token, creates check run 901, accepts updates, answers
  * `GET /orgs/:org/members/:login` from `members` (by default only `member`, in every org; see
  * `OrgMembers`) and `GET /app/installations/:id` with the account in `accounts`, by
- * installation id (`defaultAccountId` otherwise). Every request is recorded.
+ * installation id (`defaultAccountId` otherwise), and `GET /user/:id` with the login in `users`.
+ * Every request is recorded.
  */
 export function createGitHubStub(
   members: OrgMembers = ['member'],
   accounts: Readonly<Record<number, number>> = {},
+  users: Readonly<Record<number, string>> = {
+    [stubMember.id]: stubMember.login,
+    [stubStranger.id]: stubStranger.login,
+  },
 ): GitHubStub {
   const requests: RecordedGitHubRequest[] = [];
   const stubFetch: typeof fetch = async (input, init) => {
@@ -97,7 +126,7 @@ export function createGitHubStub(
       authorization: request.headers.get('authorization'),
       body: text === '' ? null : JSON.parse(text),
     });
-    return replyTo(path, { members, accounts });
+    return replyTo(path, { members, accounts, users });
   };
   return { fetch: stubFetch, requests };
 }

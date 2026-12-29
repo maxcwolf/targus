@@ -1,0 +1,50 @@
+.icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-width: 30px;
+  height: 30px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  cursor: pointer;
+}
+/* A link that looks like a button. */
+.icon-button:hover {
+  text-decoration: none;
+}
+/* A finger leaves its hover behind on what it tapped. */
+@media (hover: hover) {
+  .icon-button:hover:not(:disabled, [aria-pressed='true']) {
+    background: var(--fill);
+    color: var(--text);
+  }
+}
+.icon-button[aria-pressed='true'] {
+  color: var(--primary-text);
+  background: var(--primary-tint);
+}
+.icon-button:disabled,
+.icon-button.disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+  /* The tooltip's anchor gets the pointer instead. */
+  pointer-events: none;
+}
+.icon-button[aria-busy='true'] {
+  opacity: 0.6;
+  cursor: progress;
+}
+/* Fingers need more room than a pointer. */
+@media (width < 640px), (pointer: coarse) {
+  .icon-button {
+    min-width: 40px;
+    height: 40px;
+  }
+}

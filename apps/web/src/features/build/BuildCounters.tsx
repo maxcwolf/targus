@@ -8,6 +8,7 @@ import {
   moreFilters,
   type SnapshotFilter,
 } from './filters.ts';
+import './BuildCounters.css';
 
 export interface BuildCountersProps {
   readonly snapshots: readonly Snapshot[];
@@ -29,8 +30,7 @@ function Counter({
   return (
     <button
       type="button"
-      role="tab"
-      aria-selected={active}
+      aria-pressed={active}
       className={`${small ? 'more-filter' : 'counter'} counter-${tab.id}`}
       onClick={() => {
         onSelect(tab.id);
@@ -43,14 +43,14 @@ function Counter({
 }
 
 /**
- * "355 Stories · 6 Changes · 2 Accepted · 1 Denied · 3 Unreviewed": the counters are the
- * filter tabs. New / Removed / Changed sit under them as smaller filters.
+ * "355 Snapshots · 6 Changes · 2 Approved · 1 Denied · 3 Unreviewed": the counters are the
+ * filters. New, Removed, Changed and the like sit under them as smaller ones.
  */
 export function BuildCounters({ snapshots, active, onSelect }: BuildCountersProps): ReactElement {
   return (
-    <div role="tablist" aria-label="Filter snapshots" className="counters">
+    <div role="group" aria-label="Filter snapshots" className="counters">
       <div className="counter-row">
-        {filterTabs(snapshots, counterFilters).map((tab) => (
+        {filterTabs(snapshots, counterFilters, active).map((tab) => (
           <Counter
             key={tab.id}
             tab={tab}
@@ -62,7 +62,7 @@ export function BuildCounters({ snapshots, active, onSelect }: BuildCountersProp
       </div>
       <div className="more-row">
         <span className="lighter">More:</span>
-        {filterTabs(snapshots, moreFilters).map((tab) => (
+        {filterTabs(snapshots, moreFilters, active).map((tab) => (
           <Counter key={tab.id} tab={tab} active={tab.id === active} onSelect={onSelect} small />
         ))}
       </div>

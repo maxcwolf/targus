@@ -2,7 +2,13 @@
 
 ## Status
 
-accepted
+accepted, amended by [0050](0050-one-data-model-for-the-first-release.md) and
+[0053](0053-access-follows-the-github-account.md)
+
+## Amended by
+
+- [0050](0050-one-data-model-for-the-first-release.md): `github_account_id` is unique, so an id that another org row has is not stored a second time.
+- [0053](0053-access-follows-the-github-account.md): orgs are recognised by the account id too, not only personal accounts, and two rows of one account become one.
 
 ## Date
 

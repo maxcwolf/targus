@@ -1,25 +1,26 @@
-import { and, eq, exists, sql } from 'drizzle-orm';
+import { and, eq, isNull, lt, type SQL } from 'drizzle-orm';
 
-import type { ImageRepository, UploaderOrg } from '../ports/image-repository.ts';
+import {
+  useRenewedAfterMs,
+  type ImageRepository,
+  type UploaderOrg,
+} from '../ports/image-repository.ts';
 import { inJson, type PostgresDatabase } from './database.ts';
+import { forgetUnusedImages } from './image-retention.ts';
 import { images, orgMemberships, orgs, projectImages, projects } from './schema.ts';
 
-/**
- * Driven from orgs: per org, its projects through projects_org_id_idx and then the
- * (project_id, hash) primary key of project_images, as the D1 adapter does.
- */
+/** The images whose last use before `at` is long enough ago to write down another. */
+const usedLongBefore = (at: Date) =>
+  lt(images.lastReferencedAt, new Date(at.getTime() - useRenewedAfterMs));
+
+/** Driven from the uploads of this one hash (project_images_hash_idx), as the D1 adapter does. */
 async function selectUploaderOrgs(
   db: PostgresDatabase,
   hash: string,
   userId: string,
 ): Promise<UploaderOrg[]> {
-  const uploaded = db
-    .select({ one: sql`1` })
-    .from(projects)
-    .innerJoin(projectImages, eq(projectImages.projectId, projects.id))
-    .where(and(eq(projects.orgId, orgs.id), eq(projectImages.hash, hash)));
   const rows = await db
-    .select({
+    .selectDistinct({
       orgId: orgs.id,
       githubOrg: orgs.githubOrg,
       installationId: orgs.installationId,
@@ -27,12 +28,14 @@ async function selectUploaderOrgs(
       member: orgMemberships.member,
       checkedAt: orgMemberships.checkedAt,
     })
-    .from(orgs)
+    .from(projectImages)
+    .innerJoin(projects, and(eq(projects.id, projectImages.projectId), isNull(projects.deletedAt)))
+    .innerJoin(orgs, eq(orgs.id, projects.orgId))
     .leftJoin(
       orgMemberships,
       and(eq(orgMemberships.userId, userId), eq(orgMemberships.orgId, orgs.id)),
     )
-    .where(exists(uploaded));
+    .where(eq(projectImages.hash, hash));
   return rows.map(({ member, checkedAt, ...org }) => ({
     ...org,
     membership: member === null || checkedAt === null ? null : { member, checkedAt },
@@ -63,6 +66,40 @@ function uploadQueries(
   };
 }
 
+/** The thumbnails a project sent of the images it uploaded. */
+function thumbnailQueries(
+  db: PostgresDatabase,
+): Pick<ImageRepository, 'withoutThumbnail' | 'setThumbnail' | 'findUpload'> {
+  const uploadOf = (projectId: string, hash: string) =>
+    and(eq(projectImages.projectId, projectId), eq(projectImages.hash, hash));
+  const selectUploads = (which: SQL | undefined) =>
+    db
+      .select({
+        hash: images.hash,
+        width: images.width,
+        height: images.height,
+        thumbnailHash: projectImages.thumbnailHash,
+      })
+      .from(projectImages)
+      .innerJoin(images, eq(images.hash, projectImages.hash))
+      .where(which);
+  return {
+    async withoutThumbnail(projectId, hashes) {
+      if (hashes.length === 0) return [];
+      const ofProject = eq(projectImages.projectId, projectId);
+      const named = inJson(projectImages.hash, hashes);
+      return selectUploads(and(ofProject, named, isNull(projectImages.thumbnailHash)));
+    },
+    async setThumbnail(projectId, hash, thumbnailHash) {
+      await db.update(projectImages).set({ thumbnailHash }).where(uploadOf(projectId, hash));
+    },
+    async findUpload(projectId, hash) {
+      const [upload] = await selectUploads(uploadOf(projectId, hash));
+      return upload ?? null;
+    },
+  };
+}
+
 /** Postgres adapter for `images` and `project_images` (ADR 0014). */
 export function createPostgresImageRepository(db: PostgresDatabase): ImageRepository {
   return {
@@ -79,12 +116,21 @@ export function createPostgresImageRepository(db: PostgresDatabase): ImageReposi
       await db
         .insert(images)
         .values({ ...image, createdAt: at, lastReferencedAt: at })
-        .onConflictDoNothing({ target: images.hash });
+        .onConflictDoUpdate({
+          target: images.hash,
+          set: { lastReferencedAt: at },
+          setWhere: usedLongBefore(at),
+        });
     },
     async touch(hashes, at) {
       if (hashes.length === 0) return;
-      await db.update(images).set({ lastReferencedAt: at }).where(inJson(images.hash, hashes));
+      await db
+        .update(images)
+        .set({ lastReferencedAt: at })
+        .where(and(inJson(images.hash, hashes), usedLongBefore(at)));
     },
+    forgetUnused: (before, at, limit) => forgetUnusedImages(db, before, at, limit),
     ...uploadQueries(db),
+    ...thumbnailQueries(db),
   };
 }

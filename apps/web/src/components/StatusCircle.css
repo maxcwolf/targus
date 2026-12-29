@@ -1,0 +1,29 @@
+.status-circle {
+  display: inline-block;
+  flex: none;
+  border-radius: 50%;
+  background: var(--grey);
+}
+.status-circle.tone-pending {
+  background: var(--gold);
+}
+.status-circle.tone-accepted,
+.status-circle.tone-passed {
+  background: var(--positive);
+}
+.status-circle.tone-denied,
+.status-circle.tone-failed {
+  background: var(--negative);
+}
+.initial {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--fill);
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: 800;
+}

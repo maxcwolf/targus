@@ -10,7 +10,8 @@ import { createInMemoryImages } from '../../test/support/in-memory-images.ts';
 import { createInMemoryProjects } from '../../test/support/in-memory.ts';
 import { createS3Fake } from '../../test/support/s3-fake.ts';
 import type { S3Config } from '../config.ts';
-import { S3ImageStore, s3ObjectUrl } from './s3-image-store.ts';
+import { s3ObjectUrl } from './s3-bucket.ts';
+import { S3ImageStore } from './s3-image-store.ts';
 
 const at = new Date('2026-01-01T00:00:00.000Z');
 
@@ -96,7 +97,9 @@ describe('S3ImageStore requests', () => {
 
     expect(s3.requests.map((request) => request.method)).toEqual(['HEAD', 'PUT', 'HEAD']);
   });
+});
 
+describe('S3ImageStore failures', () => {
   it('throws when an upload answers 404, as a bucket that does not exist does', async () => {
     const store = new S3ImageStore(config, metadataStore(), createS3Fake({ status: 404 }).fetch);
 
@@ -105,9 +108,25 @@ describe('S3ImageStore requests', () => {
   });
 
   it('throws on any failure other than 404', async () => {
-    const store = new S3ImageStore(config, metadataStore(), createS3Fake({ status: 403 }).fetch);
+    const refused = new S3ImageStore(config, metadataStore(), createS3Fake({ status: 403 }).fetch);
+    const broken = new S3ImageStore(config, metadataStore(), createS3Fake({ status: 500 }).fetch);
 
-    await expect(store.get(imageHash('a'))).rejects.toThrow(/S3 GET images\/.* status 403/);
-    await expect(store.put(imageHash('a'), new Uint8Array([1]))).rejects.toThrow(/HEAD.*403/);
+    await expect(refused.get(imageHash('a'))).rejects.toThrow(/S3 GET images\/.* status 403/);
+    await expect(refused.put(imageHash('a'), new Uint8Array([1]))).rejects.toThrow(/PUT.*403/);
+    await expect(broken.put(imageHash('a'), new Uint8Array([1]))).rejects.toThrow(/HEAD.*500/);
+  });
+
+  it('uploads with a key that may not list the bucket, which S3 answers a HEAD with 403', async () => {
+    const s3 = createS3Fake();
+    const store = new S3ImageStore(config, metadataStore(), (request) =>
+      request.method === 'HEAD'
+        ? Promise.resolve(new Response(null, { status: 403 }))
+        : s3.fetch(request),
+    );
+
+    await store.put(imageHash('a'), new Uint8Array([1, 2, 3]));
+
+    const stored = await new Response(await store.get(imageHash('a'))).arrayBuffer();
+    expect(new Uint8Array(stored)).toEqual(new Uint8Array([1, 2, 3]));
   });
 });

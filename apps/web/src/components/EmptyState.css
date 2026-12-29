@@ -1,0 +1,10 @@
+.empty-state {
+  padding: 48px var(--space-4);
+  color: var(--muted);
+  text-align: center;
+}
+.empty-state-title {
+  margin-bottom: 6px;
+  color: var(--text);
+  font-weight: 800;
+}

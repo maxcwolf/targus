@@ -1,11 +1,12 @@
 import type { Build, Platform } from './contracts/build.ts';
 
 /**
- * The GitHub check run a build reports under (ADR 0036): `targus/<platform>`, so an iOS build
- * keeps the `targus/ios` that branch protection may already require.
+ * The name of the check a build reports under: `targus/<platform>` (ADR 0036), so an iOS build
+ * keeps the `targus/ios` that branch protection may already require, with the build's target after
+ * it when it has one, as in `targus/ios (dark)` (ADR 0056).
  */
-export function checkRunName(platform: Platform): string {
-  return `targus/${platform}`;
+export function checkRunName({ platform, target }: Pick<Build, 'platform' | 'target'>): string {
+  return target === '' ? `targus/${platform}` : `targus/${platform} (${target})`;
 }
 
 /**
@@ -15,4 +16,20 @@ export function checkRunName(platform: Platform): string {
  */
 export function displayPixelRatio(build: Pick<Build, 'platform' | 'pixelRatio'>): number {
   return build.pixelRatio ?? (build.platform === 'web' ? 1 : 3);
+}
+
+const platformLabels: Readonly<Record<Platform, string>> = {
+  ios: 'iOS',
+  android: 'Android',
+  web: 'Web',
+};
+
+/** A platform as people write it: `iOS`, `Android`, `Web`. */
+export function platformLabel(platform: Platform): string {
+  return platformLabels[platform];
+}
+
+/** The page of a pull request on GitHub. */
+export function pullRequestUrl(repo: string, prNumber: number): string {
+  return `https://github.com/${repo}/pull/${prNumber}`;
 }

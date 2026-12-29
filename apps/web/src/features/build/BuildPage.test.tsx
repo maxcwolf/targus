@@ -10,14 +10,14 @@ function rowNames(): string[] {
 }
 
 function counter(name: RegExp): HTMLElement {
-  return within(screen.getByRole('tablist', { name: 'Filter snapshots' })).getByRole('tab', {
+  return within(screen.getByRole('group', { name: 'Filter snapshots' })).getByRole('button', {
     name,
   });
 }
 
 async function pick(name: RegExp): Promise<void> {
   fireEvent.click(counter(name));
-  await screen.findByRole('tab', { name, selected: true });
+  await screen.findByRole('button', { name, pressed: true });
 }
 
 describe('BuildPage header', () => {
@@ -31,9 +31,9 @@ describe('BuildPage header', () => {
     expect(
       screen.getByText(/^Started .*2026.* · iOS · iPhone 16 \/ iOS 18\.2 · light$/),
     ).toBeInTheDocument();
-    expect(screen.getByText('2 changes awaiting review')).toBeInTheDocument();
+    expect(screen.getByText('2 changes awaiting review, 1 removed')).toBeInTheDocument();
     const stats = document.querySelector('.stats');
-    expect(stats).toHaveTextContent('3Changes4Stories');
+    expect(stats).toHaveTextContent('3Changes4Snapshots');
     const info = document.querySelector('.info-card');
     if (!(info instanceof HTMLElement)) throw new Error('info card missing');
     expect(within(info).getByRole('link', { name: 'PR #34' })).toHaveAttribute(
@@ -42,7 +42,10 @@ describe('BuildPage header', () => {
     );
     expect(within(info).getByRole('link', { name: 'abcdef1' })).toBeInTheDocument();
     expect(info).toHaveTextContent('feature/buttons');
-    expect(info).toHaveTextContent('Baselinebuild-11');
+    expect(await within(info).findByRole('link', { name: 'Build 11 (1234567)' })).toHaveAttribute(
+      'href',
+      '/builds/build-11',
+    );
   });
 
   it('puts the org / project path in the top bar and a Builds link in the rail', async () => {
@@ -64,8 +67,8 @@ describe('BuildPage counters', () => {
   it('opens on Unreviewed and links story rows with the filter', async () => {
     renderApp('/builds/build-12');
 
-    expect(await screen.findByRole('tab', { name: '2 Unreviewed' })).toHaveAttribute(
-      'aria-selected',
+    expect(await screen.findByRole('button', { name: '2 Unreviewed' })).toHaveAttribute(
+      'aria-pressed',
       'true',
     );
     expect(rowNames()).toEqual(['Large', 'Primary']);
@@ -74,7 +77,7 @@ describe('BuildPage counters', () => {
       'href',
       '/builds/build-12/snapshots/snap-changed?filter=unreviewed',
     );
-    expect(within(group).getByRole('link', { name: 'Open snapshot' })).toBeInTheDocument();
+    expect(within(group).getByRole('link', { name: 'Open Button / Primary' })).toBeInTheDocument();
     expect(within(group).getByText('1.23%')).toBeInTheDocument();
     expect(within(group).getByText('Unreviewed')).toHaveClass('pill');
   });
@@ -82,16 +85,16 @@ describe('BuildPage counters', () => {
   it('shows Chromatic-style counts for every filter', async () => {
     renderApp('/builds/build-12?filter=all');
 
-    await screen.findByRole('tab', { name: '5 Stories', selected: true });
+    await screen.findByRole('button', { name: '4 Snapshots', pressed: true });
     for (const name of [
       '3 Changes',
-      '1 Accepted',
+      '1 Approved',
       '0 Denied',
       '2 Unreviewed',
       '1 New',
       '1 Removed',
     ]) {
-      expect(screen.getByRole('tab', { name })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name })).toBeInTheDocument();
     }
   });
 });
@@ -99,13 +102,13 @@ describe('BuildPage counters', () => {
 describe('BuildPage counter filters', () => {
   it('filters the table when a counter is chosen', async () => {
     renderApp('/builds/build-12');
-    await screen.findByRole('tab', { name: /Unreviewed/, selected: true });
+    await screen.findByRole('button', { name: /Unreviewed/, pressed: true });
 
     await pick(/Changes/);
     expect(rowNames()).toEqual(['Large', 'Primary', 'Default']);
-    await pick(/Accepted/);
+    await pick(/Approved/);
     expect(rowNames()).toEqual(['Default']);
-    expect(screen.getByText('Accepted', { selector: '.pill' })).toBeInTheDocument();
+    expect(screen.getByText('Approved', { selector: '.pill' })).toBeInTheDocument();
     expect(screen.getByRole('img', { name: 'Reviewed by octocat' })).toHaveTextContent('O');
     await pick(/Removed/);
     expect(rowNames()).toEqual(['legacy--old']);
@@ -113,16 +116,16 @@ describe('BuildPage counter filters', () => {
     await pick(/New/);
     expect(rowNames()).toEqual(['Large']);
     await pick(/Denied/);
-    expect(screen.getByText('Nothing to review')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('link', { name: 'Show all snapshots' }));
-    await screen.findByRole('tab', { name: /Stories/, selected: true });
-    expect(rowNames()).toHaveLength(5);
+    expect(screen.getByText('No denied changes')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('link', { name: 'Show all stories' }));
+    await screen.findByRole('button', { name: /Snapshots/, pressed: true });
+    expect(rowNames()).toHaveLength(4);
   });
 
   it('collapses and expands a component group', async () => {
     renderApp('/builds/build-12?filter=all');
     const group = await screen.findByRole('rowgroup', { name: 'Button' });
-    const toggle = within(group).getByRole('button', { name: /Button/ });
+    const toggle = within(group).getByRole('button', { name: /^Button/ });
 
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
@@ -139,7 +142,7 @@ describe('BuildPage actions', () => {
     const verify = await screen.findByRole('link', { name: 'Verify changes' });
     expect(verify).toHaveClass('button', 'primary');
     expect(verify).toHaveAttribute('href', '/builds/build-12/snapshots/snap-new?filter=unreviewed');
-    expect(screen.getByRole('button', { name: 'Batch' })).not.toHaveClass('primary');
+    expect(screen.getByRole('button', { name: /^Approve all/ })).not.toHaveClass('primary');
 
     fireEvent.click(verify);
     expect(await screen.findByRole('heading', { name: /Large/ })).toBeInTheDocument();
@@ -149,26 +152,31 @@ describe('BuildPage actions', () => {
   it('approves the whole batch after an inline confirmation', async () => {
     renderApp('/builds/build-12');
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Batch' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Approve all/ }));
     expect(apiState.calls).toEqual([]);
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Batch' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Approve all/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Confirm: approve 2 changes' }));
 
-    expect(await screen.findByText('All changes approved')).toBeInTheDocument();
+    expect(await screen.findByText(/^All changes approved/)).toBeInTheDocument();
     expect(apiState.calls).toEqual(['POST /api/builds/build-12/approve-all']);
-    expect(screen.getByRole('status', { name: 'Build status' })).toHaveTextContent('Accepted');
-    expect(await screen.findByRole('tab', { name: '3 Accepted' })).toBeInTheDocument();
-    expect(screen.getByRole('img', { name: '3 of 3 changes reviewed' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Batch' })).toBeDisabled();
+    expect(screen.getByRole('status', { name: 'Build status' })).toHaveTextContent('Approved');
+    expect(await screen.findByRole('button', { name: '3 Approved' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: '3 of 3 reviewed' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Approve all' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
     expect(screen.getByRole('button', { name: 'Verify changes' })).toBeDisabled();
   });
+});
 
+describe('BuildPage approve-all that falls short', () => {
   it('says which changes approve-all left because another review decided them first', async () => {
     apiState.deniedDuringApproveAll = ['snap-changed'];
     renderApp('/builds/build-12');
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Batch' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Approve all/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Confirm: approve 2 changes' }));
 
     expect(
@@ -185,7 +193,7 @@ describe('BuildPage actions', () => {
     );
     renderApp('/builds/build-12');
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Batch' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Approve all/ }));
     fireEvent.click(screen.getByRole('button', { name: /^Confirm/ }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Build is still in progress');
@@ -193,25 +201,35 @@ describe('BuildPage actions', () => {
 });
 
 describe('BuildPage states', () => {
-  it('opens on all snapshots and explains the failure for a failed build', async () => {
+  it('opens a failed build on the stories that failed to render', async () => {
     renderApp('/builds/build-11');
 
     expect(
-      await screen.findByText('1 story failed to render; a later build must fix it'),
+      await screen.findByRole('button', { name: '1 Errors', pressed: true }),
     ).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: /Stories/ })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('button', { name: 'Batch' })).toBeDisabled();
+    expect(screen.getByRole('link', { name: '1 snapshot failed to render' })).toHaveAttribute(
+      'href',
+      '/builds/build-11?filter=error',
+    );
+    expect(rowNames()).toEqual(['Line']);
+    expect(screen.getByText(/passes once a later build renders them/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Approve all' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
     expect(screen.getByRole('button', { name: 'Verify changes' })).toBeDisabled();
     expect(screen.queryByRole('link', { name: /PR #/ })).not.toBeInTheDocument();
-    expect(document.querySelector('.info-card')).toHaveTextContent('Baselinenone');
+    expect(document.querySelector('.info-card')).toHaveTextContent('BaselineNone');
     expect(screen.getByText('Error', { selector: '.pill' })).toBeInTheDocument();
   });
+});
 
+describe('BuildPage without results', () => {
   it('shows a not-found message for an unknown build', async () => {
     renderApp('/builds/nope');
 
     expect(await screen.findByRole('heading', { name: 'Not found' })).toBeInTheDocument();
-    expect(screen.getByText('Build not found')).toBeInTheDocument();
+    expect(screen.getByText('There is no such build, or you cannot see it.')).toBeInTheDocument();
   });
 
   it('disables both actions while the build is still uploading', async () => {
@@ -226,13 +244,24 @@ describe('BuildPage states', () => {
             deniedCount: 0,
             errorCount: 0,
           },
-          counts: { unchanged: 0, changed: 0, new: 0, removed: 0, unstable: 0, error: 0 },
+          counts: {
+            unchanged: 0,
+            changed: 0,
+            new: 0,
+            removed: 0,
+            unstable: 0,
+            error: 0,
+            skipped: 0,
+          },
         }),
       ),
     );
     renderApp('/builds/build-12');
 
     expect(await screen.findByText(/Capture in progress/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Batch' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Approve all' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
   });
 });

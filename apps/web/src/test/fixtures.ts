@@ -1,6 +1,7 @@
 import type {
   Build,
   GetLibraryResponse,
+  LibraryStory,
   ProjectSummary,
   ReviewerUser,
   Snapshot,
@@ -34,9 +35,18 @@ const buildBase = {
   device: 'iPhone 16 / iOS 18.2',
   appearance: 'light',
   platform: 'ios',
+  target: '',
+  runtime: null,
+  ciUrl: null,
+  cliVersion: null,
   pixelRatio: 3,
+  notMeasured: null,
   completedAt: '2026-11-01T10:05:00Z',
   checkRunId: null,
+  partial: false,
+  firstBuild: false,
+  abandonedAt: null,
+  prunedAt: null,
 } as const;
 
 /** Build #12: a PR build with changes to review (pending). */
@@ -80,9 +90,19 @@ function snapshot(
     baselineHash: null,
     diffHash: null,
     diffRatio: null,
+    diffPixels: null,
+    diffThreshold: null,
+    diffIncludeAntiAliasing: null,
+    ignoredRegions: [],
+    clipped: null,
     review: 'pending',
     reviewedBy: null,
     reviewedAt: null,
+    blank: false,
+    error: null,
+    skipReason: null,
+    confirmRemoval: false,
+    matchedApprovalHash: null,
     ...fields,
   };
 }
@@ -171,6 +191,13 @@ export function initialSnapshots(): Snapshot[] {
   return snapshots.map((snapshot) => ({ ...snapshot }));
 }
 
+/** One of `initialSnapshots`, by its id. */
+export function fixture(id: string): Snapshot {
+  const found = snapshots.find((snapshot) => snapshot.id === id);
+  if (!found) throw new Error(`no fixture ${id}`);
+  return { ...found };
+}
+
 /** Build #10: the accepted main build the library shows. */
 const libraryBuild: Build = {
   ...mainBuild,
@@ -180,24 +207,99 @@ const libraryBuild: Build = {
   createdAt: '2026-10-30T10:00:00Z',
 };
 
+/** The Storybook published for the commit of the library's build. */
+export const publishedStorybook = {
+  id: 'storybook-1',
+  sha: libraryBuild.sha,
+  branch: 'main',
+  createdAt: '2026-10-30T10:00:00Z',
+  storybookVersion: '10.6.6',
+  baseUrl: '/api/storybook-files/link-1/',
+  expiresAt: '2026-10-30T18:00:00Z',
+};
+
+/** What is in it: two of the library's stories, one that was never captured, and a docs page. */
+export const publishedIndex = {
+  v: 5,
+  entries: Object.fromEntries(
+    [
+      { id: 'button--primary', title: 'Button', name: 'Primary', type: 'story' },
+      { id: 'button--secondary', title: 'Button', name: 'Secondary', type: 'story' },
+      { id: 'button--playground', title: 'Button', name: 'Playground', type: 'story' },
+      { id: 'forms-card--docs', title: 'Forms/Card', name: 'Docs', type: 'docs' },
+    ].map((entry) => [entry.id, entry]),
+  ),
+};
+
+/** A story as the accepted library has it, with an image of its own. */
+export function libraryStory(
+  fields: Pick<LibraryStory, 'storyId'> & Partial<LibraryStory>,
+): LibraryStory {
+  return {
+    variant: 'default',
+    title: null,
+    name: null,
+    imageHash: hash('4'),
+    snapshotId: `snap-${fields.storyId}`,
+    state: 'unchanged',
+    review: 'approved',
+    error: null,
+    width: 1170,
+    height: 2532,
+    ...fields,
+  };
+}
+
+/** The library of a project that has nothing accepted yet. */
+export const emptyLibrary: GetLibraryResponse = {
+  basis: 'accepted',
+  platform: null,
+  platforms: [],
+  target: '',
+  targets: [],
+  build: null,
+  stories: [],
+  builds: [],
+  branches: [],
+};
+
 /** Four stories of three components; the last has no title, no name and a variant. */
 export function initialLibrary(): GetLibraryResponse {
-  const story = (storyId: string, title: string, name: string, digit: string) => ({
-    storyId,
-    variant: 'default',
-    title,
-    name,
-    imageHash: hash(digit),
-  });
+  const story = (storyId: string, title: string, name: string, digit: string) =>
+    libraryStory({ storyId, title, name, imageHash: hash(digit) });
   return {
+    basis: 'accepted',
+    branches: ['main', prBuild.branch],
     platform: 'ios',
     platforms: ['ios'],
+    target: '',
+    targets: [''],
     build: libraryBuild,
+    builds: [mainBuild, libraryBuild],
     stories: [
       story('button--primary', 'Button', 'Primary', '1'),
       story('button--secondary', 'Button', 'Secondary', '2'),
       story('card--default', 'Forms/Card', 'Default', '3'),
-      { storyId: 'legacy--old', variant: 'dark', title: null, name: null, imageHash: hash('4') },
+      libraryStory({ storyId: 'legacy--old', variant: 'dark' }),
+    ],
+  };
+}
+
+/** What build 12 captured on the pull request's branch: two stories, with what is wrong on top. */
+export function capturedLibrary(
+  stories: readonly Partial<LibraryStory>[] = [],
+): GetLibraryResponse {
+  const primary = { storyId: 'button--primary', title: 'Button', name: 'Primary' };
+  const card = { storyId: 'card--default', title: 'Forms/Card', name: 'Default' };
+  return {
+    ...initialLibrary(),
+    basis: 'captured',
+    build: prBuild,
+    builds: [],
+    stories: [
+      libraryStory({ ...primary, state: 'changed', review: 'pending', imageHash: hash('8') }),
+      libraryStory(card),
+      ...stories.map((fields, index) => libraryStory({ storyId: `more--${index}`, ...fields })),
     ],
   };
 }

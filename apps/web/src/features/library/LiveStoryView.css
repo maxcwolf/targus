@@ -1,0 +1,198 @@
+/* The live story (LiveStoryView.tsx), in the strip of Captures.css, with its controls beside it. */
+.live {
+  display: flex;
+  border-bottom: 1px solid var(--border);
+}
+.live-canvas {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--frame);
+}
+.live .captures-pane {
+  flex: 1;
+  min-height: 0;
+  border-bottom: 0;
+}
+.live .controls {
+  flex: none;
+  width: 320px;
+  border-left: 1px solid var(--border);
+  /* As high as the canvas and no higher, however many there are: it scrolls. */
+  contain: size;
+}
+.live .banner {
+  margin: var(--space-3);
+}
+.live-note {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 var(--space-4);
+  padding: var(--space-1) var(--space-4) var(--space-2);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+.live-tools {
+  display: inline-flex;
+  gap: var(--space-1);
+  margin-left: auto;
+}
+/* A comparison is of two pictures seen at once, so half of the width is what each has to fit. */
+.live .captures.several.fit .capture {
+  --fit-to-width: calc((100cqw - var(--beside) - var(--space-6)) * 0.47 * var(--w) / var(--max-w));
+}
+/* Left empty where a phone draws its bars, so that the story starts where it does in a capture. */
+.live-screen {
+  --safe-top: 0;
+  --safe-bottom: 0;
+  padding: calc(var(--screen-w) * var(--safe-top) / var(--w)) 0
+    calc(var(--screen-w) * var(--safe-bottom) / var(--w));
+}
+/* What a dark story is on cannot be read from here, but it is not white. An app without a dark look
+   stays light on a dark system, and so do its bars. */
+@media (prefers-color-scheme: dark) {
+  .live-screen.goes-dark {
+    background: var(--frame);
+  }
+}
+/* All the room there is, from edge to edge: what the bars above it leave of the window. */
+.story-stage:has(.fill) {
+  display: flex;
+  flex-direction: column;
+  height: max(440px, calc(100dvh - var(--topbar-h)));
+}
+.story-stage:has(.fill) .story-canvas {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.story-stage:has(.fill) .live {
+  flex: 1;
+  min-height: 0;
+}
+.captures.fill {
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+}
+.fill .capture {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+}
+.fill .no-device,
+.fill .capture-screen {
+  height: 100%;
+}
+.fill .capture-screen {
+  width: 100%;
+  padding: 0;
+  aspect-ratio: auto;
+  border-radius: 0;
+  outline: 0;
+  box-shadow: none;
+}
+
+/* The story with the window to itself: one bar with what is needed to go on, and the canvas. */
+.story-page.full-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) auto;
+  background: var(--surface);
+}
+.story-page.full-screen :is(.story-stage, .story-canvas) {
+  display: contents;
+}
+.full-screen .canvas-toolbar {
+  border-top: 0;
+}
+.full-screen .story-bar {
+  border-bottom: 1px solid var(--border);
+}
+.full-screen .live {
+  grid-column: 1 / -1;
+  height: auto;
+  min-height: 0;
+  border: 0;
+}
+.full-screen .captures-pane {
+  --fit-h: calc(100dvh - 130px);
+  overflow-y: auto;
+}
+/* The list of stories is behind it, so its button is there at any width. */
+.full-screen .sidebar-toggle {
+  display: inline-flex;
+}
+.full-screen .live-note,
+.full-screen .story-details {
+  display: none;
+}
+
+@media (width < 1024px) {
+  /* The bar is at the bottom, where the thumb is, and what there is no room for is left out. */
+  .story-page.full-screen {
+    grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) auto;
+  }
+  .full-screen .live {
+    order: -1;
+  }
+  .full-screen .story-bar,
+  .full-screen .canvas-toolbar {
+    border-top: 1px solid var(--border);
+    border-bottom: 0;
+  }
+  .full-screen .story-bar {
+    flex-wrap: nowrap;
+    column-gap: var(--space-2);
+    padding-right: 0;
+  }
+  .full-screen .story-bar :is(.tabs, .position, .sidebar-toggle span),
+  .full-screen .canvas-toolbar > .tabs,
+  .full-screen .canvas-tools > :not(.live-tools) {
+    display: none;
+  }
+}
+@media (width < 640px) {
+  .viewport-picker {
+    display: none;
+  }
+  /* A line each for the component and the story, between the buttons. */
+  .full-screen .story-bar .story-title {
+    flex: 1;
+    order: 0;
+    white-space: nowrap;
+  }
+  .full-screen .story-title > .story-name {
+    font-size: var(--fs-md);
+  }
+  .full-screen .story-title wbr {
+    display: none;
+  }
+  /* As on a device: the story, its controls under it, so that a change can be seen. */
+  .live {
+    flex-direction: column;
+  }
+  .story-stage:has(.fill) {
+    height: max(440px, calc(100dvh - var(--topbar-h) - var(--rail-h)));
+  }
+  .live:has(.controls) .live-note > :not(:first-child) {
+    display: none;
+  }
+  .live .captures-pane {
+    --beside: 32px;
+  }
+  .live .controls {
+    width: auto;
+    max-height: 45%;
+    contain: none;
+    border-top: 1px solid var(--border);
+    border-left: 0;
+  }
+}

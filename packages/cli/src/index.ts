@@ -10,19 +10,16 @@ export {
 } from './errors/exit-codes.ts';
 export { describeError, type ErrorReport } from './errors/describe-error.ts';
 export { SimctlDriver, type SimctlDriverOptions } from './adapters/simctl.adapter.ts';
-export {
-  WsStorybookChannel,
-  type WsStorybookChannelOptions,
-} from './adapters/ws-channel.adapter.ts';
+export type { WsStorybookChannelOptions } from './adapters/channel-options.ts';
+export { WsStorybookChannel } from './adapters/ws-channel.adapter.ts';
 export {
   captureStories,
   type CaptureOptions,
   type CaptureReport,
   type CaptureResult,
   type CaptureStoriesInput,
-  type CompareImages,
-  type ImageComparison,
 } from './capture/capture-stories.ts';
+export type { CompareImages, ImageComparison } from './capture/compare-images.ts';
 export { CaptureManifest, readCaptureManifest, writeCaptureOutput } from './capture/manifest.ts';
 export { runCapture, type CaptureCommandOptions } from './commands/capture.ts';
 export { runCompare, type CompareCommandOptions } from './commands/compare.ts';

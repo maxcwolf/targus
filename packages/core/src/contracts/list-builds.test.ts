@@ -21,6 +21,20 @@ describe('ListBuildsQuery', () => {
     expect(ListBuildsQuery.safeParse({ cursor: '' }).success).toBe(false);
     expect(ListBuildsQuery.safeParse({ cursor: 'x'.repeat(129) }).success).toBe(false);
   });
+
+  it('takes a filter by branch, platform, status and pull request, and refuses nonsense', () => {
+    const filters = { branch: 'feature/x', platform: 'web', status: 'pending' };
+
+    expect(ListBuildsQuery.parse({ ...filters, pr: '7' })).toEqual({ ...filters, pr: 7 });
+    for (const bad of [{ branch: '' }, { platform: 'tv' }, { status: 'open' }, { pr: '0' }]) {
+      expect(ListBuildsQuery.safeParse(bad).success).toBe(false);
+    }
+  });
+
+  it('refuses a pull request number that no database column holds', () => {
+    expect(ListBuildsQuery.safeParse({ pr: '2147483647' }).success).toBe(true);
+    expect(ListBuildsQuery.safeParse({ pr: '2147483648' }).success).toBe(false);
+  });
 });
 
 describe('ListBuildsResponse', () => {

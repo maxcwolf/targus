@@ -25,6 +25,7 @@ import {
   type TestDeps,
 } from '../../test/support/in-memory.ts';
 import type { SnapshotRecord } from '../ports/build-repository.ts';
+import { useRenewedAfterMs } from '../ports/image-repository.ts';
 import type { Project } from '../ports/project-repository.ts';
 import { createBuild, getBuild, listBuilds, listSnapshots } from './build.service.ts';
 
@@ -37,12 +38,13 @@ describe('createBuild', () => {
   it('opens an in_progress build without a baseline and lists the images this project has not uploaded', async () => {
     const { deps, project } = await setup();
     for (const hash of [imageHash('1'), imageHash('2')]) {
-      await deps.images.record({ hash, sizeBytes: 1, width: 1, height: 1 }, deps.clock.now());
+      const image = { hash, sizeBytes: 1, width: 1179, height: 2556 };
+      await deps.images.record(image, deps.clock.now());
     }
     await deps.images.recordUpload(project.id, imageHash('1'), deps.clock.now());
     const other = await deps.projects.create(newProject('other'));
     await deps.images.recordUpload(other.id, imageHash('2'), deps.clock.now());
-    deps.clock.advance(5000);
+    deps.clock.advance(useRenewedAfterMs + 1);
 
     const response = await createBuild(
       deps,
@@ -59,9 +61,12 @@ describe('createBuild', () => {
     expect(CreateBuildResponse.parse(response)).toEqual({
       build: { id: 'id-1', number: 1 },
       baselineBuildId: null,
+      baselineBuild: null,
       baselines: [],
+      approvedImages: [],
       missingImageHashes: [imageHash('2')],
-      threshold: 0.001,
+      missingThumbnails: [imageHash('1'), imageHash('2')],
+      maxDiffPixels: 20,
     });
     expect(deps.builds.builds[0]).toMatchObject({ status: 'in_progress', completedAt: null });
     expect(deps.images.records.get(imageHash('1'))?.lastReferencedAt).toEqual(deps.clock.now());
@@ -131,6 +136,23 @@ describe('createBuild with a baseline', () => {
     expect(response.build.number).toBe(2);
   });
 
+  it('looks further back than 100 commits before it calls every story new', async () => {
+    const { deps, project } = await setup();
+    const opened = await createBuild(deps, project, createBuildRequest(sha('b')));
+    const { id } = opened.build;
+    await deps.builds.completeWithResults(id, [], completion('passed', deps.clock.now()));
+    const pull = { branch: 'feature', prNumber: 7, trigger: 'pr' as const };
+    const history = { ...pull, mergeBaseSha: sha('d'), ancestors: [sha('e')] };
+
+    const near = await createBuild(deps, project, createBuildRequest(sha('c'), history));
+    const far = { ...history, olderAncestors: [sha('f'), sha('b')] };
+    const older = await createBuild(deps, project, createBuildRequest(sha('c'), far));
+
+    expect([near.baselineBuildId, older.baselineBuildId]).toEqual([null, id]);
+  });
+});
+
+describe('createBuild on several platforms', () => {
   it('takes a baseline of the same platform only, and stores the platform and pixel ratio', async () => {
     const { deps, project } = await setup();
     const web = { platform: 'web' as const, pixelRatio: 2 };
@@ -158,6 +180,40 @@ describe('createBuild with a baseline', () => {
   });
 });
 
+describe('createBuild on a commit that was built before', () => {
+  it('names the baseline by its number and commit', async () => {
+    const { deps, project } = await setup();
+    const first = await createBuild(deps, project, createBuildRequest(sha('b')));
+    const passed = completion('passed', deps.clock.now());
+    await deps.builds.completeWithResults(first.build.id, [], passed);
+
+    const next = createBuildRequest(sha('c'), { mergeBaseSha: sha('b') });
+
+    expect((await createBuild(deps, project, next)).baselineBuild).toEqual({
+      number: 1,
+      sha: sha('b'),
+    });
+  });
+});
+
+describe('createBuild run details', () => {
+  it('stores what the CLI says of the run and shows it on the build', async () => {
+    const { deps, project } = await setup();
+    const details = {
+      target: 'dark',
+      runtime: 'iOS 26.0',
+      ciUrl: 'https://ci.example.com/jobs/12',
+      ...{ cliVersion: '0.4.0', notMeasured: 'update @targus/react-native' },
+    };
+
+    const { build } = await createBuild(deps, project, createBuildRequest(sha('a'), details));
+
+    const response = await getBuild(deps, asProject(project), build.id);
+    expect(response.build).toMatchObject({ ...details, partial: false, abandonedAt: null });
+    expect(response.build).not.toHaveProperty('storiesHash');
+  });
+});
+
 describe('getBuild and listSnapshots', () => {
   it('report an in_progress build as in_progress with no conclusion', async () => {
     const { deps, project } = await setup();
@@ -176,7 +232,7 @@ describe('getBuild and listSnapshots', () => {
     });
   });
 
-  it('fold the snapshots of a completed build and list them without storage-only fields', async () => {
+  it('fold the snapshots of a completed build and list them with what the capture found', async () => {
     const { deps, project } = await setup();
     const { build } = await createBuild(deps, project, createBuildRequest(sha('a')));
     const record = snapshotRecord('s1', build.id, { blank: true });
@@ -191,8 +247,7 @@ describe('getBuild and listSnapshots', () => {
     });
     const listed = await listSnapshots(deps, asProject(project), build.id);
     expect(ListSnapshotsResponse.parse(listed)).toEqual(listed);
-    expect(listed.snapshots[0]).not.toHaveProperty('blank');
-    expect(listed.snapshots[0]).not.toHaveProperty('error');
+    expect(listed.snapshots[0]).toMatchObject({ blank: true, error: null });
   });
 
   it('answer not_found for a build of another project', async () => {

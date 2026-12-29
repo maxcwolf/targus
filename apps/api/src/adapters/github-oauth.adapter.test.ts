@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { GitHubAppOAuth } from './github-oauth.adapter.ts';
 
@@ -112,5 +112,33 @@ describe('GitHubAppOAuth.fetchUser', () => {
 
     await expect(denied.fetchUser('t')).rejects.toMatchObject({ code: 'unauthorized' });
     await expect(odd.fetchUser('t')).rejects.toThrow();
+  });
+});
+
+describe('GitHubAppOAuth, when GitHub does not answer', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    ['the code', (oauth: GitHubAppOAuth) => oauth.exchangeCode({ code: 'x', redirectUri: 'y' })],
+    ['the user', (oauth: GitHubAppOAuth) => oauth.fetchUser('gho_token')],
+  ])('gives up on %s after 5 seconds', async (_what, ask) => {
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(AbortSignal.abort());
+    const silent: typeof fetch = (_input, init) =>
+      init?.signal?.aborted === true
+        ? Promise.reject(new Error('gave up'))
+        : Promise.reject(new Error('would wait for ever'));
+
+    await expect(ask(new GitHubAppOAuth(options, silent))).rejects.toThrow('gave up');
+
+    expect(timeout).toHaveBeenCalledWith(5_000);
+  });
+
+  it('does not take a rate limit for a refused user', async () => {
+    const headers = { 'x-ratelimit-remaining': '0' };
+    const { fetch } = fakeFetch(() => Response.json({}, { status: 403, headers }));
+
+    await expect(new GitHubAppOAuth(options, fetch).fetchUser('t')).rejects.toThrow('429');
   });
 });

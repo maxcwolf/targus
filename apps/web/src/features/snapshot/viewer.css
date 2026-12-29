@@ -1,0 +1,369 @@
+.viewer-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  margin-bottom: var(--space-2);
+}
+.side-switch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  min-width: 0;
+  font-size: var(--fs-md);
+}
+.touch-hint {
+  display: none;
+  font-size: var(--fs-sm);
+  color: var(--lighter);
+}
+@media (pointer: coarse) {
+  .touch-hint {
+    display: inline;
+  }
+}
+.viewer-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  margin-left: auto;
+}
+.zoom-tools {
+  display: inline-flex;
+  align-items: center;
+  margin-left: var(--space-2);
+}
+.zoom-level {
+  min-width: 40px;
+  text-align: center;
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.tool-text {
+  font-size: var(--fs-sm);
+}
+.toolbar-range {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-right: var(--space-2);
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.toolbar-range input {
+  width: 110px;
+  accent-color: var(--primary);
+}
+.viewer-pane {
+  /* On a short window (a phone on its side) the page scrolls instead of the capture vanishing. */
+  --fit-min: 320px;
+  --fit-h: max(var(--fit-min), 100vh - 300px);
+  --cols: 1;
+  --column-gap: 24px;
+  --frame-pad: 24px;
+  /* What the padding and the border of a frame add to its stage. */
+  --frame-edge: calc(2 * var(--frame-pad) + 2px);
+  container-type: inline-size;
+  display: flex;
+  justify-content: center;
+  min-height: calc(100vh - 230px);
+}
+.two-up {
+  --cols: 2;
+  display: flex;
+  gap: var(--column-gap);
+  align-items: stretch;
+  justify-content: center;
+}
+.one-up {
+  display: flex;
+  justify-content: center;
+}
+.mode-fallback {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+}
+.viewer-capture {
+  --col-w: calc((100cqw - var(--column-gap) * (var(--cols) - 1)) / var(--cols));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  flex: none;
+  min-width: min(240px, var(--col-w));
+  max-width: var(--col-w);
+}
+.one-up .viewer-capture {
+  align-items: center;
+}
+/* As wide as its card and no wider, however long the branch's name is. */
+.viewer-label {
+  width: 0;
+  min-width: 100%;
+  margin-bottom: var(--space-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-md);
+}
+.viewer-label strong {
+  margin-right: var(--space-1);
+  font-weight: 800;
+}
+.slider-labels {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+  align-self: stretch;
+}
+.slider-labels > :last-child {
+  text-align: right;
+}
+/* The card around a capture. It hugs a capture that fits and scrolls one that does not; in 2 up the
+   two scroll as one (viewport.ts). */
+.frame {
+  position: relative;
+  max-width: 100%;
+  max-height: calc(var(--fit-h) + var(--frame-edge));
+  padding: var(--frame-pad);
+  overflow: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  line-height: 0;
+  background: var(--frame);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-raised);
+  /* A finger scrolls; two zoom the capture, not the page (pane-gestures.ts). */
+  touch-action: pan-x pan-y;
+  /* A change is scrolled into view clear of the bars, as focus is (base.css). */
+  scroll-margin-block: calc(var(--topbar-h) + var(--stuck-top) + var(--space-2))
+    calc(var(--rail-h) + var(--stuck-bottom) + var(--space-2));
+}
+.zoom-scaled .frame {
+  cursor: grab;
+  user-select: none;
+}
+.zoom-scaled .frame:active {
+  cursor: grabbing;
+}
+/* A comparison's canvas: `--w` by `--h` image pixels (Stage.tsx), on which every layer sits top
+   left at its own share. Actual size is one CSS pixel per device point (or CSS pixel, on web), so
+   the canvas is divided by the build's pixel ratio (ADR 0036). */
+.stage {
+  --css-w: calc(var(--w) * 1px / var(--pixel-ratio, 1));
+  position: relative;
+  width: calc(var(--css-w) * var(--zoom, 1));
+  aspect-ratio: var(--w) / var(--h);
+  /* Where a smaller capture leaves the canvas bare. */
+  background: repeating-linear-gradient(-45deg, var(--fill) 0 6px, transparent 6px 12px);
+}
+/* Fit: actual size at most, shrunk to the column's width and to the pane's height. */
+.zoom-fit .stage {
+  width: min(var(--css-w), var(--col-w) - var(--frame-edge), var(--fit-h) * var(--w) / var(--h));
+}
+/* A long page fitted to the height would be a sliver: it is fitted to the width, and scrolls. */
+.zoom-fit .stage-tall {
+  width: min(var(--css-w), var(--col-w) - var(--frame-edge));
+}
+.pixelated .layer {
+  image-rendering: pixelated;
+}
+/* No size is known yet: a placeholder the images fill, whatever the zoom. */
+.viewer-pane .stage-unsized {
+  width: 160px;
+  height: 200px;
+  aspect-ratio: auto;
+}
+.stage .layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 0;
+  max-width: none;
+  background-color: var(--capture);
+}
+.stage .layer.is-loading {
+  background-color: var(--fill);
+}
+/* The pixelmatch diff, reduced to its changed pixels in the highlight colour (DiffFilter). */
+.stage .diff-layer {
+  background: none;
+  filter: url('#targus-diff-key');
+}
+/* Nothing to mark yet: Focus would dim the whole capture, as if nothing had changed. */
+.stage .diff-layer.is-loading {
+  visibility: hidden;
+}
+/* Focus: a veil over everything but the changes, which stay as captured. */
+.stage .diff-layer.diff-focus {
+  filter: url('#targus-diff-focus');
+}
+/* Strobe: the tint blinks once a second, slow enough to be no flash hazard. */
+.stage .diff-layer.diff-strobe {
+  animation: diff-strobe 1s steps(1, end) infinite;
+}
+@keyframes diff-strobe {
+  50% {
+    visibility: hidden;
+  }
+}
+.diff-filter {
+  position: absolute;
+}
+/* What the diff leaves out. Lines with gaps, so that what is under them can still be judged. */
+.ignored-region {
+  position: absolute;
+  z-index: 1;
+  background: repeating-linear-gradient(
+    45deg,
+    color-mix(in srgb, var(--grey) 55%, transparent) 0 1px,
+    transparent 1px 6px
+  );
+}
+/* The change just gone to: a ring that points at it and goes away. */
+.change-ring {
+  position: absolute;
+  z-index: 2;
+  outline: 2px solid var(--brand-2);
+  outline-offset: 4px;
+  border-radius: 2px;
+  pointer-events: none;
+  animation: ring-fade 2.5s ease-in forwards;
+}
+@keyframes ring-fade {
+  60% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+/* However small the capture, there is room for the message and its button. */
+.stage:has(.image-error) {
+  min-width: min(200px, var(--col-w) - var(--frame-edge));
+  min-height: 90px;
+}
+/* The message is at the top, in sight on a phone too, and over the hatching of ignored areas. */
+.stage .image-error {
+  z-index: 2;
+  justify-content: flex-start;
+  padding: var(--space-4) var(--space-1);
+  background: var(--negative-tint);
+}
+.size-note {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.missing {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  width: 280px;
+  max-width: 100%;
+  height: 100%;
+  min-height: 360px;
+  padding: var(--space-4);
+  text-align: center;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--lighter);
+  font-size: var(--fs-md);
+}
+/* As large as the card of the capture that there is, whose size it has (`.stage`), but never lower
+   than its own words: next to a flat capture on a phone there is no room for them. */
+.missing.stage {
+  box-sizing: content-box;
+  flex: none;
+  min-width: min(200px, var(--col-w) - var(--frame-edge));
+  max-width: none;
+  height: auto;
+  min-height: auto;
+  max-height: var(--fit-h);
+  padding: var(--frame-pad);
+  background: var(--surface);
+}
+/* Zoomed, the capture beside it has the size of the zoom and scrolls, and this keeps to its column. */
+.zoom-scaled .missing.stage {
+  width: min(280px, var(--col-w) - var(--frame-edge));
+}
+@media (prefers-reduced-motion: reduce) {
+  /* Still a strobe, or the button would seem broken, but a slow fade in place of the blink. */
+  .stage .diff-layer.diff-strobe {
+    animation: diff-fade 4s ease-in-out infinite;
+  }
+}
+@keyframes diff-fade {
+  50% {
+    opacity: 0;
+  }
+}
+@media (width < 1280px) {
+  /* The bar above and the labels each take a row more. */
+  .viewer-pane {
+    --fit-h: max(var(--fit-min), 100vh - 360px);
+  }
+}
+@media (width < 640px) {
+  .viewer {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+  }
+  .viewer-head {
+    gap: var(--space-1);
+  }
+  /* What the bar and the tools leave of the screen (SnapshotPage.css), measured, not guessed: a line
+     more above the captures makes them smaller, and never puts their end behind the decision. */
+  .viewer-pane {
+    --column-gap: 8px;
+    --frame-pad: 8px;
+    flex: 1 0 240px;
+    min-height: 0;
+    container-type: size;
+  }
+  .viewer-pane > * {
+    --fit-h: calc(100cqh - var(--frame-edge) - var(--label-h, 0px));
+  }
+  .viewer-pane > :is(.two-up, .compare-slider) {
+    --label-h: 25px;
+  }
+  /* There also is a line that says why there is no slider. */
+  .viewer-pane > .mode-fallback {
+    --label-h: 57px;
+  }
+  .viewer-tools {
+    margin-left: auto;
+  }
+  .viewer-tools .menu-button {
+    height: 40px;
+    padding: 0 11px;
+    color: var(--muted);
+  }
+  /* Under the tools, which it would part otherwise, and on one line. */
+  .size-note {
+    flex-basis: 100%;
+    order: 1;
+  }
+  .size-note-more {
+    display: none;
+  }
+  /* The line under the title says which build this is, and the row has no room for the hint. */
+  .side-label,
+  .touch-hint {
+    display: none;
+  }
+  .missing {
+    min-height: 200px;
+  }
+}

@@ -1,4 +1,6 @@
 import type { ReactElement } from 'react';
+import { Button } from './Button.tsx';
+import './Panel.css';
 
 export interface CrashPanelProps {
   readonly onReload: () => void;
@@ -13,9 +15,9 @@ export function CrashPanel({ onReload }: CrashPanelProps): ReactElement {
     <section className="panel" role="alert">
       <h1>Something went wrong</h1>
       <p>This page stopped working. Reloading it usually helps; decisions already saved stay.</p>
-      <button type="button" className="button primary" onClick={onReload}>
+      <Button variant="primary" onClick={onReload}>
         Reload page
-      </button>
+      </Button>
     </section>
   );
 }

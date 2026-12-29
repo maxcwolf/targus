@@ -46,3 +46,13 @@ describe('one app serving many requests', () => {
     expect((await call('/api/me', {}, app)).status).toBe(401);
   });
 });
+
+describe('the headers of every answer', () => {
+  it('forbid caching and guessing the content type, for errors too', async () => {
+    for (const path of ['/api/health', '/api/me', '/api/nothing-here']) {
+      const { headers } = await call(path);
+      expect(headers.get('cache-control')).toBe('no-store');
+      expect(headers.get('x-content-type-options')).toBe('nosniff');
+    }
+  });
+});

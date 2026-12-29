@@ -3,8 +3,9 @@
 ## Status
 
 accepted, amended by [0011](0011-github-login-sessions-and-org-authorization.md),
-[0012](0012-personal-accounts-as-single-member-orgs.md) and
-[0014](0014-upload-record-grants-image-access.md)
+[0012](0012-personal-accounts-as-single-member-orgs.md),
+[0014](0014-upload-record-grants-image-access.md) and
+[0053](0053-access-follows-the-github-account.md)
 
 ## Amended by
 
@@ -18,6 +19,9 @@ The org-scoped data model still holds. These parts of the text below were overta
   an installation can be reviewed by nobody.
 - **What an org is** ([ADR 0012](0012-personal-accounts-as-single-member-orgs.md)).
   `github_org` may name a personal account, whose owner is its one member.
+- **Which org a row is, and how long an answer lasts** ([ADR 0053](0053-access-follows-the-github-account.md)).
+  An org is a GitHub account id; its login is only what it was called last. A yes is cached for an
+  hour and a no for a minute.
 - **"Every other table hangs off `org_id`"**
   ([ADR 0014](0014-upload-record-grants-image-access.md)). `images` is shared by every project
   and has no org column. A project's access to an image is the upload record in

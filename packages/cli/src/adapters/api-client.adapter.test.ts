@@ -36,20 +36,29 @@ const buildRequest: CreateBuildRequest = {
   prNumber: 4,
   mergeBaseSha: sha,
   ancestors: [],
+  olderAncestors: [],
   trigger: 'pr',
   device: 'iPhone 16',
   appearance: 'light',
   platform: 'ios',
+  target: '',
+  runtime: null,
+  ciUrl: null,
+  cliVersion: null,
   pixelRatio: null,
+  notMeasured: null,
   snapshots: [{ storyId: 's', variant: 'default', imageHash: hash, width: 1, height: 1 }],
 };
 
 const buildResponse = {
   build: { id: 'b1', number: 1 },
   baselineBuildId: null,
+  baselineBuild: null,
   baselines: [],
+  approvedImages: [],
   missingImageHashes: [hash],
-  threshold: 0.001,
+  missingThumbnails: [hash],
+  maxDiffPixels: 20,
 };
 
 const submitResponse = {
@@ -97,6 +106,9 @@ describe('TargusApiClient.createBuild', () => {
 
     const error = await rejection(client(stub.fetch).createBuild(buildRequest));
     expect(error.code).toBe('internal');
+    expect(error.message).toMatch(
+      /^this CLI and the targus server do not match: upgrade the older one\nPOST \/api\/builds /,
+    );
     expect(error.message).toContain('unexpected body');
     expect(error.message).toContain('missingImageHashes');
   });
@@ -155,6 +167,85 @@ describe('TargusApiClient.currentProject', () => {
   });
 });
 
+describe('TargusApiClient on an address that redirects', () => {
+  it('names the address it redirects to, and never blames the token', async () => {
+    const location = 'https://targus.test/api/projects/current';
+    const stub = stubFetch(() => new Response(null, { status: 301, headers: { location } }));
+    const http = new TargusApiClient({ baseUrl: 'http://targus.test', token: 't', ...stub });
+
+    expect(await rejection(http.currentProject())).toEqual({
+      code: 'bad_request',
+      message:
+        'GET /api/projects/current: http://targus.test redirects to https://targus.test: set ' +
+        '--api-url or TARGUS_API_URL to the address it redirects to',
+    });
+    expect(stub.calls).toHaveLength(1);
+  });
+
+  it('gives the whole address when it is another page, such as a sign-in', async () => {
+    const headers = { location: '/login?next=1' };
+    const stub = stubFetch(() => new Response(null, { status: 302, headers }));
+
+    expect((await rejection(client(stub.fetch).getImage(hash))).message).toContain(
+      'redirects to https://targus.test/login?next=1:',
+    );
+  });
+});
+
+describe('TargusApiClient reading a build back and skipping one', () => {
+  it('GETs the stories of a build and POSTs the commit to skip', async () => {
+    const stub = stubFetch((url) =>
+      Response.json(
+        url.endsWith('/skip') ? { check: 'targus/ios', notPosted: null } : { snapshots: [] },
+      ),
+    );
+    const api = client(stub.fetch);
+
+    expect(await api.listSnapshots('b/1')).toEqual({ snapshots: [] });
+    const skipped = { sha, platform: 'ios', target: '', outcome: 'skipped', ciUrl: null } as const;
+    expect(await api.skipReview(skipped)).toEqual({
+      check: 'targus/ios',
+      notPosted: null,
+    });
+
+    expect(stub.calls.map(({ url, init }) => [init.method, url, init.body])).toEqual([
+      ['GET', 'https://targus.test/api/builds/b%2F1/snapshots', undefined],
+      ['POST', 'https://targus.test/api/builds/skip', JSON.stringify(skipped)],
+    ]);
+  });
+});
+
+describe('TargusApiClient module lists', () => {
+  const place = {
+    ...{ platform: 'ios' as const, target: '', branch: 'feature/x', prNumber: 4 },
+    ...{ mergeBaseSha: sha, ancestors: [], olderAncestors: [] },
+  };
+
+  it('POSTs where a build would go and reads its baseline', async () => {
+    const { fetch, calls } = stubFetch(() => Response.json({ baseline: null }));
+
+    expect(await client(fetch).findBaseline(place)).toEqual({ baseline: null });
+    expect(calls[0]?.url).toBe('https://targus.test/api/builds/baseline');
+    expect(calls[0]?.init).toMatchObject({ method: 'POST', body: JSON.stringify(place) });
+  });
+
+  it('PUTs and GETs the list as the bytes it is', async () => {
+    const packed = Uint8Array.of(31, 139, 8);
+    const { fetch, calls } = stubFetch(() => new Response(packed));
+    await client(fetch).putModules('b/1', packed);
+
+    expect(await client(fetch).getModules('b/1')).toEqual(packed);
+    expect(calls.map(({ url, init }) => [init.method, url])).toEqual([
+      ['PUT', 'https://targus.test/api/builds/b%2F1/modules'],
+      ['GET', 'https://targus.test/api/builds/b%2F1/modules'],
+    ]);
+    expect(calls[0]?.init).toMatchObject({
+      headers: { 'content-type': 'application/gzip' },
+      body: packed,
+    });
+  });
+});
+
 describe('TargusApiClient images', () => {
   it('PUTs a PNG with content type image/png', async () => {
     const png = new Uint8Array([1, 2, 3]);
@@ -171,6 +262,17 @@ describe('TargusApiClient images', () => {
     expect(call?.init.body).toEqual(png);
   });
 
+  it('PUTs a thumbnail under the image it is of', async () => {
+    const png = new Uint8Array([4, 5]);
+    const stored = { hash: 'c'.repeat(64), stored: true };
+    const stub = stubFetch(() => Response.json(stored));
+
+    expect(await client(stub.fetch).uploadThumbnail(hash, png)).toEqual(stored);
+    const [call] = stub.calls;
+    expect(call?.url).toBe(`https://targus.test/api/images/${hash}/thumbnail`);
+    expect(call?.init).toMatchObject({ method: 'PUT', body: png });
+  });
+
   it('GETs an image as bytes with the bearer token', async () => {
     const stub = stubFetch(() => new Response(new Uint8Array([9, 8])));
 
@@ -179,6 +281,7 @@ describe('TargusApiClient images', () => {
       method: 'GET',
       headers: { authorization: 'Bearer tok' },
       signal: expect.any(AbortSignal) as unknown,
+      redirect: 'manual',
     });
   });
 
@@ -198,8 +301,9 @@ describe('TargusApiClient.submitResults', () => {
 
     const response = await client(stub.fetch).submitResults('b 1', {
       results: [],
+      skipped: [],
       durationMs: 5,
-      threshold: 0.001,
+      maxDiffPixels: 20,
     });
     expect(response.checkRun).toEqual({ id: 7 });
     expect(stub.calls[0]?.url).toBe('https://targus.test/api/builds/b%201/results');
@@ -210,7 +314,7 @@ describe('TargusApiClient.submitResults', () => {
     const asMessage = stubFetch(() => Response.json({ message: 'clash' }, { status: 409 }));
     const empty = stubFetch(() => new Response('', { status: 500, statusText: 'Server Error' }));
     const lastTry = /500: Server Error \(gave up after 4 attempts\)$/;
-    const request = { results: [], durationMs: 0, threshold: 0.001 };
+    const request = { results: [], skipped: [], durationMs: 0, maxDiffPixels: 20 };
 
     expect((await rejection(client(asString.fetch).submitResults('b', request))).code).toBe(
       'forbidden',

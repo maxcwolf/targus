@@ -1,6 +1,17 @@
-import { describe, expect, it } from 'vitest';
+import { http, HttpResponse } from 'msw';
+import { describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
 
-import { ApiRequestError, isSignedOut, SignedOutError } from './http.ts';
+import { server } from '../test/msw.ts';
+
+import {
+  ApiRequestError,
+  getJson,
+  isSignedOut,
+  OutdatedPageError,
+  postJson,
+  SignedOutError,
+} from './http.ts';
 
 describe('SignedOutError', () => {
   it('is the one 401 outcome, still an ApiRequestError, worded for reads and for writes', () => {
@@ -36,5 +47,36 @@ describe('ApiRequestError.requestId', () => {
   it('is null when neither carries one', () => {
     expect(new ApiRequestError(500, '/api/x', body()).requestId).toBeNull();
     expect(new ApiRequestError(500, '/api/x', body(), '').requestId).toBeNull();
+  });
+});
+
+describe('answers that are no use', () => {
+  const Answer = z.object({ state: z.enum(['known']) });
+
+  it('says the page is out of date when it cannot read the answer', async () => {
+    server.use(
+      http.get('*/api/thing', () => HttpResponse.json({ state: 'from a later version' })),
+      http.post('*/api/thing', () => HttpResponse.json({})),
+    );
+
+    const read = await getJson('/api/thing', Answer).catch((error: unknown) => error);
+    expect(read).toBeInstanceOf(OutdatedPageError);
+    expect(read).toHaveProperty('message', expect.stringMatching(/^This page is out of date/));
+    await expect(postJson('/api/thing', Answer)).rejects.toBeInstanceOf(OutdatedPageError);
+  });
+
+  it('says so when there is no answer at all', async () => {
+    server.use(http.get('*/api/thing', () => HttpResponse.error()));
+
+    await expect(getJson('/api/thing', Answer)).rejects.toThrow(/^Could not reach targus/);
+  });
+
+  it('says so when the connection drops in the middle of the answer', async () => {
+    const cutOff = new Response(null);
+    vi.spyOn(cutOff, 'text').mockRejectedValue(new TypeError('network error'));
+    vi.stubGlobal('fetch', () => Promise.resolve(cutOff));
+
+    await expect(getJson('/api/thing', Answer)).rejects.toThrow(/^Could not reach targus/);
+    vi.unstubAllGlobals();
   });
 });

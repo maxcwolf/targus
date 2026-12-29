@@ -38,7 +38,7 @@ describe('loadProjectConfig with targus.config.ts', () => {
     });
 
     expect(imported).toEqual([tsFile]);
-    expect(config?.platforms.web).toEqual({
+    expect(config?.platforms?.web).toEqual({
       storybook: path.resolve('/repo/storybook-static'),
       viewport: { width: 390, height: 844 },
     });
@@ -52,7 +52,7 @@ describe('loadProjectConfig with targus.config.ts', () => {
         read: reader([path.resolve(cwd, name)]),
         importModule: exporting({ platforms: { ios: { udid: 'SIM' } } }),
       });
-      expect(config?.platforms.ios).toEqual({ udid: 'SIM' });
+      expect(config?.platforms?.ios).toEqual({ udid: 'SIM' });
     }
   });
 
@@ -72,8 +72,8 @@ describe('loadProjectConfig with targus.config.ts errors', () => {
       `${tsFile} has no default export: end it with \`export default defineConfig({ … })\``,
     );
     await expect(load(() => Promise.resolve(null))).rejects.toThrow('has no default export');
-    await expect(load(exporting({ platforms: { android: {} } }))).rejects.toThrow(
-      new RegExp(`^invalid ${tsFile}:\\n.*platforms: Unrecognized key: "android"`),
+    await expect(load(exporting({ platforms: { tv: {} } }))).rejects.toThrow(
+      new RegExp(`^invalid ${tsFile}:\\n.*platforms: Unrecognized key: "tv"`),
     );
   });
 
@@ -112,7 +112,7 @@ describe('loadProjectConfig from disk', () => {
 
     const config = await loadProjectConfig({ cwd: dir });
 
-    expect(config?.platforms.web).toEqual({
+    expect(config?.platforms?.web).toEqual({
       storybook: 'https://sb.test',
       viewport: { width: 800, height: 600 },
     });

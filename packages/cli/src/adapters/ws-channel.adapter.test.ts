@@ -2,7 +2,7 @@ import { isTargusError } from '@targus/core';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { WsStorybookChannel } from './ws-channel.adapter.ts';
-import { connectApp, index } from './ws-channel.scripted-app.ts';
+import { connectApp, index, startApp } from './ws-channel.scripted-app.ts';
 
 let channel: WsStorybookChannel | undefined;
 
@@ -32,9 +32,14 @@ describe('WsStorybookChannel', () => {
     app.send('someOtherEvent', 'noise');
     app.socket.send('not json');
     app.send('RN_GET_INDEX_RESPONSE', { index });
+    app.send('storySpecified', { storyId: 'button--primary', viewMode: 'story' });
+    app.send('targus/storyParameters', { storyId: 'button--primary' });
 
     expect(await indexPromise).toEqual([
-      { id: 'button--primary', title: 'Button', name: 'Primary' },
+      {
+        ...{ id: 'button--primary', title: 'Button', name: 'Primary' },
+        importPath: './src/Button.stories.tsx',
+      },
       { id: 'chat--mine', title: 'Chat', name: 'Mine' },
     ]);
   });
@@ -129,7 +134,7 @@ describe('WsStorybookChannel parameters reports', () => {
     app.send('targus/storyParameters', { bad: true });
     app.send('targus/storyParameters', { storyId: 'chat--mine', targus: { delay: 0, skip: true } });
 
-    expect(await selection).toEqual({ kind: 'rendered', parameters: { delay: 0, skip: true } });
+    expect(await selection).toEqual({ kind: 'rendered', parameters: { delay: null, skip: true } });
   });
 
   it('records an invalid parameters.targus as an error', async () => {
@@ -184,40 +189,25 @@ describe('WsStorybookChannel payloads without parameters', () => {
 });
 
 describe('WsStorybookChannel disconnect during the report wait', () => {
-  it('never reports rendered once the app drops, and close() ends the wait', async () => {
-    const graceMs = 50;
-    const server = await listen(2000, graceMs);
+  it('never reports rendered once the app drops: the wait fails, and so does a later one', async () => {
+    const server = await listen(2000, 50);
     const app = await connectApp(server.port);
-    let outcome: unknown = 'pending';
-    const selection = server.selectStory('chat--mine', 10_000).then(
-      (value) => (outcome = { value }),
-      (error: unknown) => (outcome = { error }),
-    );
+    const selection = server.selectStory('chat--mine', 10_000);
+    const failure = selection.then(() => 'rendered', String);
     await app.nextMessage();
     app.send('targus/storyParameters', { storyId: 'other', targus: {} });
     app.send('storyRendered', 'chat--mine');
     app.socket.close();
-    await server.whenDisconnected();
-    await new Promise((resolve) => setTimeout(resolve, graceMs * 4));
 
-    expect(outcome).toBe('pending');
-    await server.close();
-    channel = undefined;
-    await selection;
-    expect(outcome).toEqual({ error: new Error('channel closed') });
+    expect(await failure).toContain('the app closed its Storybook channel');
+    await expect(server.selectStory('chat--mine', 10_000)).rejects.toThrow('the app closed');
   });
 });
 
 describe('WsStorybookChannel cached and missing reports', () => {
   it('uses a report sent before the selection when the story is already on screen', async () => {
     const server = await listen(2000, 2000);
-    const app = await connectApp(server.port);
-    app.send('targus/storyParameters', { storyId: 'chat--mine', targus: { skip: true } });
-    // The report is cached only once it is received; a round trip through the server proves it.
-    const indexed = server.getIndex();
-    await app.nextMessage();
-    app.send('RN_GET_INDEX_RESPONSE', { index });
-    await indexed;
+    const app = await startApp(server, 'chat--mine', { skip: true });
 
     const selection = server.selectStory('chat--mine', 1000);
     await app.nextMessage();

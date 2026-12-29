@@ -67,7 +67,10 @@ export function createInMemorySessions(
 /** The parents a cached membership names: a user, and an org, which the projects double keeps. */
 export interface MembershipParents {
   readonly users: Pick<UserRepository, 'findById'>;
-  readonly orgs: { readonly orgExists: (orgId: string) => boolean };
+  readonly orgs: {
+    readonly orgExists: (orgId: string) => boolean;
+    readonly onOrgConnected: (forget: (orgId: string) => void) => void;
+  };
 }
 
 export function createInMemoryMemberships(parents: MembershipParents): MembershipRepository & {
@@ -75,8 +78,27 @@ export function createInMemoryMemberships(parents: MembershipParents): Membershi
 } {
   const all = new Map<string, CachedMembership>();
   const key = (userId: string, orgId: string) => `${userId}\u0000${orgId}`;
+  const forget = (match: (key: string, cached: CachedMembership) => boolean): void => {
+    for (const [name, cached] of [...all]) if (match(name, cached)) all.delete(name);
+  };
+  parents.orgs.onOrgConnected((orgId) => {
+    forget((name) => name.endsWith(key('', orgId)));
+  });
   return {
     all,
+    listFor: (userId) =>
+      Promise.resolve(
+        new Map(
+          [...all].flatMap(([name, cached]) => {
+            const [user, orgId = ''] = name.split('\u0000');
+            return user === userId ? [[orgId, cached] as const] : [];
+          }),
+        ),
+      ),
+    forgetRefusals(userId) {
+      forget((name, cached) => name.startsWith(key(userId, '')) && !cached.member);
+      return Promise.resolve();
+    },
     get: (userId, orgId) => Promise.resolve(all.get(key(userId, orgId)) ?? null),
     // The foreign keys on user_id and org_id, as D1 enforces them; then the upsert.
     async set(userId, orgId, member, checkedAt) {

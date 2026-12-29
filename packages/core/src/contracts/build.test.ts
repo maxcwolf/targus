@@ -62,3 +62,27 @@ describe('Build platform and pixel ratio', () => {
     ]);
   });
 });
+
+describe('Build fields added after its first release', () => {
+  const stored = { ...build, checkRunId: null };
+
+  it('take a default when an older server leaves them out', () => {
+    expect(Build.parse(stored)).toMatchObject({
+      target: '',
+      runtime: null,
+      ciUrl: null,
+      cliVersion: null,
+      partial: false,
+      firstBuild: false,
+      abandonedAt: null,
+      prunedAt: null,
+    });
+  });
+
+  it('link only to a web page', () => {
+    const ciUrl = (value: string) => Build.safeParse({ ...stored, ciUrl: value }).success;
+
+    expect(ciUrl('https://ci.example.com/jobs/12')).toBe(true);
+    expect([ciUrl('javascript:alert(1)'), ciUrl('jobs/12')]).toEqual([false, false]);
+  });
+});

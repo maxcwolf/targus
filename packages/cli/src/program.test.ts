@@ -7,6 +7,7 @@ import type { CompareCommandOptions } from './commands/compare.ts';
 import { debugEnabled, loadConfig, simulatorTestTarget } from './config.ts';
 import { exitCodeFor, notImplementedExitCode, unauthorizedExitCode } from './errors/exit-codes.ts';
 import { createProgram, type CommandRunners, type ProgramOptions } from './program.ts';
+import { fakeMac } from './run/this-mac.fake.ts';
 import { cliVersion } from './version.ts';
 
 interface RunResult {
@@ -32,9 +33,10 @@ async function run(
     loadConfig: () => loadConfig({}),
     loadProjectConfig: () => Promise.resolve(null),
     debug: false,
+    prepareDeps: { ...fakeMac, exec: () => Promise.reject(new Error('no exec in tests')) },
     ...options,
     runners: {
-      capture: (options) => Promise.resolve(captured.push(options)),
+      capture: (devices) => Promise.resolve(captured.push(...devices)),
       compare: (options) => Promise.resolve(compared.push(options)),
       ...runners,
     },
@@ -69,7 +71,8 @@ describe('targus program', () => {
     expect(error).toBeUndefined();
     expect(captured).toEqual([
       {
-        udid: 'SIM',
+        simulator: { udid: 'SIM' },
+        bundleId: 'co.example',
         app: 'build/ExampleApp.app',
         out: 'out',
         appearance: 'light',
@@ -89,7 +92,7 @@ describe('targus capture options', () => {
     const { captured } = await run([
       ...captureArgs,
       '--bundle-id',
-      'co.example',
+      'co.other',
       '--port',
       '7100',
       '--settle',
@@ -104,7 +107,7 @@ describe('targus capture options', () => {
 
     expect(captured[0]).toMatchObject({
       appearance: 'dark',
-      bundleId: 'co.example',
+      bundleId: 'co.other',
       port: 7100,
       settle: 500,
       limit: 5,
@@ -135,16 +138,19 @@ describe('targus program validation', () => {
     expect(error?.exitCode).toBe(1);
   });
 
-  it('parses compare options and validates the threshold', async () => {
+  it('parses compare options and validates the limit on differing pixels', async () => {
     const base = ['compare', '--current', 'c', '--baseline', 'b', '--out', 'r'];
 
     expect((await run(base)).compared).toEqual([
-      { current: 'c', baseline: 'b', out: 'r', threshold: 0.001 },
+      { current: 'c', baseline: 'b', out: 'r', maxDiffPixels: 20 },
     ]);
-    expect((await run([...base, '--threshold', '0.05'])).compared[0]?.threshold).toBe(0.05);
-    expect((await run([...base, '--threshold', '2'])).error?.code).toBe(
-      'commander.invalidArgument',
-    );
+    const { compared } = await run([...base, '--max-diff-pixels', '0']);
+    expect(compared[0]?.maxDiffPixels).toBe(0);
+    for (const wrong of ['0.001', '-1', 'x']) {
+      expect((await run([...base, '--max-diff-pixels', wrong])).error?.code).toBe(
+        'commander.invalidArgument',
+      );
+    }
   });
 
   it('maps a TargusError from a command to its exit code', async () => {
@@ -269,8 +275,8 @@ describe('loadConfig', () => {
     expect(loadConfig({ TARGUS_API_URL: 'https://targus.example.com/' }).apiUrl).toBe(
       'https://targus.example.com',
     );
-    const overridden = loadConfig({ TARGUS_API_URL: 'not a url' }, { apiUrl: 'http://h:1/' });
-    expect(overridden.apiUrl).toBe('http://h:1');
+    const overridden = loadConfig({ TARGUS_API_URL: 'not a url' }, { apiUrl: 'https://h:1/' });
+    expect(overridden.apiUrl).toBe('https://h:1');
     expect(() => loadConfig({}, { apiUrl: 'h' })).toThrow(/^--api-url "h" has no http/);
   });
 

@@ -1,0 +1,37 @@
+.split-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--primary);
+  /* Seen on a capture of any colour. */
+  box-shadow: 0 0 0 1px var(--capture);
+  pointer-events: none;
+}
+.split-grip {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 26px;
+  height: 26px;
+  margin: -13px 0 0 -13px;
+  border: 2px solid var(--primary);
+  border-radius: 50%;
+  background: var(--capture);
+  box-shadow: var(--shadow);
+}
+.split-input {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: ew-resize;
+}
+.compare-slider:focus-within .split-grip {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}

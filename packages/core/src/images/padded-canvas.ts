@@ -40,18 +40,6 @@ export function padTo(image: Bitmap, canvas: Size): Uint8Array {
 }
 
 /**
- * One byte per canvas pixel, 1 outside `overlap` and 0 inside it: pixelmatch's `ignoreMask`,
- * so only the area both images cover is compared colour by colour.
- */
-export function outsideOverlapMask(canvas: Size, overlap: Size): Uint8Array {
-  const mask = new Uint8Array(canvas.width * canvas.height).fill(1);
-  for (let y = 0; y < overlap.height; y += 1) {
-    mask.fill(0, y * canvas.width, y * canvas.width + overlap.width);
-  }
-  return mask;
-}
-
-/**
  * Paint every canvas pixel that exactly one of `a` and `b` covers in `color`, in the RGBA
  * `diff` of `canvas` size, and return how many there were. Pixels both cover, or neither, are
  * left alone. Padding never goes through pixelmatch, so it counts as changed whatever colour

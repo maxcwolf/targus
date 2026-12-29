@@ -1,7 +1,7 @@
-import type { Logger } from '../logging/request-log.ts';
+import type { Logger } from '../logging/logger.ts';
 
 /**
- * `Logger` for the Worker: one JSON line per request on `console`, which Workers Logs
+ * `Logger` for the Worker: one JSON line per request or job on `console`, which Workers Logs
  * (`observability.enabled` in wrangler.jsonc) and `wrangler tail` index by field.
  */
 export const consoleLogger: Logger = {

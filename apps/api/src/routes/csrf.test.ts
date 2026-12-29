@@ -46,15 +46,34 @@ describe('cookie-authenticated writes', () => {
   it('answer 401, not 403, without a session', async () => {
     expect((await logout({ origin: 'https://evil.test' })).status).toBe(401);
   });
+});
 
-  it('do not affect cookie-authenticated reads from another origin', async () => {
+// Safari sends the cookie from a published Storybook's sandbox too (ADR 0052).
+describe('cookie-authenticated reads', () => {
+  const read = async (headers: Record<string, string>) => {
     const { cookie } = await signIn('octocat');
+    return call('/api/me', { headers: { cookie, ...headers } });
+  };
 
-    const response = await call('/api/me', {
-      headers: { cookie, origin: 'https://evil.test', 'sec-fetch-site': 'cross-site' },
-    });
+  it.each([
+    ['a script of another site', { origin: 'null', 'sec-fetch-dest': 'empty' }],
+    ['a frame in a page of another site', { 'sec-fetch-dest': 'iframe' }],
+    ['an image of another site', { 'sec-fetch-dest': 'image' }],
+    ['a browser that does not say what for', {}],
+  ])('are refused to %s', async (_, headers) => {
+    const response = await read({ 'sec-fetch-site': 'cross-site', ...headers });
 
-    expect(response.status).toBe(200);
+    expect(response.status).toBe(403);
+    expect(await response.text()).not.toContain('octocat');
+  });
+
+  it.each([
+    ['the review UI', { 'sec-fetch-site': 'same-origin', 'sec-fetch-dest': 'empty' }],
+    ['an address typed into a tab', { 'sec-fetch-site': 'none', 'sec-fetch-dest': 'document' }],
+    ['a link on another site', { 'sec-fetch-site': 'cross-site', 'sec-fetch-dest': 'document' }],
+    ['a client that sends no such headers', {}],
+  ])('go through from %s', async (_, headers) => {
+    expect((await read(headers)).status).toBe(200);
   });
 });
 

@@ -26,7 +26,10 @@ async function parse(
     loadConfig: (overrides) => loadConfig(env, overrides),
     debug: false,
     runners: {
-      run: (options, runConfig) => Promise.resolve(runs.push({ options, config: runConfig })),
+      run: (options, runConfig) => {
+        runs.push({ options, config: runConfig });
+        return Promise.resolve({ builds: [], exitCode: 0 });
+      },
       fixtureCapture: (dir) => Promise.resolve(fixtures.push(dir)),
       ...runners,
     },
@@ -55,7 +58,6 @@ describe('targus run options', () => {
     expect(runs[0]?.options).toEqual({
       fromCapture: 'cap',
       apiUrl: 'https://targus.example',
-      baseBranch: 'main',
       port: 7007,
       settle: 300,
       stabilityGap: 150,
@@ -111,6 +113,27 @@ describe('targus run flags', () => {
   });
 });
 
+describe('targus run --only-changed', () => {
+  it.each([
+    [[], undefined],
+    [['--only-changed'], true],
+    [['--only-changed', 'always'], 'always'],
+    [['--only-changed=always'], 'always'],
+    [['--no-only-changed'], false],
+  ])('reads %j', async (flags, onlyChanged) => {
+    const { runs } = await parse(['run', ...flags, '--out', 'o']);
+
+    expect(runs[0]?.options.onlyChanged).toBe(onlyChanged);
+  });
+
+  it('refuses any other value', async () => {
+    const { error, output } = await parse(['run', '--only-changed=main']);
+
+    expect(error?.code).toBe('commander.invalidArgument');
+    expect(output).toContain('expected nothing, or always');
+  });
+});
+
 describe('targus run validation', () => {
   it('has no token flag', async () => {
     const { error } = await parse(['run', '--token', 'secret']);
@@ -118,25 +141,25 @@ describe('targus run validation', () => {
     expect(error?.code).toBe('commander.unknownOption');
   });
 
-  it('refuses --threshold, which the server owns, before running anything', async () => {
+  it('refuses --max-diff-pixels, which the server owns, before running anything', async () => {
     const { error, output, runs } = await parse([
       'run',
       '--from-capture',
       'c',
-      '--threshold',
-      '0.01',
+      '--max-diff-pixels',
+      '5',
     ]);
 
     expect(error?.exitCode).toBe(1);
-    expect(output).toContain('the server owns the diff threshold');
+    expect(output).toContain('the server owns the limit');
     expect(output).toContain('targus compare');
     expect(runs).toEqual([]);
   });
 
-  it('keeps --threshold out of its help', async () => {
+  it('keeps --max-diff-pixels out of its help', async () => {
     const { output } = await parse(['run', '--help']);
 
-    expect(output).not.toContain('--threshold');
+    expect(output).not.toContain('--max-diff-pixels');
   });
 
   it('rejects a zero PR number', async () => {

@@ -1,7 +1,11 @@
 #!/usr/bin/env node
 import { debugEnabled } from './config.ts';
+import { outliveReader } from './errors/closed-output.ts';
 import { describeError } from './errors/describe-error.ts';
 import { createProgram } from './program.ts';
+
+outliveReader(process.stdout);
+outliveReader(process.stderr);
 
 try {
   await createProgram().parseAsync(process.argv);

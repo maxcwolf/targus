@@ -1,0 +1,114 @@
+.build-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+.build-heading {
+  flex: 1;
+  min-width: 0;
+}
+.build-number {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: var(--fs-2xl);
+  font-weight: 800;
+}
+.summary-line {
+  margin-top: 2px;
+  font-size: var(--fs-md);
+  font-weight: 700;
+}
+.summary-problem {
+  color: var(--negative-text);
+  text-decoration: underline;
+}
+.stats {
+  display: flex;
+  gap: var(--space-6);
+}
+.stat {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+.stat-value {
+  font-size: var(--fs-2xl);
+  font-weight: 800;
+  line-height: 1.1;
+}
+.stat-caption {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.info-card {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  margin-top: var(--space-4);
+  overflow: hidden;
+}
+.build-facts {
+  margin-top: var(--space-2);
+}
+.build-facts > summary {
+  padding: 10px 0;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  font-size: var(--fs-md);
+  font-weight: 700;
+  cursor: pointer;
+}
+.build-facts > .info-card {
+  margin-top: 0;
+}
+.info-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-3) var(--space-4);
+  /* Each cell draws its right and lower edge; the ones on the rim fall under the card's own. */
+  margin: 0 -1px -1px 0;
+  border: solid var(--border);
+  border-width: 0 1px 1px 0;
+  min-width: 0;
+}
+.info-label {
+  font-size: var(--fs-xs);
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--lighter);
+}
+.info-value {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--space-2);
+  font-size: var(--fs-md);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.status-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+@media (width < 1024px) {
+  .info-card {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (width < 640px) {
+  .build-header {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: var(--space-3);
+  }
+  /* The counters over the table say these numbers too, and the list is not to be pushed down. */
+  .info-cell.counted,
+  .stats {
+    display: none;
+  }
+  .info-card {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

@@ -1,13 +1,13 @@
 # Capture a web Storybook
 
 targus captures a built web Storybook as well as an on-device one. Each story opens alone in
-headless Chromium, cropped to what it rendered. The capture is diffed against the web baselines
+headless Chromium, cropped to what it drew. The capture is diffed against the web baselines
 and published as a web build with its own `targus/web` check. A project can capture iOS, web or
 both; see [Native, web or both](#native-web-or-both).
 
-Stories written for Chromatic work as they are. Without `parameters.targus`, targus reads
-`parameters.chromatic`: `disable`, `disableSnapshot`, `delay` and `modes`. See
-[Story parameters](../reference/story-parameters.md#on-the-web).
+Stories written for Chromatic work as they are: targus reads `parameters.chromatic`, and
+`isChromatic()` is true in a capture. A setting targus does not support is named in a warning at the
+end of the run. See [Story parameters](../reference/story-parameters.md#stories-written-for-chromatic).
 
 ## What you need
 
@@ -19,6 +19,10 @@ Stories written for Chromatic work as they are. Without `parameters.targus`, tar
   ```sh
   yarn add -D playwright-core
   ```
+
+  With the CLI from [a checkout](prepare-your-app.md#1-install-the-packages) the checkout's own
+  `playwright-core` is used, so take Chromium, and the image in CI, for the version in its
+  `packages/cli/package.json`.
 
 - Chromium for that `playwright-core` version. In CI, run in the
   `mcr.microsoft.com/playwright` image of the same version, which has it already. On your own
@@ -44,11 +48,22 @@ few PNGs to check the crop. Compare two captures offline with
 
 ## What a capture is
 
-- **One story per page.** Each story opens as `iframe.html?id=<story id>`, with nothing else on
-  the page, and targus waits for Storybook's render event, web fonts, images and two animation
-  frames.
-- **Cropped to the story.** The screenshot is the bounding box of `#storybook-root`, however
-  tall. A story that renders nothing is captured as the whole viewport.
+- **One story per page.** Each story opens as `iframe.html?id=<story id>` in a new page, with
+  nothing else on it and nothing left over from another story: no cookies, no storage. A story that
+  hangs or crashes costs only itself.
+- **Taken when the story is ready.** targus waits for Storybook's render event (a play function has
+  run by then), web fonts, images, lazy ones included, and until the network has been quiet for
+  150 ms. An image or a font that does not arrive within `--render-timeout` is an error that names
+  it. Other requests are waited for up to 5 seconds, since some never end.
+- **Cropped to what the story drew.** The screenshot is the bounding box of `#storybook-root`,
+  however tall, together with anything the story put elsewhere on the page, such as a menu or a
+  tooltip in a portal. Of a list that scrolls, it shows what is on screen, and the end of the run and
+  the snapshot's page say that there is more: give the list more height in the story to capture it all.
+  When something has a fixed position, such as a dialog, the capture shows the whole viewport too. A story that renders nothing is captured as the whole viewport. A positioned
+  element inside the root that sticks out of it is cut off: give the story a decorator with room for
+  it.
+- **Errors are errors.** A story that throws, before or after it has rendered, is an `error` with
+  the message, never a picture of Storybook's error page.
 - **A fixed browser.** The viewport is 1200x900 CSS pixels at pixel ratio 1 unless
   `--viewport` and `--pixel-ratio` say otherwise. The page prefers reduced motion and a light
   colour scheme, in `en-US` and UTC, so the same story renders the same pixels on every run.
@@ -61,11 +76,36 @@ A story that renders differently each time (a clock, a random id, an endless ani
 [Make stories deterministic](prepare-your-app.md#4-make-stories-deterministic), or skip it with
 `parameters.targus.skip`.
 
+The same build can be [published](published-storybook.md), for reviewers to use the stories live beside
+their captures.
+
+## Several stories at a time
+
+targus captures several stories at once: half as many as the machine has processors, from 2 to 8.
+`--concurrency` sets another number. The result does not depend on it. If stories come out
+`unstable` on a small CI runner, try a lower one.
+
+## Leave part of a story out of the comparison
+
+Mark an element whose content is different every time, such as a map or a third-party widget, and
+the area it covers is not compared:
+
+```tsx
+<div data-targus="ignore">
+  <LiveMap />
+</div>
+```
+
+`data-chromatic="ignore"`, the class `chromatic-ignore` and `parameters.chromatic.ignoreSelectors`
+do the same. The area still counts towards the size of the capture, so give the element a fixed
+size.
+
 ## Modes
 
 A story can be captured in several sets of globals, a dark theme or a narrow viewport for
 instance, each as its own snapshot with its own baseline. See
-[Modes](../reference/story-parameters.md#modes). Native captures ignore modes for now.
+[Modes](../reference/story-parameters.md#modes). A device captures
+the modes of `parameters.targus` too, with their globals only.
 
 ## Run it in GitHub Actions
 
@@ -77,13 +117,15 @@ it alone:
 jobs:
   visual-web:
     runs-on: ubuntu-24.04
+    # A pull request from a fork gets no secrets, so there is no token to publish with.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     # The same version as playwright-core in package.json.
     container: mcr.microsoft.com/playwright:v1.64.1-noble
     timeout-minutes: 20
     env:
       TARGUS_API_URL: https://<targus host>
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # targus run needs the history to find the merge base with main
       # The container runs as root on a checkout the runner owns.
@@ -99,12 +141,11 @@ jobs:
           npx targus run \
             --platform web \
             --storybook storybook-static \
-            --out visual/web \
-            --sha "${{ github.event.pull_request.head.sha || github.sha }}"
+            --out visual/web
 ```
 
-`TARGUS_API_URL`, the secret, `fetch-depth: 0` and `--sha` are there for the same reasons as in
-the iOS job. The web build reports the `targus/web` check; make it required like `targus/ios`.
+`TARGUS_API_URL`, the secret and `fetch-depth: 0` are there for the same reasons as in the iOS job.
+The web build reports the `targus/web` check; make it required like `targus/ios`.
 
 ## Native, web or both
 
@@ -117,7 +158,7 @@ import { defineConfig } from '@targus/cli';
 
 export default defineConfig({
   platforms: {
-    ios: { app: 'build/MyApp.app', deviceName: 'iPhone 16' },
+    ios: { app: 'build/Storybook.app', devices: ['iPhone 16'] },
     web: { storybook: 'storybook-static', viewport: '1200x900' },
   },
 });

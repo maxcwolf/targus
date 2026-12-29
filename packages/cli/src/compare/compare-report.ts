@@ -1,4 +1,4 @@
-import type { CaptureComparison } from './compare-captures.ts';
+import type { CaptureComparison, ComparedStory } from './compare-captures.ts';
 
 /** Paths in the report are relative to the report directory so it can be moved as a whole. */
 export interface ReportPaths {
@@ -9,10 +9,16 @@ export interface ReportPaths {
 
 const ratio = (value: number): number => Number(value.toFixed(6));
 
+const measured = ({ id, diffPixels, ratio: value }: ComparedStory) => ({
+  id,
+  diffPixels,
+  ratio: ratio(value),
+});
+
 /** `report.json`: every bucket with its stories, ratios rounded to 6 decimals. */
 export function comparisonJson(comparison: CaptureComparison, paths: ReportPaths): unknown {
   return {
-    threshold: comparison.threshold,
+    maxDiffPixels: comparison.maxDiffPixels,
     counts: {
       changed: comparison.changed.length,
       new: comparison.new.length,
@@ -23,6 +29,7 @@ export function comparisonJson(comparison: CaptureComparison, paths: ReportPaths
     },
     changed: comparison.changed.map((story) => ({
       id: story.id,
+      diffPixels: story.diffPixels,
       ratio: ratio(story.ratio),
       baseline: paths.baseline(story.baselineFile),
       current: paths.current(story.currentFile),
@@ -30,8 +37,8 @@ export function comparisonJson(comparison: CaptureComparison, paths: ReportPaths
     })),
     new: comparison.new,
     removed: comparison.removed,
-    unchanged: comparison.unchanged.map(({ id, ratio: value }) => ({ id, ratio: ratio(value) })),
-    unstable: comparison.unstable.map(({ id, ratio: value }) => ({ id, ratio: ratio(value) })),
+    unchanged: comparison.unchanged.map(measured),
+    unstable: comparison.unstable.map(measured),
     errored: comparison.errored,
   };
 }
@@ -44,11 +51,17 @@ function escapeHtml(text: string): string {
     .replaceAll('"', '&quot;');
 }
 
-function image(label: string, src: string | null): string {
+/** A relative path as an address: a file name may hold a `%`, a `#` or a letter of any alphabet. */
+function pathUrl(file: string): string {
+  return file.split('/').map(encodeURIComponent).join('/');
+}
+
+function image(label: string, file: string | null): string {
+  const src = file === null ? null : escapeHtml(pathUrl(file));
   const body =
     src === null
       ? '<p class="none">no diff image</p>'
-      : `<a href="${escapeHtml(src)}"><img loading="lazy" src="${escapeHtml(src)}" alt="${label}"></a>`;
+      : `<a href="${src}"><img loading="lazy" src="${src}" alt="${label}"></a>`;
   return `<figure><figcaption>${label}</figcaption>${body}</figure>`;
 }
 
@@ -72,13 +85,12 @@ img{width:100%;border:1px solid #ddd}.none{color:#666}
 export function comparisonHtml(comparison: CaptureComparison, paths: ReportPaths): string {
   const changed = comparison.changed
     .map((story) => {
-      const percent = (story.ratio * 100).toFixed(3);
       const images = [
         image('baseline', paths.baseline(story.baselineFile)),
         image('current', paths.current(story.currentFile)),
         image('diff', story.diffPng === null ? null : paths.diff(story.id)),
       ].join('');
-      return `<section class="story"><h2><code>${escapeHtml(story.id)}</code> ${percent}% changed</h2><div class="row">${images}</div></section>`;
+      return `<section class="story"><h2><code>${escapeHtml(story.id)}</code> ${story.diffPixels} px changed</h2><div class="row">${images}</div></section>`;
     })
     .join('\n');
   const ids = (stories: readonly { id: string }[]): string[] => stories.map(({ id }) => id);
@@ -86,7 +98,7 @@ export function comparisonHtml(comparison: CaptureComparison, paths: ReportPaths
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>targus compare</title><style>${styles}</style></head><body>
 <h1>targus compare</h1>
-<p>${comparison.changed.length} changed, ${comparison.new.length} new, ${comparison.removed.length} removed, ${comparison.unchanged.length} unchanged, ${comparison.unstable.length} unstable, ${comparison.errored.length} errored (threshold ${comparison.threshold}).</p>
+<p>${comparison.changed.length} changed, ${comparison.new.length} new, ${comparison.removed.length} removed, ${comparison.unchanged.length} unchanged, ${comparison.unstable.length} unstable, ${comparison.errored.length} errored (up to ${comparison.maxDiffPixels} px may differ).</p>
 ${idList('New', ids(comparison.new))}
 ${idList('Removed', ids(comparison.removed))}
 ${idList('Unstable', ids(comparison.unstable))}

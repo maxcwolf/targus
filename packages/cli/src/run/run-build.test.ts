@@ -1,5 +1,4 @@
 import {
-  compareSnapshot,
   createFakeClock,
   createFakeIdGenerator,
   diffImages,
@@ -17,6 +16,8 @@ import { createFakeTargusApi, type FakeTargusApi } from './targus-api.fake.ts';
 
 const sha = 'a'.repeat(40);
 const base = 'b'.repeat(40);
+/** What the CLI does not say of a run yet. */
+const noDetails = { target: '', runtime: null, ciUrl: null, cliVersion: null };
 const white: Rgba = [255, 255, 255, 255];
 const red: Rgba = [255, 0, 0, 255];
 const whitePng = encodeSolidPng(10, 10, white);
@@ -52,7 +53,12 @@ function errored(id: string, error: string): CaptureResult {
 }
 
 function report(stories: CaptureResult[], skipped: string[] = []): CaptureReport {
-  return { stories, skipped, startedAt: '2026-11-04T10:00:00.000Z', durationMs: 1000 };
+  return {
+    stories,
+    skipped: skipped.map((storyId) => ({ storyId, reason: 'parameter' })),
+    startedAt: '2026-11-04T10:00:00.000Z',
+    durationMs: 1000,
+  };
 }
 
 function input(
@@ -85,7 +91,8 @@ describe('runBuild', () => {
   it('opens a build with every captured story and no errored ones', async () => {
     const api = createFakeTargusApi();
 
-    await runBuild(input(api, [captured('a', whitePng), errored('b', 'boom')]));
+    const stories = [captured('a', whitePng), errored('b', 'boom')];
+    await runBuild(input(api, stories, { notMeasured: 'why' }));
 
     expect(api.callsOf('createBuild')[0]?.request).toEqual({
       sha,
@@ -93,11 +100,12 @@ describe('runBuild', () => {
       prNumber: 3,
       mergeBaseSha: base,
       ancestors: [base],
+      olderAncestors: [],
       trigger: 'pr',
       device: 'iPhone 16',
       appearance: 'light',
       platform: 'ios',
-      pixelRatio: null,
+      ...{ ...noDetails, pixelRatio: null, notMeasured: 'why' },
       snapshots: [
         { storyId: 'a', variant: 'default', imageHash: sha256Hex(whitePng), width: 10, height: 10 },
       ],
@@ -133,53 +141,39 @@ describe('runBuild', () => {
 });
 
 describe('runBuild against a baseline', () => {
-  it('marks a diff above the threshold changed and uploads the diff image', async () => {
-    const api = createFakeTargusApi({ baselines: { a: whitePng } });
+  it('marks a diff above the limit changed and uploads the diff image', async () => {
+    const api = createFakeTargusApi({ baselines: { a: whitePng }, maxDiffPixels: 0 });
 
-    const { output, byId } = await resultsFor(api, [captured('a', onePixelOff)]);
+    const clipped = { reason: 'limit', hidden: 900 } as const;
+    const { output, byId } = await resultsFor(api, [{ ...captured('a', onePixelOff), clipped }]);
 
     const { diffPng } = diffImages(whitePng, onePixelOff);
     const diffHash = sha256Hex(diffPng);
     expect(byId.get('a')).toMatchObject({
       state: 'changed',
       diffRatio: 0.01,
+      diffPixels: 1,
+      diffThreshold: 0.063,
+      diffIncludeAntiAliasing: false,
+      sizeChanged: false,
       diffHash,
       imageHash: sha256Hex(onePixelOff),
       blank: false,
+      clipped,
     });
     expect(api.callsOf('getImage')).toEqual([{ method: 'getImage', hash: sha256Hex(whitePng) }]);
     expect(output.uploaded).toEqual([sha256Hex(onePixelOff), diffHash]);
     expect(api.images.get(diffHash)).toEqual(diffPng);
   });
 
-  it("diffs with the server's threshold and submits it back", async () => {
-    const api = createFakeTargusApi({ baselines: { a: whitePng }, threshold: 0.05 });
+  it("judges with the server's limit and submits it back", async () => {
+    const api = createFakeTargusApi({ baselines: { a: whitePng }, maxDiffPixels: 5 });
 
     const { output, byId } = await resultsFor(api, [captured('a', onePixelOff)]);
 
     expect(byId.get('a')).toMatchObject({ state: 'unchanged', diffRatio: 0.01, diffHash: null });
     expect(output.uploaded).toEqual([sha256Hex(onePixelOff)]);
-    expect(api.callsOf('submitResults')[0]?.request.threshold).toBe(0.05);
-  });
-
-  it('agrees with the server on a story at exactly the threshold', async () => {
-    const api = createFakeTargusApi({ baselines: { a: whitePng }, threshold: 0.01 });
-
-    const { byId } = await resultsFor(api, [captured('a', onePixelOff)]);
-
-    const result = byId.get('a');
-    const submitted = api.callsOf('submitResults')[0]?.request;
-    if (result === undefined || submitted === undefined) throw new Error('expected a result');
-    // What results.service.ts runs on the submitted result, with the submitted threshold.
-    const server = compareSnapshot({
-      current: { imageHash: sha256Hex(onePixelOff), unstable: false, error: null },
-      baseline: { imageHash: sha256Hex(whitePng) },
-      diffRatio: result.diffRatio,
-      threshold: submitted.threshold,
-      approvals: [],
-    });
-    expect(result).toMatchObject({ state: 'unchanged', diffRatio: 0.01, diffHash: null });
-    expect(server.state).toBe(result.state);
+    expect(api.callsOf('submitResults')[0]?.request.maxDiffPixels).toBe(5);
   });
 
   it('marks an unstable story unstable but still records its diff', async () => {
@@ -209,9 +203,16 @@ describe('runBuild with an errored story', () => {
       height: null,
       baselineHash: sha256Hex(whitePng),
       diffHash: null,
+      diffPixels: null,
+      diffThreshold: null,
+      diffIncludeAntiAliasing: null,
+      ignoredRegions: [],
       diffRatio: null,
+      sizeChanged: false,
       error: 'render threw',
       blank: false,
+      clipped: null,
+      matchedApprovalHash: null,
     });
     expect(output.counts.error).toBe(1);
     expect(output.response.summary.errorCount).toBe(1);
@@ -250,18 +251,11 @@ describe('runBuild uploads and submit', () => {
     expect(submit?.buildId).toBe('build-1');
     expect(submit?.request.durationMs).toBe(1250);
     expect(submit?.request.results.map((result) => result.storyId)).toEqual(['a']);
-    expect(output.counts).toEqual({
-      unchanged: 0,
-      changed: 0,
-      new: 1,
-      removed: 1,
-      unstable: 0,
-      error: 0,
-    });
+    expect(output.counts).toMatchObject({ new: 1, removed: 1, skipped: 0 });
     expect(output.response.reviewUrl).toBe('https://targus.test/builds/build-1');
   });
 
-  it('neither submits nor counts as removed a baseline story that is now skipped', async () => {
+  it('submits a baseline story that is now skipped as skipped, not as removed', async () => {
     const api = createFakeTargusApi({ baselines: { spinner: whitePng } });
 
     const output = await runBuild({
@@ -271,9 +265,10 @@ describe('runBuild uploads and submit', () => {
 
     const [submit] = api.callsOf('submitResults');
     expect(submit?.request.results.map((result) => result.storyId)).toEqual(['a']);
+    expect(submit?.request.skipped).toEqual([{ storyId: 'spinner', reason: 'parameter' }]);
     expect(api.callsOf('createBuild')[0]?.request.snapshots).toHaveLength(1);
-    expect(output.counts.removed).toBe(0);
-    expect(output.skipped).toEqual(['spinner']);
+    expect(output.counts).toMatchObject({ removed: 0, skipped: 1 });
+    expect(output.skipped).toEqual([{ storyId: 'spinner', reason: 'parameter' }]);
   });
 });
 
@@ -301,19 +296,18 @@ describe('runBuild with no stories', () => {
     const run = runBuild(input(api, []));
 
     await expect(run).rejects.toMatchObject({ code: 'bad_request' });
-    await expect(run).rejects.toThrow(
-      /^the capture had no stories, .*`stories` glob.*or loosen --filter if the capture used one$/,
-    );
+    await expect(run).rejects.toThrow(/^the story index is empty, .*`stories` glob/);
     expect(api.calls).toEqual([]);
   });
 
-  it('names the filter, without claiming the index was empty, when a filter was given', async () => {
+  it('blames the filter, and not the index, when a filter left every story out', async () => {
     const api = createFakeTargusApi();
 
-    const run = runBuild(input(api, [], { filter: 'Button' }));
+    const skipped = [{ storyId: 'a', reason: 'filter' as const }];
+    const run = runBuild(input(api, [], { report: { ...report([]), skipped } }));
 
     await expect(run).rejects.toThrow(
-      /^no story matched --filter "Button", or the story index had none, .*: loosen --filter, or check the `stories` glob/,
+      /^--filter or --limit left out every story, .*: loosen them$/,
     );
     expect(api.calls).toEqual([]);
   });
@@ -349,7 +343,11 @@ describe('createBuildRequest', () => {
       code = isTargusError(error) ? error.code : 'other';
     }
     expect(code).toBe('bad_request');
-    const many = { sha, mergeBaseSha: null, ancestors: Array.from({ length: 150 }, () => base) };
-    expect(createBuildRequest(input(api, [], { git: many })).ancestors).toHaveLength(100);
+    const listed = Array.from({ length: 2100 }, (_, index) => index.toString(16).padStart(40, '0'));
+    const many = { sha, mergeBaseSha: null, ancestors: listed };
+    const { ancestors, olderAncestors } = createBuildRequest(input(api, [], { git: many }));
+    // An older server refuses more than 100 `ancestors`, and does not read the others.
+    expect(ancestors).toEqual(listed.slice(0, 100));
+    expect(olderAncestors).toEqual(listed.slice(100, 2000));
   });
 });

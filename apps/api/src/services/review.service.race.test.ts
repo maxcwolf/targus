@@ -2,13 +2,7 @@ import { tallySnapshots, type GitHubClient } from '@targus/core';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { ApiBuildRepository } from '../ports/build-repository.ts';
-import {
-  createBuildRequest,
-  imageHash,
-  newProject,
-  sha,
-  snapshotRecord,
-} from '../../test/support/fixtures.ts';
+import { imageHash, newBuild, newProject, snapshotRecord } from '../../test/support/fixtures.ts';
 import { createRecordingGitHub } from '../../test/support/github-recorder.ts';
 import { signInReviewer } from '../../test/support/in-memory-auth.ts';
 import {
@@ -17,7 +11,6 @@ import {
   createInMemoryProjects,
   createTestDeps,
 } from '../../test/support/in-memory.ts';
-import { createBuild } from './build.service.ts';
 import { approveAll, reviewSnapshot } from './review.service.ts';
 
 // Two reviewers acting on one build at the same moment. Each review folds the build's tally
@@ -54,7 +47,7 @@ async function setup(options: Setup = {}) {
     },
   });
   const project = await deps.projects.create(newProject('race', { installationId: 42 }));
-  const { build } = await createBuild(deps, project, createBuildRequest(sha('a')));
+  const build = await deps.builds.create(newBuild('b1', project.id, { baselineBuildId: 'b0' }));
   const snapshots = [
     snapshotRecord('changed', build.id, {
       state: 'changed',
@@ -69,6 +62,10 @@ async function setup(options: Setup = {}) {
     tally,
     completedAt: deps.clock.now(),
     resultsDigest: 'digest',
+    partial: false,
+    unaffectedCount: 0,
+    firstBuild: false,
+    checkDueAt: null,
   });
   await deps.builds.setCheckRunId(build.id, 901);
   const octocat = await signInReviewer(deps, 'octocat');

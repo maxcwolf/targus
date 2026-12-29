@@ -1,0 +1,97 @@
+.counters {
+  min-width: 0;
+}
+.counter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-5);
+}
+.counter {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 2px 0 var(--space-1);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.counter-value {
+  font-size: var(--fs-xl);
+  font-weight: 700;
+  color: var(--text);
+}
+.counter-caption {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.counter-approved .counter-value {
+  color: var(--positive-text);
+}
+.counter-denied .counter-value,
+.counter-error .counter-value {
+  color: var(--negative-text);
+}
+.counter-unreviewed .counter-value {
+  color: var(--gold-text);
+}
+.counter[aria-pressed='true'] {
+  border-bottom-color: var(--primary);
+}
+.counter[aria-pressed='true'] .counter-caption {
+  color: var(--primary-text);
+  font-weight: 700;
+}
+@media (forced-colors: active) {
+  /* A transparent border is drawn there, which would underline every counter. */
+  .counter {
+    border-color: Canvas;
+  }
+}
+.more-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px var(--space-3);
+  margin-top: var(--space-1);
+  font-size: var(--fs-sm);
+}
+.more-filter {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--muted);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.more-filter .counter-value {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+/* As the count on its rows (CommentCount.css): somebody still waits for an answer. */
+.more-filter.counter-unresolved :is(.counter-value, .counter-caption) {
+  color: var(--gold-text);
+  font-weight: 700;
+}
+.more-filter:hover,
+.more-filter[aria-pressed='true'] {
+  color: var(--primary-text);
+}
+.more-filter[aria-pressed='true'] .counter-caption {
+  color: var(--primary-text);
+  font-weight: 700;
+}
+@media (width < 640px) {
+  .counter-row {
+    gap: var(--space-1) var(--space-4);
+  }
+  .more-row {
+    gap: var(--space-1) var(--space-3);
+  }
+  .more-filter {
+    min-height: 28px;
+  }
+}

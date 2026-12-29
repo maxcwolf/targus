@@ -5,11 +5,15 @@ import { checkRunName, displayPixelRatio } from './platform.ts';
 
 describe('checkRunName', () => {
   it('names the check run after the platform, keeping targus/ios for iOS', () => {
-    expect(Platform.options.map(checkRunName)).toEqual([
+    expect(Platform.options.map((platform) => checkRunName({ platform, target: '' }))).toEqual([
       'targus/ios',
       'targus/android',
       'targus/web',
     ]);
+  });
+
+  it('names a target after the platform', () => {
+    expect(checkRunName({ platform: 'ios', target: 'dark' })).toBe('targus/ios (dark)');
   });
 });
 

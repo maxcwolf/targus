@@ -62,6 +62,22 @@ describe('GitCli timeouts', () => {
 });
 
 describe('GitCli commands', () => {
+  it('reads the folder it runs in, which is empty at the root', async () => {
+    const inFolder = fakeGit({ 'rev-parse --show-prefix': 'apps/my app/\n' });
+    await expect(new GitCli({ exec: inFolder.exec }).folder()).resolves.toBe('apps/my app/');
+    const atRoot = fakeGit({ 'rev-parse --show-prefix': '\n' });
+    await expect(new GitCli({ exec: atRoot.exec }).folder()).resolves.toBe('');
+  });
+
+  it('lists the files of a commit, whatever their names', async () => {
+    const command = `ls-tree -r -z --name-only --full-tree ${sha}`;
+    const fake = fakeGit({ [command]: 'README.md\0apps/my app/é.stories.tsx\0' });
+    expect(await new GitCli({ exec: fake.exec }).filesAt(sha)).toEqual([
+      'README.md',
+      'apps/my app/é.stories.tsx',
+    ]);
+  });
+
   it('reads HEAD and the current branch', async () => {
     const fake = fakeGit({
       'rev-parse HEAD': `${sha}\n`,
@@ -224,6 +240,35 @@ describe('GitCli against a real repository', () => {
     ]);
     expect(await git.firstParentAncestors(rootCommit, 100)).toEqual([]);
     expect(await codeOf(git.firstParentAncestors('f'.repeat(40), 100))).toMatch(/^bad_request: /);
+  });
+});
+
+describe('GitCli and the parents of HEAD', () => {
+  it('names the parents of HEAD, of a merge and in a shallow clone too', async () => {
+    const at = path.join(root, 'merged');
+    await run(root, 'clone', '--quiet', origin, at);
+    await run(
+      at,
+      'merge',
+      '--quiet',
+      '--no-ff',
+      '-m',
+      'merge\n\nparent of nothing',
+      'origin/unrelated',
+      '--allow-unrelated-histories',
+    );
+    const full = new GitCli({ exec: sandboxExec, cwd: at });
+    const parents = await full.headParents();
+    const shallow = path.join(root, 'merged-shallow');
+    await run(root, 'clone', '--quiet', '--depth', '1', `file://${at}`, shallow);
+
+    expect(parents).toEqual([featureTip, await full.resolveCommit('origin/unrelated')]);
+    const git = new GitCli({ exec: sandboxExec, cwd: shallow });
+    expect(await git.isShallow()).toBe(true);
+    expect(await git.headParents()).toEqual(parents);
+    expect(await git.resolveCommit(featureTip)).toBeNull();
+    await run(at, 'checkout', '--quiet', '--detach', rootCommit);
+    expect(await full.headParents()).toEqual([]);
   });
 });
 

@@ -1,6 +1,7 @@
-import { and, asc, eq, isNull, type SQL } from 'drizzle-orm';
+import type { Approval } from '@targus/core';
+import { and, asc, eq, getTableColumns, isNull, sql, type SQL } from 'drizzle-orm';
 
-import type { ApprovalRepository } from '../ports/approval-repository.ts';
+import { oldestFirst, type ApprovalRepository } from '../ports/approval-repository.ts';
 import { byteOrder, type PostgresDatabase } from './database.ts';
 import { approvals } from './schema.ts';
 
@@ -21,6 +22,18 @@ export function approvalPairIs(
   );
 }
 
+function toApproval(row: typeof approvals.$inferSelect): Approval {
+  return {
+    projectId: row.projectId,
+    storyId: row.storyId,
+    variant: row.variant,
+    fromHash: row.fromHash,
+    toHash: row.toHash,
+    approvedBy: row.approvedBy,
+    approvedAt: row.approvedAt.toISOString(),
+  };
+}
+
 /** Postgres adapter for `approvals` (plan.md section 6, rule 3). */
 export function createPostgresApprovalRepository(db: PostgresDatabase): ApprovalRepository {
   return {
@@ -30,15 +43,24 @@ export function createPostgresApprovalRepository(db: PostgresDatabase): Approval
         .from(approvals)
         .where(eq(approvals.projectId, projectId))
         .orderBy(asc(approvals.approvedAt), byteOrder(approvals.id));
-      return rows.map((row) => ({
-        projectId: row.projectId,
-        storyId: row.storyId,
-        variant: row.variant,
-        fromHash: row.fromHash,
-        toHash: row.toHash,
-        approvedBy: row.approvedBy,
-        approvedAt: row.approvedAt.toISOString(),
-      }));
+      return rows.map(toApproval);
+    },
+    async listFrom(projectId, changes) {
+      if (changes.length === 0) return [];
+      const keys = changes.map(({ storyId, variant, fromHash }) => [storyId, variant, fromHash]);
+      const rows = await db
+        .select(getTableColumns(approvals))
+        .from(sql`json_array_elements(${JSON.stringify(keys)}::json) AS change`)
+        .innerJoin(
+          approvals,
+          and(
+            eq(approvals.projectId, projectId),
+            sql`${approvals.storyId} = change ->> 0`,
+            sql`${approvals.variant} = change ->> 1`,
+            sql`${approvals.fromHash} IS NOT DISTINCT FROM change ->> 2`,
+          ),
+        );
+      return rows.sort(oldestFirst).map(toApproval);
     },
     async create(id, approval) {
       // No conflict target: either unique index (approvals_identity_unique, or

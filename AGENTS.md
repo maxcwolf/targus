@@ -8,7 +8,8 @@ Background: [docs/plan.md](docs/plan.md), [docs/engineering-standards.md](docs/e
 
 ```
 packages/core          pure domain: types, zod contracts, ports, build rules   (no I/O)
-packages/cli           adapters + orchestration: simctl, channel server, API client
+packages/cli           adapters + orchestration: simctl, adb, Playwright, channel server,
+                       API client; the commands, init and doctor among them
 packages/react-native  app-side helper: withTargus decorator, parameters.targus types
 apps/api               createApp(deps): routes -> services -> repositories/ + storage/;
                        Cloudflare only in src/cloudflare/ (Worker entry) and the D1/R2 adapters
@@ -20,7 +21,8 @@ Dependencies point inward: apps and cli depend on core; core depends only on zod
 and pngjs.
 Nothing imports an app. A package is reached only through its `src/index.ts`, except that the web
 app imports `@targus/core/browser` (`src/browser.ts`), which leaves out the Node-only image code
-(ADR 0025).
+(ADR 0025). `@targus/cli/preset` and `@targus/react-native/metro` are entries for a user's
+Storybook and Metro configs; nothing in this repo imports them.
 
 ## Where new code goes
 
@@ -31,8 +33,9 @@ app imports `@targus/core/browser` (`src/browser.ts`), which leaves out the Node
   Routes parse, call one service, and map the result. They never import a repository.
 - A use-case: `apps/api/src/services/`. The only place rules live outside core.
 - Postgres access: `apps/api/src/postgres/` (ADR 0044). A schema change is made in both
-  `src/db/schema.ts` and `src/postgres/schema.ts`, with a migration generated for each
-  (`db:generate`, `db:generate:postgres`); its tests are in `apps/api/test/postgres/` (ADR 0045).
+  `src/db/schema/` and `src/postgres/schema/` (the `schema.ts` beside each exports its tables), with
+  a migration generated for each (`db:generate`, `db:generate:postgres`); its tests are in
+  `apps/api/test/postgres/` (ADR 0045).
 - D1 or R2 access: `apps/api/src/repositories/` or `apps/api/src/storage/`. The interface a
   repository implements, and its record types, live in `apps/api/src/ports/`; services and the
   test doubles import those, never a file under `repositories/`.
@@ -41,6 +44,13 @@ app imports `@targus/core/browser` (`src/browser.ts`), which leaves out the Node
   UI belongs to `apps/web/src/features/<name>/`. No `fetch` anywhere else. Another feature or
   `app/` imports a feature only through its `index.ts`, and the feature graph has no cycle
   (ADR 0019).
+- A look (ADR 0051): colours, font sizes and spacing are tokens in `apps/web/src/styles/tokens.css`;
+  a component's own rules go in the `.css` file next to it, which it imports last. Buttons, dialogs,
+  menus, banners, empty states, search boxes and tooltips come from `apps/web/src/components/`.
+- A feature that is not ready for release: behind a flag (ADR 0048). Add its name to
+  `packages/core/src/features.ts` with `enabledByDefault: false`, put `feature('<name>')` first on
+  each of its API routes, and read `useFeature('<name>')` for its pages and links in the web app.
+  Add it to the table in `apps/api/README.md`. Tests cover it both on and off.
 - Config: read env or bindings only in a file named `config.ts`, validated with zod.
 - User documentation: plain Markdown in `docs/guide/`, `docs/reference/` or `docs/prompts/`,
   linked from `docs/README.md` (ADR 0029). After changing a CLI flag or its description, run

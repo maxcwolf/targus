@@ -2,7 +2,12 @@
 
 ## Status
 
-accepted, amended 2026-11-06: the first run on a device showed that Storybook's channel
+accepted, amended by [0057](0057-an-image-is-saved-only-under-the-story-on-screen.md), which replaces three
+parts: the 1 s grace applies only until a `targus/` event was seen, after which a story that does
+not report is an error; parameters are read from Storybook's `storyPrepared` event first, so `skip`
+wins over an error; and `parameters.chromatic` is the fallback on a device too.
+
+Amended 2026-11-06: the first run on a device showed that Storybook's channel
 serialises with telejson, which sends `undefined` as the string `_undefined_`, so every story
 without `parameters.targus` was rejected. The decorator now leaves `targus` out of the payload
 when the story sets none, and the CLI decodes `_undefined_` before validating.
@@ -21,6 +26,14 @@ baseline story `removed`, which needs no review, so the check would pass and, on
 branch, the empty build would become the next baseline. `targus run` exits 1 when the story index
 is empty, when `--filter` matched nothing, or when every story is skipped, and the API answers
 400 to a `POST /api/builds/:id/results` whose `results` list is empty.
+
+Amended 2026-12-26 by [0056](0056-baselines-are-decided-story-by-story.md): the CLI now
+sends the skipped stories with the results. The server stores them as `skipped`, and they keep their
+baseline, so a story that is no longer skipped is compared with the image it had.
+
+Amended 2026-12-26 by [0071](0071-a-tall-story-is-laid-out-on-a-taller-surface.md): the report also
+says `surface: true` when the decorator can lay a story out at another height, and
+`parameters.targus` has `fullHeight`.
 
 ## Date
 

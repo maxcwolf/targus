@@ -39,15 +39,16 @@ describe('sha256Hex', () => {
 });
 
 describe('compareWithCore', () => {
-  it('reports the changed-pixel ratio and a diff image from core diffImages', () => {
+  it('reports the changed pixels and a diff image from core diffImages', () => {
     const baseline = encodeSolidPng(4, 4, white);
     const current = encodeSolidPng(4, 4, white, { x: 1, y: 1, color: black });
 
-    const same = compareWithCore(baseline, encodeSolidPng(4, 4, white));
-    const changed = compareWithCore(baseline, current);
+    const same = compareWithCore(baseline, encodeSolidPng(4, 4, white), {});
+    const changed = compareWithCore(baseline, current, {});
 
-    expect(same.ratio).toBe(0);
-    expect(changed.ratio).toBe(1 / 16);
+    expect(same).toMatchObject({ diffPixels: 0, ratio: 0, sizeChanged: false });
+    expect(changed).toMatchObject({ diffPixels: 1, ratio: 1 / 16, sizeChanged: false });
+    expect(compareWithCore(baseline, encodeSolidPng(4, 5, white), {}).sizeChanged).toBe(true);
     expect(changed.diffPng).not.toBeNull();
   });
 });

@@ -1,8 +1,9 @@
 import { isTargusError, TargusError } from '@targus/core';
 import { describe, expect, it } from 'vitest';
 
+import { ExecError } from '../adapters/exec.adapter.ts';
 import type { GitMetadata } from '../adapters/git.adapter.ts';
-import { readGitInfo, shallowCloneHelp } from './git-info.ts';
+import { readCiContext, readGitInfo, requireCheckedOut, shallowCloneHelp } from './git-info.ts';
 
 const head = 'a'.repeat(40);
 const mergeBase = 'b'.repeat(40);
@@ -22,7 +23,10 @@ function fakeGit(
     calls,
     headSha: () => record('headSha', head),
     currentBranch: () => record('currentBranch', 'feature/button'),
+    folder: () => Promise.resolve('apps/mobile/'),
+    filesAt: (sha) => Promise.resolve([`${sha}.ts`]),
     isShallow: () => record('isShallow', false),
+    headParents: () => record('headParents', []),
     fetchBase: (branch) => record(`fetchBase ${branch}`, undefined),
     resolveCommit: (ref) => record(`resolveCommit ${ref}`, refs.includes(ref) ? mergeBase : null),
     mergeBase: (ref) => record(`mergeBase ${ref}`, mergeBase),
@@ -49,6 +53,7 @@ describe('readGitInfo', () => {
       sha: head,
       mergeBaseSha: mergeBase,
       ancestors: [ancestor],
+      repository: { folder: 'apps/mobile/', files: [`${head}.ts`] },
     });
     expect(git.calls).toEqual([
       'headSha',
@@ -56,7 +61,7 @@ describe('readGitInfo', () => {
       'fetchBase main',
       'resolveCommit origin/main',
       'mergeBase origin/main',
-      `ancestors ${mergeBase} 100`,
+      `ancestors ${mergeBase} 2000`,
     ]);
   });
 
@@ -68,7 +73,14 @@ describe('readGitInfo', () => {
       sha: override,
       mergeBaseSha: mergeBase,
       ancestors: [ancestor],
+      repository: { folder: 'apps/mobile/', files: [`${override}.ts`] },
     });
+  });
+
+  it('goes on without the files when git cannot list them', async () => {
+    const git = fakeGit({ filesAt: () => Promise.reject(new Error('git took too long')) });
+
+    expect(await readGitInfo(git, 'main')).toMatchObject({ sha: head, repository: null });
   });
 
   it('explains a missing git checkout', async () => {
@@ -94,6 +106,7 @@ describe('readGitInfo base branch', () => {
       sha: head,
       mergeBaseSha: null,
       ancestors: [],
+      repository: { folder: 'apps/mobile/', files: [`${head}.ts`] },
     });
   });
 
@@ -144,5 +157,78 @@ describe('readGitInfo failures', () => {
     ).toBe(`bad_request: ${broken.message}`);
     const ancestorsFail = fakeGit({ firstParentAncestors: () => Promise.reject(broken) });
     expect(await codeOf(readGitInfo(ancestorsFail, 'main'))).toBe(`bad_request: ${broken.message}`);
+  });
+});
+
+describe('what git said', () => {
+  const dubious = new TargusError('bad_request', 'git rev-parse HEAD failed', {
+    cause: new ExecError(
+      'git rev-parse HEAD failed',
+      "fatal: detected dubious ownership in repository at '/work'\n" +
+        'To add an exception for this directory, call:\n\n' +
+        '\tgit config --global --add safe.directory /work\n',
+    ),
+  });
+
+  it('is repeated when HEAD cannot be read, with the command git suggests', async () => {
+    const git = fakeGit({ headSha: () => Promise.reject(dubious) });
+
+    expect(await codeOf(readGitInfo(git, 'main'))).toBe(
+      'bad_request: cannot read git HEAD: run targus in a git checkout\n' +
+        "  git: fatal: detected dubious ownership in repository at '/work'\n" +
+        '  git: To add an exception for this directory, call:\n' +
+        '  git: git config --global --add safe.directory /work',
+    );
+  });
+
+  it('is repeated when the base branch cannot be fetched and is not here', async () => {
+    const git = fakeGit({ fetchBase: () => Promise.reject(dubious) }, []);
+
+    expect(await codeOf(readGitInfo(git, 'main'))).toMatch(
+      /pass --base-branch\n {2}git: fatal: detected dubious ownership/,
+    );
+  });
+});
+
+describe('readCiContext', () => {
+  const overrides = { baseBranch: 'main' };
+  const noGit = { currentBranch: () => Promise.reject(new Error('fatal: not a git repository')) };
+
+  it('asks git for the branch only when neither the flag nor CI names it', async () => {
+    const git = { currentBranch: () => Promise.resolve('main') };
+
+    expect(await readCiContext({}, overrides, git)).toMatchObject({
+      branch: 'main',
+      trigger: 'main',
+    });
+    expect((await readCiContext({ CIRCLE_BRANCH: 'ci' }, overrides, noGit)).branch).toBe('ci');
+    expect((await readCiContext({}, { ...overrides, branch: 'x' }, noGit)).branch).toBe('x');
+  });
+
+  it('says what to do where there is no checkout', async () => {
+    await expect(readCiContext({}, overrides, noGit)).rejects.toThrow(
+      'cannot tell the branch: run targus in a git checkout, or pass --branch',
+    );
+  });
+});
+
+describe('requireCheckedOut', () => {
+  it('passes when HEAD contains the commit, as a merge of it does', async () => {
+    const git = fakeGit({ mergeBase: (ref) => Promise.resolve(ref) }, [head]);
+
+    await expect(requireCheckedOut(git, head)).resolves.toBeUndefined();
+  });
+
+  it('passes on a merge of the commit in a shallow clone, which does not hold the commit', async () => {
+    const git = fakeGit({ headParents: () => Promise.resolve([ancestor, head]) }, []);
+
+    await expect(requireCheckedOut(git, head)).resolves.toBeUndefined();
+  });
+
+  it('refuses a checkout of something else, or one without the commit', async () => {
+    const message = new RegExp(`^bad_request: this checkout does not contain ${head}, .*--sha`);
+
+    expect(await codeOf(requireCheckedOut(fakeGit({}, [head]), head))).toMatch(message);
+    expect(await codeOf(requireCheckedOut(fakeGit({}, []), head))).toMatch(message);
   });
 });

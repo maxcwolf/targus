@@ -93,6 +93,13 @@ describe('Build and Snapshot', () => {
     });
 
     expect(snapshot.buildId).toBe(build.id);
+    // What a server that predates these fields leaves out.
+    expect(snapshot).toMatchObject({
+      blank: false,
+      error: null,
+      skipReason: null,
+      diffPixels: null,
+    });
   });
 });
 
@@ -161,14 +168,14 @@ describe('SubmitResultsRequest', () => {
         },
       ],
       durationMs: 42_000,
-      threshold: 0.001,
+      maxDiffPixels: 20,
     });
 
     expect(request.results.map((r) => r.variant)).toEqual(['default', 'default']);
   });
 
-  it('rejects a diff ratio above 1, a negative duration and a missing threshold', () => {
-    const request = { results: [result], durationMs: 1, threshold: 0.001 };
+  it('rejects a diff ratio above 1, a negative duration and a missing limit', () => {
+    const request = { results: [result], durationMs: 1, maxDiffPixels: 20 };
 
     expect(SubmitResultsRequest.safeParse(request).success).toBe(true);
     expect(
@@ -180,13 +187,27 @@ describe('SubmitResultsRequest', () => {
       false,
     );
   });
+});
 
+describe('SubmitResultsRequest stories', () => {
   it('rejects a submission with no results, which would mark every baseline story removed', () => {
-    const parsed = SubmitResultsRequest.safeParse({ results: [], durationMs: 1, threshold: 0.001 });
+    const request = { results: [], durationMs: 1, maxDiffPixels: 20 };
+    const parsed = SubmitResultsRequest.safeParse(request);
 
     expect(parsed.success).toBe(false);
     expect(parsed.error?.issues.map((issue) => issue.path)).toEqual([['results']]);
     expect(parsed.error?.issues[0]?.message).toContain('no story results');
+  });
+
+  it('names the stories a run left out, and why, even when it captured none', () => {
+    const request = { results: [], durationMs: 1, maxDiffPixels: 20 };
+    const skipped = [{ storyId: 'a--b', reason: 'unaffected' }];
+
+    expect(SubmitResultsRequest.parse({ ...request, skipped }).skipped).toEqual(skipped);
+    expect(
+      SubmitResultsRequest.safeParse({ ...request, skipped: [{ storyId: 'a--b', reason: 'x' }] })
+        .success,
+    ).toBe(false);
   });
 });
 
@@ -195,7 +216,7 @@ describe('StoryResult error invariants', () => {
     const parsed = SubmitResultsRequest.safeParse({
       results: [story],
       durationMs: 1,
-      threshold: 0.001,
+      maxDiffPixels: 20,
     });
     return parsed.success ? [] : parsed.error.issues.map((issue) => issue.message);
   }

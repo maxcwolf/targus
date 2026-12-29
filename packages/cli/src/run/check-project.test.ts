@@ -7,11 +7,12 @@ import { createFakeTargusApi } from './targus-api.fake.ts';
 const url = 'https://targus.test';
 
 describe('checkProject', () => {
-  it("logs the token's project", async () => {
+  it("logs and answers the token's project", async () => {
     const lines: string[] = [];
 
-    await checkProject(createFakeTargusApi(), url, (line) => lines.push(line));
+    const project = await checkProject(createFakeTargusApi(), url, (line) => lines.push(line));
 
+    expect(project.defaultBranch).toBe('main');
     expect(lines).toEqual(['project: example-app (example-org/example-app)']);
   });
 

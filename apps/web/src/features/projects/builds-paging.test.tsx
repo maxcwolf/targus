@@ -1,4 +1,4 @@
-import type { Build, BuildWithSummary } from '@targus/core/browser';
+import { emptyTally, type Build, type BuildWithSummary } from '@targus/core/browser';
 import { fireEvent, screen } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
@@ -7,15 +7,13 @@ import { mainBuild, project } from '../../test/fixtures.ts';
 import { apiError, server } from '../../test/msw.ts';
 import { renderApp } from '../../test/render.tsx';
 
-const zero = { unchanged: 0, changed: 0, new: 0, removed: 0, unstable: 0, error: 0 };
-
 function passed(number: number): BuildWithSummary {
   const build: Build = { ...mainBuild, id: `build-${String(number)}`, number, status: 'passed' };
   const summary = { pendingCount: 0, deniedCount: 0, errorCount: 0 };
   return {
     build,
     summary: { status: 'passed', conclusion: 'success', ...summary },
-    counts: zero,
+    counts: emptyTally.counts,
   };
 }
 

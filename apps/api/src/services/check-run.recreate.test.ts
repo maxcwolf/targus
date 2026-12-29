@@ -1,7 +1,7 @@
 import type { Platform } from '@targus/core';
 import { describe, expect, it } from 'vitest';
 
-import { createBuildRequest, newProject, sha, storyResult } from '../../test/support/fixtures.ts';
+import { prBuildRequest, newProject, sha, storyResult } from '../../test/support/fixtures.ts';
 import { createRecordingGitHub } from '../../test/support/github-recorder.ts';
 import { signInReviewer } from '../../test/support/in-memory-auth.ts';
 import { markUploaded } from '../../test/support/in-memory-images.ts';
@@ -21,13 +21,14 @@ async function submittedWhileGitHubFailed(
   const github = createRecordingGitHub(['octocat'], { failCreates });
   const deps = createTestDeps({ github });
   const project = await deps.projects.create(newProject('recreate', { installationId }));
-  const request = createBuildRequest(sha('a'), { platform });
+  const request = prBuildRequest(sha('a'), { platform });
   const { build } = await createBuild(deps, project, request);
   const results = [storyResult('one'), storyResult('two')];
   await markUploaded(deps.images, project.id, results);
   const response = await submitResults(deps, project, build.id, {
     durationMs: 1,
-    threshold: 0.001,
+    skipped: [],
+    maxDiffPixels: 20,
     results,
   });
   const reviewer = await signInReviewer(deps, 'octocat');
@@ -50,7 +51,10 @@ describe('a check run missing after the results', () => {
       {
         target: { installationId: 42, repo: 'org-recreate/app', headSha: sha('a') },
         name: 'targus/ios',
-        state: { status: 'in_progress', summary: '1 change awaiting review' },
+        state: {
+          status: 'in_progress',
+          summary: 'No baseline yet: 1 new snapshot awaiting review',
+        },
         detailsUrl: `https://targus.test/builds/${buildId}`,
       },
     ]);
@@ -60,6 +64,8 @@ describe('a check run missing after the results', () => {
 
     expect(github.creates).toHaveLength(1);
     expect(github.updates.map(({ name, state }) => [name, state.status])).toEqual([
+      // The first is from when the build was opened.
+      ['targus/ios', 'in_progress'],
       ['targus/ios', 'completed'],
     ]);
   });

@@ -44,6 +44,13 @@ describe('parseStoryParameters', () => {
     }
   });
 
+  it('skips a story whose other parameters are invalid', () => {
+    expect(parseStoryParameters({ skip: true, delay: -1, modes: 'none' })).toEqual({
+      ok: true,
+      parameters: { delay: null, skip: true },
+    });
+  });
+
   it('rejects a non-boolean skip and a parameters.targus that is not an object', () => {
     expect(messageOf(parseStoryParameters({ skip: 'yes' }))).toMatch(
       /^invalid parameters\.targus: skip: /,
@@ -56,10 +63,8 @@ describe('parseStoryParameters', () => {
 
 describe('StoryParametersPayload', () => {
   it('needs a story id and passes the raw parameters through', () => {
-    expect(StoryParametersPayload.parse({ storyId: 's', targus: { delay: 1 } })).toEqual({
-      storyId: 's',
-      targus: { delay: 1 },
-    });
+    const payload = { storyId: 's', targus: { delay: 1 }, chromatic: { disable: true } };
+    expect(StoryParametersPayload.parse(payload)).toEqual(payload);
     expect(StoryParametersPayload.safeParse({ storyId: '' }).success).toBe(false);
   });
 
@@ -83,5 +88,22 @@ describe('parseStoryParameters with contentSizes', () => {
     const parsed = parseStoryParameters({ contentSizes: ['huge'] });
 
     expect(messageOf(parsed)).toMatch(/contentSizes\.0/);
+  });
+});
+
+describe('parseStoryParameters appearances', () => {
+  it('keeps the list, an empty one too, which turns the project default off', () => {
+    for (const appearances of [['light', 'dark'], ['dark'], []]) {
+      expect(parseStoryParameters({ appearances })).toEqual({
+        ok: true,
+        parameters: { delay: null, skip: false, appearances },
+      });
+    }
+  });
+
+  it('rejects one that iOS does not have', () => {
+    expect(messageOf(parseStoryParameters({ appearances: ['sepia'] }))).toMatch(
+      /^invalid parameters\.targus: appearances\.0: /,
+    );
   });
 });

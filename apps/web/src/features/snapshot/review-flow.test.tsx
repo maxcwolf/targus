@@ -6,7 +6,7 @@ import { loadImages, renderApp } from '../../test/render.tsx';
 
 async function openSnapshot(path: string): Promise<ReturnType<typeof renderApp>> {
   const app = renderApp(path);
-  await screen.findByRole('tablist', { name: 'Viewer mode' });
+  await screen.findByRole('group', { name: 'Viewer mode' });
   return app;
 }
 
@@ -14,6 +14,10 @@ const heading = (): HTMLElement => screen.getByRole('heading', { level: 1 });
 const reviewBadge = (): HTMLElement => screen.getByRole('status', { name: 'Review' });
 const press = (key: string): void => {
   fireEvent.keyDown(window, { key });
+};
+
+const decideInApi = (id: string, review: 'approved' | 'denied'): void => {
+  apiState.snapshots = apiState.snapshots.map((s) => (s.id === id ? { ...s, review } : s));
 };
 
 afterEach(() => {
@@ -28,22 +32,21 @@ describe('snapshot sidebar', () => {
     const sidebar = screen.getByRole('navigation', { name: 'Build snapshots' });
     const links = within(sidebar).getAllByRole('link');
     expect(links.map((link) => link.getAttribute('aria-label'))).toEqual([
-      'Large',
-      'Primary',
-      'Default',
-      'legacy--old',
-      'Body',
+      'Large, unreviewed',
+      'Primary, unreviewed, 1.23% changed',
+      'Default, approved, 20.00% changed',
+      'Body, unchanged',
     ]);
-    const current = within(sidebar).getByRole('link', { name: 'Primary' });
+    const current = within(sidebar).getByRole('link', { name: /^Primary,/ });
     expect(current).toHaveAttribute('aria-current', 'page');
     expect(current).toHaveClass('current');
     expect(scroll).toHaveBeenCalled();
 
-    fireEvent.click(within(sidebar).getByRole('link', { name: 'Default' }));
+    fireEvent.click(within(sidebar).getByRole('link', { name: /^Default,/ }));
     await waitFor(() => {
       expect(heading()).toHaveTextContent('Card : Default');
     });
-    expect(within(sidebar).getByRole('link', { name: 'Default' })).toHaveAttribute(
+    expect(within(sidebar).getByRole('link', { name: /^Default,/ })).toHaveAttribute(
       'aria-current',
       'page',
     );
@@ -53,7 +56,7 @@ describe('snapshot sidebar', () => {
 describe('keyboard navigation', () => {
   it('moves with j/k and the arrow keys, keeping the filter', async () => {
     const { router } = await openSnapshot('/builds/build-12/snapshots/snap-new?filter=all');
-    expect(screen.getByText('1 of 5')).toBeInTheDocument();
+    expect(screen.getByText('1 of 4')).toBeInTheDocument();
 
     press('j');
     await waitFor(() => {
@@ -93,17 +96,16 @@ describe('keyboard shortcuts', () => {
     await openSnapshot('/builds/build-12/snapshots/snap-changed');
 
     press('1');
-    expect(screen.getByRole('tab', { name: '1 up' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('button', { name: '1 up' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('img', { name: 'New' })).toBeInTheDocument();
     press('s');
     expect(screen.getByRole('img', { name: 'Baseline' })).toBeInTheDocument();
     expect(screen.queryByRole('img', { name: 'New' })).not.toBeInTheDocument();
     press('s');
-    press('3');
     expect(screen.getByRole('button', { name: 'Diff' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('img', { name: 'Diff' })).toBeInTheDocument();
     press('2');
-    expect(screen.getByRole('tab', { name: '2 up' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('button', { name: '2 up' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('img', { name: 'Baseline' })).toBeInTheDocument();
     press('3');
     expect(screen.queryByRole('img', { name: 'Diff' })).not.toBeInTheDocument();
@@ -113,7 +115,6 @@ describe('keyboard shortcuts', () => {
 describe('shortcuts with the Diff opacity slider focused', () => {
   it('leaves a focused slider its arrow keys and ignores modified or unknown keys', async () => {
     await openSnapshot('/builds/build-12/snapshots/snap-changed?filter=all');
-    fireEvent.click(screen.getByRole('button', { name: 'Diff' }));
     const slider = screen.getByRole('slider', { name: 'Diff opacity' });
     slider.focus();
 
@@ -130,7 +131,6 @@ describe('shortcuts with the Diff opacity slider focused', () => {
 
   it('still takes j/k and a/d while a slider has keyboard focus', async () => {
     await openSnapshot('/builds/build-12/snapshots/snap-changed?filter=all');
-    fireEvent.click(screen.getByRole('button', { name: 'Diff' }));
     loadImages();
     const slider = screen.getByRole('slider', { name: 'Diff opacity' });
     slider.focus();
@@ -148,7 +148,7 @@ describe('shortcuts with the Diff opacity slider focused', () => {
 describe('shortcuts after the compare slider', () => {
   it('works again straight after the slider is dragged with the mouse', async () => {
     await openSnapshot('/builds/build-12/snapshots/snap-changed?filter=all');
-    fireEvent.click(screen.getByRole('tab', { name: 'Slider' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Slider' }));
     const slider = screen.getByRole('slider', { name: 'Reveal baseline' });
 
     // What a browser does for a drag: focus on press, input events, release (maybe elsewhere).
@@ -166,7 +166,7 @@ describe('shortcuts after the compare slider', () => {
 
   it('keeps focus and the arrow keys when reached with the keyboard', async () => {
     await openSnapshot('/builds/build-12/snapshots/snap-changed?filter=all');
-    fireEvent.click(screen.getByRole('tab', { name: 'Slider' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Slider' }));
     const slider = screen.getByRole('slider', { name: 'Reveal baseline' });
     slider.focus();
 
@@ -184,28 +184,32 @@ describe('auto-advance and toast', () => {
     const { router } = await openSnapshot('/builds/build-12/snapshots/snap-new?filter=unreviewed');
     loadImages();
 
+    // There before its text: a screen reader may not read out a region that arrives with it.
+    const said = screen.getAllByRole('status').find((region) => region.textContent === '');
+
     press('a');
 
-    expect(await screen.findByText('Approved Avatar / Large')).toHaveAttribute(
-      'aria-live',
-      'polite',
-    );
+    await waitFor(() => {
+      expect(said).toHaveTextContent('Approved Avatar / Large');
+    });
     expect(router.state.location.pathname).toBe('/builds/build-12/snapshots/snap-changed');
     expect(heading()).toHaveTextContent('Button : Primary');
     const sidebar = screen.getByRole('navigation', { name: 'Build snapshots' });
-    expect(within(sidebar).getByRole('link', { name: 'Primary' })).toHaveAttribute(
+    expect(within(sidebar).getByRole('link', { name: /^Primary,/ })).toHaveAttribute(
       'aria-current',
       'page',
     );
-    // Approved, so it left the Unreviewed list.
-    expect(within(sidebar).queryByRole('link', { name: 'Large' })).not.toBeInTheDocument();
+    // Approved, but it keeps its place in this review, so the count goes up and k returns to it.
+    // The decision is in its name and its shape, not only in a colour.
+    const approved = within(sidebar).getByRole('link', { name: 'Large, approved' });
+    expect(approved.querySelector('.dot svg')).toBeInTheDocument();
+    expect(screen.getByText('2 of 2')).toBeInTheDocument();
     expect(reviewBadge()).toHaveTextContent('Unreviewed');
     loadImages();
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Deny' })).toBeEnabled();
-    });
     press('d');
-    expect(await screen.findByText('Denied Button / Primary')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Denied Button / Primary. All changes reviewed'),
+    ).toBeInTheDocument();
     expect(apiState.calls).toEqual([
       'POST /api/snapshots/snap-new/review',
       'POST /api/snapshots/snap-changed/review',
@@ -223,9 +227,6 @@ describe('a decision key held down', () => {
       expect(router.state.location.pathname).toBe('/builds/build-12/snapshots/snap-changed');
     });
     loadImages();
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Approve' })).toBeEnabled();
-    });
     // The browser's auto-repeat while the key stays down.
     fireEvent.keyDown(window, { key: 'a', repeat: true });
     fireEvent.keyDown(window, { key: 'd', repeat: true });
@@ -238,18 +239,19 @@ describe('a decision key held down', () => {
 });
 
 describe('auto-advance staying put', () => {
-  it('stays put when no pending snapshot follows, so the decision can be reversed', async () => {
+  it('stays put after the last decision, so that it can be reversed', async () => {
+    decideInApi('snap-new', 'approved');
     await openSnapshot('/builds/build-12/snapshots/snap-changed?filter=unreviewed');
     loadImages();
 
     fireEvent.click(screen.getByRole('button', { name: 'Deny' }));
-    expect(await screen.findByText('Denied Button / Primary')).toBeInTheDocument();
+    expect(await screen.findByText(/^Denied Button \/ Primary/)).toBeInTheDocument();
     expect(reviewBadge()).toHaveTextContent('Denied');
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Approve' })).toBeEnabled();
+      expect(screen.getByRole('button', { name: 'Approve' })).not.toHaveAttribute('aria-disabled');
     });
     fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
-    expect(await screen.findByText('Approved Button / Primary')).toBeInTheDocument();
+    expect(await screen.findByText(/^Approved Button \/ Primary/)).toBeInTheDocument();
     expect(reviewBadge()).toHaveTextContent('Approved');
     expect(heading()).toHaveTextContent('Button : Primary');
   });
@@ -273,7 +275,7 @@ describe('auto-advance staying put', () => {
 describe('slider control', () => {
   it('covers the image with an invisible range input for the split', async () => {
     await openSnapshot('/builds/build-12/snapshots/snap-changed');
-    fireEvent.click(screen.getByRole('tab', { name: 'Slider' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Slider' }));
 
     const input = screen.getByRole('slider', { name: 'Reveal baseline' });
     expect(input).toHaveValue('50');

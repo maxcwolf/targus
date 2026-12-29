@@ -11,15 +11,35 @@ import { sessionLifetimeSeconds, type CookieSettings, type Services } from '../s
 // defence that does not depend on it, since same-site is wider than same-origin.
 
 const sessionCookie = 'targus_session';
-const oauthCookie = 'targus_oauth';
+
+/**
+ * The state cookie of one sign-in, named after its state, so that signing in from two tabs at once
+ * leaves each its own.
+ */
+const oauthCookie = (state: string): string => `targus_oauth_${state.slice(0, 8)}`;
+
+/** What a state looks like; a query that holds anything else names no cookie. */
+const statePattern = /^[\w-]{8,}$/;
+
 /** How long the browser has to come back from GitHub's consent page. */
 const oauthStateSeconds = 600;
 
 const OAuthState = z.object({ state: z.string().min(1), returnTo: z.string().startsWith('/') });
 type OAuthState = z.infer<typeof OAuthState>;
 
+/**
+ * On HTTPS the names start with `__Host-`, which a browser accepts only from this very host, so a
+ * page on a sibling subdomain cannot plant a session of its own (ADR 0053). Plain HTTP, a local
+ * server, cannot have such cookies.
+ */
+function prefixOf(settings: CookieSettings): 'host' | undefined {
+  return settings.secure ? 'host' : undefined;
+}
+
 function options(settings: CookieSettings, maxAge: number): CookieOptions {
-  return { httpOnly: true, sameSite: 'Lax', path: '/', secure: settings.secure, maxAge };
+  const { secure } = settings;
+  const shared = { httpOnly: true, sameSite: 'Lax', path: '/', secure, maxAge } as const;
+  return secure ? { ...shared, prefix: 'host' } : shared;
 }
 
 /**
@@ -37,7 +57,7 @@ export function requireCookieSettings(
 
 /** The verified session id, or null when the cookie is missing or its signature is wrong. */
 export async function readSessionId(c: Context, settings: CookieSettings): Promise<string | null> {
-  const value = await getSignedCookie(c, settings.secret, sessionCookie);
+  const value = await getSignedCookie(c, settings.secret, sessionCookie, prefixOf(settings));
   return typeof value === 'string' && value !== '' ? value : null;
 }
 
@@ -60,20 +80,27 @@ export async function writeOAuthState(
   value: OAuthState,
 ): Promise<void> {
   const cookieOptions = options(settings, oauthStateSeconds);
-  await setSignedCookie(c, oauthCookie, JSON.stringify(value), settings.secret, cookieOptions);
+  const name = oauthCookie(value.state);
+  await setSignedCookie(c, name, JSON.stringify(value), settings.secret, cookieOptions);
 }
 
-/** Read and clear the OAuth state cookie; null when it is missing, forged or malformed. */
+/**
+ * Read and clear the cookie of the sign-in that GitHub answers with `state`; null when there is no
+ * such cookie, or it is forged, malformed or of another state.
+ */
 export async function takeOAuthState(
   c: Context,
   settings: CookieSettings,
+  state: string | undefined,
 ): Promise<OAuthState | null> {
-  const value = await getSignedCookie(c, settings.secret, oauthCookie);
-  deleteCookie(c, oauthCookie, options(settings, 0));
+  if (state === undefined || !statePattern.test(state)) return null;
+  const name = oauthCookie(state);
+  const value = await getSignedCookie(c, settings.secret, name, prefixOf(settings));
+  deleteCookie(c, name, options(settings, 0));
   if (typeof value !== 'string') return null;
   try {
     const parsed = OAuthState.safeParse(JSON.parse(value));
-    return parsed.success ? parsed.data : null;
+    return parsed.success && parsed.data.state === state ? parsed.data : null;
   } catch {
     return null;
   }

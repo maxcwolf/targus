@@ -1,5 +1,6 @@
 import type { BuildStatus } from '@targus/core/browser';
 import type { ReactElement } from 'react';
+import './StatusCircle.css';
 
 /** A filled circle in the build status colour (decorative; the status chip carries the text). */
 export function StatusCircle({

@@ -17,18 +17,39 @@ const BuildBody = z.object({
     trigger: z.enum(['pr', 'main']),
     status: z.string(),
     baselineBuildId: z.string().nullable(),
+    firstBuild: z.boolean(),
     checkRunId: z.number().nullable(),
     platform: z.enum(['ios', 'android', 'web']),
     pixelRatio: z.number().nullable(),
     appearance: z.string().nullable(),
   }),
-  summary: z.object({ status: z.string(), pendingCount: z.number() }),
+  summary: z.object({
+    status: z.string(),
+    conclusion: z.string().nullable(),
+    pendingCount: z.number(),
+  }),
 });
 export type BuildBody = z.infer<typeof BuildBody>;
+
+const BuildStoriesBody = z.object({
+  components: z.record(
+    z.string(),
+    z.object({ props: z.array(z.object({ name: z.string(), required: z.boolean() })) }),
+  ),
+  stories: z.record(
+    z.string(),
+    z.object({
+      description: z.string().nullable(),
+      args: z.array(z.object({ name: z.string(), value: z.string() })),
+      play: z.string(),
+    }),
+  ),
+});
 
 const SnapshotsBody = z.object({
   snapshots: z.array(
     z.object({
+      id: z.string(),
       storyId: z.string(),
       variant: z.string(),
       state: z.string(),
@@ -88,6 +109,16 @@ export async function listSnapshots(
   return SnapshotsBody.parse(await json(response)).snapshots;
 }
 
+/** What the build knows of its stories: descriptions, args and the props of their components. */
+export async function getBuildStories(
+  request: APIRequestContext,
+  token: string,
+  buildId: string,
+): Promise<z.infer<typeof BuildStoriesBody>> {
+  const response = await request.get(`/api/builds/${buildId}/stories`, { headers: bearer(token) });
+  return BuildStoriesBody.parse(await json(response));
+}
+
 export async function getImage(
   request: APIRequestContext,
   token: string,
@@ -118,6 +149,17 @@ export async function signInThroughStub(request: APIRequestContext): Promise<voi
   const callback = redirectTarget(authorize);
   const done = await request.get(`${callback.pathname}${callback.search}`, { maxRedirects: 0 });
   redirectTarget(done);
+}
+
+/**
+ * Sign `request` in as octocat whoever the stub would sign in next, by answering the login with the
+ * code the stub gives octocat. For a spec that runs beside review.spec.ts, which changes who is next.
+ */
+export async function signInAsOctocat(request: APIRequestContext): Promise<void> {
+  const start = await request.get('/api/auth/github?returnTo=/', { maxRedirects: 0 });
+  const state = redirectTarget(start).searchParams.get('state') ?? '';
+  const query = new URLSearchParams({ code: 'code-octocat', state }).toString();
+  redirectTarget(await request.get(`/api/auth/github/callback?${query}`, { maxRedirects: 0 }));
 }
 
 /**

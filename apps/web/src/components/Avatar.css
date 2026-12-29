@@ -1,0 +1,15 @@
+.avatar {
+  width: 26px;
+  height: 26px;
+  flex: none;
+  border-radius: 50%;
+}
+.avatar-fallback {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--primary-tint);
+  color: var(--primary-text);
+  font-weight: 800;
+  font-size: var(--fs-sm);
+}

@@ -1,12 +1,13 @@
 import { CreateProjectResponse, ListProjectsResponse } from '@targus/core';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { newProject } from '../../test/support/fixtures.ts';
 import { createRecordingGitHub } from '../../test/support/github-recorder.ts';
 import { signInReviewer } from '../../test/support/in-memory-auth.ts';
-import { createTestDeps } from '../../test/support/in-memory.ts';
+import { createInMemoryProjects, createTestDeps } from '../../test/support/in-memory.ts';
 import { authenticateProjectToken } from './auth.service.ts';
-import { createProject, listProjects } from './project.service.ts';
+import { createProject } from './admin-project.service.ts';
+import { listProjects } from './project.service.ts';
 
 const request = {
   githubOrg: 'example-org',
@@ -32,6 +33,19 @@ describe('createProject', () => {
     });
     expect(response.token).toHaveLength(48);
     expect((await authenticateProjectToken(deps, response.token)).id).toBe('id-1');
+  });
+
+  it('keeps the last four characters of the token, to tell it from others', async () => {
+    const projects = createInMemoryProjects();
+    const create = vi.spyOn(projects, 'create');
+
+    const { token } = await createProject(createTestDeps({ projects }), request);
+
+    expect(create.mock.calls[0]?.[0].token).toMatchObject({
+      id: 'id-3',
+      name: 'Default',
+      hint: token.slice(-4),
+    });
   });
 
   it('refuses a second project for the same repo', async () => {

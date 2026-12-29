@@ -1,0 +1,22 @@
+.review-buttons {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-right: var(--space-2);
+  vertical-align: middle;
+}
+/* The decision the story has: not dimmed, though pressing it again does nothing. */
+.review-buttons .icon-button[aria-pressed='true'] {
+  cursor: default;
+}
+.review-buttons .icon-button.approve[aria-pressed='true'] {
+  color: var(--positive-text);
+}
+.review-buttons .icon-button.deny[aria-pressed='true'] {
+  color: var(--negative-text);
+}
+@media (width < 640px) {
+  .review-buttons {
+    margin: 0 0 0 var(--space-2);
+  }
+}

@@ -10,7 +10,7 @@ import { reviewMutationKey, type ReviewVariables } from '../build/index.ts';
 
 async function openSnapshot(path: string): Promise<ReturnType<typeof renderApp>> {
   const app = renderApp(path);
-  await screen.findByRole('tablist', { name: 'Viewer mode' });
+  await screen.findByRole('group', { name: 'Viewer mode' });
   return app;
 }
 
@@ -141,7 +141,10 @@ describe('review state belongs to its snapshot', () => {
     loadImages();
     fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Approve' })).toHaveAttribute(
+        'aria-disabled',
+        'true',
+      );
     });
 
     press('j');
@@ -198,8 +201,11 @@ describe('a second decision on a snapshot with one in flight', () => {
     });
     loadImages();
 
-    expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Deny' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Approve' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    expect(screen.getByRole('button', { name: 'Deny' })).toHaveAttribute('aria-disabled', 'true');
     press('d');
     press('a');
     expect(held.requests()).toBe(2);

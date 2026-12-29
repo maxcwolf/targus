@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { newProject } from '../../test/support/fixtures.ts';
+import { newProject, newToken } from '../../test/support/fixtures.ts';
 import { signInReviewer } from '../../test/support/in-memory-auth.ts';
 import { createTestDeps, testConfig } from '../../test/support/in-memory.ts';
 import {
@@ -32,9 +32,28 @@ describe('authenticateProjectToken', () => {
   it('finds the project by the hash of its token', async () => {
     const deps = createTestDeps();
     const tokenHash = await deps.tokens.hash('project-token');
-    const project = await deps.projects.create(newProject('auth', { tokenHash }));
+    const project = await deps.projects.create(
+      newProject('auth', { token: newToken('auth', tokenHash) }),
+    );
 
     expect(await authenticateProjectToken(deps, 'project-token')).toEqual(project);
+  });
+
+  it('records when a token was last used, at most once an hour', async () => {
+    const deps = createTestDeps();
+    const tokenHash = await deps.tokens.hash('project-token');
+    await deps.projects.create(newProject('use', { token: newToken('use', tokenHash) }));
+    const lastUse = async () => (await deps.projectTokens.findLive(tokenHash))?.lastUsedAt;
+    const first = deps.clock.now();
+
+    await authenticateProjectToken(deps, 'project-token');
+    expect(await lastUse()).toEqual(first);
+    deps.clock.advance(60 * 60 * 1000 - 1);
+    await authenticateProjectToken(deps, 'project-token');
+    expect(await lastUse()).toEqual(first);
+    deps.clock.advance(1);
+    await authenticateProjectToken(deps, 'project-token');
+    expect(await lastUse()).toEqual(deps.clock.now());
   });
 
   it('rejects a missing or unknown token', async () => {

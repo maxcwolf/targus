@@ -1,0 +1,112 @@
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 var(--space-3);
+  height: 32px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-md);
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: var(--shadow);
+  transition:
+    background 0.12s,
+    border-color 0.12s;
+}
+.button:disabled,
+.button[aria-disabled='true'] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.button[aria-busy='true'] {
+  opacity: 0.7;
+  cursor: progress;
+}
+.button.small {
+  height: 26px;
+  padding: 0 10px;
+  font-size: var(--fs-sm);
+}
+.button.large {
+  height: 40px;
+  padding: 0 var(--space-5);
+  font-size: var(--fs-base);
+}
+.button.primary {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-solid);
+}
+.button.ghost {
+  border-color: transparent;
+  background: none;
+  box-shadow: none;
+  color: var(--muted);
+}
+.button.danger {
+  border-color: var(--negative);
+  color: var(--negative-text);
+}
+/* A link that looks like a button. */
+.button:hover {
+  text-decoration: none;
+}
+/* A finger leaves its hover behind on what it tapped, and a decision has a colour of its own. */
+@media (hover: hover) {
+  .button:hover:not(:disabled, [aria-disabled='true'], [aria-pressed='true']) {
+    border-color: var(--primary);
+  }
+  .button.primary:hover:not(:disabled, [aria-disabled='true'], [aria-pressed='true']) {
+    background: var(--primary-hover);
+    border-color: var(--primary-hover);
+  }
+  .button.ghost:hover:not(:disabled, [aria-disabled='true']) {
+    background: var(--fill);
+    color: var(--text);
+  }
+  .button.danger:hover:not(:disabled, [aria-disabled='true']) {
+    background: var(--negative-tint);
+  }
+}
+.button.deny[aria-pressed='true'] {
+  border-color: var(--negative);
+  color: var(--negative-text);
+  background: var(--negative-tint);
+}
+.button.approve[aria-pressed='true'] {
+  border-color: var(--positive-solid);
+  color: var(--on-solid);
+  background: var(--positive-solid);
+}
+.button-group,
+.confirm-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+/* What is confirmed can take a sentence, which wraps on a phone. */
+.confirm-group .button {
+  height: auto;
+  min-height: 32px;
+  padding-block: var(--space-1);
+  white-space: normal;
+}
+/* Fingers need more room than a pointer. */
+@media (width < 640px), (pointer: coarse) {
+  .button {
+    height: 40px;
+  }
+  .button.small {
+    height: 32px;
+  }
+  .confirm-group .button {
+    min-height: 40px;
+  }
+}

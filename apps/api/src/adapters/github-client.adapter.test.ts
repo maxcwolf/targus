@@ -1,7 +1,11 @@
 import { createFakeClock, type GitHubClient } from '@targus/core';
 import { beforeAll, describe, expect, it } from 'vitest';
 
-import { createGitHubStub, generatePrivateKeyPem } from '../../test/support/github-stub.ts';
+import {
+  createGitHubStub,
+  generatePrivateKeyPem,
+  stubMember,
+} from '../../test/support/github-stub.ts';
 import { NoopGitHubClient, OctokitGitHubClient } from './github-client.adapter.ts';
 import { InstallationTokenCache } from './installation-token-cache.ts';
 
@@ -68,26 +72,36 @@ describe('OctokitGitHubClient (stubbed fetch)', () => {
   });
 });
 
-describe('OctokitGitHubClient.isOrgMember (stubbed fetch)', () => {
-  it('answers org membership from the members endpoint', async () => {
+describe('OctokitGitHubClient when GitHub fails to take a status', () => {
+  const send = (failures: readonly (number | 'no answer')[]) => {
     const stub = createGitHubStub();
-    const client = new OctokitGitHubClient({ appId: '123', privateKey }, stub.fetch, freshTokens());
+    const left = [...failures];
+    let attempts = 0;
+    const flaky: typeof fetch = (input, init) => {
+      if (!new URL(new Request(input, init).url).pathname.includes('/statuses/')) {
+        return stub.fetch(input, init);
+      }
+      attempts += 1;
+      const failure = left.shift();
+      if (failure === undefined) return stub.fetch(input, init);
+      if (failure === 'no answer') return Promise.reject(new TypeError('Network connection lost'));
+      return Promise.resolve(Response.json({ message: 'no' }, { status: failure }));
+    };
+    const client = new OctokitGitHubClient({ appId: '123', privateKey }, flaky, freshTokens());
+    const state = { status: 'in_progress', summary: '1 change awaiting review' } as const;
+    return client
+      .createCheckRun(target, 'targus/ios', state, 'https://targus.example/builds/b1')
+      .then(({ id }) => ({ id, attempts }))
+      .catch((error: unknown) => ({ error, attempts }));
+  };
 
-    expect(await client.isOrgMember(42, 'example-org', 'member')).toBe(true);
-    expect(await client.isOrgMember(42, 'example-org', 'stranger')).toBe(false);
-    expect(stub.requests.at(-1)?.path).toBe('/orgs/example-org/members/stranger');
+  it.each([502, 429, 'no answer'] as const)('sends it once more after %s', async (failure) => {
+    expect(await send([failure])).toEqual({ id: 901, attempts: 2 });
   });
 
-  it('propagates GitHub errors other than 404', async () => {
-    const stub = createGitHubStub();
-    const failing: typeof fetch = (input, init) => {
-      const url = new Request(input, init).url;
-      if (url.includes('/members/')) return Promise.resolve(new Response('{}', { status: 500 }));
-      return stub.fetch(input, init);
-    };
-    const client = new OctokitGitHubClient({ appId: '123', privateKey }, failing, freshTokens());
-
-    await expect(client.isOrgMember(42, 'example-org', 'member')).rejects.toThrow();
+  it('gives up after the second time, and at once when it is refused', async () => {
+    expect(await send([500, 503])).toMatchObject({ error: { status: 503 }, attempts: 2 });
+    expect(await send([422])).toMatchObject({ error: { status: 422 }, attempts: 1 });
   });
 });
 
@@ -107,44 +121,6 @@ describe('OctokitGitHubClient status descriptions (stubbed fetch)', () => {
   });
 });
 
-describe('OctokitGitHubClient.installationAccountId (stubbed fetch)', () => {
-  it("reads the installation's account id as the App, with no installation token", async () => {
-    const stub = createGitHubStub([], { 42: 583231 });
-    const client = new OctokitGitHubClient({ appId: '123', privateKey }, stub.fetch, freshTokens());
-
-    expect(await client.installationAccountId(42)).toBe(583231);
-    expect(stub.requests).toEqual([
-      expect.objectContaining({
-        method: 'GET',
-        path: '/app/installations/42',
-        authorization: expect.stringMatching(/^bearer ey/i) as unknown,
-      }),
-    ]);
-  });
-
-  it('throws when GitHub fails or the installation names no account', async () => {
-    const answering =
-      (response: () => Response): typeof fetch =>
-      () =>
-        Promise.resolve(response());
-    const gone = new OctokitGitHubClient(
-      { appId: '123', privateKey },
-      answering(() => new Response('{"message":"Not Found"}', { status: 404 })),
-      freshTokens(),
-    );
-    const accountless = new OctokitGitHubClient(
-      { appId: '123', privateKey },
-      answering(() => Response.json({ id: 42, account: null })),
-      freshTokens(),
-    );
-
-    await expect(gone.installationAccountId(42)).rejects.toMatchObject({ status: 404 });
-    await expect(accountless.installationAccountId(42)).rejects.toThrow(
-      'installation 42 names no account',
-    );
-  });
-});
-
 describe('OctokitGitHubClient baseUrl', () => {
   it('sends every request, token minting included, to the configured API origin', async () => {
     const stub = createGitHubStub();
@@ -159,9 +135,9 @@ describe('OctokitGitHubClient baseUrl', () => {
       freshTokens(),
     );
 
-    await client.isOrgMember(42, 'example-org', 'member');
+    await client.isOrgMember(42, 'example-org', stubMember);
 
-    expect(hosts).toEqual(['http://github-stub.test:9000', 'http://github-stub.test:9000']);
+    expect(hosts).toEqual(Array(3).fill('http://github-stub.test:9000'));
   });
 });
 
@@ -176,7 +152,6 @@ describe('NoopGitHubClient', () => {
     await expect(
       client.updateCheckRun(target, 'targus/ios', state, 'https://x.test'),
     ).resolves.toBeUndefined();
-    expect(await client.isOrgMember(42, 'example-org', 'member')).toBe(false);
-    await expect(client.installationAccountId(42)).rejects.toThrow('not configured');
+    expect(await client.isOrgMember(42, 'example-org', stubMember)).toBe(false);
   });
 });

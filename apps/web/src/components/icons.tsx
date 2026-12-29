@@ -30,6 +30,24 @@ export function GridIcon(): ReactElement {
   );
 }
 
+/** Three dots: what else can be done with it. */
+export function MoreIcon(): ReactElement {
+  return (
+    <Icon>
+      <path d="M3.5 8h.01M8 8h.01M12.5 8h.01" strokeWidth={2.4} />
+    </Icon>
+  );
+}
+
+export function LinkIcon(): ReactElement {
+  return (
+    <Icon>
+      <path d="M6.5 9.5a2.8 2.8 0 0 0 4 0l2.3-2.3a2.8 2.8 0 0 0-4-4L8 4" />
+      <path d="M9.5 6.5a2.8 2.8 0 0 0-4 0L3.2 8.8a2.8 2.8 0 0 0 4 4L8 12" />
+    </Icon>
+  );
+}
+
 export function ListIcon(): ReactElement {
   return (
     <Icon size={18}>
@@ -41,6 +59,15 @@ export function ListIcon(): ReactElement {
   );
 }
 
+/** A speech bubble. */
+export function CommentIcon(): ReactElement {
+  return (
+    <Icon>
+      <path d="M3.5 3h9A1.5 1.5 0 0 1 14 4.5v5a1.5 1.5 0 0 1-1.5 1.5H8l-3.5 2.8V11h-1A1.5 1.5 0 0 1 2 9.5v-5A1.5 1.5 0 0 1 3.5 3Z" />
+    </Icon>
+  );
+}
+
 /** Three book spines: the project's library of stories. */
 export function LibraryIcon(): ReactElement {
   return (
@@ -48,6 +75,17 @@ export function LibraryIcon(): ReactElement {
       <path d="M3 2.5v11M6.5 2.5v11" />
       <path d="M9.6 3.4l3.4 9.9" />
       <path d="M2 13.5h12" />
+    </Icon>
+  );
+}
+
+/** Two sliders: the project's settings. */
+export function SettingsIcon(): ReactElement {
+  return (
+    <Icon size={18}>
+      <path d="M2 5h6.5M12.5 5H14M2 11h1.5M7.5 11H14" />
+      <circle cx="10.5" cy="5" r="2" />
+      <circle cx="5.5" cy="11" r="2" />
     </Icon>
   );
 }
@@ -95,7 +133,7 @@ export function CloseIcon(): ReactElement {
 export function OpenIcon(): ReactElement {
   return (
     <Icon size={14}>
-      <path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.5v2.5h-2.5" />
+      <path d="M6 3.5 10.5 8 6 12.5" />
     </Icon>
   );
 }
@@ -117,11 +155,36 @@ export function FitIcon(): ReactElement {
   );
 }
 
-export function ActualSizeIcon(): ReactElement {
+export function ReloadIcon(): ReactElement {
   return (
     <Icon>
-      <rect x="2.5" y="2.5" width="11" height="11" rx="1" />
-      <path d="M6 6v4M9 6v4" />
+      <path d="M13 8a5 5 0 1 1-1.5-3.6L13 6M13 2.5V6H9.5" />
+    </Icon>
+  );
+}
+
+export function ZoomInIcon(): ReactElement {
+  return (
+    <Icon>
+      <path d="M8 3.5v9M3.5 8h9" />
+    </Icon>
+  );
+}
+
+export function ZoomOutIcon(): ReactElement {
+  return (
+    <Icon>
+      <path d="M3.5 8h9" />
+    </Icon>
+  );
+}
+
+/** A frame closing in on a spot: go to the change. */
+export function TargetIcon(): ReactElement {
+  return (
+    <Icon>
+      <circle cx="8" cy="8" r="4.5" />
+      <path d="M8 1.5v3M8 11.5v3M1.5 8h3M11.5 8h3" />
     </Icon>
   );
 }

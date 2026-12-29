@@ -1,13 +1,34 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
-import { baselineBuildStatuses, BuildStatus, Platform } from '../contracts/build.ts';
+import { emptyTally } from '../build-status.ts';
+import { BuildStatus, Platform } from '../contracts/build.ts';
 import { baselineResolutionCases } from './baseline-resolution-cases.ts';
-import { baselineShaOrder, resolveBaseline, type BaselineCandidate } from './resolve-baseline.ts';
+import {
+  baselineShaOrder,
+  canBeBaseline,
+  resolveBaseline,
+  type BaselineCandidate,
+} from './resolve-baseline.ts';
 
 const a = 'a'.repeat(40);
 const b = 'b'.repeat(40);
 const c = 'c'.repeat(40);
+
+/** A signed-off iOS build on `a`. */
+const passed: BaselineCandidate = {
+  id: 'b1',
+  sha: a,
+  status: 'passed',
+  createdAt: '2026-11-01T00:00:00.000Z',
+  platform: 'ios',
+  target: '',
+  baselineBuildId: null,
+  abandonedAt: null,
+  prunedAt: null,
+  partial: false,
+  tally: emptyTally,
+};
 
 describe('baselineShaOrder', () => {
   it('puts the merge base first, then the ancestors in order', () => {
@@ -26,23 +47,17 @@ describe('baselineShaOrder', () => {
 describe('resolveBaseline', () => {
   it.each(baselineResolutionCases)('$name', (testCase) => {
     const order = baselineShaOrder(testCase.mergeBaseSha, testCase.ancestors);
+    const { platform, target = '', candidates, expectedBuildId } = testCase;
 
-    expect(resolveBaseline(testCase.platform, order, testCase.candidates)?.id ?? null).toBe(
-      testCase.expectedBuildId,
+    expect(resolveBaseline({ platform, target }, order, candidates)?.id ?? null).toBe(
+      expectedBuildId,
     );
   });
 
   it('returns the candidate object itself, with any extra fields', () => {
-    const candidate = {
-      id: 'b1',
-      sha: a,
-      status: 'passed',
-      createdAt: '2026-11-01T00:00:00.000Z',
-      platform: 'ios',
-      number: 7,
-    } as const;
+    const candidate = { ...passed, number: 7 };
 
-    expect(resolveBaseline('ios', [a], [candidate])).toBe(candidate);
+    expect(resolveBaseline({ platform: 'ios', target: '' }, [a], [candidate])).toBe(candidate);
   });
 });
 
@@ -55,48 +70,40 @@ const candidateArb: fc.Arbitrary<BaselineCandidate> = fc.record({
     .integer({ min: 0, max: 10 })
     .map((day) => new Date(Date.UTC(2026, 10, 1 + day)).toISOString()),
   platform: fc.constantFrom(...Platform.options),
+  target: fc.constantFrom('', 'dark'),
+  baselineBuildId: fc.constantFrom(null, 'earlier'),
+  abandonedAt: fc.constantFrom(null, '2026-11-01T02:00:00.000Z'),
+  prunedAt: fc.constantFrom(null, '2026-11-01T02:00:00.000Z'),
+  partial: fc.boolean(),
+  tally: fc.constant(emptyTally),
 });
-const successful = (candidate: BaselineCandidate, platform: Platform): boolean =>
-  candidate.platform === platform &&
-  (baselineBuildStatuses as readonly string[]).includes(candidate.status);
 
-describe('resolveBaseline statuses', () => {
-  it.each(BuildStatus.options)('treats a %s build as a baseline only if signed off', (status) => {
-    const candidate = {
-      id: 'b1',
-      sha: a,
-      status,
-      createdAt: '2026-11-01T00:00:00.000Z',
-      platform: 'ios' as const,
-    };
-    const expected = (baselineBuildStatuses as readonly string[]).includes(status);
+describe('canBeBaseline', () => {
+  it.each(BuildStatus.options)('takes a %s build with nothing accepted if signed off', (status) => {
+    const signedOff = status === 'passed' || status === 'accepted';
 
-    expect(resolveBaseline('ios', [a], [candidate]) !== null).toBe(expected);
+    expect(canBeBaseline({ ...passed, status })).toBe(signedOff);
   });
 });
 
 describe('resolveBaseline properties', () => {
-  it('returns null or a successful candidate of the platform on the earliest sha with one', () => {
+  it('returns null or a build of the scope that can be one, on the earliest sha with one', () => {
     fc.assert(
       fc.property(
-        fc.constantFrom(...Platform.options),
+        fc.record({
+          platform: fc.constantFrom(...Platform.options),
+          target: fc.constantFrom('', 'dark'),
+        }),
         fc.array(shaArb, { maxLength: 6 }),
         fc.array(candidateArb, { maxLength: 12 }),
-        (platform, order, candidates) => {
-          const chosen = resolveBaseline(platform, order, candidates);
-          const firstWithSuccess = order.find((sha) =>
-            candidates.some((x) => x.sha === sha && successful(x, platform)),
-          );
-          // Searched shas: those before the chosen one, or the whole order when none was chosen.
-          const searched = chosen === null ? order : order.slice(0, order.indexOf(chosen.sha));
+        (scope, order, candidates) => {
+          const eligible = (x: BaselineCandidate): boolean =>
+            x.platform === scope.platform && x.target === scope.target && canBeBaseline(x);
+          const chosen = resolveBaseline(scope, order, candidates);
+          const first = order.find((sha) => candidates.some((x) => x.sha === sha && eligible(x)));
 
-          expect(chosen?.sha).toBe(firstWithSuccess);
-          expect(
-            chosen === null || (candidates.includes(chosen) && successful(chosen, platform)),
-          ).toBe(true);
-          expect(candidates.some((x) => searched.includes(x.sha) && successful(x, platform))).toBe(
-            false,
-          );
+          expect(chosen?.sha).toBe(first);
+          expect(chosen === null || (candidates.includes(chosen) && eligible(chosen))).toBe(true);
         },
       ),
     );

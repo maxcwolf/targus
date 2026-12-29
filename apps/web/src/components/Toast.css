@@ -1,0 +1,54 @@
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(24px + var(--rail-h));
+  z-index: 35;
+  transform: translateX(-50%);
+  padding: 9px var(--space-4);
+  border-radius: var(--radius);
+  background: var(--inverse);
+  color: var(--on-inverse);
+  font-size: var(--fs-md);
+  font-weight: 700;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  box-shadow: var(--shadow-raised);
+  animation: toast-fade 2.5s ease forwards;
+  /* Only its link can be pressed: a phone has buttons near it. */
+  pointer-events: none;
+}
+/* As long as `useToast` shows it: there is something to press. */
+.toast.with-action {
+  animation-duration: 7s;
+}
+.toast a {
+  margin: -9px calc(-1 * var(--space-2)) -9px var(--space-1);
+  padding: 9px var(--space-2);
+  color: inherit;
+  text-decoration: underline;
+  white-space: nowrap;
+  pointer-events: auto;
+}
+.toast a:focus-visible {
+  outline-color: currentcolor;
+  outline-offset: -4px;
+}
+@keyframes toast-fade {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 6px);
+  }
+  8%,
+  80% {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .toast {
+    animation: none;
+  }
+}

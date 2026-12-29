@@ -1,0 +1,11 @@
+.step-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.position {
+  min-width: 48px;
+  text-align: center;
+  font-size: var(--fs-sm);
+  color: var(--lighter);
+}

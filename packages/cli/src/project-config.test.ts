@@ -31,6 +31,7 @@ describe('loadProjectConfig', () => {
       read: reader({
         '/repo/targus.config.json': JSON.stringify({
           $schema: 'https://example.com/schema.json',
+          onlyChanged: 'always',
           platforms: {
             ios: { app: 'build/App.app', deviceName: 'iPhone 16', appearance: 'dark' },
             web: { storybook: 'storybook-static', viewport: '1280x720', pixelRatio: 2 },
@@ -38,6 +39,7 @@ describe('loadProjectConfig', () => {
         }),
       }),
     });
+    expect(config?.onlyChanged).toBe('always');
     expect(config?.platforms).toEqual({
       ios: {
         app: path.resolve('/repo/build/App.app'),
@@ -76,6 +78,39 @@ describe('loadProjectConfig paths', () => {
   });
 });
 
+describe('loadProjectConfig and publish.storybook', () => {
+  const load = (storybook: string) =>
+    loadProjectConfig({
+      cwd,
+      file: 'ci/targus.json',
+      read: reader({
+        '/repo/ci/targus.json': JSON.stringify({ platforms: { ios: {} }, publish: { storybook } }),
+      }),
+    });
+
+  it('is a directory, relative to the file', async () => {
+    expect((await load('../storybook-static'))?.publish).toEqual({
+      storybook: path.resolve('/repo/storybook-static'),
+    });
+  });
+
+  it('needs no platforms beside it, and then a run captures ios as without a config', async () => {
+    const config = await loadProjectConfig({
+      cwd,
+      read: reader({ '/repo/targus.config.json': '{"publish":{"storybook":"sb"}}' }),
+    });
+
+    expect(config).toEqual({ publish: { storybook: path.resolve('/repo/sb') } });
+    expect(selectPlatforms(undefined, config)).toEqual(['ios']);
+  });
+
+  it('is not the URL of a running Storybook', async () => {
+    await expect(load('https://sb.example.com')).rejects.toThrow(
+      'publish.storybook: expected the directory `storybook build` wrote, not a URL',
+    );
+  });
+});
+
 describe('loadProjectConfig errors', () => {
   it('requires a --config file to exist, and reports other read errors', async () => {
     await expect(loadProjectConfig({ cwd, file: 'nope.json', read: reader({}) })).rejects.toThrow(
@@ -91,10 +126,15 @@ describe('loadProjectConfig errors', () => {
       `${path.resolve(file)} is not valid JSON`,
     );
     for (const [text, issue] of [
+      ['{}', 'platforms: name at least one platform'],
       ['{"platforms":{}}', 'platforms: name at least one platform'],
-      ['{"platforms":{"android":{}}}', 'platforms: Unrecognized key: "android"'],
+      ['{"platforms":{},"publish":{"storybook":"sb"}}', 'platforms: name at least one platform'],
+      ['{"platforms":{"tv":{}}}', 'platforms: Unrecognized key: "tv"'],
       ['{"platforms":{"web":{"viewport":"big"}}}', 'platforms.web.viewport: expected WIDTHxHEIGHT'],
+      ['{"onlyChanged":"main","platforms":{"ios":{}}}', 'onlyChanged'],
       ['{"platforms":{"ios":{"appearance":"blue"}}}', 'platforms.ios.appearance'],
+      ['{"platforms":{"ios":{"appearances":["blue"]}}}', 'platforms.ios.appearances.0'],
+      ['{"platforms":{"ios":{"contentSizes":["ax9"]}}}', 'platforms.ios.contentSizes.0'],
     ] as const) {
       await expect(loadProjectConfig({ cwd, read: reader({ [file]: text }) })).rejects.toThrow(
         issue,
@@ -106,6 +146,27 @@ describe('loadProjectConfig errors', () => {
     await expect(
       loadProjectConfig({ cwd: path.join(import.meta.dirname, 'no-such-dir') }),
     ).resolves.toBeNull();
+  });
+});
+
+describe('platforms.android', () => {
+  const load = (android: object) =>
+    loadProjectConfig({
+      cwd: '/repo',
+      read: (file) =>
+        file.endsWith('.json')
+          ? Promise.resolve(JSON.stringify({ platforms: { android } }))
+          : Promise.reject(Object.assign(new Error('none'), { code: 'ENOENT' })),
+    });
+
+  it('takes the settings of a device, with its app relative to the file', async () => {
+    const settings = { device: 'Pixel_7', appearances: ['light', 'dark'], contentSizes: ['ax5'] };
+    const config = await load({ ...settings, app: 'build/app.apk' });
+    expect(config?.platforms?.android).toEqual({ ...settings, app: '/repo/build/app.apk' });
+  });
+
+  it('refuses what only iOS has', async () => {
+    await expect(load({ udid: 'SIM' })).rejects.toThrow('Unrecognized key: "udid"');
   });
 });
 
@@ -121,14 +182,15 @@ describe('parsePlatformList', () => {
   it('answers known platforms in run order, without duplicates', () => {
     expect(parsePlatformList('web')).toEqual(['web']);
     expect(parsePlatformList('web, ios,web')).toEqual(['ios', 'web']);
+    expect(parsePlatformList('web,android,ios')).toEqual(['ios', 'android', 'web']);
   });
 
   it('refuses unknown and empty lists', () => {
-    expect(() => parsePlatformList('ios,android')).toThrow(
-      '--platform takes ios, web or a comma-separated list of them, not android',
+    expect(() => parsePlatformList('ios,tv')).toThrow(
+      '--platform takes ios, android, web or a comma-separated list of them, not tv',
     );
     expect(() => parsePlatformList(' , ')).toThrow(
-      '--platform takes ios, web or a comma-separated list of them',
+      '--platform takes ios, android, web or a comma-separated list of them',
     );
   });
 });

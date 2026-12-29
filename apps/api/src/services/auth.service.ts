@@ -16,15 +16,23 @@ export async function authenticateAdmin(
   }
 }
 
-/** CLI routes: the bearer token's hash must belong to a project. */
+/** How far behind a token's last use may be: a run of many requests writes it once. */
+const lastUseAccuracyMs = 60 * 60 * 1000;
+
+/** CLI routes: the bearer token's hash must belong to a live token of a project. */
 export async function authenticateProjectToken(
-  deps: Pick<ServiceDeps, 'projects' | 'tokens'>,
+  deps: Pick<ServiceDeps, 'clock' | 'projectTokens' | 'tokens'>,
   presented: string | null,
 ): Promise<Project> {
   if (presented === null) throw new TargusError('unauthorized', 'missing project token');
-  const project = await deps.projects.findByTokenHash(await deps.tokens.hash(presented));
-  if (project === null) throw new TargusError('unauthorized', 'invalid project token');
-  return project;
+  const token = await deps.projectTokens.findLive(await deps.tokens.hash(presented));
+  if (token === null) throw new TargusError('unauthorized', 'invalid project token');
+  const now = deps.clock.now();
+  const lastUse = token.lastUsedAt?.getTime() ?? 0;
+  if (now.getTime() - lastUse >= lastUseAccuracyMs) {
+    await deps.projectTokens.markUsed(token.id, now);
+  }
+  return token.project;
 }
 
 /**

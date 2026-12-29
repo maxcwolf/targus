@@ -9,6 +9,9 @@
   // Must not be newer than the workerd bundled with wrangler and @cloudflare/vitest-plugin
   // (both 2026-11-03 today), or local runs fall back to an older date. Bump with them.
   "compatibility_date": "2026-11-01",
+  // A webhook goes to an address somebody typed. This keeps every fetch on the public internet, also
+  // one to a Worker or a name of the same Cloudflare zone.
+  "compatibility_flags": ["global_fetch_strictly_public"],
   "observability": { "enabled": true },
 
   // The Worker also serves the review UI. `apps/web` builds into apps/web/dist (`yarn workspace
@@ -31,11 +34,19 @@
     },
   ],
   "r2_buckets": [{ "binding": "IMAGES", "bucket_name": "targus-images" }],
+  // Work no request asks for (ADR 0060), in UTC. Every 5 minutes: send the messages to Slack, webhooks
+  // and pull requests that could not be sent before (ADR 0063). Every hour: fail the builds whose run
+  // died. src/cloudflare/worker.ts knows these two by their text, so change both. Every other schedule
+  // also deletes data older than RETENTION_DAYS, a limited amount at a time: a server that builds more
+  // than a run deletes can run it more often, such as "43 */6 * * *".
+  "triggers": { "crons": ["*/5 * * * *", "17 * * * *", "43 3 * * *"] },
   // Plain configuration, validated by src/config.ts. PUBLIC_URL is the origin of the review UI
   // (check-run "details" links and `reviewUrl`). The localhost value serves `yarn dev` and the e2e
   // suite; `yarn deploy` overrides it with the workers.dev origin (see package.json).
-  // DIFF_THRESHOLD is the changed-pixel ratio at or under which a snapshot is unchanged. The CLI
-  // diffs with it too: POST /api/builds returns it (ADR 0028).
+  // MAX_DIFF_PIXELS is how many differing pixels an unchanged snapshot may have, unless its project
+  // sets a number of its own. The CLI judges with it too: POST /api/builds returns it (ADR 0055).
+  // RETENTION_DAYS is how long unchanged stories of old builds, the images only they show and old
+  // Storybooks are kept: 7 or more, or 0 for ever. Baselines and approved images are always kept.
   //
   // Secrets are not listed here. Set them with `wrangler secret put <NAME>` in production and in
   // apps/api/.dev.vars locally (gitignored; see apps/api/README.md):
@@ -51,7 +62,8 @@
   "vars": {
     "APP_VERSION": "0.0.0",
     "PUBLIC_URL": "http://localhost:8787",
-    "DIFF_THRESHOLD": "0.001",
+    "MAX_DIFF_PIXELS": "20",
+    "RETENTION_DAYS": "90",
     "GITHUB_OAUTH_ORIGIN": "https://github.com",
     "GITHUB_API_ORIGIN": "https://api.github.com",
   },

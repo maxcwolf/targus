@@ -1,32 +1,60 @@
 {
   "name": "@targus/react-native",
   "version": "0.0.0",
-  "description": "App-side targus helper: the withTargus Storybook decorator and parameters.targus types.",
+  "description": "The part of targus that runs in the on-device Storybook of a React Native app: the withTargus decorator, isTargus() and the types of parameters.targus.",
+  "keywords": [
+    "visual-testing",
+    "storybook",
+    "storybook-addon",
+    "react-native",
+    "expo"
+  ],
+  "homepage": "https://github.com/maxcwolf/targus/tree/main/docs#readme",
+  "bugs": "https://github.com/maxcwolf/targus/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/maxcwolf/targus.git",
+    "directory": "packages/react-native"
+  },
   "license": "MIT",
   "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "sideEffects": false,
   "exports": {
     ".": {
       "development": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./metro": {
+      "development": "./src/metro/index.ts",
+      "types": "./dist/metro/index.d.ts",
+      "default": "./dist/metro/index.js"
     }
   },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "files": [
-    "dist"
+    "dist",
+    "!dist/**/*.map"
   ],
   "publishConfig": {
     "exports": {
       ".": {
         "types": "./dist/index.d.ts",
         "default": "./dist/index.js"
+      },
+      "./metro": {
+        "types": "./dist/metro/index.d.ts",
+        "default": "./dist/metro/index.js"
       }
     }
   },
   "scripts": {
     "build": "tsc -b && node ../../scripts/fix-declarations.mjs .",
+    "prepack": "node ../../scripts/check-packer.mjs && yarn build",
     "test": "vitest run --coverage"
   },
   "peerDependencies": {

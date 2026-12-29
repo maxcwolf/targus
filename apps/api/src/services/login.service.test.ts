@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { newProject } from '../../test/support/fixtures.ts';
 import { createFakeOAuth, octocat } from '../../test/support/in-memory-auth.ts';
 import { createTestDeps, testConfig } from '../../test/support/in-memory.ts';
 import {
@@ -7,6 +8,7 @@ import {
   completeLogin,
   cookieSettings,
   logout,
+  returnWithProblem,
   safeReturnTo,
 } from './login.service.ts';
 
@@ -40,6 +42,16 @@ describe('safeReturnTo', () => {
       const resolved = new URL(safeReturnTo(input), 'https://targus.test');
       expect(resolved.origin).toBe('https://targus.test');
     }
+  });
+});
+
+describe('returnWithProblem', () => {
+  it.each([
+    ['/', '/?signin=failed'],
+    ['/builds/b1?tab=diff#s2', '/builds/b1?tab=diff&signin=failed#s2'],
+    ['/library?signin=cancelled', '/library?signin=failed'],
+  ])('%s -> %s', (returnTo, expected) => {
+    expect(returnWithProblem(returnTo, 'failed')).toBe(expected);
   });
 });
 
@@ -100,6 +112,22 @@ describe('completeLogin', () => {
     expect(reviewer?.user.login).toBe('octocat');
   });
 
+  it('forgets the orgs that turned the user away, not the ones that let them in', async () => {
+    const deps = createTestDeps();
+    const callback = { code: 'octocat-code', state: 's', expectedState: 's' };
+    const { user } = await completeLogin(deps, callback);
+    const checkedAt = deps.clock.now();
+    const inside = await deps.projects.create(newProject('in', { githubOrg: 'org-in' }));
+    const outside = await deps.projects.create(newProject('out', { githubOrg: 'org-out' }));
+    await deps.memberships.set(user.id, inside.orgId, true, checkedAt);
+    await deps.memberships.set(user.id, outside.orgId, false, checkedAt);
+
+    await completeLogin(deps, callback);
+
+    const known = await deps.memberships.listFor(user.id);
+    expect([...known.keys()]).toEqual([inside.orgId]);
+  });
+
   it('keeps the user id when the same GitHub user signs in again', async () => {
     const deps = createTestDeps({
       oauth: createFakeOAuth({ first: octocat, second: { ...octocat, login: 'renamed' } }),
@@ -112,7 +140,9 @@ describe('completeLogin', () => {
     expect(second.user).toEqual({ ...first.user, login: 'renamed' });
     expect(second.sessionId).not.toBe(first.sessionId);
   });
+});
 
+describe('completeLogin refusals', () => {
   it('rejects a missing code, a missing or mismatched state and a refused code', async () => {
     const deps = createTestDeps();
     const callbacks = [

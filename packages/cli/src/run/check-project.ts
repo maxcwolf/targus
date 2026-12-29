@@ -12,13 +12,14 @@ function reworded(error: TargusError, message: string): TargusError {
 /**
  * Ask the API which project the token belongs to, before the git work and the minutes-long
  * capture: a wrong or revoked token, or a URL that is not the targus API, fails in seconds.
- * Any other failure (the API unreachable) is thrown as the client reports it.
+ * Answers the project, whose default branch the run needs. Any other failure (the API unreachable)
+ * is thrown as the client reports it.
  */
 export async function checkProject(
   api: TargusApi,
   apiUrl: string,
   log: (line: string) => void,
-): Promise<void> {
+): Promise<CurrentProjectResponse['project']> {
   let project: CurrentProjectResponse['project'];
   try {
     ({ project } = await api.currentProject());
@@ -27,8 +28,9 @@ export async function checkProject(
     if (error.code === 'unauthorized') {
       throw reworded(
         error,
-        `the targus API at ${apiUrl} rejected TARGUS_TOKEN: export the token printed when the ` +
-          'project was created (a revoked token, or one whose project was deleted, is rejected)',
+        `the targus API at ${apiUrl} rejected TARGUS_TOKEN: export a token of this project; ` +
+          'make a new one in its settings, under Tokens (a revoked token, or one whose project ' +
+          'was deleted, is rejected)',
       );
     }
     if (error.code === 'not_found') {
@@ -41,4 +43,5 @@ export async function checkProject(
     throw error;
   }
   log(`project: ${project.name} (${project.repo})`);
+  return project;
 }

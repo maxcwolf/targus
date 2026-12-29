@@ -4,7 +4,7 @@ import { newBuild, newProject, snapshotRecord } from '../../test/support/fixture
 import { createRecordingGitHub } from '../../test/support/github-recorder.ts';
 import { signInReviewer } from '../../test/support/in-memory-auth.ts';
 import { createTestDeps, type TestDeps } from '../../test/support/in-memory.ts';
-import { pngFixture } from '../../test/support/png.ts';
+import { bytesOf, pngFixture } from '../../test/support/png.ts';
 import type { Project } from '../ports/project-repository.ts';
 import { canAccessProject } from './access.service.ts';
 import { getBuild, listBuilds, listSnapshots } from './build.service.ts';
@@ -12,12 +12,18 @@ import { getImage, uploadImage } from './image.service.ts';
 import { getLibrary } from './library.service.ts';
 import type { Reviewer } from './principal.ts';
 import { listProjects } from './project.service.ts';
+import {
+  getFlakiness,
+  listQuarantine,
+  quarantineStory,
+  releaseStory,
+} from './quarantine.service.ts';
 import { approveAll, reviewSnapshot } from './review.service.ts';
 
 // The tenancy boundary (ADR 0007, 0011, 0012) between two GitHub orgs: octocat belongs to
 // `acme` only, hubot to `globex` only, and each org has its own App installation.
 
-const hour = 60 * 60 * 1000;
+const minute = 60 * 1000;
 
 /** A pending build of `project` with one new snapshot whose image the project uploaded. */
 async function pendingBuild(deps: TestDeps, project: Project, key: string) {
@@ -70,6 +76,10 @@ async function everyCall(deps: TestDeps, reviewer: Reviewer, project: Project, k
     () => getImage(deps, principal, hash),
     () => reviewSnapshot(deps, reviewer, snapshotId, 'approve'),
     () => approveAll(deps, reviewer, buildId),
+    () => releaseStory(deps, reviewer, snapshotId),
+    () => quarantineStory(deps, reviewer, snapshotId, { reason: 'flaky', allVariants: false }),
+    () => listQuarantine(deps, reviewer, project.id),
+    () => getFlakiness(deps, reviewer, snapshotId),
   ]);
 }
 
@@ -85,13 +95,18 @@ describe('a member of one org', () => {
       'not_found',
       'forbidden',
       'forbidden',
+      'forbidden',
+      'forbidden',
+      'forbidden',
+      'forbidden',
     ]);
+    expect(await deps.quarantine.listForPlatform(b.id, 'ios')).toEqual([]);
     expect(deps.approvals.all).toEqual([]);
     expect(deps.builds.snapshots.get('build-b')?.[0]).toMatchObject({ review: 'pending' });
     expect(deps.builds.builds.find((build) => build.id === 'build-b')?.status).toBe('pending');
 
     // The same calls on the reviewer's own org succeed, so the refusals above are about the org.
-    expect(await everyCall(deps, octocat, a, 'a')).toEqual(Array(7).fill('ok'));
+    expect(await everyCall(deps, octocat, a, 'a')).toEqual(Array(11).fill('ok'));
     expect(deps.approvals.all.map((approval) => approval.projectId)).toEqual([a.id]);
   });
 
@@ -120,7 +135,7 @@ describe('the membership cache', () => {
 
     expect(await canAccessProject(deps, octocat, a)).toBe(true);
     expect(await canAccessProject(deps, octocat, b)).toBe(false);
-    deps.clock.advance(hour - 1);
+    deps.clock.advance(minute - 1);
     expect(await canAccessProject(deps, octocat, a)).toBe(true);
     expect(await canAccessProject(deps, octocat, b)).toBe(false);
 
@@ -195,7 +210,7 @@ describe('an image both orgs uploaded', () => {
     await uploadImage(deps, b, png.hash, png.bytes);
     const principal = { kind: 'reviewer', reviewer: octocat } as const;
 
-    expect(await getImage(deps, principal, png.hash)).toEqual(png.bytes);
+    expect(await bytesOf(getImage(deps, principal, png.hash))).toEqual(png.bytes);
   });
 });
 
@@ -213,7 +228,7 @@ describe('an image only the other org uploaded', () => {
     await expect(
       getImage(deps, { kind: 'reviewer', reviewer: octocat }, png.hash),
     ).rejects.toMatchObject({ code: 'not_found' });
-    expect(await getImage(deps, { kind: 'reviewer', reviewer: hubot }, png.hash)).toEqual(
+    expect(await bytesOf(getImage(deps, { kind: 'reviewer', reviewer: hubot }, png.hash))).toEqual(
       png.bytes,
     );
   });

@@ -1,0 +1,104 @@
+name: targus
+description: Capture every Storybook story, compare it with the accepted one and publish the changes for review.
+author: Max Wolf
+
+# For a job that has checked out the repository with `fetch-depth: 0` and installed its packages. It
+# runs what `targus init` wrote: targus.config, scripts/build-ios-sim.sh and scripts/bundle-js.sh.
+# How to use it: docs/guide/ci-github-actions.md.
+
+inputs:
+  token:
+    description: The token of the targus project, from a secret.
+    required: true
+  api-url:
+    description: The address of the targus server.
+    required: true
+  platform:
+    description: ios, on a macOS runner, or web, where the job has built the Storybook and installed Chromium.
+    default: ios
+  working-directory:
+    description: The folder of the app, in a monorepo.
+    default: .
+  args:
+    description: More flags for `targus run`, such as `--only-changed`.
+    default: ''
+  command:
+    description: How to start targus. Leave it, unless you install targus from a checkout.
+    default: npx --no -- targus
+
+runs:
+  using: composite
+  steps:
+    # The native app takes minutes to build and seldom changes, so it is kept from job to job.
+    - name: Fingerprint the native app
+      id: native
+      if: inputs.platform == 'ios'
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      # In two steps: a failure inside `echo` would go on with a key that every app has.
+      run: |
+        key=$(bash "$GITHUB_ACTION_PATH/scripts/native-key.sh")
+        echo "key=targus-ios-$key" >> "$GITHUB_OUTPUT"
+
+    - name: Restore the simulator app
+      id: app
+      if: inputs.platform == 'ios'
+      uses: actions/cache/restore@v6
+      with:
+        path: ${{ inputs.working-directory }}/build/*.app
+        key: ${{ steps.native.outputs.key }}
+
+    - name: Build the simulator app when native code changed
+      if: inputs.platform == 'ios' && steps.app.outputs.cache-hit != 'true'
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: bash scripts/build-ios-sim.sh
+
+    - name: Save the simulator app
+      if: inputs.platform == 'ios' && steps.app.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: ${{ inputs.working-directory }}/build/*.app
+        key: ${{ steps.native.outputs.key }}
+
+    - name: Put the current JavaScript into the app
+      if: inputs.platform == 'ios'
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: bash scripts/bundle-js.sh
+
+    - name: Capture and publish
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        TARGUS_TOKEN: ${{ inputs.token }}
+        TARGUS_API_URL: ${{ inputs.api-url }}
+        TARGUS: ${{ inputs.command }}
+        PLATFORM: ${{ inputs.platform }}
+        ARGS: ${{ inputs.args }}
+      # The first start of an app on a new simulator can take longer than the minute that is the default.
+      run: |
+        set -f # a * in the flags is theirs
+        if [ "$PLATFORM" = ios ]; then ARGS="--connect-timeout 120000 $ARGS"; fi
+        $TARGUS run --platform "$PLATFORM" --out "visual/$PLATFORM" $ARGS
+
+    # GitHub takes a name once in a run, and a monorepo can have two apps.
+    - name: Name the images
+      id: images
+      if: always()
+      shell: bash
+      env:
+        PLATFORM: ${{ inputs.platform }}
+        FOLDER: ${{ inputs.working-directory }}
+      run: |
+        folder=$(printf %s "$FOLDER" | tr -cs '[:alnum:]_' - | sed 's/^-*//; s/-*$//')
+        echo "name=targus-$PLATFORM${folder:+-$folder}" >> "$GITHUB_OUTPUT"
+
+    - name: Keep the images
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: ${{ steps.images.outputs.name }}
+        path: ${{ inputs.working-directory }}/visual/${{ inputs.platform }}
+        if-no-files-found: ignore
+        retention-days: 7

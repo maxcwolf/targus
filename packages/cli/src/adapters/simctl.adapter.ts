@@ -11,17 +11,12 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { ExecError, execFileBuffer, type Exec } from './exec.adapter.ts';
-import { parseDeviceList, type ListedDevice } from './simctl-device-list.ts';
+import { parseDeviceList } from './simctl-device-list.ts';
+import { SimctlSettings } from './simctl-settings.ts';
 
 const alreadyBooted = 'Unable to boot device in current state: Booted';
 const alreadyShutDown = 'Unable to shutdown device in current state: Shutdown';
 
-/**
- * Simulator services whose notifications land on top of the app mid-capture (ADR 0033).
- * `generativeexperiencesd` posts "Ready for Apple Intelligence" whenever Apple Intelligence
- * availability changes, which follows the host Mac and can happen at any point in a run.
- * `followupd` turns that post into a notification and reminds about it every day.
- */
 /** The content size category `simctl ui content_size` takes for each size (ADR 0042). */
 export const contentSizeCategories: Readonly<Record<ContentSize, string>> = {
   xs: 'extra-small',
@@ -38,6 +33,12 @@ export const contentSizeCategories: Readonly<Record<ContentSize, string>> = {
   ax5: 'accessibility-extra-extra-extra-large',
 };
 
+/**
+ * Simulator services whose notifications land on top of the app mid-capture (ADR 0033).
+ * `generativeexperiencesd` posts "Ready for Apple Intelligence" whenever Apple Intelligence
+ * availability changes, which follows the host Mac and can happen at any point in a run.
+ * `followupd` turns that post into a notification and reminds about it every day.
+ */
 export const noticeServices = ['com.apple.generativeexperiencesd', 'com.apple.followupd'] as const;
 
 /**
@@ -65,7 +66,8 @@ export const simctlTimeoutsMs = {
   bootstatus: 5 * minutes,
   install: 3 * minutes,
   terminate: 30 * seconds,
-  launch: 1 * minutes,
+  // On a Mac that is starting other simulators too it can take more than one.
+  launch: 3 * minutes,
   status_bar: 30 * seconds,
   ui: 30 * seconds,
   spawn: 30 * seconds,
@@ -89,6 +91,13 @@ export interface SimctlDriverOptions {
 
 /** `simctl launch` prints `<bundle id>: <pid>`. */
 const launchedPid = /:\s*(\d+)\s*$/;
+
+/**
+ * What makes an app start in US English and UTC, whatever the simulator and its Mac are set to
+ * (ADR 0062). UIKit reads the arguments, and both UIKit and JavaScript read `TZ`.
+ */
+const regionArguments = ['-AppleLanguages', '(en-US)', '-AppleLocale', 'en_US'] as const;
+const timeZone = { SIMCTL_CHILD_TZ: 'UTC' } as const;
 
 type Kill = (pid: number, signal: 0) => void;
 
@@ -128,6 +137,12 @@ export class SimctlDriver implements DeviceDriver {
   private readonly warn: (line: string) => void;
   /** The pid each bundle id was last launched with. */
   private readonly pids = new Map<string, number>();
+  private launched: string | null = null;
+  /** Nobody is to start the app or the simulator any more. */
+  private ended = false;
+  /** The `simctl boot` under way. */
+  private starting: Promise<unknown> = Promise.resolve();
+  private readonly settings: SimctlSettings;
 
   constructor({
     udid,
@@ -141,6 +156,10 @@ export class SimctlDriver implements DeviceDriver {
     this.tempRoot = tempRoot;
     this.isAlive = isAlive;
     this.warn = warn;
+    this.settings = new SimctlSettings(udid, async (args) => {
+      const { stdout } = await this.simctl(args);
+      return stdout.toString('utf8');
+    });
   }
 
   /**
@@ -157,9 +176,9 @@ export class SimctlDriver implements DeviceDriver {
     if (!firstBoot) return;
     try {
       await this.silenceSystemNotices();
-      await this.shutdown();
+      await this.turnOff();
     } catch (error) {
-      await this.shutdown().catch(() => undefined);
+      await this.turnOff().catch(() => undefined);
       const retry = `shut it down with \`xcrun simctl shutdown ${this.udid}\` if it is still booted`;
       const what = `the first boot of simulator ${this.udid} did not finish; ${retry}, then run again`;
       throw new TargusError('internal', what, { cause: error });
@@ -171,17 +190,26 @@ export class SimctlDriver implements DeviceDriver {
     await this.simctl(['install', this.udid, appPath]);
   }
 
-  /** Terminate any running copy, then launch with `env` passed as `SIMCTL_CHILD_*`. */
+  /**
+   * Terminate any running copy, then launch with `env` passed as `SIMCTL_CHILD_*`, with the
+   * arguments that `isTargus()` in `@targus/react-native` looks for, and in a fixed region.
+   */
   async launch(bundleId: string, env: Readonly<Record<string, string>>): Promise<void> {
+    if (this.ended) throw new Error('the capture has ended: its app is not started again');
+    // Until the new pid is known: a relaunch must not look like an exit to whoever polls.
+    this.pids.delete(bundleId);
+    this.launched = bundleId;
     // terminate fails when the app is not running, which is the common case.
     await this.simctl(['terminate', this.udid, bundleId]).catch(() => undefined);
     const childEnv = Object.fromEntries(
       Object.entries(env).map(([key, value]) => [`SIMCTL_CHILD_${key}`, value]),
     );
-    const { stdout } = await this.simctl(['launch', this.udid, bundleId], childEnv);
+    const { stdout } = await this.simctl(
+      ['launch', this.udid, bundleId, '-targus', '1', ...regionArguments],
+      { ...timeZone, ...childEnv },
+    );
     const pid = launchedPid.exec(stdout.toString('utf8'))?.[1];
-    if (pid === undefined) this.pids.delete(bundleId);
-    else this.pids.set(bundleId, Number(pid));
+    if (pid !== undefined) this.pids.set(bundleId, Number(pid));
   }
 
   /** Checks the pid `simctl launch` printed; `true` when no pid is known. */
@@ -208,7 +236,7 @@ export class SimctlDriver implements DeviceDriver {
    * so it is set on every run rather than trusted from the last one.
    */
   async setAppearance(appearance: Appearance): Promise<void> {
-    await this.simctl(['ui', this.udid, 'appearance', appearance]);
+    await this.settings.setUi('appearance', appearance);
   }
 
   /**
@@ -216,14 +244,11 @@ export class SimctlDriver implements DeviceDriver {
    * appearance it persists across reboots, so a run pins it and never trusts the last one.
    */
   async setContentSize(contentSize: ContentSize): Promise<void> {
-    await this.simctl(['ui', this.udid, 'content_size', contentSizeCategories[contentSize]]);
+    await this.settings.setUi('content_size', contentSizeCategories[contentSize]);
   }
 
   async setStatusBar({ time, batteryLevel, cellularBars }: StatusBarOverrides): Promise<void> {
-    await this.simctl([
-      'status_bar',
-      this.udid,
-      'override',
+    await this.settings.overrideStatusBar([
       '--time',
       time,
       '--batteryState',
@@ -241,62 +266,84 @@ export class SimctlDriver implements DeviceDriver {
     ]);
   }
 
+  reduceMotion(): Promise<void> {
+    return this.settings.reduceMotion();
+  }
+
+  /**
+   * The notice services stay off (ADR 0033): turned on again, they would post the banner that the
+   * next capture must not show.
+   */
+  async restore(): Promise<void> {
+    const { launched } = this;
+    this.ended = true;
+    const [failed] = await Promise.all([
+      this.settings.restore(),
+      // Fails when the app is no longer running, which is what is wanted.
+      launched === null
+        ? undefined
+        : this.simctl(['terminate', this.udid, launched]).catch(() => undefined),
+    ]);
+    if (failed.length > 0) {
+      this.warn(`warning: could not put back on simulator ${this.udid}: ${failed.join(', ')}`);
+    }
+  }
+
   /**
    * Capture into a fresh temp directory and read the file back. Not `-` for stdout: Xcode 27.2's
    * simctl writes a file named `-` instead. The directory is removed however the capture ends.
+   * `--mask=black` draws the corners and the Dynamic Island the same every time; without it the
+   * island is in about one screenshot in ten (ADR 0062).
    */
   async screenshot(): Promise<Uint8Array> {
     const dir = await mkdtemp(path.join(this.tempRoot, 'targus-screenshot-'));
     try {
       const file = path.join(dir, 'screenshot.png');
-      const { stderr } = await this.simctl(['io', this.udid, 'screenshot', '--type=png', file]);
+      const { stderr } = await this.simctl([
+        ...['io', this.udid, 'screenshot'],
+        ...['--type=png', '--mask=black', file],
+      ]);
       return await readScreenshot(file, stderr);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
   }
 
-  /**
-   * The simulator's name (e.g. "iPhone 16"), or `null` when simctl does not list the UDID. Output
-   * that cannot be read is a plain TargusError from `parseDeviceList`, not a parser dump.
-   */
-  async deviceName(): Promise<string | null> {
-    return (await this.listed())?.name ?? null;
+  async shutdown(): Promise<void> {
+    this.ended = true;
+    // A boot that ends after the shutdown would leave the simulator on.
+    await this.starting.catch(() => undefined);
+    await this.turnOff();
   }
 
-  async shutdown(): Promise<void> {
+  private async turnOff(): Promise<void> {
     await this.tolerate(alreadyShutDown, this.simctl(['shutdown', this.udid]));
   }
 
-  private simctl(
-    [command, ...args]: readonly [SimctlCommand, ...string[]],
-    env?: Readonly<Record<string, string>>,
-  ) {
-    const timeoutMs = simctlTimeoutsMs[command];
-    return this.exec(
-      'xcrun',
-      ['simctl', command, ...args],
-      env ? { env, timeoutMs } : { timeoutMs },
-    );
+  private simctl(args: readonly string[], env?: Readonly<Record<string, string>>) {
+    const timeoutMs = simctlTimeoutsMs[args[0] as SimctlCommand];
+    return this.exec('xcrun', ['simctl', ...args], env ? { env, timeoutMs } : { timeoutMs });
   }
 
   private async bootOnce(): Promise<void> {
-    await this.tolerate(alreadyBooted, this.simctl(['boot', this.udid]));
+    if (this.ended) throw new Error('the capture has ended: its simulator is not started again');
+    this.starting = this.simctl(['boot', this.udid]);
+    await this.tolerate(alreadyBooted, this.starting);
     await this.simctl(['bootstatus', this.udid, '-b']);
   }
 
   /**
-   * Whether simctl lists this simulator with no `lastBootedAt`. A list that fails or does not
+   * Whether simctl lists this simulator as one that never booted. A list that fails or does not
    * name the UDID answers `false`: the boot that follows reports the real problem.
    */
   private async neverBooted(): Promise<boolean> {
-    const device = await this.listed().catch(() => undefined);
-    return device !== undefined && device.lastBootedAt === undefined;
-  }
-
-  private async listed(): Promise<ListedDevice | undefined> {
-    const { stdout } = await this.simctl(['list', 'devices', '--json']);
-    return parseDeviceList(stdout.toString('utf8')).find((entry) => entry.udid === this.udid);
+    try {
+      const { stdout } = await this.simctl(['list', 'devices', '--json']);
+      const devices = parseDeviceList(stdout.toString('utf8'));
+      return devices.some(({ udid, wasBooted }) => udid === this.udid && !wasBooted);
+    } catch {
+      return false;
+    }
   }
 
   private launchctl(subcommand: 'disable' | 'bootout', target: string) {

@@ -12,14 +12,15 @@ import { CommanderError } from 'commander';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import type { Exec } from './adapters/exec.adapter.ts';
+import { findSimulator } from './adapters/find-simulator.adapter.ts';
 import type { GitMetadata } from './adapters/git.adapter.ts';
-import { SimctlDriver } from './adapters/simctl.adapter.ts';
 import { runRun, type RunCommandDeps } from './commands/run.ts';
 import { loadConfig } from './config.ts';
 import { failureExitCode, unauthorizedExitCode } from './errors/exit-codes.ts';
 import { writeFixtureCapture } from './fixtures/fixture-capture.ts';
 import { createProgram } from './program.ts';
 import { createFakeTargusApi, type FakeTargusApi } from './run/targus-api.fake.ts';
+import { fakeMac } from './run/this-mac.fake.ts';
 
 /**
  * First-run mistakes in `targus run`, from argv and environment to exit code and stderr: each
@@ -32,7 +33,10 @@ const git: GitMetadata = {
   fetchBase: () => Promise.resolve(),
   headSha: () => Promise.resolve(sha),
   currentBranch: () => Promise.resolve('feature/button'),
+  folder: () => Promise.resolve(''),
+  filesAt: () => Promise.resolve([]),
   isShallow: () => Promise.resolve(false),
+  headParents: () => Promise.resolve([]),
   resolveCommit: () => Promise.resolve(sha),
   mergeBase: () => Promise.resolve(sha),
   firstParentAncestors: () => Promise.resolve([]),
@@ -57,11 +61,12 @@ function simctlListing(stdout: string): Exec {
 function deps(listing = '{"devices":{}}'): RunCommandDeps {
   const exec = simctlListing(listing);
   return {
+    ...fakeMac,
     exec,
     clock: createFakeClock(),
     ids: createFakeIdGenerator('run'),
     log: () => undefined,
-    capture: () => {
+    captureDevices: () => {
       captures += 1;
       return driver.boot();
     },
@@ -70,8 +75,7 @@ function deps(listing = '{"devices":{}}'): RunCommandDeps {
     createGit: () => git,
     captureWeb: () => Promise.reject(new Error('no web capture in this test')),
     loadProjectConfig: () => Promise.resolve(null),
-    simulatorName: (udid, run) => new SimctlDriver({ udid, exec: run }).deviceName(),
-    checkApp: () => Promise.resolve('co.example'),
+    findSimulator,
   };
 }
 
@@ -203,8 +207,8 @@ describe('targus run with an empty token', () => {
 
 describe('targus run when the simulator list cannot be read', () => {
   const tryThis =
-    '  run `xcrun simctl list devices --json` yourself to see what it prints, check that ' +
-    '`xcode-select -p` points at the Xcode you expect, or pass --device-name to skip the lookup\n';
+    '  run `xcrun simctl list devices --json` yourself to see what it prints, and check that ' +
+    '`xcode-select -p` points at the Xcode you expect\n';
 
   it.each([
     ['nothing', '', '`xcrun simctl list devices --json` printed nothing'],
@@ -237,8 +241,8 @@ describe('targus run when the simulator list cannot be read', () => {
 
     expect(exitCode).toBe(failureExitCode);
     expect(stderr).toBe(
-      'error: no simulator with UDID SIM-1 in `xcrun simctl list devices`: check --udid, ' +
-        'or pass --device-name\n',
+      'error: no simulator with UDID SIM-1: `xcrun simctl list devices available` shows the ' +
+        'UDID of each one\n',
     );
     expectNothingSlowRan();
   });

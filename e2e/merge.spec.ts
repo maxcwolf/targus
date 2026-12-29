@@ -64,7 +64,6 @@ async function openPullRequest(request: APIRequestContext, commits = 1) {
     dir,
     checkout: { ...seeded, headSha },
   });
-  await approveAll(request, apiUrl, published.mainBuildId);
   const prBuildId = await publishPrBuild(published);
   expect((await getBuild(request, published.token, prBuildId)).summary).toMatchObject({
     status: 'pending',

@@ -2,18 +2,16 @@ import {
   createFakeClock,
   createFakeDeviceDriver,
   createFakeStorybookChannel,
+  type SkippedStory,
   type StoryIndexEntry,
 } from '@targus/core';
 import { describe, expect, it } from 'vitest';
 
-import {
-  captureStories,
-  selectStories,
-  type CaptureOptions,
-  type CaptureProgress,
-  type CompareImages,
-} from './capture-stories.ts';
+import { captureStories, type CaptureOptions, type CaptureProgress } from './capture-stories.ts';
+import type { CompareImages } from './compare-images.ts';
+import { selectStories, type StorySelection } from './select-stories.ts';
 import { encodeSolidPng } from './solid-png.fake.ts';
+import { defaultStoryDiff } from './story-diff.ts';
 
 const index: StoryIndexEntry[] = [
   { id: 'button--primary', title: 'UI/Button', name: 'Primary' },
@@ -34,7 +32,14 @@ const frameB = encodeSolidPng(4, 8, [0, 0, 0, 255]);
 /** Hash by identity of content: equal bytes give equal strings. */
 const hash = (bytes: Uint8Array): string => Buffer.from(bytes).toString('base64');
 
-function setup(compareImages: CompareImages = () => ({ ratio: 0.5, diffPng: null })) {
+function setup(
+  compareImages: CompareImages = () => ({
+    ratio: 0.5,
+    diffPixels: 100,
+    sizeChanged: false,
+    diffPng: null,
+  }),
+) {
   const clock = createFakeClock();
   const channel = createFakeStorybookChannel(index);
   const driver = createFakeDeviceDriver();
@@ -53,9 +58,9 @@ function setup(compareImages: CompareImages = () => ({ ratio: 0.5, diffPng: null
     clock,
     sleep,
     hash,
-    compareImages: (a: Uint8Array, b: Uint8Array) => {
+    compareImages: (...args: Parameters<CompareImages>) => {
       compared.push(1);
-      return compareImages(a, b);
+      return compareImages(...args);
     },
     onProgress: (event: CaptureProgress) => progress.push(event),
   };
@@ -86,13 +91,17 @@ describe('captureStories', () => {
         attempts: 1,
         stable: true,
         blank: null,
+        clipped: null,
         error: null,
+        diff: defaultStoryDiff,
       },
     ]);
     expect(sleeps).toEqual([300, 150]);
     expect(compared).toHaveLength(0);
     expect(progress).toEqual([{ index: 0, total: 1, result: report.stories[0], skipped: false }]);
-    expect(report.skipped).toEqual([]);
+    expect(report.skipped).toEqual(
+      index.slice(1).map(({ id }) => ({ storyId: id, reason: 'filter' })),
+    );
   });
 
   it('retries with a doubled settle and marks a story unstable when captures keep differing', async () => {
@@ -123,7 +132,12 @@ describe('captureStories stability', () => {
   });
 
   it('treats differing bytes with identical pixels as stable', async () => {
-    const { driver, compared, input } = setup(() => ({ ratio: 0, diffPng: null }));
+    const { driver, compared, input } = setup(() => ({
+      ratio: 0,
+      diffPixels: 0,
+      sizeChanged: false,
+      diffPng: null,
+    }));
     driver.queueScreenshots(frameA, frameB);
 
     const report = await captureStories({ ...input, options: { ...options, limit: 1 } });
@@ -218,14 +232,24 @@ describe('captureStories abort', () => {
 
 describe('selectStories', () => {
   it('matches the filter against id or title and then applies the limit', () => {
-    expect(selectStories(index, { filter: 'chat' }).map((story) => story.id)).toEqual([
-      'chat--mine',
-    ]);
-    expect(selectStories(index, { filter: 'UI/' }).map((story) => story.id)).toEqual([
-      'button--primary',
-      'button--loading',
-    ]);
-    expect(selectStories(index, { limit: 2 })).toHaveLength(2);
-    expect(selectStories(index, {})).toBe(index);
+    const idsOf = (selection: StorySelection) =>
+      selectStories(index, selection).stories.map((story) => story.id);
+    expect(idsOf({ filter: 'chat' })).toEqual(['chat--mine']);
+    expect(idsOf({ filter: 'UI/' })).toEqual(['button--primary', 'button--loading']);
+    expect(idsOf({ limit: 2 })).toHaveLength(2);
+    expect(selectStories(index, {})).toEqual({ stories: index, skipped: [] });
+  });
+
+  it('leaves out what needs no capture, and says why a story is not selected', () => {
+    const leaveOut = (all: readonly StoryIndexEntry[]): SkippedStory[] =>
+      all.slice(1).map(({ id }) => ({ storyId: id, reason: 'unaffected' }));
+
+    expect(selectStories(index, { filter: 'UI/', leaveOut })).toEqual({
+      stories: [index[0]],
+      skipped: [
+        { storyId: 'chat--mine', reason: 'filter' },
+        { storyId: 'button--loading', reason: 'unaffected' },
+      ],
+    });
   });
 });

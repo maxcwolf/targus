@@ -1,6 +1,7 @@
 import type { ImageStore } from '@targus/core';
 
 import type { ImageRepository } from '../ports/image-repository.ts';
+import { deleteFromR2 } from './r2-delete.ts';
 
 /** R2 object key of an image. Content-addressed, so a key never changes meaning. */
 function keyFor(hash: string): string {
@@ -32,9 +33,12 @@ export class R2ImageStore implements ImageStore {
     });
   }
 
-  async get(hash: string): Promise<Uint8Array | null> {
+  async get(hash: string): Promise<ReadableStream<Uint8Array> | null> {
     const object = await this.bucket.get(keyFor(hash));
-    if (object === null) return null;
-    return new Uint8Array(await object.arrayBuffer());
+    return object?.body ?? null;
+  }
+
+  delete(hashes: readonly string[]): Promise<void> {
+    return deleteFromR2(this.bucket, hashes.map(keyFor));
   }
 }

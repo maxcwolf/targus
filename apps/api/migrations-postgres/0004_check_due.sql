@@ -1,0 +1,2 @@
+ALTER TABLE "builds" ADD COLUMN "check_due_at" timestamp (3) with time zone;--> statement-breakpoint
+CREATE INDEX "builds_check_due_at_idx" ON "builds" USING btree ("check_due_at") WHERE "builds"."check_due_at" IS NOT NULL;

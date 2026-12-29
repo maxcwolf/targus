@@ -2,7 +2,7 @@
 
 ## Status
 
-accepted
+accepted, amended by [0059](0059-a-review-reaches-later-builds-and-its-check-is-owed.md)
 
 ## Date
 

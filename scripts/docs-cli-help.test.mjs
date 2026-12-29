@@ -65,7 +65,16 @@ describe(referenceFile, () => {
   it('has a block for targus and for each command', () => {
     const markdown = readFileSync(path.join(repoRoot, referenceFile), 'utf8');
 
-    assert.deepEqual(helpBlocks(markdown), ['', 'capture', 'compare', 'run']);
+    assert.deepEqual(helpBlocks(markdown), [
+      '',
+      'init',
+      'doctor',
+      'capture',
+      'compare',
+      'run',
+      'skip',
+      'publish',
+    ]);
   });
 
   it("matches the built CLI's --help (run yarn docs:cli to update it)", () => {

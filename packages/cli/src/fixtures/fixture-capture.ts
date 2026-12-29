@@ -22,6 +22,7 @@ function story(id: string, title: string, name: string, png: Uint8Array): Captur
     attempts: 1,
     stable: true,
     blank: isBlankPng(png),
+    clipped: null,
     error: null,
   };
 }

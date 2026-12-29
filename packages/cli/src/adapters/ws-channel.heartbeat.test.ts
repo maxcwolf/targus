@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
 
-import { heartbeatIntervalMs, WsStorybookChannel } from './ws-channel.adapter.ts';
+import { AppHungError } from '../capture/app-hung-error.ts';
+import { heartbeatIntervalMs } from './app-connection.ts';
+import { WsStorybookChannel } from './ws-channel.adapter.ts';
+import { connectApp } from './ws-channel.scripted-app.ts';
 
 interface AppMessage {
   readonly type: string;
@@ -140,6 +143,71 @@ describe('WsStorybookChannel heartbeat', () => {
   });
 });
 
+/** An app, and how to select a story in it that takes longer than there is time. */
+async function slowApp() {
+  const server = await listen();
+  const app = await connectApp(server.port);
+  /** The failure of a selection, once its time has run out and `waitMs` have passed. */
+  const select = async (storyId: string, during: () => void, waitMs = 0): Promise<unknown> => {
+    const failed = server.selectStory(storyId, heartbeatIntervalMs).catch((e: unknown) => e);
+    await app.nextMessage();
+    app.send('currentStoryWasSet', { storyId });
+    await vi.waitFor(() => {
+      expect(server.shownStory('other').kind).toBe('replaced');
+    });
+    during();
+    await vi.advanceTimersByTimeAsync(heartbeatIntervalMs);
+    await vi.advanceTimersByTimeAsync(waitMs);
+    return failed;
+  };
+  return { app, server, select };
+}
+
+describe('WsStorybookChannel when a selection times out', () => {
+  it('says that the app hangs, and in which story, when it does not answer a ping', async () => {
+    const { app, select } = await slowApp();
+
+    const hung = await select('loop--forever', app.hang, heartbeatIntervalMs);
+
+    expect(hung).toBeInstanceOf(AppHungError);
+    expect(String(hung)).toContain('the app stopped responding while it showed loop--forever');
+  });
+
+  it('names the story before when that is the one the app fell silent in', async () => {
+    const { app, server } = await slowApp();
+    const shown = server.selectStory('late--hang', heartbeatIntervalMs);
+    await app.nextMessage();
+    app.send('targus/storyParameters', { storyId: 'late--hang' });
+    await shown;
+    app.hang();
+
+    const failed = server.selectStory('next--story', heartbeatIntervalMs).catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(2 * heartbeatIntervalMs);
+
+    expect(await failed).toBeInstanceOf(AppHungError);
+    expect(String(await failed)).toContain('while it showed late--hang');
+  });
+
+  it('does not wait any longer for a story that is only slow, in an app that answers', async () => {
+    const { select } = await slowApp();
+
+    const failed = await select('endless--play', () => undefined);
+
+    expect(failed).not.toBeInstanceOf(AppHungError);
+    expect(String(failed)).toContain('timeout after 10000ms waiting for storyRendered');
+  });
+
+  it('goes on with an app that answers late', async () => {
+    const { app, server } = await slowApp();
+    app.hang();
+    const failed = server.selectStory('blocks--long', heartbeatIntervalMs).catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(1.5 * heartbeatIntervalMs);
+    app.wake();
+
+    expect(await failed).not.toBeInstanceOf(AppHungError);
+  });
+});
+
 describe('WsStorybookChannel heartbeat replies and cleanup', () => {
   it('ignores the pong the app answers with', async () => {
     const server = await listen();
@@ -151,6 +219,8 @@ describe('WsStorybookChannel heartbeat replies and cleanup', () => {
     app.send('RN_GET_INDEX_RESPONSE', {
       index: { entries: { 'a--b': { id: 'a--b', title: 'A', name: 'B', type: 'story' } } },
     });
+    app.send('storySpecified', { storyId: 'a--b', viewMode: 'story' });
+    app.send('targus/storyParameters', { storyId: 'a--b' });
 
     expect(await index).toEqual([{ id: 'a--b', title: 'A', name: 'B' }]);
   });

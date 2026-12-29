@@ -1,197 +1,57 @@
 import path from 'node:path';
-import { setTimeout as delay } from 'node:timers/promises';
 
+import { readCaptureManifest, type CaptureManifest } from '../capture/manifest.ts';
 import {
-  defaultContentSize,
-  isBlankPng,
-  type Appearance,
-  type Clock,
-  type DeviceDriver,
-  type StorybookChannel,
-} from '@targus/core';
+  captureDepsFor,
+  type CaptureCommandDeps,
+  type CaptureCommandOptions,
+} from './capture-deps.ts';
+import { captureDevices, type DeviceRequest } from './capture-devices.ts';
+import { iosPlatform } from './native-platform.ts';
 
-import { execFileBuffer, type Exec } from '../adapters/exec.adapter.ts';
-import { SimctlDriver } from '../adapters/simctl.adapter.ts';
-import { systemClock } from '../adapters/system-clock.adapter.ts';
-import { WsStorybookChannel } from '../adapters/ws-channel.adapter.ts';
-import { readBundleId } from '../capture/app-bundle.ts';
-import { defaultAppPollMs, whileAppRuns } from '../capture/app-watch.ts';
-import {
-  captureStories,
-  type CaptureProgress,
-  type CaptureReport,
-} from '../capture/capture-stories.ts';
-import { compareWithCore } from '../capture/compare-images.ts';
-import { writeCaptureOutput, type CaptureManifest } from '../capture/manifest.ts';
-import { sha256Hex } from '../capture/png.ts';
+export type { CaptureCommandDeps, CaptureCommandOptions } from './capture-deps.ts';
+export { captureDepsFor, defaultCaptureDeps } from './capture-deps.ts';
 
-export interface CaptureCommandOptions {
-  readonly udid: string;
-  readonly app: string;
-  readonly out: string;
-  /** Light or dark mode, pinned on the simulator before the app launches (ADR 0035). */
-  readonly appearance: Appearance;
-  readonly bundleId?: string;
-  readonly port: number;
-  readonly settle: number;
-  readonly stabilityGap: number;
-  readonly renderTimeout: number;
-  readonly attempts: number;
-  readonly connectTimeout: number;
-  readonly filter?: string;
-  readonly limit?: number;
-}
-
-export interface CaptureCommandDeps {
-  readonly exec: Exec;
-  readonly clock: Clock;
-  readonly sleep: (ms: number) => Promise<void>;
-  readonly log: (line: string) => void;
-  readonly openChannel: (port: number, connectTimeoutMs: number) => Promise<StorybookChannel>;
-  readonly createDriver: (udid: string, exec: Exec) => DeviceDriver;
-  /** How often the app process is checked during a capture; `defaultAppPollMs` if unset. */
-  readonly appPollMs?: number;
-}
-
-export const defaultCaptureDeps: CaptureCommandDeps = {
-  exec: execFileBuffer,
-  clock: systemClock,
-  sleep: (ms) => delay(ms),
-  log: (line) => {
-    process.stdout.write(`${line}\n`);
-  },
-  openChannel: (port, connectTimeoutMs) => WsStorybookChannel.listen({ port, connectTimeoutMs }),
-  createDriver: (udid, exec) => new SimctlDriver({ udid, exec }),
-};
-
-export function progressLine({ index, total, result, skipped }: CaptureProgress): string {
-  const position = `${index + 1}/${total} ${result.id}`;
-  if (skipped) return `${position} SKIPPED (parameters.targus.skip)`;
-  if (result.error !== null) return `${position} ERROR ${result.error.slice(0, 160)}`;
-  const unstable = result.stable ? '' : ` UNSTABLE after ${result.attempts} attempts`;
-  return `${position} render=${result.renderMs}ms total=${result.captureMs}ms${unstable}`;
-}
-
-/** Human summary printed after a capture: counts, failures, unstable ids and timings. */
-export function formatCaptureSummary(manifest: CaptureManifest): string[] {
-  const { summary } = manifest;
-  const lines = [
-    `captured ${summary.captured}/${summary.storyCount} stories in ${(summary.durationMs / 1000).toFixed(1)}s`,
-    `failed: ${summary.failed}`,
-    `unstable (${summary.unstable.length}): ${summary.unstable.join(', ') || 'none'}`,
-  ];
-  if (summary.blank.length > 0)
-    lines.push(`blank (${summary.blank.length}): ${summary.blank.join(', ')}`);
-  if (summary.skipped.length > 0)
-    lines.push(`skipped (${summary.skipped.length}): ${summary.skipped.join(', ')}`);
-  if (summary.perStoryMs !== null) {
-    const { mean, median, p90, max } = summary.perStoryMs;
-    lines.push(`per story: mean ${mean}ms, median ${median}ms, p90 ${p90}ms, max ${max}ms`);
-  }
-  for (const story of manifest.stories) {
-    if (story.error !== null) lines.push(`error ${story.id}: ${story.error}`);
-  }
-  return lines;
-}
-
-interface DeviceSetup {
-  readonly appPath: string;
-  readonly bundleId: string;
-  readonly appearance: Appearance;
-}
+/** How the log calls a device among several. */
+const labelOf = ({ target, simulator }: CaptureCommandOptions): string =>
+  target ?? ('udid' in simulator ? simulator.udid : simulator.type.name);
 
 /**
- * Boot, then pin everything the system draws or decides for the app: notices, appearance, text
- * size and status bar. The appearance is set before launch, so the app starts in it with no
- * cross-fade.
+ * `targus capture` of the devices of a project, each into its own `out`: boot the simulator, or wait for the
+ * Android emulator, install and launch the app, drive every story over the channel and write `<out>/<storyId>.png` plus
+ * `manifest.json`. The simulator is then put back as it was, also after a failure or Ctrl-C. When
+ * `choose` leaves out every story, it is not started. A device that fails does not stop the others.
  */
-async function prepareDevice(
-  driver: DeviceDriver,
-  { appPath, bundleId, appearance }: DeviceSetup,
+export async function runCaptures(
+  devices: readonly CaptureCommandOptions[],
+  deps: CaptureCommandDeps = captureDepsFor(devices[0]),
 ): Promise<void> {
-  await driver.boot();
-  await driver.silenceSystemNotices();
-  await driver.setAppearance(appearance);
-  await driver.setContentSize(defaultContentSize);
-  await driver.setStatusBar({ time: '9:41', batteryLevel: 100, cellularBars: 4 });
-  await driver.install(appPath);
-  // The app's bundle already enables the channel (EXPO_PUBLIC_TARGUS at bundle time).
-  await driver.launch(bundleId, {});
-}
-
-interface CaptureRun {
-  readonly options: CaptureCommandOptions;
-  readonly deps: CaptureCommandDeps;
-  readonly driver: DeviceDriver;
-  readonly channel: StorybookChannel;
-  readonly bundleId: string;
-}
-
-/**
- * Drive every story while watching the app: a crash at launch or mid-run stops the capture at
- * once with an `AppExitedError`, and nothing is written (ADR 0021).
- */
-function captureWhileAppRuns(run: CaptureRun): Promise<CaptureReport> {
-  const { options, deps, driver, channel, bundleId } = run;
-  const pollMs = deps.appPollMs ?? defaultAppPollMs;
-  return whileAppRuns({ driver, channel, bundleId, pollMs }, ({ signal, onProgress }) =>
-    captureStories({
-      channel,
-      driver,
-      options: {
-        settleMs: options.settle,
-        stabilityGapMs: options.stabilityGap,
-        renderTimeoutMs: options.renderTimeout,
-        maxAttempts: options.attempts,
-        ...(options.filter === undefined ? {} : { filter: options.filter }),
-        ...(options.limit === undefined ? {} : { limit: options.limit }),
+  const { exec, log, platform = iosPlatform } = deps;
+  const failures: Error[] = [];
+  const requests: DeviceRequest[] = [];
+  for (const options of devices) {
+    const bundleId = await platform.checkApp(options.app, { exec, bundleId: options.bundleId });
+    const label = labelOf(options);
+    requests.push({
+      options: { ...options, bundleId },
+      ...(devices.length > 1 ? { label } : {}),
+      ended: (error) => {
+        if (error !== null) failures.push(error);
+        if (error !== null && devices.length > 1) log(`[${label}] failed: ${error.message}`);
+        return Promise.resolve();
       },
-      clock: deps.clock,
-      sleep: deps.sleep,
-      hash: sha256Hex,
-      compareImages: compareWithCore,
-      isBlank: isBlankPng,
-      signal,
-      onProgress: (progress) => {
-        onProgress(progress);
-        deps.log(progressLine(progress));
-      },
-    }),
-  );
+    });
+  }
+  await captureDevices(requests, deps);
+  const [failure] = failures;
+  if (failure !== undefined) throw failure;
 }
 
-/**
- * `targus capture`: boot the simulator, install and launch the app, drive every story over the
- * channel and write `<out>/<storyId>.png` plus `manifest.json`.
- */
+/** `runCaptures` for one device. */
 export async function runCapture(
   options: CaptureCommandOptions,
-  deps: CaptureCommandDeps = defaultCaptureDeps,
+  deps: CaptureCommandDeps = captureDepsFor(options),
 ): Promise<CaptureManifest> {
-  const appPath = path.resolve(options.app);
-  const outDir = path.resolve(options.out);
-  const bundleId = options.bundleId ?? (await readBundleId(deps.exec, appPath));
-  const driver = deps.createDriver(options.udid, deps.exec);
-  // Listen before launching so the app finds the server on its first connection attempt.
-  const channel = await deps.openChannel(options.port, options.connectTimeout);
-  try {
-    deps.log(
-      `installing ${appPath} (${bundleId}) on ${options.udid} in ${options.appearance} mode`,
-    );
-    await prepareDevice(driver, { appPath, bundleId, appearance: options.appearance });
-    const report = await captureWhileAppRuns({ options, deps, driver, channel, bundleId });
-    const manifest = await writeCaptureOutput(outDir, report, {
-      platform: 'ios',
-      udid: options.udid,
-      appearance: options.appearance,
-      bundleId,
-      appPath,
-      settleMs: options.settle,
-      stabilityGapMs: options.stabilityGap,
-    });
-    for (const line of formatCaptureSummary(manifest)) deps.log(line);
-    return manifest;
-  } finally {
-    await channel.close();
-  }
+  await runCaptures([options], deps);
+  return readCaptureManifest(path.resolve(options.out));
 }

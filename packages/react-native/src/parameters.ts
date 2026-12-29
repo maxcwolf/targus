@@ -14,10 +14,29 @@ export interface TargusParameters {
   /** Leave this story out of capture entirely: no screenshot, not an error. Default false. */
   readonly skip?: boolean | undefined;
   /**
+   * Capture the whole story when it is taller than the screen. Default true; false captures the
+   * screen. A web capture has the whole story anyway.
+   */
+  readonly fullHeight?: boolean | undefined;
+  /**
+   * How far apart two colours may be and still count as the same, from 0 (any difference counts)
+   * to 1, as Chromatic's `diffThreshold`. Default 0.063. Lower it for a story whose colours change
+   * subtly.
+   */
+  readonly diffThreshold?: number | undefined;
+  /** Count pixels that differ only by anti-aliasing, as Chromatic's does. Default false. */
+  readonly diffIncludeAntiAliasing?: boolean | undefined;
+  /**
    * Named modes, each captured as its own variant, as Chromatic writes them: globals to set,
-   * an optional `viewport`, and `disable`. Web captures only for now; native ignores them.
+   * an optional `viewport`, and `disable`. A device has no viewport to set: it captures the modes
+   * that set a global.
    */
   readonly modes?: Record<string, TargusMode> | undefined;
+  /**
+   * Light and dark mode, to capture the story in on a device beside the run's own appearance:
+   * each is its own snapshot, named after it (`<story id>@dark`). A web capture ignores it.
+   */
+  readonly appearances?: TargusAppearance[] | undefined;
   /**
    * System text sizes to capture the story at on a device, beside its default capture: each is
    * its own snapshot, named after the size (`<story id>@ax5`). A web capture ignores it.
@@ -25,16 +44,32 @@ export interface TargusParameters {
   readonly contentSizes?: TargusContentSize[] | undefined;
 }
 
-/** A mode viewport: a width in CSS pixels (`390` or `'390px'`) or `{ width, height }`. */
-export type TargusModeViewport = string | number | { width: number; height: number };
+/**
+ * A mode viewport: a width in CSS pixels (`390` or `'390px'`), an object with a width, a height
+ * or both, or the name of one of Storybook's `parameters.viewport.options`.
+ */
+export type TargusModeViewport =
+  string | number | { width?: string | number | undefined; height?: string | number | undefined };
+
+/** The value of a Storybook global: any JSON value. */
+export type TargusGlobalValue =
+  | string
+  | number
+  | boolean
+  | null
+  | readonly TargusGlobalValue[]
+  | { readonly [key: string]: TargusGlobalValue };
 
 /** One mode: the globals it sets (`theme: 'dark'`), plus `viewport` and `disable`. */
 export type TargusMode = Flatten<
-  Record<string, string | number | boolean> & {
+  Record<string, TargusGlobalValue> & {
     disable?: boolean | undefined;
     viewport?: TargusModeViewport | undefined;
   }
 >;
+
+/** A device's light or dark mode. */
+export type TargusAppearance = 'light' | 'dark';
 
 /**
  * A device's system text size, as Settings > Accessibility > Larger Text sets it: the seven

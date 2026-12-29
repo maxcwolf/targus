@@ -1,14 +1,26 @@
-import { TargusError } from '@targus/core';
+import { TargusError, type InstallationAccount } from '@targus/core';
 
 import { failureReason } from '../logging/request-log.ts';
-import type { BuildRecord } from '../ports/build-repository.ts';
+import type { BuildRecord, SnapshotRecord } from '../ports/build-repository.ts';
 import type { CachedMembership } from '../ports/membership-repository.ts';
 import type { Project } from '../ports/project-repository.ts';
 import type { ServiceDeps } from './deps.ts';
 import type { Principal, Reviewer } from './principal.ts';
 
-/** How long a cached org membership answer is trusted (plan.md section 5.2). */
-const membershipTtlMs = 60 * 60 * 1000;
+const minute = 60 * 1000;
+const hour = 60 * minute;
+
+/** How long a cached answer about an org is trusted, by what the answer was. */
+export interface AnswerLifetime {
+  readonly member: number;
+  readonly notMember: number;
+}
+
+/**
+ * Opening a project, build or image. A refusal is asked again after a minute, so someone who has
+ * just accepted an org's invitation is not kept out for an hour (ADR 0053).
+ */
+const openingLifetime: AnswerLifetime = { member: hour, notMember: minute };
 
 type AccessDeps = Pick<ServiceDeps, 'clock' | 'github' | 'log' | 'memberships' | 'projects'>;
 
@@ -17,41 +29,73 @@ export interface OrgAccess {
   readonly orgId: string;
   readonly githubOrg: string;
   readonly installationId: number | null;
-  /** The installation's account id; null until read from GitHub (ADR 0024). */
+  /** The installation's account id, the org's identity; null until read from GitHub. */
   readonly githubAccountId: number | null;
 }
 
 /**
- * The GitHub id of the account the org's installation is on: the stored one, else read from the
- * installation and stored, which is how orgs created before migration 0006 get theirs. Never
- * looked up by login, which can change hands. Null, with a warning on the request's log line,
- * when GitHub cannot say; callers then grant nothing.
+ * What targus knows of the reviewer's membership without asking GitHub, or null when it has to
+ * ask. A project's "org" can be a personal account (ADR 0012): its owner is recognised by GitHub
+ * account id, never by login (ADR 0024). An org without an installation cannot be checked, so
+ * nobody gets in.
  */
-async function accountIdOf(
-  deps: AccessDeps,
+export function knownAccess(
+  reviewer: Reviewer,
   org: OrgAccess,
-  installationId: number,
-): Promise<number | null> {
-  if (org.githubAccountId !== null) return org.githubAccountId;
-  let accountId: number;
-  try {
-    accountId = await deps.github.installationAccountId(installationId);
-  } catch (error) {
-    deps.log.warn('org_account_unknown', { org: org.githubOrg, reason: failureReason(error) });
-    return null;
-  }
-  await deps.projects.setOrgAccountId(org.orgId, installationId, accountId);
-  return accountId;
+  cached: CachedMembership | null,
+  now: Date,
+  lifetime: AnswerLifetime = openingLifetime,
+): boolean | null {
+  if (org.installationId === null) return false;
+  if (org.githubAccountId === reviewer.user.githubId) return true;
+  if (cached === null) return null;
+  const age = now.getTime() - cached.checkedAt.getTime();
+  return age < (cached.member ? lifetime.member : lifetime.notMember) ? cached.member : null;
+}
+
+/** Whether what is stored of the org is what GitHub says of its account now. */
+function isCurrent(org: OrgAccess, account: InstallationAccount): boolean {
+  return org.githubAccountId === account.id && org.githubOrg === account.login;
 }
 
 /**
- * Whether the reviewer belongs to the org. A project's "org" can be a personal account
- * (ADR 0012), which GitHub has no members endpoint for: its owner is its one member, recognised
- * by GitHub account id, never by login (ADR 0024). Otherwise answers come from the membership
- * cache while it is under an hour old, else from GitHub (through the org's App installation).
- * An org without an installation, or whose account id is unknown and cannot be read, cannot be
- * checked, so nobody gets in. `cached` is called only when the answer depends on the cache, so
- * a caller that already holds the cached row passes it and one that does not reads it lazily.
+ * Ask GitHub whether the reviewer belongs to the org, and keep the answer. The installation says
+ * which account it is on: that account's login today is the one membership is asked about, and is
+ * stored, so an org that renames itself keeps its reviewers (ADR 0053). An installation that is
+ * gone, or on another account than the stored one, lets nobody in.
+ */
+export async function askGitHubForAccess(
+  deps: AccessDeps,
+  { user }: Reviewer,
+  org: OrgAccess,
+): Promise<boolean> {
+  const { installationId } = org;
+  if (installationId === null) return false;
+  const account = await deps.github.installationAccount(installationId);
+  const now = deps.clock.now();
+  const sameAccount = org.githubAccountId === null || org.githubAccountId === account?.id;
+  if (account === null || !sameAccount) {
+    deps.log.warn('org_installation_stale', { org: org.githubOrg, installationId });
+    await deps.memberships.set(user.id, org.orgId, false, now);
+    return false;
+  }
+  const orgId = isCurrent(org, account)
+    ? org.orgId
+    : await deps.projects.connectOrg(org.orgId, { installationId, account });
+  const member =
+    account.id === user.githubId ||
+    (await deps.github.isOrgMember(installationId, account.login, {
+      id: user.githubId,
+      login: user.login,
+    }));
+  await deps.memberships.set(user.id, orgId, member, now);
+  return member;
+}
+
+/**
+ * Whether the reviewer belongs to the org: what is known already, else what GitHub says. `cached`
+ * is called only when the answer depends on the cache, so a caller that already holds the cached
+ * row passes it and one that does not reads it lazily.
  */
 export async function canAccessOrg(
   deps: AccessDeps,
@@ -59,20 +103,12 @@ export async function canAccessOrg(
   org: OrgAccess,
   cached: () => Promise<CachedMembership | null>,
 ): Promise<boolean> {
-  const { installationId } = org;
-  if (installationId === null) return false;
-  const accountId = await accountIdOf(deps, org, installationId);
-  if (accountId === null) return false;
-  const { user } = reviewer;
-  if (accountId === user.githubId) return true;
   const now = deps.clock.now();
-  const hit = await cached();
-  if (hit !== null && now.getTime() - hit.checkedAt.getTime() < membershipTtlMs) {
-    return hit.member;
-  }
-  const member = await deps.github.isOrgMember(installationId, org.githubOrg, user.login);
-  await deps.memberships.set(user.id, org.orgId, member, now);
-  return member;
+  return (
+    knownAccess(reviewer, org, null, now) ??
+    knownAccess(reviewer, org, await cached(), now) ??
+    askGitHubForAccess(deps, reviewer, org)
+  );
 }
 
 /** Whether the reviewer belongs to the project's GitHub org (see `canAccessOrg`). */
@@ -132,7 +168,13 @@ export async function requireProjectAccess(
     if (principal.project.id !== project.id) throw new TargusError('not_found', 'not found');
     return;
   }
-  const { githubOrg } = project.org;
+  const { githubOrg, installationId } = project.org;
+  if (installationId === null) {
+    throw new TargusError(
+      'forbidden',
+      `nobody can open the projects of ${githubOrg} until the targus GitHub App is installed there and a targus admin has recorded the installation`,
+    );
+  }
   const access = await checkOrSkip(githubOrg, () =>
     canAccessProject(deps, principal.reviewer, project),
   );
@@ -155,4 +197,23 @@ export async function requireBuildAccess(
   }
   await requireProjectAccess(deps, principal, project);
   return { build, project };
+}
+
+/** A snapshot, the build it is in and its project. */
+export interface SnapshotAccess {
+  readonly snapshot: SnapshotRecord;
+  readonly build: BuildRecord;
+  readonly project: Project;
+}
+
+/** As `requireBuildAccess`, for a snapshot and the build it is in. */
+export async function requireSnapshotAccess(
+  deps: AccessDeps & Pick<ServiceDeps, 'builds'>,
+  reviewer: Reviewer,
+  snapshotId: string,
+): Promise<SnapshotAccess> {
+  const snapshot = await deps.builds.findSnapshotById(snapshotId);
+  if (snapshot === null) throw new TargusError('not_found', `no snapshot ${snapshotId}`);
+  const access = await requireBuildAccess(deps, { kind: 'reviewer', reviewer }, snapshot.buildId);
+  return { snapshot, ...access };
 }

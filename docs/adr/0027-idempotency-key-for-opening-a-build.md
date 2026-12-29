@@ -2,7 +2,11 @@
 
 ## Status
 
-accepted
+accepted, amended by [0050](0050-one-data-model-for-the-first-release.md)
+
+## Amended by
+
+- [0050](0050-one-data-model-for-the-first-release.md): the fields compared on a replayed key now include the target and the runtime.
 
 ## Date
 

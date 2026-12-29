@@ -1,14 +1,20 @@
-import { baselineBuildStatuses, emptyTally, resolveBaseline } from '@targus/core';
+import { emptyTally } from '@targus/core';
 
 import type {
   ApiBuildRepository,
   BuildRecord,
   SnapshotRecord,
+  StoryHistoryPage,
+  StoryHistoryRecord,
+  StoryRef,
+  StoryVariants,
 } from '../../src/ports/build-repository.ts';
-import { checkBuildPageLimit, decodeBuildCursor, toBuildPage } from '../../src/ports/build-page.ts';
 import type { ProjectRepository } from '../../src/ports/project-repository.ts';
 import { compareText, foreignKeyViolation, uniqueViolation } from './d1-semantics.ts';
+import { buildLifetime } from './in-memory-build-lifetime.ts';
+import { buildQueries } from './in-memory-build-queries.ts';
 import { createInMemoryApprovals, type InMemoryApprovals } from './in-memory-approvals.ts';
+import { type Patch, snapshotReviews, storyOrder } from './in-memory-reviews.ts';
 
 // The in-memory double of the builds repository, for service unit tests. It and the D1 adapter
 // run the same contract suites (test/support/contracts/build*.contract.ts). Each write checks
@@ -22,141 +28,98 @@ export interface InMemoryBuilds extends ApiBuildRepository {
   readonly versions: Map<string, number>;
 }
 
-/** The project-wide build reads of the builds double. */
-function buildQueries(
+/** As the D1 query: the project's builds of the platform, newest first, where the story changed. */
+function storyHistory(
   builds: readonly BuildRecord[],
-): Pick<
-  ApiBuildRepository,
-  | 'listForProject'
-  | 'findLatestBaselineOnBranch'
-  | 'findNewestCompletedForSha'
-  | 'listBaselinePlatformsOnBranch'
-  | 'findLatestSuccessfulForShas'
-> {
-  const newestFirst = (projectId: string): BuildRecord[] =>
-    builds.filter((b) => b.projectId === projectId).sort((a, b) => b.number - a.number);
-  const signedOffOn = (projectId: string, branch: string): BuildRecord[] =>
-    newestFirst(projectId).filter(
-      (b) => b.branch === branch && baselineBuildStatuses.some((status) => status === b.status),
-    );
-  return {
-    // As the D1 query: validate first, then `number < cursor`, newest first, one extra build.
-    // A rejected promise, not a throw, for a bad limit or cursor, as the D1 adapter's.
-    listForProject: (projectId, { limit, cursor }) =>
-      Promise.resolve().then(() => {
-        const checked = checkBuildPageLimit(limit);
-        const before = cursor === undefined ? Infinity : decodeBuildCursor(cursor);
-        const older = newestFirst(projectId).filter((b) => b.number < before);
-        return toBuildPage(older.slice(0, checked + 1), checked);
-      }),
-    findLatestBaselineOnBranch: (projectId, platform, branch) =>
-      Promise.resolve(signedOffOn(projectId, branch).find((b) => b.platform === platform) ?? null),
-    findNewestCompletedForSha: (projectId, platform, sha) =>
-      Promise.resolve(
-        newestFirst(projectId).find(
-          (b) => b.platform === platform && b.sha === sha && b.status !== 'in_progress',
-        ) ?? null,
-      ),
-    listBaselinePlatformsOnBranch: (projectId, branch) =>
-      Promise.resolve([...new Set(signedOffOn(projectId, branch).map((b) => b.platform))]),
-    findLatestSuccessfulForShas: (projectId, platform, shas) =>
-      Promise.resolve(
-        resolveBaseline(
-          platform,
-          shas,
-          builds.filter((b) => b.projectId === projectId),
-        ),
-      ),
-  };
-}
-
-/** A build's snapshots as D1 lists them: by story, then variant. */
-const storyOrder = (records: readonly SnapshotRecord[]): SnapshotRecord[] =>
-  [...records].sort(
-    (a, b) => compareText(a.storyId, b.storyId) || compareText(a.variant, b.variant),
-  );
-
-/**
- * What D1 would reject in `records` for `buildId`, if anything: a story and variant twice
- * (`snapshots_build_story_variant_unique`), or a snapshot id twice or already used by another
- * build's snapshot (the primary key). The build's own snapshots are cleared first, as in D1.
- */
-function rejectedSnapshot(
   snapshots: ReadonlyMap<string, readonly SnapshotRecord[]>,
-  buildId: string,
-  records: readonly SnapshotRecord[],
-): string | null {
-  const stories = new Set(records.map((record) => `${record.storyId}\u0000${record.variant}`));
-  if (stories.size !== records.length) return 'snapshots.build_id, snapshots.story_id, ...';
-  const others = [...snapshots].filter(([id]) => id !== buildId).flatMap(([, stored]) => stored);
-  const ids = new Set([...records, ...others].map((record) => record.id));
-  return ids.size === records.length + others.length ? null : 'snapshots.id';
+  projectId: string,
+  story: StoryRef,
+  { limit, before = Infinity, target }: StoryHistoryPage,
+): StoryHistoryRecord[] {
+  return builds
+    .filter((build) => build.projectId === projectId && build.platform === story.platform)
+    .filter((build) => target === undefined || build.target === target)
+    .sort((a, b) => b.number - a.number)
+    .flatMap((build) =>
+      (snapshots.get(build.id) ?? [])
+        .filter(
+          (snapshot) =>
+            snapshot.storyId === story.storyId &&
+            snapshot.variant === story.variant &&
+            snapshot.state !== 'unchanged' &&
+            snapshot.state !== 'skipped',
+        )
+        .map((snapshot) => ({ build, snapshot })),
+    )
+    .filter(({ build }) => build.number < before)
+    .slice(0, limit);
 }
 
-type Patch = (buildId: string, fields: Partial<BuildRecord>) => void;
-
-/** The state the snapshot-review half shares with the rest of the builds double. */
-interface ReviewState {
-  readonly builds: readonly BuildRecord[];
-  readonly snapshots: Map<string, SnapshotRecord[]>;
-  readonly versions: Map<string, number>;
-  readonly patch: Patch;
-  readonly approvals: InMemoryApprovals;
+/** As the D1 query: the story's variants in the last builds of its platform, newest first. */
+function recentCaptures(
+  builds: readonly BuildRecord[],
+  snapshots: ReadonlyMap<string, readonly SnapshotRecord[]>,
+  projectId: string,
+  { platform, storyId, variants }: StoryVariants,
+  count: number,
+): StoryHistoryRecord[] {
+  return builds
+    .filter((build) => build.projectId === projectId && build.platform === platform)
+    .sort((a, b) => b.number - a.number)
+    .slice(0, count)
+    .flatMap((build) =>
+      (snapshots.get(build.id) ?? [])
+        .filter((snapshot) => snapshot.storyId === storyId && variants.includes(snapshot.variant))
+        .map((snapshot) => ({ build, snapshot })),
+    );
 }
 
-/** The snapshot-review half of the builds double; a review's approvals go to `approvals`. */
-function snapshotReviews({
-  builds,
-  snapshots,
-  versions,
-  patch,
-  approvals,
-}: ReviewState): Pick<ApiBuildRepository, 'findSnapshotById' | 'readForReview' | 'commitReview'> {
+/** What is read of one story across builds. */
+function storyReads(
+  builds: readonly BuildRecord[],
+  snapshots: ReadonlyMap<string, readonly SnapshotRecord[]>,
+): Pick<ApiBuildRepository, 'listStoryHistory' | 'listRecentCaptures'> {
   return {
-    findSnapshotById: (snapshotId) =>
-      Promise.resolve(
-        [...snapshots.values()].flat().find((snapshot) => snapshot.id === snapshotId) ?? null,
-      ),
-    readForReview: (buildId) =>
-      Promise.resolve({
-        version: versions.get(buildId) ?? 0,
-        snapshots: storyOrder(snapshots.get(buildId) ?? []),
-      }),
-    commitReview(buildId, readVersion, commit) {
-      const version = versions.get(buildId) ?? 0;
-      // No build row, no update: D1's guarded UPDATE matches nothing.
-      const exists = builds.some((b) => b.id === buildId);
-      if (!exists || version !== readVersion) return Promise.resolve(false);
-      const { snapshotIds, review, reviewedBy, reviewedAt, status, tally } = commit;
-      const ids = new Set(snapshotIds);
-      const decided = { review, reviewedBy, reviewedAt: reviewedAt.toISOString() };
-      snapshots.set(
-        buildId,
-        (snapshots.get(buildId) ?? []).map((s) => (ids.has(s.id) ? { ...s, ...decided } : s)),
-      );
-      commit.approvals.withdraw.forEach((pair) => {
-        approvals.withdraw(pair);
-      });
-      commit.approvals.record.forEach(({ id, approval }) => {
-        approvals.record(id, approval);
-      });
-      patch(buildId, { status, tally });
-      versions.set(buildId, version + 1);
-      return Promise.resolve(true);
-    },
+    listStoryHistory: (...request) => Promise.resolve(storyHistory(builds, snapshots, ...request)),
+    listRecentCaptures: (...request) =>
+      Promise.resolve(recentCaptures(builds, snapshots, ...request)),
   };
 }
 
 /**
- * The check run id and the claims on creating one. A claim is kept apart from the record, which
- * reads as no check run while it is held, as D1's does.
+ * The check run id, the claims on creating one, and whether GitHub is yet to be told. A claim is
+ * kept apart from the record, which reads as no check run while it is held, as D1's does.
  */
 function checkRunClaims(
   builds: readonly BuildRecord[],
   patch: Patch,
-): Pick<ApiBuildRepository, 'setCheckRunId' | 'claimCheckRun' | 'releaseCheckRunClaim'> {
+): Pick<
+  ApiBuildRepository,
+  | 'setCheckRunId'
+  | 'claimCheckRun'
+  | 'releaseCheckRunClaim'
+  | 'setCheckDue'
+  | 'clearCheckDue'
+  | 'listDueChecks'
+> {
   const claims = new Map<string, number>();
   return {
+    listDueChecks(dueBefore, openedAfter, limit) {
+      const due = builds
+        .filter((b) => b.checkDueAt !== null && new Date(b.checkDueAt) < dueBefore)
+        .filter((b) => new Date(b.createdAt) > openedAfter)
+        .sort((a, b) => compareText(a.checkDueAt ?? '', b.checkDueAt ?? ''));
+      return Promise.resolve(due.slice(0, limit));
+    },
+    setCheckDue(buildIds, at) {
+      for (const id of buildIds) patch(id, { checkDueAt: at.toISOString() });
+      return Promise.resolve();
+    },
+    clearCheckDue(buildId, seen) {
+      const build = builds.find((b) => b.id === buildId);
+      if (build?.checkDueAt === seen) patch(buildId, { checkDueAt: null });
+      return Promise.resolve();
+    },
     setCheckRunId(buildId, checkRunId) {
       claims.delete(buildId);
       patch(buildId, { checkRunId });
@@ -172,6 +135,21 @@ function checkRunClaims(
     },
     releaseCheckRunClaim(buildId, claimedAt) {
       if (claims.get(buildId) === claimedAt.getTime()) claims.delete(buildId);
+      return Promise.resolve();
+    },
+  };
+}
+
+function documentHashes(
+  patch: Patch,
+): Pick<ApiBuildRepository, 'setStoriesHash' | 'setModulesHash'> {
+  return {
+    setStoriesHash(buildId, storiesHash) {
+      patch(buildId, { storiesHash });
+      return Promise.resolve();
+    },
+    setModulesHash(buildId, modulesHash) {
+      patch(buildId, { modulesHash });
       return Promise.resolve();
     },
   };
@@ -196,10 +174,21 @@ function createBuild(
     if (replayed !== undefined) return replayed;
     if (builds.some((other) => other.id === build.id)) return uniqueViolation('builds.id');
     const number = builds.filter((other) => other.projectId === build.projectId).length + 1;
-    const created = { ...build, number, tally };
+    const documents = { storiesHash: null, modulesHash: null };
+    const unset = { ...documents, unaffectedCount: 0, checkDueAt: null };
+    const created = { ...build, number, tally, ...unset };
     builds.push(created);
     if (key !== null) keys.set(key, build.id);
     return created;
+  };
+}
+
+/** Changes fields of a build, if it is there. */
+function patcher(builds: BuildRecord[]): Patch {
+  return (buildId, fields) => {
+    const index = builds.findIndex((build) => build.id === buildId);
+    const build = builds[index];
+    if (build !== undefined) builds[index] = { ...build, ...fields };
   };
 }
 
@@ -214,14 +203,9 @@ export function createInMemoryBuilds(
   const builds: BuildRecord[] = [];
   const snapshots = new Map<string, SnapshotRecord[]>();
   const versions = new Map<string, number>();
-  const digests = new Map<string, string>();
   const find = (match: (build: BuildRecord) => boolean) =>
     Promise.resolve(builds.find(match) ?? null);
-  const patch: Patch = (buildId, fields) => {
-    const index = builds.findIndex((build) => build.id === buildId);
-    const build = builds[index];
-    if (build !== undefined) builds[index] = { ...build, ...fields };
-  };
+  const patch = patcher(builds);
   return {
     builds,
     snapshots,
@@ -230,24 +214,11 @@ export function createInMemoryBuilds(
     findById: (projectId, buildId) => find((b) => b.projectId === projectId && b.id === buildId),
     findAnyById: (buildId) => find((b) => b.id === buildId),
     ...buildQueries(builds),
-    completeWithResults(buildId, records, { status, tally, completedAt, resultsDigest }) {
-      if (builds.find((b) => b.id === buildId)?.status !== 'in_progress') {
-        return Promise.resolve(false);
-      }
-      // Checked before anything changes, so a rejected write leaves no trace, as in D1.
-      const rejected = rejectedSnapshot(snapshots, buildId, records);
-      if (rejected !== null) return uniqueViolation(rejected);
-      snapshots.set(
-        buildId,
-        records.map((record) => ({ ...record, buildId })),
-      );
-      patch(buildId, { status, tally, completedAt: completedAt.toISOString() });
-      digests.set(buildId, resultsDigest);
-      return Promise.resolve(true);
-    },
-    findResultsDigest: (buildId) => Promise.resolve(digests.get(buildId) ?? null),
+    ...documentHashes(patch),
+    ...buildLifetime({ builds, snapshots, patch, projects, approvals }),
     ...checkRunClaims(builds, patch),
     listSnapshots: (buildId) => Promise.resolve(storyOrder(snapshots.get(buildId) ?? [])),
+    ...storyReads(builds, snapshots),
     ...snapshotReviews({ builds, snapshots, versions, patch, approvals }),
   };
 }

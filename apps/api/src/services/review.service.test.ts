@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   createBuildRequest,
   imageHash,
+  newBuild,
   newProject,
   sha,
   snapshotRecord,
@@ -30,10 +31,10 @@ function records(buildId: string): SnapshotRecord[] {
 }
 
 async function setup() {
-  const github = createRecordingGitHub(['octocat']);
+  const github = createRecordingGitHub(['octocat', 'hubot']);
   const deps = createTestDeps({ github });
   const project = await deps.projects.create(newProject('review', { installationId: 42 }));
-  const { build } = await createBuild(deps, project, createBuildRequest(sha('a')));
+  const build = await deps.builds.create(newBuild('b1', project.id, { baselineBuildId: 'b0' }));
   const snapshots = records(build.id);
   const tally = tallySnapshots(snapshots);
   await deps.builds.completeWithResults(build.id, snapshots, {
@@ -41,6 +42,10 @@ async function setup() {
     tally,
     completedAt: deps.clock.now(),
     resultsDigest: 'digest',
+    partial: false,
+    unaffectedCount: 0,
+    firstBuild: false,
+    checkDueAt: null,
   });
   await deps.builds.setCheckRunId(build.id, 901);
   const reviewer = await signInReviewer(deps, 'octocat');
@@ -77,18 +82,23 @@ describe('reviewSnapshot approve', () => {
       },
     ]);
     expect(deps.builds.builds[0]).toMatchObject({ status: 'pending', tally: { pendingCount: 1 } });
-    expect(summaries(github)).toEqual(['1 change awaiting review']);
+    expect(summaries(github)).toEqual(['1 change awaiting review, 1 removed']);
   });
 
-  it('is a no-op when repeated', async () => {
-    const { deps, github, reviewer } = await setup();
-    await reviewSnapshot(deps, reviewer, 'changed', 'approve');
+  it('stays the first reviewer’s when repeated, and records its pair if it was withdrawn', async () => {
+    const { deps, project, reviewer } = await setup();
+    const { snapshot } = await reviewSnapshot(deps, reviewer, 'changed', 'approve');
+    const hashes = [imageHash('1'), imageHash('2')] as const;
+    await deps.approvals.delete(project.id, 'story-changed', 'default', ...hashes);
+    const hubot = await signInReviewer(deps, 'hubot');
+    deps.clock.advance(60_000);
 
-    const again = await reviewSnapshot(deps, reviewer, 'changed', 'approve');
+    const again = await reviewSnapshot(deps, hubot, 'changed', 'approve');
 
-    expect(again.snapshot.review).toBe('approved');
-    expect(deps.approvals.all).toHaveLength(1);
-    expect(github.updates).toHaveLength(1);
+    expect(again.snapshot).toEqual(snapshot);
+    expect(deps.approvals.all).toMatchObject([
+      { storyId: 'story-changed', toHash: imageHash('2'), approvedBy: 'hubot' },
+    ]);
   });
 });
 
@@ -110,7 +120,7 @@ describe('reviewSnapshot approve to acceptance', () => {
 
     expect(last.summary).toMatchObject({ status: 'accepted', conclusion: 'success' });
     expect(deps.approvals.all).toHaveLength(2);
-    expect(summaries(github).at(-1)).toBe('All visual changes approved');
+    expect(summaries(github).at(-1)).toBe('All visual changes approved, 1 removed');
   });
 });
 
@@ -128,7 +138,7 @@ describe('reviewSnapshot deny', () => {
     expect(github.updates.at(-1)?.state).toEqual({
       status: 'completed',
       conclusion: 'failure',
-      summary: '1 change denied',
+      summary: '1 change denied, 1 removed',
     });
   });
 });
@@ -146,7 +156,7 @@ describe('reviewSnapshot refusals', () => {
     });
     for (const id of ['same', 'gone']) {
       await expect(reviewSnapshot(deps, reviewer, id, 'deny')).rejects.toThrow(
-        'only changed and new snapshots are reviewable',
+        'only changed and new snapshots, and removals that need confirming, are reviewable',
       );
     }
   });
@@ -188,7 +198,7 @@ describe('approveAll', () => {
       imageHash('2'),
       imageHash('3'),
     ]);
-    expect(summaries(github)).toEqual(['All visual changes approved']);
+    expect(summaries(github)).toEqual(['All visual changes approved, 1 removed']);
 
     const again = await approveAll(deps, reviewer, buildId);
     expect(again).toMatchObject({ approvedCount: 0, summary: { status: 'accepted' } });

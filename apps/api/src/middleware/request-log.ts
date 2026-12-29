@@ -4,7 +4,8 @@ import { createMiddleware } from 'hono/factory';
 import { matchedRoutes } from 'hono/route';
 
 import type { AppEnv } from '../app-env.ts';
-import { RequestLog, type Logger } from '../logging/request-log.ts';
+import type { Logger } from '../logging/logger.ts';
+import { RequestLog } from '../logging/request-log.ts';
 
 /** The response header that carries the request id (and the field in error bodies). */
 export const requestIdHeader = 'x-request-id';

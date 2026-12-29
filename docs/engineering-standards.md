@@ -25,7 +25,8 @@ numbers stable.
 
 ```
 packages/core          pure domain: types, zod contracts, ports, diff, baseline rules   (no I/O)
-packages/cli           adapters + orchestration: simctl, channel server, git, API client
+packages/cli           adapters + orchestration: simctl, adb, Playwright, channel server, git,
+                       API client; the commands, init and doctor among them
 packages/react-native  app-side helper: withTargus decorator, parameters.targus types
 apps/api               createApp(deps): routes -> services -> repositories/ + storage/;
                        Cloudflare only in src/cloudflare/ (Worker entry) and the D1/R2 adapters
@@ -79,7 +80,8 @@ depends on no other workspace and on no I/O library; nothing depends on an app.
   timeouts, 429 and 5xx.
 - `web` layering: `features/<name>/` own their components, hooks and tests and meet only
   through each other's `index.ts`; data enters only
-  through `api-client/`, and `components/` are presentational.
+  through `api-client/`, and `components/` are presentational. Colours, font sizes and spacing are
+  tokens of `styles/tokens.css`, and each component has its own stylesheet (ADR 0051).
 
 **Guard:** `.dependency-cruiser.cjs`:
 
@@ -144,7 +146,7 @@ checks either.
 | No unused files, exports or dependencies | `yarn knip` with `knip.json` |
 | Small units: files ≤ 300 lines, functions ≤ 50 lines (blank lines and comments not counted), cyclomatic complexity ≤ 10, nesting ≤ 3 | ESLint `max-lines`, `max-lines-per-function`, `complexity`, `max-depth` as errors |
 | No import cycles | ESLint `import-x/no-cycle`, and dependency-cruiser `no-circular` |
-| A package is reached only through its entry point | each package's `exports` (`development` → `src/index.ts`, else `dist/`, ADR 0010; core also exports `./browser` → `src/browser.ts`, ADR 0025); dependency-cruiser `only-public-package-entry` |
+| A package is reached only through its entry point | each package's `exports` (`development` → `src/index.ts`, else `dist/`, ADR 0010; core also exports `./browser` → `src/browser.ts`, ADR 0025; cli also exports `./preset` and react-native `./metro`, for a user's Storybook and Metro configs); dependency-cruiser `only-public-package-entry` |
 | Browser code loads no Node-only code | the web app imports `@targus/core/browser`, never the root entry with its pngjs image code; dependency-cruiser `web-uses-core-browser-entry`, `web-never-reaches-node-only-code` and `web-no-node-builtins`; `scripts/web-dev-server.test.mjs` walks the Vite dev server's client module graph (ADR 0025) |
 | Only `Error` objects are thrown | ESLint `@typescript-eslint/only-throw-error` |
 | Every `TargusError` code has an HTTP status | `statusByCode` in `apps/api/src/errors.ts` `satisfies Record<TargusErrorCode, …>`, so `yarn typecheck` fails on a missing code; `apps/api/src/errors.test.ts` checks every code maps to an error status |
@@ -212,7 +214,7 @@ have no coverage threshold.
 
 **core.** Fixture-based unit tests for `diffImages`, `isBlankPng`, `compareSnapshot`,
 `resolveBaseline`, `buildStatus`, `acceptedImageHash`, `libraryStories` and the contracts.
-`fast-check` property tests cover `resolveBaseline` (the result is null or a successful
+`fast-check` property tests cover `resolveBaseline` (the result is null or an eligible
 candidate on the earliest sha that has one) and `compareSnapshot` (an approved hash pair is
 never left pending; a build whose non-error captures are all approved is never pending).
 
@@ -259,11 +261,14 @@ Worker's GitHub origins. `.github/workflows/e2e-review.yml` runs it on every pul
 push to `main`, on Linux, with full git history.
 
 - `e2e/review.spec.ts`: builds published by the CLI, sign-in through the stubbed GitHub OAuth,
-  approve-all on the first build so it becomes the baseline, then a changed story on a PR
+  a first build that is the baseline without a review, then a changed story on a PR
   build denied and approved, with the check-run calls the stub received asserted after each
   decision.
 - `e2e/run.spec.ts`: the built `targus run` against the local Worker from a fixture capture,
   checking the build, its snapshots and the stored PNGs.
+- `e2e/hostile-storybook.spec.ts`: a published Storybook that tries to reach the reviewer's session
+  and the review UI (ADR 0052). With `E2E_OTHER_BROWSERS=true` it runs alone, in WebKit and Firefox,
+  as a job of its own in CI.
 
 No e2e suite drives a simulator (6.2).
 
@@ -295,7 +300,7 @@ a merge.
 
 - `.github/workflows/check.yml` job `check` runs `yarn install --immutable` and exactly
   `yarn check`. The same workflow runs `gitleaks` and, on pull requests, `pr-title`.
-- `.github/workflows/e2e-review.yml` runs `yarn e2e`.
+- `.github/workflows/e2e-review.yml` runs `yarn e2e`, and the hostile Storybook in WebKit and Firefox.
 - `lefthook.yml`, installed by the root `postinstall`: `pre-commit` runs Prettier and ESLint
   with `--fix` on staged files; `commit-msg` runs commitlint; `pre-push` runs `yarn check`.
 
@@ -364,7 +369,7 @@ targus/
   .dependency-cruiser.cjs  knip.json  lefthook.yml  commitlint.config.js
   .gitleaks.toml  renovate.json  .changeset/
   .github/
-    workflows/check.yml  e2e-review.yml
+    workflows/check.yml  e2e-review.yml  release.yml
     PULL_REQUEST_TEMPLATE.md  CODEOWNERS
   docs/  plan.md  engineering-standards.md  capture-spike.md  adr/
   packages/core  packages/cli  packages/react-native
@@ -403,9 +408,7 @@ app.
 - `e2e/pilot-canary`, a manual workflow that runs the CLI against the pilot app's cached build and
   posts the summary. A feedback loop, not a gate.
 
-These were planned on the assumption that the repository is public, so that macOS runner
-minutes are free (plan.md section 10). The repository is private, so a macOS job costs minutes
-or needs a self-hosted runner.
+The repository is public, so the minutes of GitHub's standard macOS runners are free.
 
 ### 6.3 Branch protection on `main`
 
@@ -423,8 +426,9 @@ nothing checks.
 
 ### 6.5 Release workflow
 
-`.github/workflows/release.yml`: Changesets version PRs and npm publishing of the three public
-packages. Nothing publishes them today.
+Built: a maintainer starts `.github/workflows/release.yml` by hand. It has never run, and nothing is
+published yet ([ADR 0073](adr/0073-the-packages-are-released-together-by-a-maintainer.md),
+[releasing.md](releasing.md)).
 
 ### 6.6 Contracts: OpenAPI and an every-route response test
 

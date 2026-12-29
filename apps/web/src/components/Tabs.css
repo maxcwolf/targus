@@ -1,0 +1,68 @@
+.segmented {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: var(--radius);
+  background: var(--fill);
+}
+.segment {
+  height: 26px;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.segment:focus-visible,
+.tab:focus-visible {
+  /* The row scrolls, which would cut an outer ring off. */
+  outline-offset: -2px;
+}
+.segment:hover {
+  color: var(--text);
+}
+.segment[aria-pressed='true'] {
+  background: var(--segment);
+  color: var(--text);
+  box-shadow: var(--shadow);
+}
+.segmented.small .segment {
+  height: 22px;
+  padding: 0 10px;
+}
+.tabs {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  gap: 2px;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+}
+.tab {
+  flex: none;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  font: inherit;
+  font-size: var(--fs-md);
+  color: var(--muted);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.tab[aria-pressed='true'] {
+  color: var(--primary-text);
+  font-weight: 700;
+}
+@media (width < 640px), (pointer: coarse) {
+  .segment {
+    height: 32px;
+  }
+  .segmented.small .segment {
+    height: 30px;
+  }
+}

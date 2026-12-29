@@ -1,0 +1,161 @@
+/* The page with the comments beside it. On a smaller window they are a sheet over its lower half. */
+@media (width >= 1024px) {
+  .with-comments {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 340px;
+  }
+}
+.comments-panel {
+  position: sticky;
+  top: var(--topbar-h);
+  align-self: start;
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - var(--topbar-h));
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+}
+/* It scrolls on its own, clear of the bars of the page. */
+.comments-panel * {
+  scroll-margin-block: var(--space-2);
+}
+.comments-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px var(--space-2) 6px var(--space-4);
+}
+.comments-header h2 {
+  margin: 0;
+  font-size: var(--fs-lg);
+  font-weight: 800;
+}
+.discussion {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.discussion-threads {
+  flex: 1;
+  min-height: 0;
+  padding: var(--space-1) var(--space-4) var(--space-4);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+/* The box for a new comment stays in reach under the threads. */
+.discussion > .composer {
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--border);
+}
+/*
+ * A sheet has room for one box: that of a reply takes the place of this one, unless this was asked for.
+ * Not that of a reply left open earlier, which may be out of sight: nothing would say where this went.
+ */
+.drawer-bottom .discussion:not(.asked):has(.composer.just-opened) > .composer {
+  display: none;
+}
+.threads,
+.comments {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.thread {
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.thread + .thread {
+  margin-top: var(--space-3);
+}
+.thread.resolved {
+  background: var(--subtle);
+}
+.thread-origin,
+.thread-resolution {
+  margin-bottom: var(--space-1);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+.thread-excerpt {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--fs-md);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.thread-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+/* A reply being written has the whole width, over the button beside it. */
+.thread-actions > .composer {
+  flex: 1 0 100%;
+  order: -1;
+}
+.comment + .comment {
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+.comment.sending {
+  opacity: 0.6;
+}
+.comment-byline {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-1);
+}
+.comment-who {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-2);
+  min-width: 0;
+  font-size: var(--fs-md);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.comment-when {
+  color: var(--lighter);
+  font-size: var(--fs-sm);
+}
+.comment-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.comment-text a {
+  text-decoration: underline;
+}
+.composer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.composer .banner {
+  margin: 0;
+}
+.composer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.comments-toggle {
+  font-variant-numeric: tabular-nums;
+}
+.draft-mark {
+  font-size: var(--fs-sm);
+  font-weight: 700;
+}
+.comments-toggle.unresolved {
+  color: var(--gold-text);
+}
+.comments-toggle[aria-expanded='true'] {
+  background: var(--primary-tint);
+}

@@ -8,8 +8,7 @@ import {
 } from '@targus/core';
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { AppExitedError, crashReportDir, whileAppRuns, type AppWatch } from './app-watch.ts';
-import type { CaptureProgress } from './capture-stories.ts';
+import { AppExitedError, crashReportDir, whileAppRuns } from './app-watch.ts';
 
 let driver: FakeDeviceDriver;
 let channel: FakeStorybookChannel;
@@ -19,23 +18,19 @@ beforeEach(() => {
   channel = createFakeStorybookChannel();
 });
 
-function watch<T>(work: (watch: AppWatch) => Promise<T>, watched: DeviceDriver = driver) {
-  return whileAppRuns({ driver: watched, channel, bundleId: 'co.example', pollMs: 5 }, work);
+function watch<T>(work: (signal: AbortSignal) => Promise<T>, watched: DeviceDriver = driver) {
+  const input = { driver: watched, channel, bundleId: 'co.example', pollMs: 5 };
+  return whileAppRuns(input, 'while it showed a--b', work);
 }
 
 const never = new Promise<never>(() => undefined);
-
-function progress(index: number, total: number): CaptureProgress {
-  const result = { id: `story-${index}` } as CaptureProgress['result'];
-  return { index, total, result, skipped: false };
-}
 
 describe('whileAppRuns', () => {
   it('returns what the work returns and aborts the signal afterwards', async () => {
     let signal: AbortSignal | undefined;
 
-    const value = await watch((w) => {
-      signal = w.signal;
+    const value = await watch((given) => {
+      signal = given;
       return Promise.resolve(42);
     });
 
@@ -43,44 +38,50 @@ describe('whileAppRuns', () => {
     expect(signal?.aborted).toBe(true);
   });
 
-  it('fails at once when the app exits before any story, naming the crash report folder', async () => {
+  it('fails at once when the app exits, saying when and naming the crash report folder', async () => {
     const run = watch(() => never);
     driver.exitApp();
 
     await expect(run).rejects.toBeInstanceOf(AppExitedError);
     await expect(run).rejects.toSatisfy(isTargusError);
     await expect(run).rejects.toThrow(
-      `the app co.example exited before any story was captured, probably a crash at launch: ` +
-        `look for its crash report in ${crashReportDir}`,
+      `the app co.example exited while it showed a--b, probably a crash: look for its crash ` +
+        `report in ${crashReportDir}`,
     );
   });
+});
 
-  it('says how far the capture got when the app exits mid-run', async () => {
-    const run = watch(({ onProgress }) => {
-      onProgress(progress(0, 5));
-      onProgress(progress(1, 5));
-      driver.exitApp();
-      return never;
-    });
+describe('whileAppRuns with a driver that can explain an exit', () => {
+  const explaining = (explainExit: () => Promise<string>) => Object.assign(driver, { explainExit });
 
-    await expect(run).rejects.toThrow(
-      'the app co.example exited after 2 of 5 stories, probably a crash: look for its crash ' +
-        `report in ${crashReportDir}; the partial capture was discarded`,
+  it('ends the error with what the device says', async () => {
+    const run = watch(
+      () => never,
+      explaining(() => Promise.resolve('FATAL EXCEPTION: main')),
     );
+    driver.exitApp();
+    await expect(run).rejects.toThrow(/probably a crash: FATAL EXCEPTION: main$/);
+  });
+
+  it('fails all the same when the device says nothing', async () => {
+    const run = watch(
+      () => never,
+      explaining(() => Promise.reject(new Error('gone'))),
+    );
+    driver.exitApp();
+    await expect(run).rejects.toBeInstanceOf(AppExitedError);
   });
 });
 
 describe('whileAppRuns when the channel drops', () => {
   it('reports a disconnect when the process is still running', async () => {
-    const run = watch(({ onProgress }) => {
-      onProgress(progress(0, 3));
+    const run = watch(() => {
       channel.disconnect();
       return never;
     });
 
     await expect(run).rejects.toThrow(
-      'the app co.example closed its Storybook channel connection after 1 of 3 stories; ' +
-        'the partial capture was discarded',
+      'the app co.example closed its Storybook channel connection while it showed a--b',
     );
   });
 
@@ -91,7 +92,34 @@ describe('whileAppRuns when the channel drops', () => {
       return never;
     });
 
-    await expect(run).rejects.toMatchObject({ how: 'exited', count: { done: 0, total: null } });
+    await expect(run).rejects.toMatchObject({ how: 'exited' });
+  });
+
+  it.each([
+    ['fails', () => Promise.reject(new Error('the app is gone'))],
+    ['ends', () => Promise.resolve('an image of the home screen')],
+  ])('says so too when the work %s because of it', async (_how, end) => {
+    const run = watch(() => {
+      channel.disconnect();
+      return Promise.resolve().then(end);
+    });
+
+    await expect(run).rejects.toBeInstanceOf(AppExitedError);
+  });
+});
+
+describe('whileAppRuns and what it cannot tell at once', () => {
+  it('watches the app that the work starts in place of one that was gone', async () => {
+    channel.disconnect();
+    const launch = () => Promise.resolve();
+
+    await watch(() => channel.relaunch?.(launch) ?? never);
+    const run = watch(() => {
+      channel.disconnect();
+      return never;
+    });
+
+    await expect(run).rejects.toMatchObject({ how: 'disconnected' });
   });
 
   it('treats a driver that cannot answer as a running app', async () => {
@@ -106,7 +134,7 @@ describe('whileAppRuns when the channel drops', () => {
     }, unsure);
 
     await expect(run).rejects.toThrow(
-      'the app co.example closed its Storybook channel connection before any story was captured',
+      'the app co.example closed its Storybook channel connection while it showed a--b',
     );
   });
 });

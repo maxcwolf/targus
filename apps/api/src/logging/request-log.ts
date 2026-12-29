@@ -1,4 +1,5 @@
 import { isTargusError } from '@targus/core';
+import { DrizzleQueryError } from 'drizzle-orm/errors';
 import { HTTPException } from 'hono/http-exception';
 
 // One JSON line per request (ADR 0020). What goes in a line is fixed here, field by field, so
@@ -42,11 +43,6 @@ export interface RequestLogEntry {
   readonly warnings?: readonly LogWarning[];
 }
 
-/** Where request lines go: `console` on the Worker, an array in tests. */
-export interface Logger {
-  write(entry: RequestLogEntry): void;
-}
-
 /** The part of a request's log a use-case may write to. */
 export interface ServiceLog {
   warn(event: string, fields?: Readonly<Record<string, LogValue>>): void;
@@ -62,13 +58,30 @@ export interface RequestOutcome {
   readonly error: unknown;
 }
 
+/**
+ * What `error` says, without request data. The message of a failed query is the statement and its
+ * parameters, such as token hashes and story titles, so only what the database answered is kept.
+ */
+function safeMessage(error: Error): string {
+  if (!(error instanceof DrizzleQueryError)) return error.message;
+  return `query failed: ${error.cause?.message ?? 'no reason given'}`;
+}
+
+/** The stack with `message` in place of the error's own, which a stack begins with. */
+function safeStack(error: Error, message: string): string | undefined {
+  if (message === error.message) return error.stack;
+  const frames = error.stack?.split('\n').filter((line) => /^\s+at /.test(line)) ?? [];
+  return [message, ...frames].join('\n');
+}
+
 /** The fields to log for an error the request failed with, or undefined when there was none. */
 export function describeError(error: unknown): LoggedError | undefined {
   if (error === undefined) return undefined;
   if (isTargusError(error)) return { code: error.code };
   if (error instanceof HTTPException) return { code: `http_${String(error.status)}` };
   if (error instanceof Error) {
-    const { message, stack } = error;
+    const message = safeMessage(error);
+    const stack = safeStack(error, message);
     return stack === undefined
       ? { code: 'internal', message }
       : { code: 'internal', message, stack };
@@ -84,7 +97,7 @@ export function failureReason(error: unknown): string {
   if (typeof error === 'object' && error !== null && 'status' in error) {
     return `github ${String(error.status)}`;
   }
-  return error instanceof Error ? error.message : 'unknown error';
+  return error instanceof Error ? safeMessage(error) : 'unknown error';
 }
 
 function levelOf(status: number, warnings: number): RequestLogEntry['level'] {

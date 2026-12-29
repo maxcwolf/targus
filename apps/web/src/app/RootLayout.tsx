@@ -1,42 +1,17 @@
-import { Link, Outlet, useRouterState } from '@tanstack/react-router';
-import type { ProjectSummary } from '@targus/core/browser';
-import type { ReactElement } from 'react';
+import { Outlet, useRouterState } from '@tanstack/react-router';
+import { type ReactElement, useRef } from 'react';
 
-import { isSessionExpired, useMe, UserMenu } from '../features/auth/index.ts';
-import { AppRail, useProjectContext } from '../features/shell/index.ts';
+import { Announcer } from '../components/Announcer.tsx';
+import { isSessionExpired, useMe } from '../features/auth/index.ts';
+import { AppRail, TopBar, useProjectContext } from '../features/shell/index.ts';
 import { AuthGate } from './AuthGate.tsx';
+import { skipToContent, useRouteFocus } from './useRouteFocus.ts';
+import './layout.css';
 
-function TopBar({
-  project,
-  login,
-}: {
-  readonly project: ProjectSummary | undefined;
-  readonly login: ReactElement | null;
-}): ReactElement {
-  return (
-    <header className="top-bar">
-      <div className="top-bar-path">
-        <Link to="/" className="wordmark">
-          targus
-        </Link>
-        {project ? (
-          <span className="context-path">
-            <span>{project.githubOrg}</span>
-            <span className="path-sep">/</span>
-            <Link to="/projects/$projectId" params={{ projectId: project.id }}>
-              {project.name}
-            </Link>
-          </span>
-        ) : null}
-      </div>
-      {login}
-    </header>
-  );
-}
+const snapshotRoute = '/builds/$buildId/snapshots/$snapshotId';
+const wideRoutes = [snapshotRoute, '/projects/$projectId/library'];
 
-const wideRoutes = ['/builds/$buildId/snapshots/$snapshotId', '/projects/$projectId/library'];
-
-/** Top bar, icon rail and the auth gate around every page. */
+/** The way past them, top bar, icon rail and the auth gate around every page. */
 export function RootLayout(): ReactElement {
   const me = useMe();
   const expired = isSessionExpired(me);
@@ -46,20 +21,32 @@ export function RootLayout(): ReactElement {
     select: (state) =>
       state.matches.some((match) => wideRoutes.some((routeId) => routeId === match.routeId)),
   });
+  // On a phone a snapshot needs the room the rail takes; the arrow on it leads back to the build.
+  const focused = useRouterState({
+    select: (state) => state.matches.some(({ routeId }) => routeId === snapshotRoute),
+  });
+  const main = useRef<HTMLElement>(null);
+  useRouteFocus(main);
   return (
-    <>
-      <TopBar
-        project={project}
-        login={me.data && !expired ? <UserMenu user={me.data.user} /> : null}
-      />
-      <div className="shell">
+    <Announcer>
+      <button
+        type="button"
+        className="skip-link"
+        onClick={() => {
+          if (main.current) skipToContent(main.current);
+        }}
+      >
+        Skip to content
+      </button>
+      <TopBar project={project} user={expired ? undefined : me.data?.user} />
+      <div className={focused ? 'shell focused' : 'shell'}>
         {me.data ? <AppRail project={project} /> : null}
-        <main className={wide ? 'page page-wide' : 'page'}>
+        <main ref={main} className={wide ? 'page page-wide' : 'page'}>
           <AuthGate>
             <Outlet />
           </AuthGate>
         </main>
       </div>
-    </>
+    </Announcer>
   );
 }

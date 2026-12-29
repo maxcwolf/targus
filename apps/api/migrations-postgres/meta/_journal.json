@@ -8,6 +8,90 @@
       "when": 1794260152574,
       "tag": "0000_init",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798300013140,
+      "tag": "0001_foundation_data",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798302226921,
+      "tag": "0002_storybook_branch_key",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798306425280,
+      "tag": "0003_quarantined_count",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798310986900,
+      "tag": "0004_check_due",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798314090587,
+      "tag": "0005_build_pruned_at",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798315436329,
+      "tag": "0006_notifications",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798319948012,
+      "tag": "0007_build_modules",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798321580497,
+      "tag": "0008_confirm_removal",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798331777603,
+      "tag": "0009_image_thumbnails",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798335592952,
+      "tag": "0010_snapshot_clipped",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798347895414,
+      "tag": "0011_matched_approval",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798356291888,
+      "tag": "0012_build_not_measured",
+      "breakpoints": true
     }
   ]
 }

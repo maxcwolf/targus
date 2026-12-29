@@ -1,0 +1,135 @@
+/* The captures of one story, all at one scale (Captures.tsx). `--w` and `--h` are a capture's size
+   in points, `--screen-h` the height of a screen of it, and `--max-w` and `--max-h` the largest among
+   those that have to fit. */
+.captures-pane {
+  /* On a short window (a phone on its side) the page scrolls instead of the captures vanishing. */
+  --fit-h: max(320px, 100vh - 315px);
+  /* What is beside the widest screen: the padding, and the bezel's share of the rest. */
+  --beside: 48px;
+  container-type: inline-size;
+  background: var(--frame);
+  border-bottom: 1px solid var(--border);
+}
+.captures {
+  --max-w: 393;
+  --max-h: 852;
+  /* What a label's place in the strip is measured from. */
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: safe center;
+  align-items: flex-start;
+  gap: var(--space-6);
+  min-height: calc(var(--fit-h) + 70px);
+  margin: 0;
+  padding: var(--space-6);
+  overflow-x: auto;
+  list-style: none;
+}
+.capture {
+  /* All of it, unless its style says otherwise. */
+  --screen-h: var(--h);
+  --screen-w: calc(var(--w) * 1px);
+  /* The shorter side, which a bezel and its corners are in proportion to, either way up. */
+  --short: calc(var(--screen-w) * min(var(--w), var(--h)) / var(--w));
+  flex: none;
+}
+.captures.fit .capture {
+  --fit-to-width: calc((100cqw - var(--beside)) * 0.94 * var(--w) / var(--max-w));
+  --screen-w: min(var(--w) * 1px, var(--fit-to-width), var(--fit-h) * var(--w) / var(--max-h));
+}
+/* A page can be longer than any window, so only its width has to fit. */
+.captures.fit.pages .capture {
+  --screen-w: min(var(--w) * 1px, var(--fit-to-width));
+}
+.capture-screen {
+  width: var(--screen-w);
+  aspect-ratio: var(--w) / var(--h);
+  overflow: hidden;
+  background: var(--capture);
+}
+.capture-screen .snapshot-image {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+/* A story taller than its screen: one screen of it, which scrolls. */
+.folded .capture-screen {
+  aspect-ratio: var(--w) / var(--screen-h);
+  overflow: hidden auto;
+}
+.folded .snapshot-image:not(.image-error) {
+  height: auto;
+  aspect-ratio: var(--w) / var(--h);
+}
+.no-device .capture-screen {
+  border-radius: var(--radius);
+  outline: 1px solid var(--border);
+  box-shadow: var(--shadow-raised);
+}
+/* A bezel in proportion to the screen. Nothing is drawn over the capture but its corners. */
+.device {
+  padding: calc(var(--short) * 0.03);
+  border-radius: calc(var(--short) * 0.06);
+  background: var(--device);
+  outline: 1px solid var(--border);
+  box-shadow: var(--shadow-raised);
+}
+.device .capture-screen {
+  border-radius: calc(var(--short) * 0.03);
+}
+.device.tall {
+  border-radius: calc(var(--short) * 0.16);
+}
+.device.tall .capture-screen {
+  border-radius: calc(var(--short) * 0.13);
+}
+.capture-label {
+  /* As wide as the picture, however long: it wraps instead of stretching the device. */
+  width: 0;
+  min-width: 100%;
+  margin-top: var(--space-2);
+  color: var(--muted);
+  font-size: var(--fs-md);
+  text-align: center;
+}
+.capture-label .pill {
+  margin-left: var(--space-2);
+}
+/* A story's only capture needs no name, unless there is more of it to see. */
+.captures:not(.several) .capture:not(.folded) .capture-label {
+  display: none;
+}
+.several .capture.current .capture-label {
+  color: var(--text);
+  font-weight: 700;
+}
+@media (width < 1024px) {
+  /* Too narrow for a row of them: a strip to swipe, which stops at each capture. */
+  .captures {
+    flex-wrap: nowrap;
+    scroll-snap-type: x mandatory;
+  }
+  .capture {
+    scroll-snap-align: center;
+  }
+}
+@media (width < 640px) {
+  /* Each as wide as the phone it is seen on. */
+  .captures-pane {
+    --beside: 32px;
+  }
+  .captures {
+    gap: var(--space-4);
+    min-height: 0;
+    padding: var(--space-4);
+  }
+  /* The next one shows at the edge. */
+  .captures-pane:has(.several) {
+    --beside: 72px;
+  }
+  .captures.fit .capture {
+    --screen-w: min(var(--w) * 1px, var(--fit-to-width));
+  }
+}

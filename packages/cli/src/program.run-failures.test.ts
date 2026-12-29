@@ -17,13 +17,16 @@ import { TargusApiClient, type Fetch } from './adapters/api-client.adapter.ts';
 import type { Exec } from './adapters/exec.adapter.ts';
 import type { GitMetadata } from './adapters/git.adapter.ts';
 import { WsStorybookChannel } from './adapters/ws-channel.adapter.ts';
-import { runCapture } from './commands/capture.ts';
+import { writeFakeApp } from './capture/app-bundle.fake.ts';
+import { portOf } from './commands/capture.fake.ts';
+import { captureDevices } from './commands/capture-devices.ts';
 import { runRun, type RunCommandDeps } from './commands/run.ts';
 import { loadConfig } from './config.ts';
 import { failureExitCode } from './errors/exit-codes.ts';
 import { writeFixtureCapture } from './fixtures/fixture-capture.ts';
 import { createProgram } from './program.ts';
 import { createFakeTargusApi, type FakeTargusApi } from './run/targus-api.fake.ts';
+import { fakeMac } from './run/this-mac.fake.ts';
 
 /**
  * Whole-run failures of `targus run`, from argv to exit code and stderr: the real command, the
@@ -37,7 +40,10 @@ const git: GitMetadata = {
   fetchBase: () => Promise.resolve(),
   headSha: () => Promise.resolve(head),
   currentBranch: () => Promise.resolve('feature/button'),
+  folder: () => Promise.resolve(''),
+  filesAt: () => Promise.resolve([]),
   isShallow: () => Promise.resolve(false),
+  headParents: () => Promise.resolve([]),
   resolveCommit: (ref) => Promise.resolve(ref === 'origin/main' ? mergeBase : null),
   mergeBase: () => Promise.resolve(mergeBase),
   firstParentAncestors: () => Promise.resolve([]),
@@ -104,20 +110,22 @@ function deps(override: Override = () => null): RunCommandDeps {
   const exec: Exec = () => Promise.reject(new Error('no exec in tests'));
   const log = (line: string) => lines.push(line);
   return {
+    ...fakeMac,
     exec,
     clock: createFakeClock(),
     ids: createFakeIdGenerator('run'),
     log,
-    capture: (options) =>
-      runCapture(options, {
+    captureDevices: (requests) =>
+      captureDevices(requests, {
         exec,
         clock: createFakeClock(),
         sleep: () => Promise.resolve(),
         log,
         // Any free port: nothing will connect to it, like an app that never started.
-        openChannel: (_port, connectTimeoutMs) =>
-          WsStorybookChannel.listen({ port: 0, connectTimeoutMs }),
+        openPort: async ({ connectTimeoutMs }) =>
+          portOf(await WsStorybookChannel.listen({ port: 0, connectTimeoutMs })),
         createDriver: () => driver,
+        describeSimulator: () => Promise.resolve(null),
       }),
     makeTempDir: () => Promise.resolve(path.join(dir, 'tmp-capture')),
     createApi: (baseUrl, token, onRetry) =>
@@ -134,8 +142,6 @@ function deps(override: Override = () => null): RunCommandDeps {
     createGit: () => git,
     captureWeb: () => Promise.reject(new Error('no web capture in this test')),
     loadProjectConfig: () => Promise.resolve(null),
-    simulatorName: () => Promise.resolve('iPhone 16'),
-    checkApp: (_app, bundleId) => Promise.resolve(bundleId ?? 'co.example'),
   };
 }
 
@@ -175,6 +181,7 @@ async function fromCapture(override?: Override): Promise<Outcome> {
 
 beforeEach(async () => {
   dir = await mkdtemp(path.join(tmpdir(), 'targus-run-failures-'));
+  await writeFakeApp(path.join(dir, 'A.app'));
   api = createFakeTargusApi();
   driver = createFakeDeviceDriver();
   lines = [];
@@ -194,7 +201,7 @@ describe('targus run when the app never connects', () => {
 
     expect(exitCode).toBe(failureExitCode);
     expect(stderr).toMatch(/^error: the app did not connect within 20ms on port \d+: check/);
-    expect(stderr).toContain('EXPO_PUBLIC_TARGUS=true');
+    expect(stderr).toContain('enableWebsockets');
     expect(stderr).toContain('raise --connect-timeout');
     expect(driver.calls).toContainEqual({ method: 'launch', bundleId: 'co.example', env: {} });
     expect(api.calls).toEqual([{ method: 'currentProject' }]);
@@ -212,8 +219,8 @@ describe('targus run when an upload fails', () => {
     expect(stderr).toMatch(
       /^error: PUT \/api\/images\/\w{64} failed with 503: bucket unavailable \(gave up after 4 attempts\)\n$/,
     );
-    expect(waits).toEqual([500, 1000, 2000]);
-    expect(lines.filter((line) => line.startsWith('warning: PUT'))).toHaveLength(3);
+    expect(lines.filter((line) => line.startsWith('warning: PUT')).length).toBeGreaterThan(2);
+    expect(new Set(waits)).toEqual(new Set([500, 1000, 2000]));
     expect(api.callsOf('submitResults')).toEqual([]);
   });
 

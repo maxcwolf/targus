@@ -1,4 +1,4 @@
-import { CreateProjectResponse } from '@targus/core';
+import { CreateProjectResponse, type FeatureFlags } from '@targus/core';
 import { env } from 'cloudflare:workers';
 import type { Hono } from 'hono';
 
@@ -7,6 +7,7 @@ import { createApp } from '../../src/app.ts';
 import { createWorkerDeps } from '../../src/cloudflare/worker-deps.ts';
 import type { AppDeps } from '../../src/composition.ts';
 import type { Observability } from '../../src/middleware/request-log.ts';
+import { knowsOrgs } from './github-recorder.ts';
 import { fakeObservability } from './logs.ts';
 
 /** The admin token the route tests run with (wrangler.jsonc sets none). */
@@ -20,8 +21,22 @@ const testDeps = createWorkerDeps({
   ADMIN_TOKEN: adminToken,
   SESSION_SECRET: sessionSecret,
 });
+
+/** The configuration the route tests run with, to change one part of it. */
+export const workerConfig = testDeps.config;
+
 // Route tests keep request lines in memory instead of printing one per request.
 const defaultApp = createApp(testDeps, fakeObservability());
+
+/** The login of the org that D1 has on an installation, the newest when tests share the id. */
+async function loginOnInstallation(installationId: number): Promise<string | undefined> {
+  const login = await env.DB.prepare(
+    'SELECT github_org FROM orgs WHERE installation_id = ? ORDER BY rowid DESC LIMIT 1',
+  )
+    .bind(installationId)
+    .first<string>('github_org');
+  return login ?? undefined;
+}
 
 /**
  * The real app with some dependencies replaced, e.g. a GitHub client that knows members.
@@ -31,6 +46,9 @@ export function appWith(
   overrides: Partial<AppDeps>,
   observe: Observability = fakeObservability(),
 ): Hono<AppEnv> {
+  if (overrides.github !== undefined && knowsOrgs(overrides.github)) {
+    overrides.github.nameAccounts(loginOnInstallation);
+  }
   return createApp({ ...testDeps, ...overrides }, observe);
 }
 
@@ -43,17 +61,33 @@ export function call(
   return Promise.resolve(app.request(`http://targus.test${path}`, init));
 }
 
+/** The real app with some features set otherwise than their defaults (ADR 0048). */
+export function appWithFeatures(
+  features: Partial<FeatureFlags>,
+  overrides: Partial<AppDeps> = {},
+  observe: Observability = fakeObservability(),
+): Hono<AppEnv> {
+  const config = { ...testDeps.config, features: { ...testDeps.config.features, ...features } };
+  return appWith({ ...overrides, config }, observe);
+}
+
 export function bearer(token: string): { authorization: string } {
   return { authorization: `Bearer ${token}` };
 }
 
 /** `POST` JSON with a bearer token. */
-export function postJson(path: string, token: string, body: unknown): Promise<Response> {
-  return call(path, {
+export function postJson(
+  path: string,
+  token: string,
+  body: unknown,
+  app?: Hono<AppEnv>,
+): Promise<Response> {
+  const init = {
     method: 'POST',
     headers: { ...bearer(token), 'content-type': 'application/json' },
     body: JSON.stringify(body),
-  });
+  };
+  return call(path, init, app);
 }
 
 let projectCounter = 0;
@@ -90,7 +124,12 @@ export async function createTestProject(
 
 /** `PUT /api/images/:hash`. */
 export function putImage(token: string, hash: string, bytes: Uint8Array): Promise<Response> {
-  return call(`/api/images/${hash}`, {
+  return putPng(`/api/images/${hash}`, token, bytes);
+}
+
+/** `PUT` a PNG with a project token. */
+export function putPng(path: string, token: string, bytes: Uint8Array): Promise<Response> {
+  return call(path, {
     method: 'PUT',
     headers: { ...bearer(token), 'content-type': 'image/png' },
     body: bytes,

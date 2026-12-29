@@ -4,7 +4,8 @@ import { imageHash, newProject } from '../../test/support/fixtures.ts';
 import { createRecordingGitHub } from '../../test/support/github-recorder.ts';
 import { signInReviewer } from '../../test/support/in-memory-auth.ts';
 import { createTestDeps, type TestDeps } from '../../test/support/in-memory.ts';
-import { pngFixture } from '../../test/support/png.ts';
+import { bytesOf, pngFixture } from '../../test/support/png.ts';
+import { useRenewedAfterMs } from '../ports/image-repository.ts';
 import type { Project } from '../ports/project-repository.ts';
 import { getImage, uploadImage } from './image.service.ts';
 import type { Principal, Reviewer } from './principal.ts';
@@ -37,14 +38,14 @@ describe('uploadImage', () => {
       height: 2,
       lastReferencedAt: deps.clock.now(),
     });
-    expect(await getImage(deps, anyProject, png.hash)).toEqual(png.bytes);
+    expect(await bytesOf(getImage(deps, anyProject, png.hash))).toEqual(png.bytes);
   });
 
   it('is idempotent and touches an image it already has', async () => {
     const { deps, uploader } = await setup();
     const png = await pngFixture(1, 1, 20);
     await uploadImage(deps, uploader, png.hash, png.bytes);
-    deps.clock.advance(1000);
+    deps.clock.advance(useRenewedAfterMs + 1);
 
     expect(await uploadImage(deps, uploader, png.hash, png.bytes)).toEqual({
       hash: png.hash,
@@ -95,7 +96,7 @@ describe('getImage for project tokens', () => {
       code: 'not_found',
       message: `no image ${png.hash}`,
     });
-    expect(await getImage(deps, anyProject, png.hash)).toEqual(png.bytes);
+    expect(await bytesOf(getImage(deps, anyProject, png.hash))).toEqual(png.bytes);
   });
 
   it('serves it once that project has sent the same bytes itself', async () => {
@@ -107,9 +108,9 @@ describe('getImage for project tokens', () => {
       hash: png.hash,
       stored: false,
     });
-    expect(await getImage(deps, { kind: 'project', project: otherTenant }, png.hash)).toEqual(
-      png.bytes,
-    );
+    expect(
+      await bytesOf(getImage(deps, { kind: 'project', project: otherTenant }, png.hash)),
+    ).toEqual(png.bytes);
   });
 
   it('does not count a rejected upload', async () => {
@@ -139,7 +140,7 @@ describe('getImage for reviewers', () => {
     const member = asReviewer(await signInReviewer(deps, 'octocat'));
     const outsider = asReviewer(await signInReviewer(deps, 'outsider'));
 
-    expect(await getImage(deps, member, png.hash)).toEqual(png.bytes);
+    expect(await bytesOf(getImage(deps, member, png.hash))).toEqual(png.bytes);
     for (const [principal, hash] of [
       [member, other.hash],
       [outsider, png.hash],
@@ -165,7 +166,7 @@ describe('getImage for reviewers with many projects', () => {
     await uploadImage(deps, mine, png.hash, png.bytes);
 
     expect(
-      await getImage(deps, asReviewer(await signInReviewer(deps, 'octocat')), png.hash),
+      await bytesOf(getImage(deps, asReviewer(await signInReviewer(deps, 'octocat')), png.hash)),
     ).toEqual(png.bytes);
   });
 
@@ -182,7 +183,7 @@ describe('getImage for reviewers with many projects', () => {
     await uploadImage(deps, last, png.hash, png.bytes);
 
     expect(
-      await getImage(deps, asReviewer(await signInReviewer(deps, 'octocat')), png.hash),
+      await bytesOf(getImage(deps, asReviewer(await signInReviewer(deps, 'octocat')), png.hash)),
     ).toEqual(png.bytes);
   });
 });
@@ -199,7 +200,25 @@ describe('getImage for reviewers and the membership cache', () => {
     const reviewer = await signInReviewer(deps, 'octocat');
     await deps.memberships.set(reviewer.user.id, mine.orgId, true, deps.clock.now());
 
-    expect(await getImage(deps, asReviewer(reviewer), png.hash)).toEqual(png.bytes);
+    expect(await bytesOf(getImage(deps, asReviewer(reviewer), png.hash))).toEqual(png.bytes);
+    expect(github.membershipChecks).toEqual([]);
+  });
+
+  it('reads through the org the reviewer is in before asking again about one that refused them', async () => {
+    const github = createRecordingGitHub(['octocat']);
+    const deps = createTestDeps({ github });
+    const theirs = await deps.projects.create(newProject('no-theirs', { installationId: 2 }));
+    const mine = await deps.projects.create(newProject('yes-mine', { installationId: 1 }));
+    const png = await pngFixture(2, 2, 55);
+    await uploadImage(deps, theirs, png.hash, png.bytes);
+    await uploadImage(deps, mine, png.hash, png.bytes);
+    const reviewer = await signInReviewer(deps, 'octocat');
+    await deps.memberships.set(reviewer.user.id, theirs.orgId, false, deps.clock.now());
+    await deps.memberships.set(reviewer.user.id, mine.orgId, true, deps.clock.now());
+    // A refusal is good for a minute, a membership for an hour.
+    deps.clock.advance(2 * 60 * 1000);
+
+    expect(await bytesOf(getImage(deps, asReviewer(reviewer), png.hash))).toEqual(png.bytes);
     expect(github.membershipChecks).toEqual([]);
   });
 

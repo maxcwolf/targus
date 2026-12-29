@@ -55,6 +55,27 @@ async function rejectsMissingParent({ repository, seed }: MembershipHarness): Pr
   }
 }
 
+async function listsAndForgetsRefusals({ repository, seed }: MembershipHarness): Promise<void> {
+  await seed('mc-user-5', 'mc-org-5');
+  await seed('mc-user-6', 'mc-org-6');
+  await repository.set('mc-user-5', 'mc-org-5', true, at);
+  await repository.set('mc-user-5', 'mc-org-6', false, at);
+  await repository.set('mc-user-6', 'mc-org-6', false, at);
+
+  expect(await repository.listFor('mc-user-5')).toEqual(
+    new Map([
+      ['mc-org-5', { member: true, checkedAt: at }],
+      ['mc-org-6', { member: false, checkedAt: at }],
+    ]),
+  );
+
+  await repository.forgetRefusals('mc-user-5');
+
+  expect([...(await repository.listFor('mc-user-5')).keys()]).toEqual(['mc-org-5']);
+  expect((await repository.listFor('mc-user-6')).size).toBe(1);
+  expect((await repository.listFor('mc-user-none')).size).toBe(0);
+}
+
 /** The contract of `MembershipRepository`, for the D1 adapter and the in-memory double. */
 export function describeMembershipContract(name: string, harness: Harness): void {
   describe(`${name} membership cache`, () => {
@@ -62,5 +83,7 @@ export function describeMembershipContract(name: string, harness: Harness): void
     it('keeps the answers of different users and orgs apart', () => onePerUserAndOrg(harness()));
     it('rejects an answer for a user or an org that does not exist, storing nothing', () =>
       rejectsMissingParent(harness()));
+    it('lists every answer about a user, and forgets only their refusals', () =>
+      listsAndForgetsRefusals(harness()));
   });
 }

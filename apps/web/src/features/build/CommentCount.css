@@ -1,0 +1,19 @@
+.comment-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 10px;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  vertical-align: middle;
+}
+.comment-count.unresolved {
+  color: var(--gold-text);
+}
+@media (width < 640px), (pointer: coarse) {
+  .comment-count {
+    min-height: 28px;
+    padding-inline: var(--space-1);
+  }
+}

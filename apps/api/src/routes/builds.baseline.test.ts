@@ -18,7 +18,8 @@ describe('/api/builds/:id/results baselineHash', () => {
 
     const submitted = await postJson(`/api/builds/${build.id}/results`, token, {
       durationMs: 1,
-      threshold: 0.001,
+      skipped: [],
+      maxDiffPixels: 20,
       results: [Object.fromEntries(result)],
     });
 
@@ -27,14 +28,15 @@ describe('/api/builds/:id/results baselineHash', () => {
   });
 });
 
-/** A main build that accepted `button` as `capture`, and a review of it by a member. */
+/** A first main build, which accepts `button` as `capture`, and a review of it by a member. */
 async function acceptedMainBuild(capture: string) {
-  const main = await projectWithBuild([storyResult('button', { imageHash: capture })]);
+  const main = await projectWithBuild([storyResult('button', { imageHash: capture })], {
+    main: true,
+  });
   const { cookie } = await signIn('octocat');
   const id = main.snapshots[0]?.id ?? '';
   const review = (decision: 'approve' | 'deny') =>
     postAsReviewer(`/api/snapshots/${id}/review`, cookie, { decision });
-  expect((await review('approve')).status).toBe(200);
   return { token: main.token, review };
 }
 
@@ -65,10 +67,12 @@ describe('/api/builds/:id/results when the baseline moves during the run', () =>
       imageHash: capture,
       baselineHash: capture,
       diffRatio: 0,
+      diffPixels: 0,
     };
     const submitted = await postJson(`/api/builds/${opened.build.id}/results`, token, {
       durationMs: 1,
-      threshold: 0.001,
+      skipped: [],
+      maxDiffPixels: 20,
       results: [storyResult('button', pinned)],
     });
 

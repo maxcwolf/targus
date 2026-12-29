@@ -1,0 +1,229 @@
+.snapshots {
+  /* About the height of a story's row, to leave room for the ones not rendered yet. */
+  --row-h: 61px;
+  /* How many those are; each stretch of them sets its own number. */
+  --rows: 0;
+  /* The picture and the gap after it: the text wraps beside it. */
+  --thumb-w: calc(36px + var(--space-3));
+}
+.snapshots:focus-visible {
+  outline-offset: -2px;
+}
+.snap-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: var(--fs-md);
+}
+.snap-table thead th {
+  padding: var(--space-2) var(--space-4);
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  line-height: 16px;
+  text-align: left;
+  font-size: var(--fs-xs);
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--lighter);
+}
+.snap-table td {
+  padding: 7px var(--space-4);
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+.snap-table tbody tr:hover td {
+  background: var(--fill);
+}
+.group-row td {
+  background: var(--subtle);
+}
+.group-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+  color: var(--text);
+  text-align: left;
+}
+.group-toggle svg {
+  flex: none;
+  transform: rotate(-90deg);
+  transition: transform 0.12s;
+  color: var(--lighter);
+}
+.group-toggle.open svg {
+  transform: none;
+}
+.group-title {
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+.group-count {
+  white-space: nowrap;
+}
+.snap-table .rows-to-come td {
+  height: calc(var(--rows) * var(--row-h));
+  padding: 0;
+}
+.snap-table .story-cell {
+  padding-left: 34px;
+  overflow-wrap: anywhere;
+}
+.snap-table .story-row .story-cell {
+  padding-left: calc(34px + var(--thumb-w));
+}
+.snap-table .under-story .story-cell {
+  padding-left: calc(58px + var(--thumb-w));
+}
+.story-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-right: 10px;
+  margin-left: calc(-1 * var(--thumb-w));
+  color: var(--text);
+  font-weight: 700;
+  vertical-align: middle;
+}
+.under-story .story-link {
+  font-weight: 600;
+}
+.variants-name {
+  margin-right: 10px;
+  font-weight: 700;
+}
+.row-thumb {
+  flex: none;
+  display: block;
+  width: 36px;
+  height: 46px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--fill);
+  overflow: hidden;
+}
+.row-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--capture);
+  object-fit: cover;
+  object-position: top;
+}
+.row-thumb.gone {
+  opacity: 0.45;
+}
+.story-note {
+  display: -webkit-box;
+  max-width: 90ch;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+/* Who quarantined the story, when and why: never cut short. */
+.story-note.whole {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.story-note.error-text {
+  -webkit-line-clamp: 4;
+  color: var(--negative-text);
+}
+.story-id {
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  color: var(--lighter);
+  margin-right: 10px;
+}
+.diff-ratio {
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  color: var(--lighter);
+}
+.snap-table .status-column {
+  width: 140px;
+}
+.snap-table .actions-cell {
+  width: 190px;
+  text-align: right;
+  white-space: nowrap;
+}
+/* The arrow lines up with the icons beside it, whatever they are wrapped in. */
+.actions-cell .tooltip-anchor {
+  vertical-align: middle;
+}
+/* No room beside the name; the story's own page has it. */
+@media (width < 1024px) {
+  .story-id {
+    display: none;
+  }
+}
+/* A story is two lines: its name over its status, with the decision to the right of both. */
+@media (width < 640px) {
+  .snapshots {
+    --row-h: 91px;
+  }
+  .snap-table,
+  .snap-table tbody {
+    display: block;
+  }
+  .snap-table thead {
+    display: none;
+  }
+  .snap-table tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    padding: var(--space-2) var(--space-3);
+    border-bottom: 1px solid var(--border);
+  }
+  .snap-table tbody tr:hover,
+  .group-row {
+    background: var(--subtle);
+  }
+  .snap-table td,
+  .snap-table tbody tr:hover td {
+    padding: 2px 0;
+    border: 0;
+    background: none;
+  }
+  .snap-table .story-cell {
+    padding-left: 0;
+  }
+  .snap-table .story-row .story-cell {
+    padding-left: var(--thumb-w);
+  }
+  .snap-table .under-story .story-cell {
+    padding-left: calc(var(--space-3) + var(--thumb-w));
+  }
+  /* Under the picture, too, the status lines up with the name. */
+  .snap-table .story-row td:nth-child(2) {
+    padding-left: var(--thumb-w);
+  }
+  .snap-table .under-story td:nth-child(2) {
+    padding-left: calc(var(--space-3) + var(--thumb-w));
+  }
+  .snap-table .rows-to-come {
+    display: block;
+    padding: 0;
+  }
+  .snap-table .rows-to-come td {
+    display: block;
+  }
+  .snap-table .actions-cell {
+    grid-area: 1 / 2 / span 2;
+    width: auto;
+  }
+  /* The story's name opens it too. */
+  .actions-cell .open-snapshot {
+    display: none;
+  }
+}

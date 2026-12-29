@@ -2,7 +2,20 @@
 
 ## Status
 
-accepted
+accepted, amended by [0062](0062-a-device-capture-holds-the-simulator-still.md),
+[0065](0065-a-capture-proves-what-it-shows.md) and
+[0069](0069-several-devices-share-one-run-and-one-port.md)
+
+## Amended by
+
+When a story opened a native dialog the CLI ends the app and launches it again. That disconnect is
+not a crash.
+
+Once the capture has begun, a story that ends the app is recorded as an error and the capture goes on in
+a new app (ADR 0065). An app that dies at launch, or with three stories in a row, still stops it.
+
+A run can capture several devices, or one on several simulators (ADR 0069). An app that stops the
+capture ends that of its device, on all of that device's simulators, and no other's.
 
 ## Date
 

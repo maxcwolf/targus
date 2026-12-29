@@ -2,7 +2,15 @@
 
 ## Status
 
-accepted
+accepted, amended by [0055](0055-a-few-pixels-not-a-share-of-the-image.md)
+
+## Amended by
+
+The server still owns the limit, and the CLI still judges with it and sends it back. What the limit
+is has changed ([ADR 0055](0055-a-few-pixels-not-a-share-of-the-image.md)): a number of
+differing pixels, `maxDiffPixels`, instead of the ratio `threshold`; `MAX_DIFF_PIXELS` instead of
+`DIFF_THRESHOLD`; and `targus compare --max-diff-pixels` instead of `--threshold`. A project can set
+its own.
 
 ## Date
 

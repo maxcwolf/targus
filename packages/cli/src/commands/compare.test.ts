@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -65,6 +66,15 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
+/** The page shows the images of `changed--story` and how much of it differs, with no remote file. */
+async function expectReportPage(file: string): Promise<void> {
+  const html = await readFile(file, 'utf8');
+  expect(html).toContain('src="../baseline/changed--story.png"');
+  expect(html).toContain('src="changed--story.diff.png"');
+  expect(html).toContain('1 px changed');
+  expect(html).not.toMatch(/https?:\/\//);
+}
+
 describe('runCompare', () => {
   it('writes report.json, report.html and a diff PNG per changed story', async () => {
     const baseline = await writeCapture('baseline', {
@@ -81,7 +91,7 @@ describe('runCompare', () => {
     const lines: string[] = [];
 
     await runCompare(
-      { current, baseline, out, threshold: 0.001 },
+      { current, baseline, out, maxDiffPixels: 0 },
       { ...defaultCompareDeps, log: (line) => lines.push(line) },
     );
 
@@ -92,11 +102,12 @@ describe('runCompare', () => {
     ]);
     const report = JSON.parse(await readFile(path.join(out, 'report.json'), 'utf8')) as unknown;
     expect(report).toEqual({
-      threshold: 0.001,
+      maxDiffPixels: 0,
       counts: { changed: 1, new: 1, removed: 1, unchanged: 1, unstable: 0, errored: 0 },
       changed: [
         {
           id: 'changed--story',
+          diffPixels: 1,
           ratio: 0.0625,
           baseline: '../baseline/changed--story.png',
           current: '../current/changed--story.png',
@@ -105,37 +116,51 @@ describe('runCompare', () => {
       ],
       new: [{ id: 'new--story' }],
       removed: [{ id: 'gone--story' }],
-      unchanged: [{ id: 'same--story', ratio: 0 }],
+      unchanged: [{ id: 'same--story', diffPixels: 0, ratio: 0 }],
       unstable: [],
       errored: [],
     });
-    const html = await readFile(path.join(out, 'report.html'), 'utf8');
-    expect(html).toContain('src="../baseline/changed--story.png"');
-    expect(html).toContain('src="changed--story.diff.png"');
-    expect(html).toContain('6.250% changed');
-    expect(html).not.toMatch(/https?:\/\//);
+    await expectReportPage(path.join(out, 'report.html'));
     expect(lines[0]).toBe('1 changed, 1 new, 1 removed, 1 unchanged, 0 unstable, 0 errored');
   });
 });
 
 describe('runCompare with a size change', () => {
+  it('links to files whose names hold escaped characters', async () => {
+    const name = 's@50%25 dark #1';
+    const baseline = await writeCapture('baseline', { [name]: encodeSolidPng(4, 4, white) });
+    const current = await writeCapture('current', { [name]: encodeSolidPng(4, 4, red) });
+    const out = path.join(dir, 'report');
+    await runCompare(
+      { current, baseline, out, maxDiffPixels: 0 },
+      { ...defaultCompareDeps, log: () => undefined },
+    );
+    const html = await readFile(path.join(out, 'report.html'), 'utf8');
+    const sources = [...html.matchAll(/src="([^"]+)"/g)].map(([, src = '']) => src);
+    expect(sources).toHaveLength(3);
+    for (const src of sources) {
+      const file = new URL(src, pathToFileURL(`${out}/`));
+      await expect(readFile(file)).resolves.toBeInstanceOf(Buffer);
+    }
+  });
+
   it('diffs the images on a padded canvas and writes the diff image', async () => {
     const baseline = await writeCapture('baseline', { s: encodeSolidPng(4, 4, white) });
     const current = await writeCapture('current', { s: encodeSolidPng(4, 5, white) });
     const out = path.join(dir, 'report');
 
     const comparison = await runCompare(
-      { current, baseline, out, threshold: 0.001 },
+      { current, baseline, out, maxDiffPixels: 20 },
       { ...defaultCompareDeps, log: () => undefined },
     );
 
-    // The added row of 4 pixels is the only change on the 4 x 5 canvas.
-    expect(comparison.changed).toMatchObject([{ id: 's', ratio: 0.2 }]);
+    // The added row of 4 pixels is under the limit, but a size change is always a change.
+    expect(comparison.changed).toMatchObject([{ id: 's', diffPixels: 4, ratio: 0.2 }]);
     expect(comparison.changed[0]?.diffPng).toBeInstanceOf(Uint8Array);
     expect(await readdir(out)).toContain('s.diff.png');
     const html = await readFile(path.join(out, 'report.html'), 'utf8');
     expect(html).toContain('src="s.diff.png"');
-    expect(html).toContain('20.000% changed');
+    expect(html).toContain('4 px changed');
   });
 });
 
@@ -146,8 +171,11 @@ describe('runCompare without a diff image', () => {
     const out = path.join(dir, 'report');
 
     await runCompare(
-      { current, baseline, out, threshold: 0.001 },
-      { compareImages: () => ({ ratio: 1, diffPng: null }), log: () => undefined },
+      { current, baseline, out, maxDiffPixels: 20 },
+      {
+        compareImages: () => ({ ratio: 1, diffPixels: 100, sizeChanged: false, diffPng: null }),
+        log: () => undefined,
+      },
     );
 
     expect(await readdir(out)).not.toContain('s.diff.png');

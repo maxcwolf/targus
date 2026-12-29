@@ -49,6 +49,37 @@ async function listsOldestFirst({ repository, seedProject }: ApprovalHarness): P
   expect(await repository.listForProject('project-none')).toEqual([]);
 }
 
+async function listsOnlyTheChangesAsked(harness: ApprovalHarness): Promise<void> {
+  const { repository, seedProject } = harness;
+  const [projectId, otherId] = [await seedProject('ac-from'), await seedProject('ac-from-other')];
+  const later = approvalOf(projectId, { approvedAt: '2026-01-03T00:00:00.000Z' });
+  const earlier = approvalOf(projectId, { toHash: imageHash('3') });
+  const fresh = approvalOf(projectId, { fromHash: null, approvedAt: '2026-01-02T00:00:00.000Z' });
+  const dark = approvalOf(projectId, { variant: 'dark' });
+  const others = [
+    approvalOf(projectId, { fromHash: imageHash('4') }),
+    approvalOf(projectId, { storyId: 'other' }),
+    approvalOf(otherId),
+  ];
+  for (const [index, approval] of [later, earlier, fresh, dark, ...others].entries()) {
+    await repository.create(`ac-from-${String(index)}`, approval);
+  }
+  const card = { storyId: 'card', variant: 'default' };
+
+  expect(await repository.listFrom(projectId, [{ ...card, fromHash: imageHash('1') }])).toEqual([
+    earlier,
+    later,
+  ]);
+  expect(
+    await repository.listFrom(projectId, [
+      { ...card, fromHash: null },
+      { ...card, variant: 'dark', fromHash: imageHash('1') },
+      { storyId: 'unknown', variant: 'default', fromHash: null },
+    ]),
+  ).toEqual([dark, fresh]);
+  expect(await repository.listFrom(projectId, [])).toEqual([]);
+}
+
 async function keepsFirstOfPair({ repository, seedProject }: ApprovalHarness): Promise<void> {
   const projectId = await seedProject('ac-dup');
   const changed = approvalOf(projectId);
@@ -120,6 +151,8 @@ export function describeApprovalContract(name: string, harness: Harness): void {
   describe(`${name} approvals`, () => {
     it('lists the approvals of one project oldest first, ties by id', () =>
       listsOldestFirst(harness()));
+    it('lists the approvals of the changes asked for, and no others', () =>
+      listsOnlyTheChangesAsked(harness()));
     it('keeps the first approval of a hash pair, a null fromHash included', () =>
       keepsFirstOfPair(harness()));
     it('ignores an approval whose id is taken', () => ignoresTakenId(harness()));

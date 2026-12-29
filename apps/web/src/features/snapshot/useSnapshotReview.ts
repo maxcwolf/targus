@@ -1,150 +1,224 @@
 import { useNavigate } from '@tanstack/react-router';
-import type { BuildWithSummary, ReviewDecision, Snapshot } from '@targus/core/browser';
-import { type RefObject, useEffect, useRef } from 'react';
+import type { BuildWithSummary, Snapshot } from '@targus/core/browser';
 
 import {
-  componentTitle,
+  fullStoryName,
   isReviewable,
-  navigationList,
+  isUnreviewed,
+  reviewedFilter,
   type SnapshotFilter,
-  storyName,
 } from '../build/index.ts';
-import { useReview } from './useReview.ts';
-import { useHotkeys } from './useHotkeys.ts';
+import { hasUnsentComment } from '../comments/index.ts';
+import { isTyping, useHotkeys } from '../../components/useHotkeys.ts';
+import type { CommentsPanelState } from './useCommentsPanel.ts';
+import { type SnapshotReviewState, useReview } from './useReview.ts';
+import type { ReviewQueue } from './useReviewQueue.ts';
+import { useShownId } from './useShownId.ts';
+import type { ImagesState } from './useViewer.ts';
 
 export interface SnapshotReviewInput {
   readonly item: BuildWithSummary;
   readonly snapshots: readonly Snapshot[];
   readonly snapshot: Snapshot;
-  readonly filter: SnapshotFilter;
-  /** Whether every image on screen for `snapshot` has loaded: no decision on unseen pixels. */
-  readonly imagesLoaded: boolean;
-  readonly notify: (message: string) => void;
+  readonly queue: ReviewQueue;
+  /** Whether the images of `snapshot` have been on screen: no decision on unseen pixels. */
+  readonly images: ImagesState;
+  /** Null while comments are off. */
+  readonly comments: CommentsPanelState | null;
+  /** Says what happened; `unexplainedId` is the snapshot that was denied without a reason. */
+  readonly notify: (message: string, unexplainedId?: string) => void;
 }
 
-const isPending = (s: Snapshot): boolean => isReviewable(s) && s.review === 'pending';
-
-/** In the Unreviewed filter, the next snapshot after `index` that still waits on a decision. */
-function advanceTarget(
-  list: readonly Snapshot[],
-  index: number,
-  filter: SnapshotFilter,
-): Snapshot | undefined {
-  return filter === 'unreviewed' ? list.slice(index + 1).find(isPending) : undefined;
+/** Why the snapshot cannot be decided right now, in words for the reviewer; null when it can. */
+function whyBlocked(snapshot: Snapshot, images: ImagesState): string | null {
+  if (!isReviewable(snapshot)) return 'This story has nothing to review';
+  if (images === 'failed') return 'An image did not load: try it again first';
+  if (images === 'loading') return 'Waiting for the images to load';
+  return null;
 }
 
-/** The id of the snapshot on screen, or null once the page has gone, for async callbacks. */
-function useShownId(snapshotId: string): RefObject<string | null> {
-  const shown = useRef<string | null>(null);
-  useEffect(() => {
-    shown.current = snapshotId;
-    return () => {
-      shown.current = null;
-    };
-  }, [snapshotId]);
-  return shown;
-}
-
-/**
- * Whether the snapshot can be decided now: reviewable, its build finished, its images seen, and
- * no decision on it already in flight (two in flight could settle in either order).
- */
-function canDecide(
-  item: BuildWithSummary,
-  snapshot: Snapshot,
-  imagesLoaded: boolean,
-  inFlight: boolean,
-): boolean {
-  return isReviewable(snapshot) && item.build.status !== 'in_progress' && imagesLoaded && !inFlight;
-}
+const verbs = { approve: 'Approved', deny: 'Denied' } as const;
 
 /** The decision keys act once per press: holding one must not decide snapshot after snapshot. */
-const decisionKeys: readonly string[] = ['a', 'd'];
+const decisionKeys: readonly string[] = ['a', 'd', 'u'];
 
-/** j/k and ←/→ move (and repeat while held), a/d decide, Esc goes back to the build. */
-function useShortcuts(
-  move: (target: 'next' | 'previous') => void,
-  decide: (decision: ReviewDecision) => void,
-  back: () => void,
-): void {
-  const next = (): void => {
-    move('next');
+/** Approve or deny: what is decided on the images on screen. */
+type Verdict = keyof typeof verbs;
+
+/** j/k and ←/→ move (and repeat while held), a/d decide, u undoes, Esc goes back. */
+function useShortcuts(actions: {
+  readonly next: () => void;
+  readonly previous: () => void;
+  readonly decide: (decision: Verdict) => Promise<boolean>;
+  readonly undo: () => void;
+  readonly back: () => void;
+  /** While true the keys do nothing. */
+  readonly isWaiting: () => boolean;
+}): void {
+  const { decide, isWaiting } = actions;
+  const unlessWaiting = (action: () => void) => () => {
+    if (!isWaiting()) action();
   };
-  const previous = (): void => {
-    move('previous');
-  };
+  const next = unlessWaiting(actions.next);
+  const previous = unlessWaiting(actions.previous);
   useHotkeys(
     {
       j: next,
       ArrowRight: next,
       k: previous,
       ArrowLeft: previous,
-      a: () => {
-        decide('approve');
-      },
-      d: () => {
-        decide('deny');
-      },
-      Escape: back,
+      a: unlessWaiting(() => void decide('approve')),
+      d: unlessWaiting(() => void decide('deny')),
+      u: unlessWaiting(actions.undo),
+      Escape: actions.back,
     },
     decisionKeys,
   );
 }
 
-/**
- * The review mutation, prev/next within the filter and the review shortcuts for one snapshot.
- * In the Unreviewed filter a decision moves on to the next snapshot still pending, if any.
- */
-export function useSnapshotReview({
-  item,
-  snapshots,
-  snapshot,
-  filter,
-  imagesLoaded,
-  notify,
-}: SnapshotReviewInput) {
-  const buildId = item.build.id;
+/** To another snapshot of the review, and back to the build, which marks the one on screen. */
+function useMoves(buildId: string, filter: SnapshotFilter, snapshot: Snapshot) {
   const navigate = useNavigate();
-  const review = useReview(buildId, snapshot.id);
-  const shown = useShownId(snapshot.id);
-  const list = navigationList(snapshots, filter, snapshot.id);
-  const index = list.findIndex((candidate) => candidate.id === snapshot.id);
-  const previous = list[index - 1];
-  const next = list[index + 1];
-  const canReview = canDecide(item, snapshot, imagesLoaded, review.isPending);
-
-  const goTo = (target: Snapshot | undefined): void => {
-    if (!target) return;
-    void navigate({
-      to: '/builds/$buildId/snapshots/$snapshotId',
-      params: { buildId, snapshotId: target.id },
-      search: { filter },
-    });
+  return {
+    goTo: (target: Snapshot | undefined): void => {
+      if (!target) return;
+      void navigate({
+        to: '/builds/$buildId/snapshots/$snapshotId',
+        params: { buildId, snapshotId: target.id },
+        search: { filter },
+      });
+    },
+    goBack: (backFilter: SnapshotFilter): void => {
+      void navigate({
+        to: '/builds/$buildId',
+        params: { buildId },
+        search: { filter: backFilter },
+        hash: snapshot.id,
+      });
+    },
   };
-  const decide = (decision: ReviewDecision): void => {
-    if (!canReview) return;
-    const advanceTo = advanceTarget(list, index, filter);
-    const verb = decision === 'approve' ? 'Approved' : 'Denied';
-    const message = `${verb} ${componentTitle(snapshot)} / ${storyName(snapshot)}`;
-    // A promise rather than callbacks passed to mutate(), which TanStack Query skips once the
-    // observer has moved on. The cache is already updated when this resolves: toast, then go,
-    // unless the reviewer has meanwhile moved to another snapshot or left the page.
-    review.decide(decision).then(
+}
+
+/** Takes back the decision `undoable` has, and goes back to it when it is another snapshot. */
+function useUndo(input: {
+  readonly undoable: Snapshot | undefined;
+  readonly review: SnapshotReviewState;
+  readonly notify: (message: string) => void;
+  readonly goTo: (snapshot: Snapshot) => void;
+  /** Whether the page may go to another snapshot by itself. */
+  readonly mayMove: () => boolean;
+}): () => void {
+  const { undoable, review, notify, goTo, mayMove } = input;
+  return () => {
+    if (!undoable || review.isPending) {
+      notify(undoable ? 'Still saving the last decision' : 'No decision to undo');
+      return;
+    }
+    // Its images need not have been on screen: this decides nothing about them.
+    review.decide(undoable.id, 'undo').then(
       () => {
-        notify(message);
-        if (shown.current === snapshot.id) goTo(advanceTo);
+        notify(`${fullStoryName(undoable)} is unreviewed again`);
+        if (mayMove()) goTo(undoable);
       },
-      () => undefined, // FailedDecisions lists the failure, wherever the reviewer is by then
+      () => undefined, // FailedDecisions lists the failure
     );
   };
-  useShortcuts(
-    (direction) => {
-      goTo(direction === 'next' ? next : previous);
+}
+
+/**
+ * What is said of a decision that was stored. `last`: it was the last one to make. `unsent`: it left the
+ * reviewer where they were, since they have not sent the comment they wrote there.
+ */
+function messageOf(
+  snapshot: Snapshot,
+  decision: Verdict,
+  about: { readonly reason: string | undefined; readonly last: boolean; readonly unsent: boolean },
+): string {
+  const name = fullStoryName(snapshot);
+  const isAddition = about.reason !== undefined && snapshot.review === 'denied';
+  return [
+    isAddition ? `Added the reason to ${name}` : `${verbs[decision]} ${name}`,
+    ...(about.last ? ['All changes reviewed'] : []),
+    ...(about.unsent ? ['Your comment is not sent yet'] : []),
+  ].join('. ');
+}
+
+/**
+ * Approves or denies the snapshot. In the Unreviewed filter that moves on to the next one still pending, if
+ * any. Resolves to whether the decision was stored. The `reason` is that of a denial.
+ */
+function useDecide(
+  input: SnapshotReviewInput & {
+    readonly blocked: string | null;
+    readonly review: SnapshotReviewState;
+    readonly goTo: (snapshot: Snapshot | undefined) => void;
+    readonly mayMove: () => boolean;
+  },
+): (decision: Verdict, reason?: string) => Promise<boolean> {
+  const { snapshots, snapshot, queue, comments, notify, blocked, review, goTo, mayMove } = input;
+  const { filter, nextPending } = queue;
+  return (decision, reason) => {
+    if (blocked !== null || review.isPending) {
+      notify(blocked ?? 'Still saving the last decision');
+      return Promise.resolve(false);
+    }
+    const last = !snapshots.some((other) => other.id !== snapshot.id && isUnreviewed(other));
+    // A promise rather than callbacks passed to mutate(), which TanStack Query skips once the
+    // observer has moved on. The cache is already updated when this resolves: toast, then go.
+    return review.decide(snapshot.id, decision, reason).then(
+      () => {
+        const isMoving = filter === 'unreviewed' && nextPending !== undefined && mayMove();
+        const unsent = isMoving && comments !== null && hasUnsentComment(snapshot.id, reason);
+        const isUnexplained = decision === 'deny' && reason === undefined && comments !== null;
+        notify(
+          messageOf(snapshot, decision, { reason, last, unsent }),
+          isUnexplained ? snapshot.id : undefined,
+        );
+        queue.noteDecision(snapshot.id);
+        if (isMoving && !unsent) goTo(nextPending);
+        return true;
+      },
+      () => false, // FailedDecisions lists the failure, wherever the reviewer is by then
+    );
+  };
+}
+
+/** The review mutation, prev/next within the queue and the review shortcuts for one snapshot. */
+export function useSnapshotReview(input: SnapshotReviewInput) {
+  const { item, snapshots, snapshot, queue, images, comments, notify } = input;
+  const { list, index, filter } = queue;
+  const buildId = item.build.id;
+  const { goTo, goBack } = useMoves(buildId, filter, snapshot);
+  const review = useReview(buildId, snapshot.id);
+  const shown = useShownId(snapshot.id);
+  const previous = list[index - 1];
+  const next = list[index + 1];
+  const blocked = whyBlocked(snapshot, images);
+  // The box was asked for and is not there yet: what is typed already is meant for it.
+  const isWaiting = (): boolean => comments?.isOpening() === true;
+  // Whether the page may go to another snapshot by itself. Not once the reviewer has moved on or left,
+  // and never while they write: the letters that were to be text would decide the next story.
+  const mayMove = (): boolean => shown.current === snapshot.id && !isTyping() && !isWaiting();
+  const undo = useUndo({ undoable: queue.undoable, review, notify, goTo, mayMove });
+  const decide = useDecide({ ...input, blocked, review, goTo, mayMove });
+  // Nothing is unreviewed once finished: show what was decided instead of an empty list.
+  const backFilter = queue.finished && filter === 'unreviewed' ? reviewedFilter(snapshots) : filter;
+  useShortcuts({
+    next: () => {
+      goTo(next);
+    },
+    previous: () => {
+      goTo(previous);
     },
     decide,
-    () => {
-      void navigate({ to: '/builds/$buildId', params: { buildId }, search: { filter } });
+    undo,
+    back: () => {
+      if (comments?.open) comments.close();
+      else goBack(backFilter);
     },
-  );
-  return { review, list, index, previous, next, canReview, decide };
+    isWaiting,
+  });
+  return { review, previous, next, blocked, decide, undo, backFilter };
 }
+
+export type SnapshotReview = ReturnType<typeof useSnapshotReview>;

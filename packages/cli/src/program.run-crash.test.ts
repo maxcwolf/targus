@@ -15,14 +15,17 @@ import { WebSocket } from 'ws';
 import type { Exec } from './adapters/exec.adapter.ts';
 import type { GitMetadata } from './adapters/git.adapter.ts';
 import { WsStorybookChannel } from './adapters/ws-channel.adapter.ts';
+import { writeFakeApp } from './capture/app-bundle.fake.ts';
 import { crashReportDir } from './capture/app-watch.ts';
 import { encodeSolidPng } from './capture/solid-png.fake.ts';
-import { runCapture } from './commands/capture.ts';
+import { portOf } from './commands/capture.fake.ts';
+import { captureDevices } from './commands/capture-devices.ts';
 import { runRun, type RunCommandDeps } from './commands/run.ts';
 import { loadConfig } from './config.ts';
 import { failureExitCode } from './errors/exit-codes.ts';
 import { createProgram } from './program.ts';
 import { createFakeTargusApi, type FakeTargusApi } from './run/targus-api.fake.ts';
+import { fakeMac } from './run/this-mac.fake.ts';
 
 /**
  * `targus run` when the app under test crashes, from argv to exit code and stderr: the real
@@ -33,7 +36,10 @@ const git: GitMetadata = {
   fetchBase: () => Promise.resolve(),
   headSha: () => Promise.resolve('a'.repeat(40)),
   currentBranch: () => Promise.resolve('feature/button'),
+  folder: () => Promise.resolve(''),
+  filesAt: () => Promise.resolve([]),
   isShallow: () => Promise.resolve(false),
+  headParents: () => Promise.resolve([]),
   resolveCommit: () => Promise.resolve('b'.repeat(40)),
   mergeBase: () => Promise.resolve('b'.repeat(40)),
   firstParentAncestors: () => Promise.resolve([]),
@@ -62,22 +68,24 @@ function deps(app: AppScript): RunCommandDeps {
     app(port);
   };
   return {
+    ...fakeMac,
     exec,
     clock: createFakeClock(),
     ids: createFakeIdGenerator('run'),
     log,
-    capture: (options) =>
-      runCapture(options, {
+    captureDevices: (requests) =>
+      captureDevices(requests, {
         exec,
         clock: createFakeClock(),
         sleep: () => Promise.resolve(),
         log,
-        openChannel: async (_port, connectTimeoutMs) => {
+        openPort: async ({ connectTimeoutMs }) => {
           const channel = await WsStorybookChannel.listen({ port: 0, connectTimeoutMs });
           port = channel.port;
-          return channel;
+          return portOf(channel);
         },
         createDriver: () => driver,
+        describeSimulator: () => Promise.resolve(null),
         appPollMs: 10,
       }),
     makeTempDir: () => Promise.resolve(path.join(dir, 'tmp-capture')),
@@ -85,14 +93,16 @@ function deps(app: AppScript): RunCommandDeps {
     createGit: () => git,
     captureWeb: () => Promise.reject(new Error('no web capture in this test')),
     loadProjectConfig: () => Promise.resolve(null),
-    simulatorName: () => Promise.resolve('iPhone 16'),
-    checkApp: (_app, bundleId) => Promise.resolve(bundleId ?? 'co.example'),
   };
 }
 
 async function targus(runDeps: RunCommandDeps): Promise<{ exitCode: number; stderr: string }> {
   let stderr = '';
+  let exitCode = 0;
   const program = createProgram({
+    setExitCode: (code) => {
+      exitCode = code;
+    },
     loadConfig: () => loadConfig({ TARGUS_API_URL: 'https://targus.test', TARGUS_TOKEN: 't' }),
     debug: false,
     runners: { run: (options, config) => runRun(options, config, runDeps) },
@@ -108,7 +118,7 @@ async function targus(runDeps: RunCommandDeps): Promise<{ exitCode: number; stde
   const flags = ['co.example', '--device-name', 'X', '--connect-timeout', '600000'];
   try {
     await program.parseAsync([...args, ...flags], { from: 'user' });
-    return { exitCode: 0, stderr };
+    return { exitCode, stderr };
   } catch (error) {
     if (error instanceof CommanderError) return { exitCode: error.exitCode, stderr };
     throw error;
@@ -125,11 +135,18 @@ function scriptedApp(crashOn: string | null): AppScript {
     };
     socket.on('message', (data: Buffer) => {
       const { type, args } = JSON.parse(data.toString('utf8')) as AppEvent;
-      if (type === 'RN_GET_INDEX') send('RN_GET_INDEX_RESPONSE', { index: { entries } });
+      if (type === 'RN_GET_INDEX') {
+        send('RN_GET_INDEX_RESPONSE', { index: { entries } });
+        send('storySpecified', { storyId: 'a--one' });
+        send('targus/storyParameters', { storyId: 'a--one' });
+      }
+      if (type === 'ping') socket.send(JSON.stringify({ type: 'pong' }));
+      if (type === 'targus/isAnimating') send('targus/animating', { animating: false });
       if (type !== 'setCurrentStory') return;
       const storyId = args[0]?.storyId;
       if (storyId !== crashOn) {
         send('storyRendered', storyId);
+        send('targus/storyParameters', { storyId });
         return;
       }
       driver.exitApp();
@@ -145,6 +162,7 @@ interface AppEvent {
 
 beforeEach(async () => {
   dir = await mkdtemp(path.join(tmpdir(), 'targus-run-crash-'));
+  await writeFakeApp(path.join(dir, 'A.app'));
   api = createFakeTargusApi();
   driver = createFakeDeviceDriver();
   driver.queueScreenshots(encodeSolidPng(2, 2, [255, 255, 255, 255]));
@@ -167,24 +185,25 @@ describe('targus run when the app crashes', () => {
 
     expect(exitCode).toBe(failureExitCode);
     expect(stderr).toBe(
-      'error: the app co.example exited before any story was captured, probably a crash at ' +
-        `launch: look for its crash report in ${crashReportDir}\n`,
+      'error: the app co.example exited before any story was captured, probably a crash: look ' +
+        `for its crash report in ${crashReportDir}\n`,
     );
-    expect(api.calls).toEqual([{ method: 'currentProject' }]);
+    expect(api.calls.map(({ method }) => method)).toEqual(['currentProject', 'skipReview']);
+    expect(api.callsOf('skipReview')[0]?.request).toMatchObject({ outcome: 'failed' });
   });
 
-  it('exits 1 as soon as the app dies mid-run, saying how far it got', async () => {
+  it('publishes the other stories when one ends the app, and exits 1 for that one', async () => {
     const { exitCode, stderr } = await targus(deps(scriptedApp('b--two')));
 
+    expect(stderr).toBe('');
     expect(exitCode).toBe(failureExitCode);
-    expect(stderr).toBe(
-      'error: the app co.example exited after 1 of 3 stories, probably a crash: look for its ' +
-        `crash report in ${crashReportDir}; the partial capture was discarded\n`,
-    );
     expect(lines.filter((line) => /^\d\/3 /.test(line))).toEqual([
       '1/3 a--one render=0ms total=0ms',
+      expect.stringMatching(/^2\/3 b--two ERROR the app co\.example exited while it showed b--two/),
+      '3/3 c--three render=0ms total=0ms',
     ]);
-    expect(api.calls).toEqual([{ method: 'currentProject' }]);
+    const [submitted] = api.callsOf('submitResults');
+    expect(submitted?.request.results.map(({ state }) => state)).toEqual(['new', 'error', 'new']);
   });
 
   it('runs to the end when the app stays up', async () => {

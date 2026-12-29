@@ -1,4 +1,4 @@
-import { and, eq, getTableColumns, inArray, sql } from 'drizzle-orm';
+import { and, eq, getTableColumns, inArray, isNotNull, or, sql } from 'drizzle-orm';
 
 import type {
   ApprovalChanges,
@@ -23,8 +23,21 @@ const snapshotColumnCount = Object.keys(getTableColumns(snapshots)).length;
 const approvalColumnCount = Object.keys(getTableColumns(approvals)).length;
 
 /**
+ * Records the new stories of a first build as approvals, from its stored snapshots, under their ids
+ * (`BuildCompletion.firstBuild`).
+ */
+async function approveFirstStories(tx: Transaction, buildId: string): Promise<void> {
+  await tx.execute(
+    sql`INSERT INTO ${approvals} (id, project_id, story_id, variant, to_hash, approved_by, approved_at) SELECT id, project_id, story_id, variant, image_hash, reviewed_by, reviewed_at FROM ${snapshots} WHERE build_id = ${buildId} AND state = 'new' AND reviewed_by IS NOT NULL ON CONFLICT DO NOTHING`,
+  );
+}
+
+/** Of a build that has no results: it waits for them, or was given up on, and still takes them. */
+const awaitsResults = or(eq(builds.status, 'in_progress'), isNotNull(builds.abandonedAt));
+
+/**
  * Store a build's snapshots and move it out of `in_progress`, or write nothing and answer false
- * when it is no longer `in_progress`. A rejected snapshot rolls the whole transaction back.
+ * when it has results already. A rejected snapshot rolls the whole transaction back.
  */
 export function completeWithResults(
   db: PostgresDatabase,
@@ -32,25 +45,32 @@ export function completeWithResults(
   records: readonly SnapshotRecord[],
   completion: BuildCompletion,
 ): Promise<boolean> {
-  const { status, tally, completedAt, resultsDigest } = completion;
-  const rows = records.map((record) => toSnapshotRow(buildId, record));
+  const { tally, firstBuild, ...outcome } = completion;
   return db.transaction(async (tx) => {
     const [build] = await tx
-      .select({ status: builds.status })
+      .select({ id: builds.id, projectId: builds.projectId })
       .from(builds)
-      .where(eq(builds.id, buildId))
+      .where(and(eq(builds.id, buildId), awaitsResults))
       .for('update');
-    if (build?.status !== 'in_progress') return false;
+    if (build === undefined) return false;
     // An `in_progress` build has no snapshots, unless its rows came from a D1 database that
     // still had a build wedged by the non-atomic write ADR 0013 replaced.
     await tx.delete(snapshots).where(eq(snapshots.buildId, buildId));
+    const rows = records.map((record) => toSnapshotRow(build, record));
     for (const chunk of chunkForPostgres(rows, snapshotColumnCount)) {
       await tx.insert(snapshots).values(chunk);
     }
+    if (firstBuild) await approveFirstStories(tx, buildId);
     const completed = await tx
       .update(builds)
-      .set({ status, completedAt, resultsDigest, ...tallyColumns(tally) })
-      .where(and(eq(builds.id, buildId), eq(builds.status, 'in_progress')))
+      .set({
+        ...outcome,
+        firstBuild,
+        abandonedAt: null,
+        checkRunId: null,
+        ...tallyColumns(tally),
+      })
+      .where(and(eq(builds.id, buildId), awaitsResults))
       .returning({ id: builds.id });
     return completed.length === 1;
   });
@@ -86,7 +106,7 @@ export function commitReview(
   readVersion: number,
   commit: ReviewCommit,
 ): Promise<boolean> {
-  const { snapshotIds, review, reviewedBy, reviewedAt, status, tally } = commit;
+  const { snapshotIds, review, reviewedBy, reviewedAt, status, tally, checkDueAt } = commit;
   return db.transaction(async (tx) => {
     const [build] = await tx
       .select({ version: builds.reviewVersion })
@@ -103,7 +123,12 @@ export function commitReview(
     await applyApprovalChanges(tx, commit.approvals);
     const folded = await tx
       .update(builds)
-      .set({ status, ...tallyColumns(tally), reviewVersion: sql`${builds.reviewVersion} + 1` })
+      .set({
+        status,
+        checkDueAt,
+        ...tallyColumns(tally),
+        reviewVersion: sql`${builds.reviewVersion} + 1`,
+      })
       .where(and(eq(builds.id, buildId), eq(builds.reviewVersion, readVersion)))
       .returning({ id: builds.id });
     return folded.length === 1;

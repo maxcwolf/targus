@@ -30,7 +30,7 @@ function toMethod(member, source, type) {
 
 /**
  * The methods of interface `type` in `file`, those of the interfaces it extends first, each
- * name once; optional properties are skipped (a redeclared or overloaded method keeps its first position).
+ * name once; optional members are skipped (a redeclared or overloaded method keeps its first position).
  * @param {string} file absolute path
  * @param {string} type
  * @param {(base: string) => PortMethod[]} methodsOfBase methods of an extended interface
@@ -50,10 +50,10 @@ export function portMethods(file, type, methodsOfBase) {
   const inherited = (declaration.heritageClauses ?? [])
     .flatMap((clause) => clause.types)
     .flatMap((base) => methodsOfBase(base.expression.getText(source)));
-  // An optional property (a capability flag such as `supportsModes`) can be left out of an
-  // adapter, so there is nothing to stub.
+  // An optional member (`supportsModes`, `shownStory`) can be left out of an adapter, so there is
+  // nothing to stub.
   const own = declaration.members
-    .filter((member) => !(ts.isPropertySignature(member) && member.questionToken !== undefined))
+    .filter((member) => member.questionToken === undefined)
     .map((member) => toMethod(member, source, type));
   /** @type {Map<string, PortMethod>} */
   const byName = new Map();

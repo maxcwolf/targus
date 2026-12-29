@@ -1,4 +1,4 @@
-import { emptyTally, type StoryResult } from '@targus/core';
+import type { StoryResult } from '@targus/core';
 import { describe, expect, it } from 'vitest';
 
 import type { Project } from '../ports/project-repository.ts';
@@ -32,10 +32,10 @@ async function runBuild(
   });
   const created = await createBuild(deps, project, request);
   await markUploaded(deps.images, project.id, results);
-  const threshold = deps.config.diffThreshold;
   const submitted = await submitResults(deps, project, created.build.id, {
     durationMs: 1,
-    threshold,
+    skipped: [],
+    maxDiffPixels: deps.config.maxDiffPixels,
     results,
   });
   return { created, submitted, snapshots: deps.builds.snapshots.get(created.build.id) };
@@ -45,24 +45,14 @@ async function runBuild(
 async function unstableAfterBaseline(): Promise<{ deps: TestDeps; project: Project }> {
   const deps = createTestDeps();
   const project = await deps.projects.create(newProject('spin'));
-  const first = await runBuild(deps, project, 'a', null, [
-    storyResult('spinner', { imageHash: accepted }),
-  ]);
-  await deps.builds.commitReview(first.created.build.id, 0, {
-    snapshotIds: (first.snapshots ?? []).map((snapshot) => snapshot.id),
-    review: 'approved',
-    reviewedBy: 'octocat',
-    reviewedAt: deps.clock.now(),
-    status: 'accepted',
-    tally: emptyTally,
-    approvals: { record: [], withdraw: [] },
-  });
+  await runBuild(deps, project, 'a', null, [storyResult('spinner', { imageHash: accepted })]);
   const second = await runBuild(deps, project, 'b', 'a', [
     storyResult('spinner', {
       state: 'unstable',
       imageHash: wobbly,
       baselineHash: accepted,
       diffRatio: 0.2,
+      diffPixels: 600_000,
     }),
   ]);
   expect(second.submitted.summary.status).toBe('passed');
@@ -82,6 +72,7 @@ describe('an unstable capture', () => {
         imageHash: wobbly,
         baselineHash: accepted,
         diffRatio: 0.2,
+        diffPixels: 600_000,
       }),
     ]);
 
@@ -98,7 +89,12 @@ describe('an unstable capture', () => {
     const { deps, project } = await unstableAfterBaseline();
 
     const third = await runBuild(deps, project, 'c', 'b', [
-      storyResult('spinner', { imageHash: accepted, baselineHash: accepted, diffRatio: 0 }),
+      storyResult('spinner', {
+        imageHash: accepted,
+        baselineHash: accepted,
+        diffRatio: 0,
+        diffPixels: 0,
+      }),
     ]);
 
     expect(third.submitted.summary.status).toBe('passed');

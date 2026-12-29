@@ -14,10 +14,16 @@ export interface GitMetadata {
   headSha(): Promise<string>;
   /** The checked-out branch, or `null` on a detached `HEAD`. */
   currentBranch(): Promise<string | null>;
+  /** The folder targus runs in, from the root of the repository: `apps/mobile/`, or `''` at the root. */
+  folder(): Promise<string>;
+  /** Every file of commit `sha`, as a path from the root of the repository. */
+  filesAt(sha: string): Promise<readonly string[]>;
   /** Whether the checkout is a shallow clone, whose history stops before the root. */
   isShallow(): Promise<boolean>;
   /** The commit sha `ref` names, or `null` when no such ref exists. */
   resolveCommit(ref: string): Promise<string | null>;
+  /** The parents `HEAD` names, `[]` for a root commit. A shallow clone knows them, though not what they hold. */
+  headParents(): Promise<readonly string[]>;
   /** `git merge-base <baseRef> HEAD`, or `null` when the two share no history. */
   mergeBase(baseRef: string): Promise<string | null>;
   /** First-parent ancestors of `sha`, excluding `sha` itself, nearest first; `[]` for a root commit. */
@@ -80,6 +86,15 @@ export class GitCli implements GitMetadata {
     return branch === 'HEAD' ? null : branch;
   }
 
+  async folder(): Promise<string> {
+    return (await this.git(['rev-parse', '--show-prefix'])).toString('utf8').replace(/\r?\n$/, '');
+  }
+
+  async filesAt(sha: string): Promise<readonly string[]> {
+    const listed = await this.git(['ls-tree', '-r', '-z', '--name-only', '--full-tree', sha]);
+    return listed.toString('utf8').split('\0').slice(0, -1);
+  }
+
   async isShallow(): Promise<boolean> {
     const args = ['rev-parse', '--is-shallow-repository'];
     const answer = await this.single(args);
@@ -92,6 +107,13 @@ export class GitCli implements GitMetadata {
     // `--verify --quiet` exits 1 and prints nothing when the ref does not exist.
     const stdout = await this.gitOrNull(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]);
     return stdout === null ? null : (lines(stdout)[0] ?? null);
+  }
+
+  async headParents(): Promise<readonly string[]> {
+    // Not `rev-parse HEAD^@`: in a shallow clone git acts as if the oldest commit had no parents.
+    const commit = (await this.git(['cat-file', 'commit', 'HEAD'])).toString('utf8');
+    const [header = ''] = commit.split('\n\n');
+    return [...header.matchAll(/^parent ([0-9a-f]+)$/gm)].map(([, sha = '']) => sha);
   }
 
   async mergeBase(baseRef: string): Promise<string | null> {

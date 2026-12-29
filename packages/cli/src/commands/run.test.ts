@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -8,10 +8,12 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Exec } from '../adapters/exec.adapter.ts';
 import type { GitMetadata } from '../adapters/git.adapter.ts';
 import { writeCaptureOutput } from '../capture/manifest.ts';
-import type { CaptureCommandOptions } from './capture.ts';
 import { loadConfig, type CliConfig } from '../config.ts';
 import { fixtureCaptureReport, writeFixtureCapture } from '../fixtures/fixture-capture.ts';
 import { createFakeTargusApi, type FakeTargusApi } from '../run/targus-api.fake.ts';
+import { fakeMac } from '../run/this-mac.fake.ts';
+import type { CaptureCommandOptions } from './capture.ts';
+import { eachDevice } from './run.fake.ts';
 import { runRun, type RunCommandDeps, type RunCommandOptions } from './run.ts';
 
 const head = 'a'.repeat(40);
@@ -23,7 +25,10 @@ function fakeGit(overrides: Partial<GitMetadata> = {}): GitMetadata {
     fetchBase: () => Promise.resolve(),
     headSha: () => Promise.resolve(head),
     currentBranch: () => Promise.resolve('feature/button'),
+    folder: () => Promise.resolve(''),
+    filesAt: () => Promise.resolve([]),
     isShallow: () => Promise.resolve(false),
+    headParents: () => Promise.resolve([]),
     resolveCommit: (ref) => Promise.resolve(ref === 'origin/main' ? mergeBase : null),
     mergeBase: (ref) => Promise.resolve(ref === 'origin/main' ? mergeBase : null),
     firstParentAncestors: () => Promise.resolve([ancestor]),
@@ -39,21 +44,20 @@ let captures: CaptureCommandOptions[];
 function deps(overrides: Partial<RunCommandDeps> = {}): RunCommandDeps {
   const exec: Exec = () => Promise.reject(new Error('no exec in tests'));
   return {
+    ...fakeMac,
     exec,
     clock: createFakeClock(),
     ids: createFakeIdGenerator('run'),
     log: (line) => lines.push(line),
-    capture: async (options) => {
+    captureDevices: eachDevice(async (options) => {
       captures.push(options);
       await writeFixtureCapture(options.out, 'base', options.appearance);
-    },
+    }),
     makeTempDir: () => Promise.resolve(path.join(dir, 'tmp-capture')),
     createApi: () => api,
     createGit: () => fakeGit(),
     captureWeb: () => Promise.reject(new Error('no web capture in this test')),
     loadProjectConfig: () => Promise.resolve(null),
-    simulatorName: () => Promise.resolve('iPhone 16'),
-    checkApp: (_app, bundleId) => Promise.resolve(bundleId ?? 'co.example'),
     ...overrides,
   };
 }
@@ -61,7 +65,6 @@ function deps(overrides: Partial<RunCommandDeps> = {}): RunCommandDeps {
 function options(overrides: Partial<RunCommandOptions> = {}): RunCommandOptions {
   return {
     apiUrl: 'http://localhost:8787',
-    baseBranch: 'main',
     appearance: 'light',
     port: 7007,
     settle: 300,
@@ -107,7 +110,7 @@ describe('runRun --from-capture', () => {
         ...config,
         ci: { CIRCLE_BRANCH: 'feature/x', CIRCLE_PULL_REQUEST: 'https://github.com/o/r/pull/5' },
       },
-      deps({ simulatorName: () => Promise.reject(new Error('should not be called')) }),
+      deps({ findSimulator: () => Promise.reject(new Error('should not be called')) }),
     );
 
     expect(captures).toEqual([]);
@@ -123,9 +126,9 @@ describe('runRun --from-capture', () => {
       idempotencyKey: 'run-1',
     });
     expect(api.callsOf('uploadImage')).toHaveLength(3);
-    expect(output[0]?.counts.new).toBe(3);
+    expect(output.builds[0]?.counts.new).toBe(3);
     expect(lines).toContain('review: https://targus.test/builds/build-1');
-    expect(lines).toContain('check run: 1');
+    expect(lines).toContain(`check: targus/ios on ${head.slice(0, 7)}`);
     expect(lines.some((line) => /^ {2}new +3$/.test(line))).toBe(true);
   });
 });
@@ -144,7 +147,7 @@ describe('runRun --sha', () => {
 
     expect(api.callsOf('createBuild')[0]?.request.sha).toBe(override);
     expect(lines[0]).toBe('project: example-app (example-org/example-app)');
-    expect(lines[2]).toBe('build: build-1');
+    expect(lines).toContain('build: build-1');
   });
 });
 
@@ -165,12 +168,12 @@ describe('runRun --from-capture against baselines', () => {
       deps(),
     );
 
-    expect(output[0]?.results.map((result) => [result.storyId, result.state])).toEqual([
+    expect(output.builds[0]?.results.map((result) => [result.storyId, result.state])).toEqual([
       ['fixture-solid--red', 'unchanged'],
       ['fixture-solid--blue', 'changed'],
       ['fixture-gradient--default', 'new'],
     ]);
-    expect(lines).toContain('check run: none (the project has no GitHub App installation)');
+    expect(lines).toContain('check: none (the project has no GitHub App installation)');
   });
 });
 
@@ -180,7 +183,7 @@ describe('runRun capturing', () => {
 
     expect(captures).toEqual([
       expect.objectContaining({
-        udid: 'SIM',
+        simulator: { udid: 'SIM' },
         app: 'Example.app',
         out: path.join(dir, 'tmp-capture'),
         limit: 2,
@@ -231,8 +234,12 @@ describe('runRun failures', () => {
       /^unauthorized: TARGUS_TOKEN/,
     );
     expect(await codeOf(runRun(options({ deviceName: 'X' }), config, deps()))).toMatch(
-      /^bad_request: pass --udid and --app/,
+      /^bad_request: pass --device and --app/,
     );
+    expect(await codeOf(runRun(options({ fromCapture: dir }), config, deps()))).toMatch(
+      /^bad_request: no manifest.json in .*pass a directory `targus capture` wrote/,
+    );
+    await writeFixtureCapture(dir);
     expect(await codeOf(runRun(options({ fromCapture: dir }), config, deps()))).toMatch(
       /--device-name/,
     );
@@ -243,11 +250,12 @@ describe('runRun failures', () => {
     expect(await codeOf(runRun(fromDir, config, detached))).toMatch(/--branch/);
   });
 
-  it('fails when the simulator name is unknown', async () => {
-    const unknown = deps({ simulatorName: () => Promise.resolve(null) });
+  it('fails when there is no such simulator, also when --device-name says what to call it', async () => {
+    const unknown = deps({ findSimulator: () => Promise.resolve(null) });
 
-    expect(await codeOf(runRun(options({ udid: 'SIM', app: 'A.app' }), config, unknown))).toMatch(
-      /--device-name/,
+    const absent = { udid: 'SIM', app: 'A.app', deviceName: 'iPhone 16' };
+    expect(await codeOf(runRun(options(absent), config, unknown))).toMatch(
+      /^bad_request: no simulator with UDID SIM: `xcrun simctl list devices available` shows/,
     );
     expect(captures).toEqual([]);
   });
@@ -292,22 +300,18 @@ describe('runRun with an empty capture', () => {
       stabilityGapMs: 0,
     };
     const emptyIndex = deps({
-      capture: async (capture) => {
+      captureDevices: eachDevice(async (capture) => {
         captures.push(capture);
         await writeCaptureOutput(capture.out, empty, run);
-      },
+      }),
     });
 
     expect(
       await codeOf(runRun(options({ udid: 'SIM', app: 'A.app' }), config, emptyIndex)),
-    ).toMatch(/^bad_request: the capture had no stories/);
+    ).toMatch(/^bad_request: the story index is empty/);
     expect(captures).toHaveLength(1);
-    expect(api.calls).toEqual([{ method: 'currentProject' }]);
-
-    expect(
-      await codeOf(
-        runRun(options({ udid: 'SIM', app: 'A.app', filter: 'Button' }), config, emptyIndex),
-      ),
-    ).toMatch(/^bad_request: no story matched --filter "Button"/);
+    expect(api.calls.map(({ method }) => method)).toEqual(['currentProject', 'skipReview']);
+    expect(await readdir(dir)).toEqual([]);
+    expect(lines.join('\n')).not.toContain('--from-capture');
   });
 });

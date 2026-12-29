@@ -1,8 +1,21 @@
 import { createAppAuth } from '@octokit/auth-app';
 import { request as octokitRequest } from '@octokit/request';
-import type { CheckRunState, CheckRunTarget, GitHubClient } from '@targus/core';
+import type {
+  AccessibleRepo,
+  CheckRunState,
+  CheckRunTarget,
+  CommentAccessAnswer,
+  GitHubClient,
+  GitHubUserRef,
+  InstallationAccount,
+  PullRequestCommentText,
+  RepoPermission,
+} from '@targus/core';
 
+import { readCommentAccess, writeComment } from './github-comments.ts';
+import { githubFetch } from './github-fetch.ts';
 import { InstallationTokenCache, type InstallationToken } from './installation-token-cache.ts';
+import { retryTransient } from './retry-transient.ts';
 import { systemClock } from './system-clock.adapter.ts';
 
 export interface GitHubAppCredentials {
@@ -38,6 +51,32 @@ function hasStatus(error: unknown, status: number): boolean {
   );
 }
 
+/** The answer of a GitHub call, or null when it answered 404. */
+async function nullOn404<T>(answer: Promise<T>): Promise<T | null> {
+  try {
+    return await answer;
+  } catch (error) {
+    if (hasStatus(error, 404)) return null;
+    throw error;
+  }
+}
+
+/** What GitHub's permission endpoint says; it reports `maintain` as write and `triage` as read. */
+const permissions: readonly RepoPermission[] = ['none', 'read', 'write', 'admin'];
+
+/** GitHub's largest page, and how many pages of an installation's repositories are read. */
+const repoPageSize = 100;
+const maxRepoPages = 10;
+
+/** The id and login of an installation's account; GitHub types it loosely, so it is checked. */
+function accountOf(account: unknown, installationId: number): InstallationAccount {
+  if (typeof account === 'object' && account !== null && 'id' in account && 'login' in account) {
+    const { id, login } = account;
+    if (typeof id === 'number' && typeof login === 'string') return { id, login };
+  }
+  throw new Error(`installation ${String(installationId)} names no account`);
+}
+
 /** Request headers carrying the installation token (Octokit's headers are an open record). */
 interface AuthHeaders {
   [name: string]: string;
@@ -58,6 +97,7 @@ export class OctokitGitHubClient implements GitHubClient {
   private readonly request: Request;
   private readonly auth;
   private readonly cacheKey: string;
+  private readonly appId: string;
 
   constructor(
     credentials: GitHubAppCredentials,
@@ -68,7 +108,7 @@ export class OctokitGitHubClient implements GitHubClient {
     this.request = octokitRequest.defaults({
       baseUrl,
       headers: { 'user-agent': 'targus' },
-      request: { fetch: fetchImpl },
+      request: { fetch: githubFetch(fetchImpl) },
     });
     this.auth = createAppAuth({
       appId: credentials.appId,
@@ -76,6 +116,7 @@ export class OctokitGitHubClient implements GitHubClient {
       request: this.request,
     });
     this.cacheKey = `${baseUrl} app ${credentials.appId}`;
+    this.appId = credentials.appId;
   }
 
   /** A fresh token, bypassing `@octokit/auth-app`'s own cache, which reads `Date` directly. */
@@ -84,12 +125,16 @@ export class OctokitGitHubClient implements GitHubClient {
     return { token: auth.token, expiresAt: new Date(auth.expiresAt) };
   }
 
+  private tokenKey(installationId: number): string {
+    return `${this.cacheKey} installation ${String(installationId)}`;
+  }
+
   /** Send a request with the installation's token, dropping the token if GitHub rejects it. */
   private async withToken<T>(
     installationId: number,
     send: (headers: AuthHeaders) => Promise<T>,
   ): Promise<T> {
-    const key = `${this.cacheKey} installation ${String(installationId)}`;
+    const key = this.tokenKey(installationId);
     const token = await this.tokens.get(key, () => this.mint(installationId));
     try {
       return await send({ authorization: `token ${token}` });
@@ -102,7 +147,8 @@ export class OctokitGitHubClient implements GitHubClient {
   /**
    * The build's check is a commit status, not a check run: on a pull request GitHub links a
    * status straight to its `target_url`, the review UI, where a check run opens GitHub's own
-   * page first (ADR 0040). The newest status of a context is the one GitHub shows.
+   * page first (ADR 0040). The newest status of a context is the one GitHub shows, so sending one
+   * twice does no harm.
    */
   async createCheckRun(
     target: CheckRunTarget,
@@ -110,15 +156,17 @@ export class OctokitGitHubClient implements GitHubClient {
     state: CheckRunState,
     detailsUrl: string,
   ): Promise<{ id: number }> {
-    const response = await this.withToken(target.installationId, (headers) =>
-      this.request('POST /repos/{owner}/{repo}/statuses/{sha}', {
-        ...splitRepo(target.repo),
-        sha: target.headSha,
-        headers,
-        context: name,
-        target_url: detailsUrl,
-        ...stateFields(state),
-      }),
+    const response = await retryTransient(() =>
+      this.withToken(target.installationId, (headers) =>
+        this.request('POST /repos/{owner}/{repo}/statuses/{sha}', {
+          ...splitRepo(target.repo),
+          sha: target.headSha,
+          headers,
+          context: name,
+          target_url: detailsUrl,
+          ...stateFields(state),
+        }),
+      ),
     );
     return { id: response.data.id };
   }
@@ -133,39 +181,131 @@ export class OctokitGitHubClient implements GitHubClient {
   }
 
   /**
-   * Whether `login` is a public or private member of `org`. A 404 means no, and that includes a
-   * 404 from minting the token, which is what GitHub answers for a deleted installation. Any
-   * other failure (a suspended installation answers 403) is thrown.
+   * The login the user with this id has now, or null when GitHub has no such user. Every question
+   * about a user names them by login, and the one they signed in with may be someone else's by now.
    */
-  async isOrgMember(installationId: number, org: string, login: string): Promise<boolean> {
-    try {
-      await this.withToken(installationId, (headers) =>
-        this.request('GET /orgs/{org}/members/{username}', { org, username: login, headers }),
-      );
-      return true;
-    } catch (error) {
-      if (hasStatus(error, 404)) return false;
-      throw error;
-    }
+  private async currentLogin(installationId: number, user: GitHubUserRef): Promise<string | null> {
+    const response = await this.withToken(installationId, (headers) =>
+      nullOn404(this.request('GET /user/{account_id}', { account_id: user.id, headers })),
+    );
+    return response === null ? null : response.data.login;
   }
 
   /**
-   * The id of the account the installation is on, from `GET /app/installations/{id}`, which
-   * authenticates as the App itself (a JWT), not as the installation. Any failure is thrown.
+   * Whether the user is a public or private member of `org`: a 204, and nothing else. GitHub
+   * redirects a question it will not answer to the public members list, where anyone can appear,
+   * so the redirect is not followed. A 404 means no, and that includes a 404 from minting the
+   * token, which is what GitHub answers for a deleted installation. Any other failure (a suspended
+   * installation answers 403) is thrown.
    */
-  async installationAccountId(installationId: number): Promise<number> {
+  async isOrgMember(installationId: number, org: string, user: GitHubUserRef): Promise<boolean> {
+    const response = await nullOn404(
+      this.currentLogin(installationId, user).then((username) =>
+        username === null
+          ? null
+          : this.withToken(installationId, (headers) =>
+              this.request('GET /orgs/{org}/members/{username}', {
+                org,
+                username,
+                headers,
+                request: { redirect: 'manual' },
+              }),
+            ),
+      ),
+    );
+    // Octokit types the only success, 204; a redirect that was not followed comes back too.
+    return (response?.status as number | undefined) === 204;
+  }
+
+  /**
+   * The account the installation is on, from `GET /app/installations/{id}`, which authenticates as
+   * the App itself (a JWT), not as the installation. Null for a 404: the App has no such
+   * installation. Any other failure is thrown.
+   */
+  async installationAccount(installationId: number): Promise<InstallationAccount | null> {
     const { token } = await this.auth({ type: 'app' });
-    const response = await this.request('GET /app/installations/{installation_id}', {
-      installation_id: installationId,
-      headers: { authorization: `bearer ${token}` },
-    });
-    const account: unknown = response.data.account;
-    const id =
-      typeof account === 'object' && account !== null && 'id' in account ? account.id : null;
-    if (typeof id !== 'number') {
-      throw new Error(`installation ${String(installationId)} names no account`);
+    const response = await nullOn404(
+      this.request('GET /app/installations/{installation_id}', {
+        installation_id: installationId,
+        headers: { authorization: `bearer ${token}` },
+      }),
+    );
+    return response === null ? null : accountOf(response.data.account, installationId);
+  }
+
+  /** Every page of `GET /installation/repositories`, up to `maxRepoPages` of them. */
+  async listInstallationRepos(installationId: number): Promise<AccessibleRepo[]> {
+    const repos: AccessibleRepo[] = [];
+    for (let page = 1; page <= maxRepoPages; page += 1) {
+      const response = await this.withToken(installationId, (headers) =>
+        this.request('GET /installation/repositories', { per_page: repoPageSize, page, headers }),
+      );
+      const { repositories } = response.data;
+      repos.push(
+        ...repositories.map((repository) => ({
+          repo: repository.full_name,
+          defaultBranch: repository.default_branch,
+          private: repository.private,
+        })),
+      );
+      if (repositories.length < repoPageSize) break;
     }
-    return id;
+    return repos;
+  }
+
+  /** One request per repository, after one for the user's current login. */
+  async repoPermissions(
+    installationId: number,
+    user: GitHubUserRef,
+    repos: readonly string[],
+  ): Promise<RepoPermission[]> {
+    const username = await this.currentLogin(installationId, user);
+    if (username === null) return repos.map(() => 'none');
+    const permissionOf = async (repo: string): Promise<RepoPermission> => {
+      const response = await this.withToken(installationId, (headers) =>
+        nullOn404(
+          this.request('GET /repos/{owner}/{repo}/collaborators/{username}/permission', {
+            ...splitRepo(repo),
+            username,
+            headers,
+          }),
+        ),
+      );
+      const permission = permissions.find((known) => known === response?.data.permission);
+      return permission ?? 'none';
+    };
+    return Promise.all(repos.map(permissionOf));
+  }
+
+  async commentAccess(repo: string): Promise<CommentAccessAnswer> {
+    const { token } = await this.auth({ type: 'app' });
+    return readCommentAccess(this.request, { authorization: `bearer ${token}` }, splitRepo(repo));
+  }
+
+  /**
+   * A refusal is tried once more with a new token. One that was made before the account accepted the
+   * App's new permission does not have it, and may be kept for the best part of an hour.
+   */
+  async putPullRequestComment(
+    { installationId, repo }: Pick<CheckRunTarget, 'installationId' | 'repo'>,
+    prNumber: number,
+    comment: PullRequestCommentText,
+  ): Promise<{ id: number }> {
+    const calls = {
+      request: this.request,
+      withToken: <T>(send: (headers: AuthHeaders) => Promise<T>) =>
+        this.withToken(installationId, send),
+      appId: this.appId,
+    };
+    const write = () =>
+      writeComment(calls, { ...splitRepo(repo), issue_number: prNumber }, comment);
+    try {
+      return await write();
+    } catch (error) {
+      if (!hasStatus(error, 401) && !hasStatus(error, 403)) throw error;
+      this.tokens.evict(this.tokenKey(installationId));
+      return write();
+    }
   }
 }
 
@@ -187,7 +327,28 @@ export class NoopGitHubClient implements GitHubClient {
   }
 
   /** There is no installation to ask, so no account is ever recognised. */
-  installationAccountId(): Promise<number> {
-    return Promise.reject(new Error('the GitHub App is not configured'));
+  installationAccount(): Promise<null> {
+    return Promise.resolve(null);
+  }
+
+  listInstallationRepos(): Promise<AccessibleRepo[]> {
+    return Promise.resolve([]);
+  }
+
+  repoPermissions(
+    _installationId: number,
+    _user: GitHubUserRef,
+    repos: readonly string[],
+  ): Promise<RepoPermission[]> {
+    return Promise.resolve(repos.map(() => 'none'));
+  }
+
+  commentAccess(): Promise<CommentAccessAnswer> {
+    return Promise.resolve({ status: 'not_configured', settingsUrl: null });
+  }
+
+  /** Writes nothing: 0 is no id of GitHub's. */
+  putPullRequestComment(): Promise<{ id: number }> {
+    return Promise.resolve({ id: 0 });
   }
 }

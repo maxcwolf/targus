@@ -37,7 +37,7 @@ function setup(supportsModes: boolean) {
       return Promise.resolve();
     },
     hash,
-    compareImages: () => ({ ratio: 0, diffPng: null }),
+    compareImages: () => ({ ratio: 0, diffPixels: 0, sizeChanged: false, diffPng: null }),
   };
   channel.setOutcome('button--primary', {
     kind: 'rendered',
@@ -79,7 +79,7 @@ describe('captureStories with modes', () => {
 
     const report = await captureStories(input);
 
-    expect(report.skipped).toEqual(['button--primary']);
+    expect(report.skipped).toEqual([{ storyId: 'button--primary', reason: 'parameter' }]);
     expect(report.stories.map((story) => story.id)).toEqual(['card--plain']);
   });
 
@@ -105,6 +105,6 @@ describe('variantLabel and fileStem', () => {
   it('names a mode variant id@mode and keeps file names safe', () => {
     expect(variantLabel('a--b', 'default')).toBe('a--b');
     expect(variantLabel('a--b', 'dark/rtl')).toBe('a--b@dark/rtl');
-    expect(fileStem('a--b@dark/rtl mode')).toBe('a--b@dark%2Frtl%20mode');
+    expect(fileStem('a--b@dark/rtl mode')).toBe('a--b@dark%2Frtl mode');
   });
 });

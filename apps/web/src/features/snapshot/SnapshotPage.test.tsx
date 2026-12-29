@@ -11,12 +11,12 @@ const img = (digit: string): string => `/api/images/${hash(digit)}`;
 
 async function openSnapshot(path: string): Promise<ReturnType<typeof renderApp>> {
   const app = renderApp(path);
-  await screen.findByRole('tablist', { name: 'Viewer mode' });
+  await screen.findByRole('group', { name: 'Viewer mode' });
   return app;
 }
 
 function selectMode(name: string): void {
-  fireEvent.click(screen.getByRole('tab', { name }));
+  fireEvent.click(screen.getByRole('button', { name }));
 }
 
 describe('SnapshotPage header', () => {
@@ -31,10 +31,14 @@ describe('SnapshotPage header', () => {
     expect(screen.getByRole('status', { name: 'Review' })).toHaveTextContent('Unreviewed');
     expect(screen.getByRole('link', { name: 'Back to build 12' })).toHaveAttribute(
       'href',
-      '/builds/build-12?filter=all',
+      '/builds/build-12?filter=all#snap-changed',
     );
-    expect(await screen.findByText('Compared with build 11 (1234567)')).toBeInTheDocument();
-    expect(screen.getByText('Build 11 on main')).toBeInTheDocument();
+    const comparison = screen.getByRole('region', { name: 'Comparison' });
+    const baseline = await within(comparison).findByRole('link', { name: 'build 11 (1234567)' });
+    expect(baseline).toHaveAttribute('href', '/builds/build-11?filter=all');
+    expect(comparison).toHaveTextContent('Compared with build 11 (1234567)');
+    expect(comparison).toHaveTextContent('Difference: 1.23% of the pixels');
+    expect(screen.getByRole('link', { name: 'Build 11 on main' })).toBeInTheDocument();
     expect(screen.getByText('Build 12 on feature/buttons')).toBeInTheDocument();
   });
 
@@ -44,16 +48,26 @@ describe('SnapshotPage header', () => {
     );
     await openSnapshot('/builds/build-12/snapshots/snap-changed?filter=all');
 
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Button : Primary (ax5)');
+    const heading = screen.getByRole('heading', { level: 1 });
+    expect(heading).toHaveTextContent('Button : Primary (Text size AX5)');
     const sidebar = screen.getByRole('navigation', { name: 'Build snapshots' });
-    expect(within(sidebar).getByRole('link', { name: 'Primary (ax5)' })).toBeInTheDocument();
-    expect(within(sidebar).getByRole('link', { name: 'Large' })).toBeInTheDocument();
+    const link = within(sidebar).getByRole('link', { name: /^Primary \(Text size AX5\),/ });
+    expect(link).toBeInTheDocument();
+    expect(within(sidebar).getByRole('link', { name: /^Large,/ })).toBeInTheDocument();
   });
 
-  it('says there is no baseline for a first build', async () => {
-    await openSnapshot('/builds/build-11/snapshots/snap-unstable');
+  it('says why there is no baseline: none was accepted, or this is the first build', async () => {
+    const app = await openSnapshot('/builds/build-11/snapshots/snap-unstable');
+    expect(
+      screen.getByText(
+        'No baseline: no accepted build was found on the commit this build started from',
+      ),
+    ).toBeInTheDocument();
+    app.unmount();
 
-    expect(screen.getByText('No baseline: first build on this branch')).toBeInTheDocument();
+    apiState.builds = apiState.builds.map((build) => ({ ...build, firstBuild: true }));
+    await openSnapshot('/builds/build-11/snapshots/snap-unstable');
+    expect(screen.getByText(/this is the first build, whose stories become/)).toBeInTheDocument();
   });
 
   it('shows not found for a snapshot the build does not have', async () => {
@@ -67,10 +81,10 @@ describe('SnapshotPage viewer modes', () => {
   it('shows 2 up, 1 up with its Baseline/New switch, and the slider', async () => {
     await openSnapshot('/builds/build-12/snapshots/snap-changed');
 
-    expect(screen.getByRole('tab', { name: '2 up' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('button', { name: '2 up' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('img', { name: 'Baseline' })).toHaveAttribute('src', img('3'));
     expect(screen.getByRole('img', { name: 'New' })).toHaveAttribute('src', img('2'));
-    expect(screen.getByRole('img', { name: 'New' })).toHaveAttribute('loading', 'lazy');
+    expect(screen.getByRole('img', { name: 'New' })).toHaveAttribute('loading', 'eager');
 
     selectMode('1 up');
     expect(screen.getByRole('img', { name: 'New' })).toHaveAttribute('src', img('2'));
@@ -85,19 +99,14 @@ describe('SnapshotPage viewer modes', () => {
       target: { value: '30' },
     });
     expect(baseline.style.clipPath).toBe('inset(0 70% 0 0)');
-    expect(screen.getByRole('button', { name: 'Diff' })).toBeDisabled();
   });
 
-  it('overlays the diff on the new image in 2 up and 1 up', async () => {
+  it('opens with the diff over the new image, in 2 up and 1 up', async () => {
     await openSnapshot('/builds/build-12/snapshots/snap-changed');
     const diff = screen.getByRole('button', { name: 'Diff' });
-    expect(diff).toHaveAttribute('aria-pressed', 'false');
-    expect(screen.queryByRole('slider', { name: 'Diff opacity' })).not.toBeInTheDocument();
-
-    fireEvent.click(diff);
     expect(diff).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('img', { name: 'Diff' })).toHaveAttribute('src', img('4'));
-    expect(screen.getByRole('img', { name: 'Diff' })).toHaveStyle({ opacity: '1' });
+    expect(screen.getByRole('img', { name: 'Diff' })).toHaveStyle({ opacity: '0.6' });
     fireEvent.change(screen.getByRole('slider', { name: 'Diff opacity' }), {
       target: { value: '25' },
     });
@@ -106,7 +115,9 @@ describe('SnapshotPage viewer modes', () => {
     selectMode('1 up');
     expect(screen.getByRole('img', { name: 'Diff' })).toBeInTheDocument();
     fireEvent.click(diff);
+    expect(diff).toHaveAttribute('aria-pressed', 'false');
     expect(screen.queryByRole('img', { name: 'Diff' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('slider', { name: 'Diff opacity' })).not.toBeInTheDocument();
   });
 
   it('toggles zoom between fit and 100%', async () => {
@@ -114,10 +125,27 @@ describe('SnapshotPage viewer modes', () => {
 
     expect(container.querySelector('.viewer-pane')).toHaveAttribute('data-zoom', 'fit');
     fireEvent.click(screen.getByRole('button', { name: '100%' }));
-    expect(container.querySelector('.viewer-pane')).toHaveAttribute('data-zoom', 'actual');
+    expect(container.querySelector('.viewer-pane')).toHaveAttribute('data-zoom', '1');
     expect(screen.getByRole('button', { name: '100%' })).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(screen.getByRole('button', { name: 'Fit' }));
     expect(container.querySelector('.viewer-pane')).toHaveAttribute('data-zoom', 'fit');
+  });
+});
+
+describe('SnapshotPage title', () => {
+  it('has the name apart from the component, which is what is cut when there is no room', async () => {
+    apiState.snapshots = apiState.snapshots.map((snapshot) =>
+      snapshot.id === 'snap-changed'
+        ? { ...snapshot, title: 'Screens/Settings/Button', variant: 'ax5' }
+        : snapshot,
+    );
+    await openSnapshot('/builds/build-12/snapshots/snap-changed?filter=all');
+
+    const heading = screen.getByRole('heading', {
+      name: 'Screens/Settings/Button : Primary (Text size AX5)',
+    });
+    expect(heading.querySelector('.story-component')).toHaveTextContent(/^Screens.*Button$/);
+    expect(heading.querySelector('.story-name')).toHaveTextContent(/^Primary \(Text size AX5\)$/);
   });
 });
 
@@ -177,7 +205,7 @@ describe('SnapshotPage missing images', () => {
 
 describe('SnapshotPage review', () => {
   it('approves, then reverses to deny, updating the badges', async () => {
-    await openSnapshot('/builds/build-12/snapshots/snap-changed?filter=unreviewed');
+    await openSnapshot('/builds/build-12/snapshots/snap-changed?filter=changes');
     loadImages();
     const review = screen.getByRole('status', { name: 'Review' });
 
@@ -188,7 +216,7 @@ describe('SnapshotPage review', () => {
     expect(screen.getByRole('button', { name: 'Approve' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByText(/by octocat on/)).toBeInTheDocument();
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Deny' })).toBeEnabled();
+      expect(screen.getByRole('button', { name: 'Deny' })).not.toHaveAttribute('aria-disabled');
     });
 
     fireEvent.click(screen.getByRole('button', { name: 'Deny' }));
@@ -196,7 +224,7 @@ describe('SnapshotPage review', () => {
       expect(screen.getByRole('status', { name: 'Review' })).toHaveTextContent('Denied');
     });
     expect(apiState.calls).toHaveLength(2);
-    expect(screen.getByText('2 of 2')).toBeInTheDocument();
+    expect(screen.getByText('2 of 3')).toBeInTheDocument();
   });
 
   it('shows the API error when a decision is rejected', async () => {
@@ -212,13 +240,16 @@ describe('SnapshotPage review', () => {
 
   it('keeps the shortcut hints in tooltips, not in the button names', async () => {
     await openSnapshot('/builds/build-12/snapshots/snap-changed');
+    loadImages();
 
-    expect(screen.getByRole('button', { name: 'Approve' })).toHaveAttribute('title', 'Approve (a)');
-    expect(screen.getByRole('button', { name: 'Deny' })).toHaveAttribute('title', 'Deny (d)');
+    for (const [name, key] of Object.entries({ Approve: 'a', Deny: 'd' })) {
+      const button = screen.getByRole('button', { name });
+      fireEvent.pointerEnter(button);
+      expect(button).toHaveAccessibleDescription(`${name} (${key})`);
+    }
     const nav = screen.getByRole('navigation', { name: 'Snapshots' });
-    expect(within(nav).getByRole('link', { name: 'Previous' })).toHaveAttribute(
-      'title',
-      'Previous (k or ←)',
-    );
+    const previous = within(nav).getByRole('link', { name: 'Previous' });
+    fireEvent.pointerEnter(previous);
+    expect(previous).toHaveAccessibleDescription('Previous (k or ←)');
   });
 });

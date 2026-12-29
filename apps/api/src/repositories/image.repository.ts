@@ -1,31 +1,31 @@
-import { and, eq, exists, sql } from 'drizzle-orm';
+import { and, eq, isNull, lt, type SQL } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/d1';
 
 import { images, orgMemberships, orgs, projectImages, projects } from '../db/schema.ts';
-import type { ImageRepository, UploaderOrg } from '../ports/image-repository.ts';
+import {
+  useRenewedAfterMs,
+  type ImageRepository,
+  type UploaderOrg,
+} from '../ports/image-repository.ts';
+import { forgetUnusedImages } from './image-retention.ts';
+import { inJson } from './json-rows.ts';
 
-/** Membership test against a JSON array bound as one parameter (D1 binds at most 100). */
-function inJson(column: typeof images.hash | typeof projectImages.hash, hashes: readonly string[]) {
-  return sql`${column} IN (SELECT value FROM json_each(${JSON.stringify(hashes)}))`;
-}
+/** The images whose last use before `at` is long enough ago to write down another. */
+const usedLongBefore = (at: Date) =>
+  lt(images.lastReferencedAt, new Date(at.getTime() - useRenewedAfterMs));
 
 /**
- * Driven from orgs: per org, its projects through projects_org_id_idx and then the
- * (project_id, hash) primary key of project_images. That key cannot answer "who uploaded this
- * hash" on its own, so a query starting from project_images would scan the whole table.
+ * Driven from the uploads of this one hash (project_images_hash_idx), so an image costs the rows of
+ * the projects that uploaded it, however many tenants there are. An org with several such projects
+ * is one row.
  */
 async function selectUploaderOrgs(
   db: ReturnType<typeof drizzle>,
   hash: string,
   userId: string,
 ): Promise<UploaderOrg[]> {
-  const uploaded = db
-    .select({ one: sql`1` })
-    .from(projects)
-    .innerJoin(projectImages, eq(projectImages.projectId, projects.id))
-    .where(and(eq(projects.orgId, orgs.id), eq(projectImages.hash, hash)));
   const rows = await db
-    .select({
+    .selectDistinct({
       orgId: orgs.id,
       githubOrg: orgs.githubOrg,
       installationId: orgs.installationId,
@@ -33,12 +33,14 @@ async function selectUploaderOrgs(
       member: orgMemberships.member,
       checkedAt: orgMemberships.checkedAt,
     })
-    .from(orgs)
+    .from(projectImages)
+    .innerJoin(projects, and(eq(projects.id, projectImages.projectId), isNull(projects.deletedAt)))
+    .innerJoin(orgs, eq(orgs.id, projects.orgId))
     .leftJoin(
       orgMemberships,
       and(eq(orgMemberships.userId, userId), eq(orgMemberships.orgId, orgs.id)),
     )
-    .where(exists(uploaded));
+    .where(eq(projectImages.hash, hash));
   return rows.map(({ member, checkedAt, ...org }) => ({
     ...org,
     membership: member === null || checkedAt === null ? null : { member, checkedAt },
@@ -70,6 +72,41 @@ function uploadQueries(
   };
 }
 
+/** The thumbnails a project sent of the images it uploaded. */
+function thumbnailQueries(
+  database: D1Database,
+): Pick<ImageRepository, 'withoutThumbnail' | 'setThumbnail' | 'findUpload'> {
+  const db = drizzle(database);
+  const uploadOf = (projectId: string, hash: string) =>
+    and(eq(projectImages.projectId, projectId), eq(projectImages.hash, hash));
+  const selectUploads = (which: SQL | undefined) =>
+    db
+      .select({
+        hash: images.hash,
+        width: images.width,
+        height: images.height,
+        thumbnailHash: projectImages.thumbnailHash,
+      })
+      .from(projectImages)
+      .innerJoin(images, eq(images.hash, projectImages.hash))
+      .where(which);
+  return {
+    async withoutThumbnail(projectId, hashes) {
+      if (hashes.length === 0) return [];
+      const ofProject = eq(projectImages.projectId, projectId);
+      const named = inJson(projectImages.hash, hashes);
+      return selectUploads(and(ofProject, named, isNull(projectImages.thumbnailHash)));
+    },
+    async setThumbnail(projectId, hash, thumbnailHash) {
+      await db.update(projectImages).set({ thumbnailHash }).where(uploadOf(projectId, hash));
+    },
+    async findUpload(projectId, hash) {
+      const [upload] = await selectUploads(uploadOf(projectId, hash));
+      return upload ?? null;
+    },
+  };
+}
+
 export function createImageRepository(database: D1Database): ImageRepository {
   const db = drizzle(database);
 
@@ -87,12 +124,21 @@ export function createImageRepository(database: D1Database): ImageRepository {
       await db
         .insert(images)
         .values({ ...image, createdAt: at, lastReferencedAt: at })
-        .onConflictDoNothing({ target: images.hash });
+        .onConflictDoUpdate({
+          target: images.hash,
+          set: { lastReferencedAt: at },
+          setWhere: usedLongBefore(at),
+        });
     },
     async touch(hashes, at) {
       if (hashes.length === 0) return;
-      await db.update(images).set({ lastReferencedAt: at }).where(inJson(images.hash, hashes));
+      await db
+        .update(images)
+        .set({ lastReferencedAt: at })
+        .where(and(inJson(images.hash, hashes), usedLongBefore(at)));
     },
+    forgetUnused: (before, at, limit) => forgetUnusedImages(db, before, at, limit),
     ...uploadQueries(database),
+    ...thumbnailQueries(database),
   };
 }

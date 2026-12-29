@@ -1,0 +1,22 @@
+.search-input {
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-md);
+}
+.search-input::placeholder {
+  color: var(--lighter);
+  opacity: 1;
+}
+/* Under 16px, a phone's or tablet's browser zooms into the field when it gets focus. */
+@media (width < 640px), (pointer: coarse) {
+  .search-input {
+    height: 40px;
+    font-size: var(--fs-lg);
+  }
+}

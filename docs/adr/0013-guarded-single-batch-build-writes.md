@@ -2,7 +2,7 @@
 
 ## Status
 
-accepted, amended by 0026 and 0031
+accepted, amended by 0026, 0031 and 0060
 
 ## Amended by
 
@@ -13,6 +13,8 @@ accepted, amended by 0026 and 0031
 - [0031](0031-replayable-results-submission.md): a submission whose write finds the build
   already complete is answered as a replay when it is the same request as the one stored, and
   with 409 only otherwise (decision 1).
+- [0060](0060-what-a-build-costs-and-how-long-it-is-kept.md): the rows of the batch are sent as JSON, a parameter
+  for thousands of them. A build the server gave up on after two hours still takes its results.
 
 ## Date
 

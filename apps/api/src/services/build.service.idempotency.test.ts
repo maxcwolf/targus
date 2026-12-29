@@ -34,7 +34,7 @@ describe('createBuild with an idempotency key', () => {
     const newer = (await createBuild(deps, project, createBuildRequest(sha('b')))).build.id;
     await deps.builds.completeWithResults(newer, [], completion('passed', deps.clock.now()));
     await deps.images.record(
-      { hash: imageHash('1'), sizeBytes: 1, width: 1, height: 1 },
+      { hash: imageHash('1'), sizeBytes: 1, width: 1179, height: 2556 },
       deps.clock.now(),
     );
     await deps.images.recordUpload(project.id, imageHash('1'), deps.clock.now());
@@ -76,6 +76,17 @@ describe('createBuild with an idempotency key', () => {
   });
 });
 
+describe('createBuild for a CLI that does not say its version', () => {
+  it('says to upgrade it, and opens no build', async () => {
+    const { deps, project } = await setup();
+    const opening = createBuild(deps, project, createBuildRequest(sha('a'), { cliVersion: null }));
+
+    await expect(opening).rejects.toMatchObject({ code: 'bad_request' });
+    await expect(opening).rejects.toThrow('needs a newer @targus/cli: upgrade it');
+    expect(deps.builds.builds).toHaveLength(0);
+  });
+});
+
 describe('createBuild with an idempotency key and an appearance', () => {
   it('answers conflict when the key comes back captured in another appearance', async () => {
     const { deps, project } = await setup();
@@ -91,15 +102,17 @@ describe('createBuild with an idempotency key and an appearance', () => {
 });
 
 describe('createBuild with an idempotency key and a platform', () => {
-  it('answers conflict when the key comes back for another platform or pixel ratio', async () => {
+  it('answers conflict when the key comes back for another platform, target or pixel ratio', async () => {
     const { deps, project } = await setup();
     const request = createBuildRequest(sha('a'), { idempotencyKey: 'run-1' });
     await createBuild(deps, project, request);
 
     const web = createBuild(deps, project, { ...request, platform: 'web' });
+    const target = createBuild(deps, project, { ...request, target: 'dark' });
     const ratio = createBuild(deps, project, { ...request, pixelRatio: 2 });
 
     await expect(web).rejects.toThrow('with another platform:');
+    await expect(target).rejects.toThrow('with another target:');
     await expect(ratio).rejects.toThrow('with another pixelRatio:');
     expect(deps.builds.builds).toHaveLength(1);
   });

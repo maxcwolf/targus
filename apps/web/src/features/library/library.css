@@ -1,0 +1,31 @@
+/* The library's main column, which both pages are in, and the overview's header. */
+.library-main {
+  min-width: 0;
+}
+/* What was just picked in the bar is on its way. */
+.library-main.stale > :not(.library-bar) {
+  opacity: 0.6;
+}
+.library-main > .banner {
+  margin: var(--space-3) var(--space-4) 0;
+}
+.library-overview {
+  padding: var(--space-5) clamp(var(--space-4), 2.5vw, var(--space-6)) 40px;
+}
+.library-empty {
+  padding: var(--space-6);
+}
+.library-empty .empty-state {
+  max-width: 560px;
+  margin: 0 auto;
+}
+.library-header {
+  margin-bottom: var(--space-5);
+}
+.library-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  margin-bottom: var(--space-1);
+}

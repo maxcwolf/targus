@@ -1,10 +1,18 @@
-import { compareSnapshot, type BaselineEntry, type StoryResult } from '@targus/core';
-
 import {
-  storyErrorMessage,
-  type CaptureResult,
-  type CompareImages,
-} from '../capture/capture-stories.ts';
+  compareSnapshot,
+  maxStoryErrorLength,
+  needsReview,
+  shortened,
+  type BaselineEntry,
+  type MeasuredDiff,
+  type SnapshotState,
+  type StoryResult,
+} from '@targus/core';
+
+import type { CaptureResult } from '../capture/capture-stories.ts';
+import { storyErrorMessage } from '../capture/story-error.ts';
+import type { CompareImages } from '../capture/compare-images.ts';
+import { defaultStoryDiff, diffOptions, isUnjudged, leftOut } from '../capture/story-diff.ts';
 import type { TargusApi } from './targus-api.ts';
 
 /** What judging one story needs besides the story and its baseline. */
@@ -14,10 +22,10 @@ export interface StoryJudge {
   readonly hash: (bytes: Uint8Array) => string;
   readonly isBlank: (png: Uint8Array) => boolean;
   /**
-   * Changed-pixel ratio above which a stable story is `changed`: the server's, from
+   * How many pixels may differ in an `unchanged` story: the server's limit, from
    * `POST /api/builds`, so a story the server stores as changed has a diff image (ADR 0028).
    */
-  readonly threshold: number;
+  readonly maxDiffPixels: number;
 }
 
 /** A diff image to upload, named by its sha256. */
@@ -31,6 +39,15 @@ export interface StoryOutcome {
   readonly diff: DiffImage | null;
 }
 
+/** What the result of a story without a diff says about it. */
+const notMeasured = {
+  diffRatio: null,
+  diffPixels: null,
+  diffThreshold: null,
+  diffIncludeAntiAliasing: null,
+  sizeChanged: false,
+};
+
 /** A capture that produced an image; anything else is an `error` result. */
 export interface CapturedStory extends CaptureResult {
   readonly png: Uint8Array;
@@ -43,8 +60,9 @@ export function isCaptured(story: CaptureResult): story is CapturedStory {
 
 /**
  * A story whose render errored: no image, so nothing to diff (ADR 0004, rule 6). The message is
- * never empty, even from a capture an older CLI wrote, as the server requires one. It still names
- * the baseline it was offered, as every result does (ADR 0032).
+ * never empty, even from a capture an older CLI wrote, as the server requires one, and no longer
+ * than the server keeps, so that a dumped payload does not make the request too large. It still
+ * names the baseline it was offered, as every result does (ADR 0032).
  */
 export function errorResult(
   story: CaptureResult,
@@ -61,52 +79,140 @@ export function errorResult(
     height: null,
     baselineHash: baseline?.imageHash ?? null,
     diffHash: null,
-    diffRatio: null,
-    error: story.error === null ? 'the story produced no capture' : storyErrorMessage(story.error),
+    ...notMeasured,
+    ignoredRegions: [],
+    matchedApprovalHash: null,
+    error: shortened(
+      story.error === null ? 'the story produced no capture' : storyErrorMessage(story.error),
+      maxStoryErrorLength,
+    ),
     blank: false,
+    clipped: null,
   };
 }
 
-interface Diffed {
-  readonly ratio: number | null;
+interface Diffed extends MeasuredDiff {
   readonly diffPng: Uint8Array | null;
+  /** What the result says about the diff: how it was measured, and what it measured. */
+  readonly measured: Pick<StoryResult, keyof typeof notMeasured>;
 }
 
-/** Download the baseline and diff it, but only when the hashes differ (ADR 0003). */
+/**
+ * Download the baseline and diff it the way the story's capture asks for (ADR 0055), but only when
+ * the hashes differ (ADR 0003).
+ */
 async function diffAgainst(
   story: CapturedStory,
   baseline: BaselineEntry | undefined,
   judge: StoryJudge,
 ): Promise<Diffed> {
-  if (baseline === undefined) return { ratio: null, diffPng: null };
-  if (baseline.imageHash === story.hash) return { ratio: 0, diffPng: null };
-  const baselinePng = await judge.api.getImage(baseline.imageHash);
-  return judge.compareImages(baselinePng, story.png);
+  if (baseline === undefined) return { ...notMeasured, diffPng: null, measured: notMeasured };
+  const how = story.diff ?? defaultStoryDiff;
+  const { ratio, diffPixels, sizeChanged, diffPng } =
+    baseline.imageHash === story.hash
+      ? { ratio: 0, diffPixels: 0, sizeChanged: false, diffPng: null }
+      : judge.compareImages(
+          await judge.api.getImage(baseline.imageHash),
+          story.png,
+          diffOptions(how),
+        );
+  return {
+    diffPixels,
+    sizeChanged,
+    diffPng,
+    measured: {
+      diffRatio: ratio,
+      diffPixels,
+      sizeChanged,
+      diffThreshold: how.threshold,
+      diffIncludeAntiAliasing: how.includeAntiAliasing,
+    },
+  };
+}
+
+/** Whether the review UI shows the diff image of a story in `state`. */
+const isShown = (state: SnapshotState): boolean => state === 'changed' || state === 'unstable';
+
+/** A story measured against one image, and what that makes it. */
+interface Judgement extends Diffed {
+  readonly state: SnapshotState;
+  readonly against: BaselineEntry | undefined;
 }
 
 /**
- * Classify a captured story against its baseline with core's `compareSnapshot` (so the CLI and
- * the server agree on `new`, `unchanged`, `unstable` and `changed`). Approvals are the server's
- * business, so none are passed here. A diff image is kept for `changed` and `unstable` stories,
- * which the review UI shows; an under-threshold diff is not worth storing. The result names the
- * baseline it was diffed against, so the server can tell when that baseline moved before the
- * submit and drop the diff instead of applying it to another image (ADR 0032).
+ * Classify a captured story against an image with core's `compareSnapshot`, so the CLI and the
+ * server agree on `new`, `unchanged`, `unstable` and `changed`. Approvals are the server's business,
+ * so none are passed here.
+ */
+async function judgeAgainst(
+  story: CapturedStory,
+  against: BaselineEntry | undefined,
+  judge: StoryJudge,
+): Promise<Judgement> {
+  const diffed = await diffAgainst(story, against, judge);
+  const { maxDiffPixels } = judge;
+  const { state } = compareSnapshot({
+    current: {
+      imageHash: story.hash,
+      unstable: isUnjudged(story, diffed, maxDiffPixels),
+      error: null,
+    },
+    baseline: against ?? null,
+    diffPixels: diffed.diffPixels,
+    sizeChanged: diffed.sizeChanged,
+    maxDiffPixels,
+    approvals: [],
+  });
+  return { ...diffed, state, against };
+}
+
+/**
+ * Judge a changed or new story once more, against each image that was `approved` in place of its
+ * baseline, the last approved one first, until one matches (ADR 0056). When it is the same picture,
+ * within the limit, the result says so, and the server carries the approval over. When all that
+ * differs is a part that never held still, the story is `unstable` against the approved image, which
+ * stays the accepted one.
+ */
+async function judgeApproved(
+  story: CapturedStory,
+  judgement: Judgement,
+  approved: readonly BaselineEntry[],
+  judge: StoryJudge,
+): Promise<{ readonly judgement: Judgement; readonly matchedApprovalHash: string | null }> {
+  if (!needsReview(judgement.state)) return { judgement, matchedApprovalHash: null };
+  for (const image of approved.toReversed()) {
+    const again = await judgeAgainst(story, image, judge);
+    const matchedApprovalHash = image.imageHash;
+    if (again.state === 'unchanged') return { judgement, matchedApprovalHash };
+    if (again.state === 'unstable') return { judgement: again, matchedApprovalHash };
+  }
+  return { judgement, matchedApprovalHash: null };
+}
+
+/** The images the server offers for one story. */
+export interface OfferedImages {
+  readonly baseline: BaselineEntry | undefined;
+  /** The images approved in place of the baseline, oldest first; none when the capture is one. */
+  readonly approved: readonly BaselineEntry[];
+}
+
+/**
+ * Judge a captured story against its baseline and, if need be, the approved images. A diff image is
+ * kept for `changed` and `unstable` stories, which the review UI shows; a diff within the limit is
+ * not worth storing. The result names the image it was diffed against, so the server can tell when
+ * the baseline moved before the submit and drop the diff instead of applying it to another image
+ * (ADR 0032).
  */
 export async function judgeStory(
   story: CapturedStory,
-  baseline: BaselineEntry | undefined,
+  { baseline, approved }: OfferedImages,
   judge: StoryJudge,
 ): Promise<StoryOutcome> {
-  const { ratio, diffPng } = await diffAgainst(story, baseline, judge);
-  const { state } = compareSnapshot({
-    current: { imageHash: story.hash, unstable: !story.stable, error: null },
-    baseline: baseline ?? null,
-    diffRatio: ratio,
-    threshold: judge.threshold,
-    approvals: [],
-  });
-  const keepDiff = diffPng !== null && (state === 'changed' || state === 'unstable');
-  const diff = keepDiff ? { hash: judge.hash(diffPng), png: diffPng } : null;
+  const first = await judgeAgainst(story, baseline, judge);
+  const { judgement, matchedApprovalHash } = await judgeApproved(story, first, approved, judge);
+  const { state, against, diffPng, measured } = judgement;
+  const diff =
+    diffPng !== null && isShown(state) ? { hash: judge.hash(diffPng), png: diffPng } : null;
   return {
     result: {
       storyId: story.id,
@@ -117,11 +223,14 @@ export async function judgeStory(
       imageHash: story.hash,
       width: story.width,
       height: story.height,
-      baselineHash: baseline?.imageHash ?? null,
+      baselineHash: against?.imageHash ?? null,
       diffHash: diff?.hash ?? null,
-      diffRatio: ratio,
+      ...measured,
+      ignoredRegions: leftOut(story.diff ?? defaultStoryDiff),
+      matchedApprovalHash,
       error: null,
       blank: story.blank ?? judge.isBlank(story.png),
+      clipped: story.clipped ?? null,
     },
     diff,
   };

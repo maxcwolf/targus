@@ -1,0 +1,1 @@
+ALTER TABLE `builds` ADD `not_measured` text;

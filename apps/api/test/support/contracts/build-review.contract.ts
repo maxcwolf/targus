@@ -6,6 +6,7 @@ import type {
   ReviewCommit,
   SnapshotRecord,
 } from '../../../src/ports/build-repository.ts';
+import { imageHash } from '../fixtures.ts';
 import {
   completedAt,
   completionOf,
@@ -44,7 +45,7 @@ function approving(
   const tally = tallySnapshots(after);
   const status = tally.pendingCount === 0 ? 'accepted' : 'pending';
   const decision = { review: 'approved', reviewedBy: 'octocat', reviewedAt } as const;
-  return { snapshotIds: ids, ...decision, status, tally, approvals };
+  return { snapshotIds: ids, ...decision, status, tally, approvals, checkDueAt: null };
 }
 
 /** The approval of `record`'s hash pair in `projectId`, by `approvedBy`. */
@@ -138,12 +139,17 @@ async function changesApprovalsWithTheDecision(harness: BuildHarness): Promise<v
   if (first === undefined || second === undefined || third === undefined) throw new Error('3');
   await approvals.create('rv-appr-earlier', approvalOf(projectId, first, 'hubot'));
   await approvals.create('rv-appr-gone', approvalOf(projectId, third, 'hubot'));
+  // The same images, but of a changed story: the first is withdrawn, the second is not asked for.
+  const moved = { ...approvalOf(projectId, third, 'hubot'), fromHash: imageHash('7') };
+  const other = { ...moved, fromHash: imageHash('8') };
+  await approvals.create('rv-appr-moved', moved);
+  await approvals.create('rv-appr-other', other);
   const changes: ApprovalChanges = {
     record: [
       { id: 'rv-appr-first', approval: approvalOf(projectId, first) },
       { id: 'rv-appr-second', approval: approvalOf(projectId, second) },
     ],
-    withdraw: [approvalOf(projectId, third)],
+    withdraw: [approvalOf(projectId, third), moved],
   };
 
   const commit = approving(stored, [first.id, second.id], changes);
@@ -152,6 +158,7 @@ async function changesApprovalsWithTheDecision(harness: BuildHarness): Promise<v
   // The pair approved already keeps its approval; the withdrawn pair has none.
   expect(await approvals.listForProject(projectId)).toEqual([
     approvalOf(projectId, first, 'hubot'),
+    other,
     approvalOf(projectId, second),
   ]);
 }

@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-import type { CompareImages } from '../capture/capture-stories.ts';
+import type { CompareImages } from '../capture/compare-images.ts';
 import { compareWithCore } from '../capture/compare-images.ts';
 import { readCaptureManifest } from '../capture/manifest.ts';
 import { fileStem } from '../capture/variant.ts';
@@ -12,8 +12,8 @@ export interface CompareCommandOptions {
   readonly current: string;
   readonly baseline: string;
   readonly out: string;
-  /** Changed-pixel ratio above which a story is `changed`. Default 0.001 (plan.md 7). */
-  readonly threshold: number;
+  /** How many pixels may differ in an `unchanged` story (ADR 0055). */
+  readonly maxDiffPixels: number;
 }
 
 export interface CompareCommandDeps {
@@ -50,7 +50,7 @@ export async function runCompare(
   const comparison = await compareCaptures({
     current: await readCaptureManifest(dirs.current),
     baseline: await readCaptureManifest(dirs.baseline),
-    threshold: options.threshold,
+    maxDiffPixels: options.maxDiffPixels,
     loadPng: async (side, file) => new Uint8Array(await readFile(path.join(dirs[side], file))),
     compareImages: deps.compareImages,
   });

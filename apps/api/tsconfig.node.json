@@ -11,6 +11,7 @@
     "vitest.postgres.config.ts",
     "drizzle.config.ts",
     "drizzle.postgres.config.ts",
+    "src/routes/storage-shim.ts",
     "test/node"
   ]
 }

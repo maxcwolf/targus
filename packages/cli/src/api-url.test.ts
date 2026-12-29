@@ -28,6 +28,8 @@ describe('parseApiUrl accepts', () => {
     ['https://example.com/targus', 'https://example.com/targus'],
     ['https://example.com/targus/', 'https://example.com/targus'],
     ['http://127.0.0.1:8787/', 'http://127.0.0.1:8787'],
+    ['http://[::1]:8787', 'http://[::1]:8787'],
+    ['http://targus.localhost:8787', 'http://targus.localhost:8787'],
   ])('%s as %s', (value, normalised) => {
     expect(parseApiUrl(value, '--api-url')).toBe(normalised);
   });
@@ -69,6 +71,21 @@ describe('parseApiUrl rejects', () => {
     ],
   ])('%j', (value, headline) => {
     expect(reason(value)).toBe(headline);
+  });
+});
+
+describe('parseApiUrl without https', () => {
+  it('refuses another machine over http, which would send the token in the clear', () => {
+    expect(failure('http://targus.example.com')).toMatch(
+      /uses http:\/\/, which would send TARGUS_TOKEN unencrypted.*TARGUS_ALLOW_HTTP=1.*\n.*https:\/\/targus\.example\.com$/,
+    );
+    expect(reason('http://localhost.example.com')).toContain('unencrypted');
+  });
+
+  it('takes it when it is allowed', () => {
+    const options = { allowHttp: true };
+
+    expect(parseApiUrl('http://10.0.0.5:8787/', '--api-url', options)).toBe('http://10.0.0.5:8787');
   });
 });
 
